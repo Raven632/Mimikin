@@ -1,0 +1,92 @@
+# Образ помощника разбора с видеокартой NVIDIA (README, «Analysis helper»). Собирается отдельно от сервера:
+#   docker build -f Dockerfile.helper -t mimikin-helper .
+# Готового образа в выпуске нет: его собирают у себя командой выше. Только amd64: CUDA для ARM здесь не ставится.
+# Внутри — код помощника (api/src/helper и общие модули кадра, которые он берёт у сервера) и CUDA. Игр и моделей в образе нет:
+# модели помощник качает у своего сервера при первом запуске и сверяет по sha256 (src/helper/models.js)
+
+# Библиотеки CUDA для onnxruntime-node. Раньше их качал скрипт установки пакета из релизов github.com/microsoft/onnxruntime, но
+# 17–18.11.2026 Microsoft убрала этот репозиторий с GitHub (404 и на релизы). Те же файлы той же сборки лежат в пакете NuGet
+# Microsoft.ML.OnnxRuntime.Gpu.Linux; берём их оттуда и сверяем sha256. Версия — из settings.js: сменили её — меняйте и ORT_NUGET_SHA256
+# (sha256sum скачанного .nupkg), иначе сборка остановится на проверке. Отдельный этап: unzip и сам пакет (225 МБ) в образ не идут
+FROM node:22-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS ort
+ARG ORT_NUGET_SHA256=9d99b06491a3d09a23d261873401f36437ed0be93b55e28bd5ae3ad8ec08f8c5
+COPY api/src/helper/settings.js /tmp/settings.js
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates unzip && rm -rf /var/lib/apt/lists/* \
+    && v="$(node /tmp/settings.js ort-version)" \
+    && curl -fsSL --retry 3 -o /tmp/ort.nupkg "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.linux/${v}/microsoft.ml.onnxruntime.gpu.linux.${v}.nupkg" \
+    && echo "${ORT_NUGET_SHA256}  /tmp/ort.nupkg" | sha256sum -c - \
+    && mkdir /ort && unzip -j /tmp/ort.nupkg -d /ort 'runtimes/linux-x64/native/*' \
+    && mv /ort/libonnxruntime.so "/ort/libonnxruntime.so.${v}" && rm /tmp/ort.nupkg && ls -l /ort
+
+# Основа — та же, что у сервера (Debian 12), поэтому ffmpeg тот же, 5.1.9-0+deb12u1, и пиксели кадра готовятся так же, как на
+# сервере. Дайджест — индекс node:22-slim от 11.11.2026, тот же, что в Dockerfile сервера: свежий образ мог бы принести другой ffmpeg
+FROM node:22-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
+
+# cuDNN не младше 9.7 и cuBLAS не младше 12.8: младшие Blackwell (RTX 50, sm_120) не знают
+ARG CUDNN_PKG=libcudnn9-cuda-12=9.8.0.87-1
+ARG CUDA_PKG=12-8
+
+# ffmpeg и curl — как в образе сервера
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# CUDA из репозитория NVIDIA для Debian 12. nvrtc обязателен: без него провайдер CUDA в onnxruntime не загружается. Драйвер в образ
+# не входит: его даёт хост (Docker Desktop с WSL2 на Windows, NVIDIA Container Toolkit на Linux). Пакет с ключом репозитория
+# сверяется по sha256 (тот же, что в индексе Packages репозитория); дальше apt сам проверяет подписи пакетов этим ключом
+ARG CUDA_KEYRING_SHA256=e7f219eab6fe4819cdb5c15b98233dc3420302d9c00883219cd3d896857cf48d
+RUN curl -fsSLO https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/cuda-keyring_1.1-1_all.deb \
+    && echo "${CUDA_KEYRING_SHA256}  cuda-keyring_1.1-1_all.deb" | sha256sum -c - \
+    && dpkg -i cuda-keyring_1.1-1_all.deb && rm cuda-keyring_1.1-1_all.deb \
+    && apt-get update && apt-get install -y --no-install-recommends \
+       cuda-cudart-${CUDA_PKG} cuda-nvrtc-${CUDA_PKG} libcublas-${CUDA_PKG} libcufft-${CUDA_PKG} libcurand-${CUDA_PKG} ${CUDNN_PKG} \
+    && rm -rf /var/lib/apt/lists/*
+
+# /usr/lib/wsl/lib — там Docker Desktop кладёт libcuda.so.
+# NVIDIA_TF32_OVERRIDE=0: без TF32 видеокарта считает WD и лица побитно как сервер (проба K0: 200 из 200 кадров), с ним — 2 тега
+# на 200 кадров не сходятся. CUDA_CACHE_PATH: первый кадр на холодной видеокарте компилирует ядра около минуты; кэш лежит в томе
+# моделей и переживает пересоздание контейнера. MIMIKIN_HELPER_EP=cuda: WD и лица на видеокарте (не открылась — сам перейдёт на
+# процессор), CLIP всегда на процессоре (src/helper/settings.js)
+ENV LD_LIBRARY_PATH=/usr/local/cuda-12.8/lib64:/usr/local/cuda-12.8/targets/x86_64-linux/lib:/usr/lib/wsl/lib \
+    NVIDIA_VISIBLE_DEVICES=all NVIDIA_DRIVER_CAPABILITIES=compute,utility \
+    NVIDIA_TF32_OVERRIDE=0 \
+    CUDA_CACHE_PATH=/models/.nv CUDA_CACHE_MAXSIZE=4294967296 \
+    MIMIKIN_HELPER_EP=cuda MIMIKIN_MODELS=/models NODE_ENV=production
+
+# Версия onnxruntime-node — из кода помощника (settings.js): одно место и для образа, и для --check. Пакеты лежат в /app, код — в
+# /app/api: node ищет модули вверх по папкам. Свой скрипт пакета за CUDA не ходит (skip: его адрес на GitHub мёртв): библиотеки CUDA
+# кладём из этапа ort туда же, куда их клал он. У 1.21 переменная ONNXRUNTIME_NODE_INSTALL_CUDA, у 1.22 и новее —
+# ONNXRUNTIME_NODE_INSTALL. dotenv — версия из api/package-lock.json (config/index.js)
+WORKDIR /app
+COPY api/src/helper/settings.js /tmp/settings.js
+ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip ONNXRUNTIME_NODE_INSTALL=skip
+RUN npm init -y >/dev/null \
+    && npm install --no-audit --no-fund "onnxruntime-node@$(node /tmp/settings.js ort-version)" dotenv@17.3.1 \
+    && ort=node_modules/onnxruntime-node/bin/napi-v3 \
+    && find "$ort" -mindepth 1 -maxdepth 1 ! -name linux -exec rm -rf {} + \
+    && find "$ort/linux" -mindepth 1 -maxdepth 1 ! -name x64 -exec rm -rf {} + \
+    && rm -f /tmp/settings.js && npm cache clean --force
+COPY --from=ort /ort/ /app/node_modules/onnxruntime-node/bin/napi-v3/linux/x64/
+
+# Код помощника и то, что он берёт у сервера: модели и подготовка кадра (чтобы ответы совпадали с серверными), их списки слов, настройки,
+# склейка кадров сцен (sceneCompose.js: строки фильтров ffmpeg те же, что у сервера)
+WORKDIR /app/api
+COPY api/package.json ./
+COPY api/src/helper/ ./src/helper/
+COPY api/src/config/index.js ./src/config/index.js
+COPY api/src/utils/options.js ./src/utils/options.js
+# Запретные слова (blockedTags.js) берёт galleryTags.js; ему нужен secrets.js — на нём свой список запретов владельца
+COPY api/src/utils/blockedTags.js api/src/utils/secrets.js ./src/utils/
+# Теги картинок, которые вообще показываем (galleryTags.js, ALLOWED)
+COPY api/src/data/picture-tags.json ./src/data/
+COPY api/src/services/galleryTags.js api/src/services/galleryTagWords.json api/src/services/galleryVision.js \
+     api/src/services/galleryVisionLabels.json api/src/services/galleryFaces.js api/src/services/galleryModels.js \
+     api/src/services/galleryWorker.js api/src/services/galleryWorkerThread.js api/src/services/sceneCompose.js ./src/services/
+RUN rm -f src/helper/helper.test.js src/helper/helper.fakeChild.js
+
+# /models принадлежит node: том при первом запуске наследует владельца папки образа
+RUN mkdir -p /models && chown node:node /models
+VOLUME ["/models"]
+USER node
+
+# Без аргументов — помощник; `--check` проверяет образ без сервера и видеокарты
+ENTRYPOINT ["node", "src/helper/main.js"]

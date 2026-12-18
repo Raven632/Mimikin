@@ -1,0 +1,37 @@
+Khronos EGL and OpenGL registry headers. mkxp-z compiles against them (src/display/gl/gl-fun.h includes GLES3/gl3.h);
+they hold only types, constants and function declarations, so no code from them is in the core. Their notices:
+
+https://github.com/KhronosGroup/OpenGL-Registry d38ff693f3e99ac5a61e3858de76c6c02976fa67:api/GLES3/gl3.h (blob 10a3ffba00e3)
+  Copyright 2013-2025 The Khronos Group Inc.
+  SPDX-License-Identifier: MIT
+https://github.com/KhronosGroup/OpenGL-Registry d38ff693f3e99ac5a61e3858de76c6c02976fa67:api/GLES3/gl3platform.h (blob 8699212de64d)
+  Copyright 2017-2020 The Khronos Group Inc.
+  SPDX-License-Identifier: Apache-2.0
+https://github.com/KhronosGroup/EGL-Registry 3ae2b7c48690d2ce13cc6db3db02dfc0572be65e:api/KHR/khrplatform.h (blob 01646449caed),
+its notice verbatim:
+
+/*
+** Copyright (c) 2008-2018 The Khronos Group Inc.
+**
+** Permission is hereby granted, free of charge, to any person obtaining a
+** copy of this software and/or associated documentation files (the
+** "Materials"), to deal in the Materials without restriction, including
+** without limitation the rights to use, copy, modify, merge, publish,
+** distribute, sublicense, and/or sell copies of the Materials, and to
+** permit persons to whom the Materials are furnished to do so, subject to
+** the following conditions:
+**
+** The above copyright notice and this permission notice shall be included
+** in all copies or substantial portions of the Materials.
+**
+** THE MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+** EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+** MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+** IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+** CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+** TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+** MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
+*/
+
+The MIT License text: wasi-libc.LICENSE-MIT.txt in this folder. The Apache License 2.0 text: the first part of
+wasi-libc.LICENSE-APACHE-LLVM.txt in this folder, up to "END OF TERMS AND CONDITIONS".

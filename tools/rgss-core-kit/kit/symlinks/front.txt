@@ -1,0 +1,9 @@
+ra-threaded/pkg/apple/Frameworks/MoltenVK.xcframework/macos-arm64_x86_64/MoltenVK.framework/MoltenVK	Versions/Current/MoltenVK
+ra-threaded/pkg/apple/Frameworks/MoltenVK.xcframework/macos-arm64_x86_64/MoltenVK.framework/Resources	Versions/Current/Resources
+ra-threaded/pkg/apple/Frameworks/MoltenVK.xcframework/macos-arm64_x86_64/MoltenVK.framework/Versions/Current	A
+ra-unthreaded/pkg/apple/Frameworks/MoltenVK.xcframework/macos-arm64_x86_64/MoltenVK.framework/MoltenVK	Versions/Current/MoltenVK
+ra-unthreaded/pkg/apple/Frameworks/MoltenVK.xcframework/macos-arm64_x86_64/MoltenVK.framework/Resources	Versions/Current/Resources
+ra-unthreaded/pkg/apple/Frameworks/MoltenVK.xcframework/macos-arm64_x86_64/MoltenVK.framework/Versions/Current	A
+ra-jspi/pkg/apple/Frameworks/MoltenVK.xcframework/macos-arm64_x86_64/MoltenVK.framework/MoltenVK	Versions/Current/MoltenVK
+ra-jspi/pkg/apple/Frameworks/MoltenVK.xcframework/macos-arm64_x86_64/MoltenVK.framework/Resources	Versions/Current/Resources
+ra-jspi/pkg/apple/Frameworks/MoltenVK.xcframework/macos-arm64_x86_64/MoltenVK.framework/Versions/Current	A

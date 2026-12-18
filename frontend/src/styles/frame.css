@@ -1,0 +1,217 @@
+/* Игра в рамке на весь экран (GameFrame) */
+
+/* Рамка — в пределах выреза экрана: у игры в рамке свои env(safe-area-inset-*) нулевые,
+   и её кнопки ушли бы под «островок» и полоску «домой» */
+.game-frame {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  /* Игра — в настоящий размер экрана: под масштабом широкого экрана (base.css) она была бы мутной */
+  zoom: calc(1 / var(--zoom));
+  background: #000;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+
+.game-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #000;
+  touch-action: manipulation;
+}
+
+/* Пока игра грузится: мимик по центру чёрного. Не ловит касания — рамка и игра под ним. Рамка сама в масштабе
+   1/--zoom (игра в настоящий размер), мимику возвращаем масштаб страницы, по которому crispSize.js считает клетку */
+.game-frame-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; zoom: var(--zoom); }
+
+/* Вышла новая версия, пока играют (chunkReload.js): тихая строка у нижнего края, кнопка — только по просьбе. Масштаб страницы, как у .game-frame-wait.
+   Вид — общая плашка поверх игры (_mk_plate в rpg-fixes.js): тёплая подложка, край цвета кости, скругление; кнопка — обычная малая (.meta-status-btn.sm) */
+.game-stale { position: absolute; left: 10px; bottom: 10px; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 12px; background: var(--plate); border: 1px solid var(--line-window); border-radius: var(--radius-sm); font-family: var(--font-ui); font-size: var(--fs-xs); color: var(--text); zoom: var(--zoom); }
+
+/* «Играть»: обложка растёт в экран игры и уходит в чёрное (LaunchIntro). Над рамкой игры; масштаб тот же, 1/--zoom:
+   точки слоя — точки экрана, клетки мозаики целые */
+.frame-intro { position: fixed; inset: 0; z-index: 3100; zoom: calc(1 / var(--zoom)); }
+.frame-intro-back { position: absolute; inset: 0; background: #000; }
+.frame-intro-cv { position: absolute; display: block; transform-origin: 0 0; will-change: transform; }
+
+/* Игра после перехода проявляется за 200 мс там, где легла обложка; без перехода рамка как была */
+.game-frame.intro iframe { opacity: 0; }
+/* Пока поверх идёт переход, фон рамки прозрачен: страница вокруг растущей обложки темнеет под слоем за 300 мс, а не
+   пропадает в чёрное в кадр, когда рамка смонтировалась. Когда слой ушёл, фон снова чёрный в той же отрисовке */
+.game-frame.intro.holding { background: transparent; }
+.game-frame.intro.revealed iframe { opacity: 1; transition: opacity var(--t-fast) linear; }
+@media (prefers-reduced-motion: reduce) {
+  .game-frame.intro.revealed iframe { transition: none; }
+}
+
+/* Игра остановилась (GameCrash): окно поверх рамки. Свой масштаб страницы вместо 1/--zoom рамки, как у .game-frame-wait: текст и
+   кнопки читаются при любом размере экрана. Слой почти непрозрачный: красная надпись самого движка под ним не нужна */
+.game-crash {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  zoom: var(--zoom);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(8,7,6,0.94);
+}
+.game-crash-box {
+  width: min(440px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 26px 24px 18px;
+  text-align: center;
+  background: var(--bg-card);
+  border: 1px solid var(--line-window);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.9);
+}
+.game-crash-mark { align-self: center; color: var(--gold); }
+.game-crash-why { margin: 0; color: var(--text); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.game-crash-actions { flex-direction: column; margin-top: 8px; }
+.game-crash-actions button { min-height: var(--btn-h-lg); }
+/* Строка «Скопировано» появляется только после нажатия: пустая она давала лишний зазор над «В библиотеку» */
+.game-crash-note { margin: 0; color: var(--text-dim); font-size: var(--fs-sm); }
+/* Заголовок — пиксельным шрифтом, как названия окон (.modal-section-label) */
+.game-crash-box .confirm-title { font: 600 24px/1.15 var(--font-ui); letter-spacing: 0; }
+.game-crash-leave {
+  align-self: center;
+  padding: 6px 4px;
+  background: none;
+  border: 0;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+@media (hover: hover) { .game-crash-leave:hover { color: var(--gold-light); } }
+.game-crash-leave:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* «Ранее в игре» (RecapPlate): вернулись после перерыва — над загружающейся игрой несколько строк о том, что уже было. Не окно
+   посередине, а лист внизу чёрного экрана, как вступление к новой серии: заголовок пиксельным шрифтом, текст с золотой чертой
+   слева. Масштаб страницы, как у .game-crash; касание где угодно убирает плашку */
+.game-recap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  zoom: var(--zoom);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 24px 20px calc(36px + var(--safe-bottom));
+  background: rgba(8,7,6,0.93);
+  cursor: pointer;
+}
+.game-recap-box { width: min(620px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; cursor: default; }
+.game-recap-title { margin: 0; font: 600 24px/1.15 var(--font-ui); letter-spacing: 0; color: var(--gold); }
+.game-recap-text { margin: 0; padding-left: 14px; border-left: 2px solid var(--gold-dim); color: var(--text); font-size: var(--fs-md); line-height: 1.6; white-space: pre-line; }
+.game-recap-sign { margin-top: -6px; padding-left: 16px; color: var(--text-dim); font-size: var(--fs-2xs); }
+.game-recap-path { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--gold-dim); display: flex; flex-direction: column; gap: 8px; }
+.game-recap-step { display: flex; align-items: center; gap: 12px; min-height: 30px; color: var(--text); font-size: var(--fs-sm); }
+.game-recap-txt { min-width: 0; overflow-wrap: anywhere; }
+.game-recap-txt small { display: block; color: var(--text-dim); font-size: var(--fs-2xs); }
+.game-recap-txt em { font-style: normal; color: var(--gold-light); }
+/* Кадр сцены — по ширине значка записи в «Пути», но 16:10: видно, что это за сцена */
+.game-recap-thumb { width: 64px; height: 40px; flex-shrink: 0; object-fit: cover; border-radius: var(--radius-xs); outline: 1px solid var(--line-window); }
+.covers-hidden .game-recap-thumb { filter: blur(12px); }
+.game-recap-where { margin: 0; color: var(--gold-muted); font-size: var(--fs-sm); }
+.game-recap-where .meta-part { margin-right: 12px; }
+.game-recap-go { align-self: flex-start; min-height: var(--btn-h-lg); padding: 0 28px; }
+/* Своя заметка и клавиши игры — тише пересказа: подпись мелким тусклым, сама заметка — с тонкой чертой, клавиши — рамкой kbd в строку */
+.game-recap-label { display: block; margin-bottom: 4px; color: var(--text-dim); font-size: var(--fs-2xs); }
+.game-recap-note p { margin: 0; padding-left: 14px; border-left: 1px solid var(--hair); color: var(--text); font-size: var(--fs-sm); line-height: 1.5;
+  white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; }
+.game-recap-keys ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--text); font-size: var(--fs-sm); }
+.game-recap-keys li { display: inline-flex; align-items: baseline; gap: 8px; }
+/* «В прошлый раз», лента кадров: плашка по центру и широкая, пять последних шагов «Пути» слева направо по золотой черте. Кадр —
+   не больше 240 точек (так его снимает игра, крупнее мылится), на черте квадратная метка шага; у последнего она ярче и крупнее,
+   под ним «здесь остановились». Заметка и клавиши — в две колонки. Окно «Заметка на следующий раз» (.exit-note) не трогаем */
+.game-recap:not(.exit-note) { align-items: center; padding: 32px 40px calc(32px + var(--safe-bottom)); background: var(--bg-deep); } /* сплошной фон: титул игры под плашкой не должен просвечивать сквозь ленту */
+.game-recap-wait { visibility: hidden; }
+.game-recap:not(.exit-note) .game-recap-box { width: min(1312px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 26px 56px; align-content: start; }
+.game-recap:not(.exit-note) .game-recap-box > :is(.game-recap-title, .game-recap-text, .game-recap-sign, .game-recap-path, .game-recap-where, .game-recap-act) { grid-column: 1 / -1; }
+.game-recap:not(.exit-note) .game-recap-title { font-size: 32px; }
+.game-recap:not(.exit-note) .game-recap-text { max-width: 76ch; padding-left: 20px; font-size: var(--fs-lg); line-height: 1.65; }
+.game-recap:not(.exit-note) .game-recap-sign { margin-top: -18px; padding-left: 22px; font-size: var(--fs-xs); }
+.game-recap-path { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: auto 26px auto; column-gap: 28px; padding: 0; border: 0; }
+.game-recap-step { grid-row: span 3; display: grid; grid-template-rows: subgrid; align-items: end; gap: 0; min-height: 0; font-size: var(--fs-md); line-height: 1.3; }
+.game-recap-thumb { grid-row: 1; width: 100%; max-width: 240px; height: auto; aspect-ratio: 16 / 10; }
+.game-recap-step .path-ic { grid-row: 1; width: 44px; height: 44px; border-radius: var(--radius-xs); background: var(--surface-plate); color: var(--gold-muted); }
+.game-recap-step .path-ic svg { width: 20px; height: 20px; }
+.game-recap-step::before { content: ""; grid-row: 2; grid-column: 1; align-self: center; height: 2px; margin-right: -28px; background: var(--gold-dim); }
+.game-recap-step:last-child::before { margin-right: 0; }
+.game-recap-step::after { content: ""; grid-row: 2; grid-column: 1; align-self: center; justify-self: start; width: 10px; height: 10px; background: var(--gold-dim); }
+.game-recap-step:last-child::after { width: 14px; height: 14px; background: var(--gold); }
+.game-recap-txt { grid-row: 3; align-self: start; }
+.game-recap-txt small { margin-top: 3px; font-size: var(--fs-sm); }
+.game-recap-here { display: block; margin-top: 6px; color: var(--gold); font-size: var(--fs-sm); font-weight: 700; }
+.game-recap:not(.exit-note) .game-recap-label { margin-bottom: 6px; font-size: var(--fs-xs); }
+.game-recap:not(.exit-note) .game-recap-note p { padding-left: 20px; font-size: var(--fs-md); }
+.game-recap:not(.exit-note) .game-recap-keys ul { gap: 8px 24px; font-size: var(--fs-md); }
+.game-recap:not(.exit-note) .game-recap-where { font-size: var(--fs-md); margin-bottom: -10px; }
+.game-recap:not(.exit-note) .game-recap-go { padding: 0 40px; font-size: var(--fs-md); }
+@media (max-height: 900px) {
+  .game-recap:not(.exit-note) .game-recap-box { gap: 20px 48px; width: min(1096px, 100%); }
+  .game-recap-path { column-gap: 24px; }
+  .game-recap-step::before { margin-right: -24px; }
+  .game-recap:not(.exit-note) .game-recap-text { font-size: var(--fs-md); }
+}
+/* «С кем вы были»: лица встреченных в последний заход, под каждым имя. Лицо — кнопка (карточка в игре), рамка золотеет под рукой */
+.game-recap:not(.exit-note) .game-recap-box > .game-recap-people { grid-column: 1 / -1; }
+.game-recap-people ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 18px; }
+.game-recap-face { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; min-height: 44px; padding: 0; border: 0; background: none;
+  color: var(--text-dim); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.game-recap-face .whois-face { width: 52px; height: 52px; }
+.game-recap-face-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .game-recap-face:hover .whois-face { border-color: var(--gold); } .game-recap-face:hover { color: var(--text); } }
+.game-recap-face:focus-visible { outline: none; }
+.game-recap-face:focus-visible .whois-face { outline: 2px solid var(--gold); outline-offset: 2px; }
+.covers-hidden .game-recap-face .whois-face { filter: blur(8px); }
+/* «Продолжить» и рядом тусклая клавиша Enter: на компьютере понятно, что кнопку можно не искать мышью */
+.game-recap-act { display: flex; align-items: center; gap: 14px; align-self: flex-start; }
+.game-recap-act .game-recap-go { align-self: auto; flex: none; }
+.game-recap-enter { color: var(--text-dim); }
+@media (pointer: coarse) { .game-recap-enter { display: none; } }
+/* «Заметка на следующий раз» (ExitNote) — тот же лист внизу, что у «Ранее в игре» */
+.exit-note-hint { margin: -4px 0 0; color: var(--text-dim); font-size: var(--fs-sm); }
+.exit-note-text { width: 100%; min-height: 96px; max-height: 40vh; padding: 10px 12px; resize: vertical; border: 1px solid var(--line-field); border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.3); color: var(--text); font: inherit; font-size: var(--fs-md); line-height: 1.5; }
+.exit-note-text:focus { outline: none; border-color: var(--gold); }
+.exit-note-text::placeholder { color: var(--text-dim); }
+.exit-note-error { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
+.exit-note-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+.exit-note-row .game-recap-go { align-self: auto; }
+.exit-note-skip { min-height: var(--btn-h-lg); padding: 0 4px; border: 0; background: none; color: var(--text-dim); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+@media (hover: hover) { .exit-note-skip:hover { color: var(--gold-light); } }
+.exit-note-skip:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.exit-note .set-toggle { max-width: 360px; }
+@media (max-width: 560px) {
+  .game-recap, .game-recap:not(.exit-note) { align-items: flex-end; padding: 16px 16px calc(20px + var(--safe-bottom)); }
+  .game-recap:not(.exit-note) .game-recap-box { display: flex; flex-direction: column; gap: 16px; }
+  .game-recap:not(.exit-note) .game-recap-title { font-size: 24px; }
+  .game-recap:not(.exit-note) .game-recap-text { padding-left: 14px; font-size: var(--fs-md); line-height: 1.6; }
+  .game-recap:not(.exit-note) .game-recap-sign { margin-top: -8px; padding-left: 16px; }
+  /* Лента листается вбок (открыта на последнем шаге, RecapPlate) */
+  .game-recap-path { flex-shrink: 0; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 136px; grid-template-rows: auto 22px auto;
+    column-gap: 16px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .game-recap-step { scroll-snap-align: start; font-size: var(--fs-sm); }
+  .game-recap-step::before { margin-right: -16px; }
+  .game-recap-step .path-ic { width: 36px; height: 36px; }
+  .game-recap-step .path-ic svg { width: 18px; height: 18px; }
+  .game-recap-txt small { font-size: var(--fs-xs); }
+  .game-recap:not(.exit-note) .game-recap-note p { padding-left: 14px; font-size: var(--fs-sm); }
+  .game-recap:not(.exit-note) .game-recap-keys ul { gap: 6px 18px; font-size: var(--fs-sm); }
+  .game-recap:not(.exit-note) .game-recap-where { margin: 0; font-size: var(--fs-sm); }
+  .game-recap-act { align-self: stretch; }
+  .game-recap-act .game-recap-go { flex: 1; }
+  .game-recap-go { align-self: stretch; }
+  .exit-note-row .game-recap-go { flex: 1 1 100%; }
+}

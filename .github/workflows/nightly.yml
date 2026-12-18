@@ -1,0 +1,68 @@
+name: Nightly flake hunt
+
+# Редкий сбой тестов (доли процента) один прогон на пуше не ловит. Каждую ночь тесты API идут четыре раза
+# параллельно на свежем main; упавший прогон виден в Actions раньше, чем он покраснит чей-то пуш.
+# Это идёт на GitHub, а не у владельца дома: домашняя машина бывает выключена, когда в игры не играют
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+# Токен заданий по умолчанию — только чтение; кому нужно больше, просит у себя (mark-deployable — contents: write)
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API tests, run ${{ matrix.run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Как «Run Tests» в ci.yml: образ Debian, ffmpeg из его зеркала, а не из медленного зеркала Ubuntu у раннеров
+    container: node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4]
+
+    services:
+      redis:
+        image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+
+    steps:
+    - name: Установка ffmpeg и git
+      timeout-minutes: 6
+      run: apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update -q && apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -q --no-install-recommends ffmpeg util-linux git ca-certificates curl xz-utils
+
+    # 7-Zip — тот же архив и sha256, что в образе (Dockerfile): без 7zz тесты копий и сейвов из .7z пропускаются
+    - name: Установка 7-Zip
+      timeout-minutes: 3
+      run: |
+        curl -fsSL --retry 3 -o /tmp/7z.tar.xz https://github.com/ip7z/7zip/releases/download/26.00/7z2600-linux-x64.tar.xz
+        echo "c74dc4a48492cde43f5fec10d53fb2a66f520e4a62a69d630c44cb22c477edc6  /tmp/7z.tar.xz" | sha256sum -c -
+        tar -xJf /tmp/7z.tar.xz -C /usr/local/bin 7zz
+        7zz i > /dev/null
+
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ~/.npm
+        key: npm-${{ hashFiles('api/package-lock.json') }}
+
+    - name: Установка пакетов
+      working-directory: ./api
+      env:
+        ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+      run: npm ci
+
+    # Без повтора: здесь как раз нужно увидеть каждый сбой
+    - name: Тесты API
+      working-directory: ./api
+      env:
+        REDIS_URL: redis://redis:6379
+      run: npm test

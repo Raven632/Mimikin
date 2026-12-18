@@ -1,0 +1,28 @@
+{
+  "name": "rpg-library-api",
+  "version": "8.0.0",
+  "license": "AGPL-3.0-only",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test --test-force-exit --test-concurrency=1 --test-timeout=180000 server.test.js http.test.js ingame.test.js cheats.test.js skipRead.test.js sceneSpoil.test.js scripts/demo-library.test.js src/utils/startedOf.test.js src/utils/foundSaves.test.js src/utils/title.test.js src/utils/titleCover.test.js src/helper/helper.test.js src/services/galleryCodeCg.test.js src/services/drillFrames.test.js src/services/galleryCgMap.test.js src/services/galleryPaScenes.test.js src/services/galleryRelaySwap.test.js src/services/galleryClipSwap.test.js src/services/galleryClips.test.js src/services/speed1.test.js src/services/speed2.test.js src/services/galleryMemo.test.js src/services/galleryBuildProc.test.js src/services/galleryRound3.test.js src/services/galleryImageKinds.test.js src/services/galleryClient.test.js src/services/spineRuntime.test.js src/services/live2dRuntime.test.js src/services/rigLibs.test.js src/rig/live2dFrame.test.js src/services/mapFloor.test.js src/services/gallerySprites.test.js src/routes/ghosts.test.js src/routes/presence.test.js src/routes/invites.test.js src/routes/togetherHost.test.js src/utils/blockedTags.test.js src/utils/tags.test.js src/utils/tagCats.test.js src/utils/sessions.test.js src/services/seedbox.test.js src/services/seedbox.drop.test.js src/services/relay.test.js src/services/brokenFrames.test.js src/services/watchdog.test.js src/utils/sitePace.health.test.js src/utils/rgssGame.test.js src/rgss/core.test.js src/rgssLibrary.test.js src/routes/rgssPlay.test.js src/routes/rgssLazy.test.js src/rgss/player/saveSync.test.mjs src/rgss/player/rgssPlayer.test.mjs src/rgss/player/lazyFs.test.mjs",
+    "test:coverage": "node --test --test-force-exit --test-concurrency=1 --test-timeout=180000 --experimental-test-coverage server.test.js http.test.js ingame.test.js cheats.test.js src/utils/foundSaves.test.js src/utils/title.test.js src/utils/titleCover.test.js src/helper/helper.test.js src/services/galleryCodeCg.test.js src/services/drillFrames.test.js src/services/galleryCgMap.test.js src/services/galleryPaScenes.test.js src/services/galleryRelaySwap.test.js src/services/galleryClipSwap.test.js src/services/galleryClips.test.js src/services/speed1.test.js src/services/speed2.test.js src/services/galleryMemo.test.js src/services/galleryBuildProc.test.js src/services/galleryRound3.test.js src/services/galleryImageKinds.test.js src/services/galleryClient.test.js src/services/spineRuntime.test.js src/services/live2dRuntime.test.js src/services/rigLibs.test.js src/rig/live2dFrame.test.js src/services/mapFloor.test.js src/services/gallerySprites.test.js src/utils/rgssGame.test.js src/rgss/core.test.js src/rgssLibrary.test.js src/routes/rgssPlay.test.js src/routes/rgssLazy.test.js src/rgss/player/saveSync.test.mjs src/rgss/player/rgssPlayer.test.mjs src/rgss/player/lazyFs.test.mjs"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "compression": "^1.8.1",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^17.3.1",
+    "express": "^4.18.2",
+    "express-rate-limit": "^8.3.2",
+    "helmet": "^8.1.0",
+    "lz-string": "^1.5.0",
+    "multer": "^2.5.0",
+    "onnxruntime-node": "1.21.0",
+    "redis": "^4.6.10",
+    "socket.io": "^4.8.3",
+    "sqlite": "^5.1.1",
+    "sqlite3": "^6.0.1",
+    "ssh2": "^1.16.0"
+  }
+}

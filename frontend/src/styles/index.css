@@ -1,0 +1,30 @@
+/* Стили Mimikin по частям. Порядок важен: при равном весе селекторов позднее правило главнее */
+@import './base.css';
+@import './controls.css';
+@import './header.css';
+@import './toolbar.css';
+@import './transfer.css';
+@import './library.css';
+@import './windows.css';
+@import './game.css';
+@import './stats.css';
+@import './catalog.css';
+@import './gallery.css';
+@import './film.css';
+@import './sites.css';
+@import './feed.css';
+@import './shots.css';
+@import './pictures.css';
+@import './saves.css';
+@import './auth.css';
+@import './frame.css';
+@import './whois.css';
+@import './ask.css';
+@import './together.css';
+@import './invites.css';
+@import './friendmail.css';
+@import './backup.css';
+@import './motion.css';
+@import './blur.css';
+/* Последним: отклик кнопок (нажатие, «занята», «готово») главнее правил компонентов с тем же весом */
+@import './press.css';

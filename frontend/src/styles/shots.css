@@ -1,0 +1,408 @@
+/* Вкладка «Моменты» в окне игры (ShotsPanel): три полки вкладками — «Мои моменты», «Перемотка», «Сейвы игры». Кадры целиком (4:3, без обрезки)
+   на чёрном, подписи под кадром: на самой картинке ничего нет */
+
+.shots-wait { color: var(--text-dim); font-size: var(--fs-sm); }
+
+/* Полки: квадратные сегменты, как «Вид» в библиотеке; справа — счётчик и «Выбрать» (или «Выбрано 3», или «Вернуть») */
+.shots-shelfbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 10px; }
+/* Крестик окна (fixed, 44 px справа сверху) заходит на правый край строки, когда её прокрутили к верху: оставляем ему место,
+   чтобы «Отмена» и «Вернуть» не оказались под ним (на телефоне крестика на строке нет — там отдельная полоса) */
+@media (min-width: 641px) { .shots-shelfbar { padding-right: 52px; } }
+.shots-seg { display: inline-flex; border: 1px solid var(--line-chip); border-radius: var(--radius-sm); overflow: hidden; }
+.shots-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; background: none; border: 0;
+  color: var(--text-dim); font: 600 var(--fs-sm) var(--font-ui); white-space: nowrap; cursor: pointer; }
+.shots-seg button + button { border-left: 1px solid var(--line-chip); }
+.shots-seg button.on { background: var(--gold-fill); color: var(--gold-light); }
+.shots-seg button svg { width: 16px; height: 16px; }
+.shots-seg .n { font-weight: 500; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.shots-seg .on .n { color: var(--gold); }
+.shots-seg button:focus-visible { outline: 2px solid var(--gold); outline-offset: -3px; }
+@media (hover: hover) { .shots-seg button:not(.on):hover { color: var(--text); } }
+.shots-seg .sw-short { display: none; }
+.shots-tools { margin-left: auto; display: flex; align-items: center; gap: 10px 14px; }
+.shots-meter { display: inline-flex; align-items: center; gap: 10px; color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shots-meter b { color: var(--text); font-weight: 600; }
+.shots-meter-cells { display: inline-grid; grid-template-columns: repeat(20, 4px); gap: 2px; }
+.shots-meter-cells i { width: 4px; height: 8px; background: var(--veil-2); }
+.shots-meter-cells i.f { background: var(--gold); }
+.shots-meter-cells i.h { background: var(--gold-dim); }
+/* С 90% лимита клетки теплеют: пора убрать лишнее */
+.shots-meter.near .shots-meter-cells i.f { background: var(--danger); }
+.shots-meter.near .shots-meter-cells i.h { background: var(--danger-line); }
+.shots-sel-n { color: var(--gold-light); font: 600 var(--fs-md) var(--font-ui); white-space: nowrap; }
+.shots-danger, .shots-plain { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: var(--radius-sm);
+  font: 600 var(--fs-sm) var(--font-ui); cursor: pointer; white-space: nowrap; }
+.shots-danger { border: 1px solid var(--danger-line); background: var(--danger-fill); color: var(--danger); }
+.shots-danger svg { width: 16px; height: 16px; }
+.shots-danger:disabled { opacity: 0.45; cursor: default; }
+.shots-plain { border: 1px solid var(--line-chip); background: var(--plate); color: var(--text); }
+.shots-danger:focus-visible, .shots-plain:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.shots-select svg { width: 16px; height: 16px; }
+/* «Убрано 3 момента — Вернуть»: на месте счётчика, пока не закрыли или не выбрали заново; золотая черта слева, без тени */
+.shots-undo { display: flex; align-items: center; gap: 14px; padding: 0 4px 0 14px; min-height: 44px; border: 1px solid var(--line-window); border-left: 3px solid var(--gold);
+  border-radius: var(--radius-sm); background: var(--bg-mid); }
+.shots-undo-t { font: 600 var(--fs-sm) var(--font-ui); color: var(--text); white-space: nowrap; }
+.shots-undo-t small { display: block; color: var(--text-dim); font: 400 var(--fs-2xs) var(--font-ui); }
+.shots-undo .save-btn { min-height: 34px; padding: 0 16px; }
+.shots-act-sq { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0; border: 1px solid var(--line-chip); border-radius: var(--radius-sm); background: var(--plate); color: var(--text); cursor: pointer; }
+.shots-act-sq svg { width: 16px; height: 16px; }
+.shots-act-sq:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .shots-act-sq:hover { color: var(--gold-light); } }
+
+.shots-note { margin: 0 0 14px; color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.45; }
+
+/* Кадры по дням */
+.shots-day { margin-bottom: 20px; }
+.shots-day-head { display: flex; align-items: baseline; gap: 10px; margin: 4px 0 10px; }
+.shots-day-head h4 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.shots-day-head span { font-size: var(--fs-xs); color: var(--text-dim); }
+.shots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px 14px; }
+.shots-item { position: relative; min-width: 0; }
+.shots-card { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-xs); overflow: hidden; background: var(--bg-deep);
+  cursor: pointer; outline: 1px solid var(--hair); outline-offset: -1px; }
+.shots-card img, .shots-card .shots-ph { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
+.shots-ph { background: var(--bg-card); }
+.shots-item.on .shots-card { outline: 2px solid var(--gold); outline-offset: -2px; }
+/* Подпись под кадром: своя подпись — строкой, место и время — мелко; без подписи — место. По наведению на неё ложатся действия */
+.shots-cap { display: flex; gap: 8px; align-items: flex-start; min-height: 46px; padding: 7px 1px 0; }
+.shots-cap-txt { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.shots-cap-name { font: 500 var(--fs-sm)/1.3 var(--font-ui); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shots-cap-name.plain { font-weight: 400; }
+.shots-cap small { display: block; color: var(--text-dim); font-size: var(--fs-2xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Флажок выбора — свой: золотой квадрат с галочкой-значком, не флажок браузера */
+.shots-chk { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; border: 1px solid var(--gold-dim); border-radius: var(--radius-xs); color: var(--bg-deep); }
+.shots-chk svg { width: 14px; height: 14px; stroke-width: 3; visibility: hidden; }
+.shots-item.on .shots-chk { background: var(--gold); border-color: var(--gold); }
+.shots-item.on .shots-chk svg { visibility: visible; }
+.shots-act { display: flex; gap: 6px; align-items: flex-start; }
+.shots-act .save-btn { min-height: 34px; padding: 0 12px; font-size: var(--fs-xs); }
+@media (hover: hover) {
+  .shots-card:hover { outline: 2px solid var(--gold-line-strong); outline-offset: -2px; }
+  .shots-item .shots-act { position: absolute; left: 0; right: 0; top: auto; opacity: 0; pointer-events: none; }
+  .shots-item:hover .shots-act, .shots-item:focus-within .shots-act { opacity: 1; pointer-events: auto; }
+  .shots-item:hover > .shots-act ~ .shots-cap, .shots-item:focus-within > .shots-act ~ .shots-cap { visibility: hidden; }
+}
+/* На сенсорном экране действий под кадром нет: нажатие открывает кадр крупно, и они там */
+@media (hover: none) { .shots-act { display: none; } }
+.shots-card:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.shots-stats { margin-top: 5px; }
+
+/* «Кадры» внизу «Моих»: свёрнутая полка снимков без состояния */
+.shots-frames { margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--gold-fill); }
+.shots-frames-head { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 4px 0 0; background: none; border: 0; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.shots-frames-head svg { width: 14px; height: 14px; color: var(--gold); transition: transform var(--t-fast); }
+.shots-frames-head[aria-expanded="true"] svg { transform: rotate(90deg); }
+.shots-frames-head b { font-weight: 600; }
+.shots-frames-head span { color: var(--text-dim); font-size: var(--fs-xs); }
+.shots-frames-head:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* Перемотка: ряды по прохождениям, время слева направо; справа черта конца ряда («вышли» или «сейчас») */
+.shots-run { margin-bottom: 22px; }
+.shots-tl { display: flex; gap: 10px; align-items: flex-start; }
+.shots-tl-more { flex: 0 0 64px; aspect-ratio: 4 / 3; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; border: 1px dashed var(--line-chip);
+  border-radius: var(--radius-xs); background: none; color: var(--gold); font: inherit; font-size: var(--fs-2xs); line-height: 1.2; text-align: center; cursor: pointer; }
+.shots-tl-more svg { width: 14px; height: 14px; }
+.shots-tl-more b { display: block; font-weight: 500; font-variant-numeric: tabular-nums; }
+.shots-tl-more:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.shots-tl-tiles { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); gap: 12px 10px; }
+.shots-rw { align-self: start; display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; text-align: left; font: inherit; }
+.shots-rw-pic { display: block; border-radius: var(--radius-xs); overflow: hidden; background: var(--bg-deep); outline: 1px solid var(--hair); outline-offset: -1px; }
+.shots-rw-pic img, .shots-rw-pic .shots-ph { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
+.shots-rw.on .shots-rw-pic { outline: 2px solid var(--gold); outline-offset: -2px; }
+.shots-rw:focus-visible .shots-rw-pic { outline: 2px solid var(--gold); outline-offset: -2px; }
+@media (hover: hover) { .shots-rw:hover .shots-rw-pic { outline: 2px solid var(--gold-line-strong); outline-offset: -2px; } .shots-rw.on:hover .shots-rw-pic { outline-color: var(--gold); } }
+.shots-rw-cap { display: flex; gap: 8px; align-items: flex-start; padding: 7px 1px 0; }
+.shots-rw-why { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-xs); background: var(--gold-fill); color: var(--gold-light); }
+.shots-rw-why svg { width: 14px; height: 14px; }
+.shots-rw-txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.shots-rw-name { font: 500 var(--fs-sm)/1.3 var(--font-ui); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shots-rw small { display: block; color: var(--text-dim); font-size: var(--fs-2xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shots-tl-end { flex: 0 0 auto; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 2px; color: var(--gold); font: 600 var(--fs-2xs) var(--font-ui); }
+.shots-tl-end i { flex: 1; width: 2px; background: var(--gold); max-height: 90px; }
+.shots-tl-end.ended { color: var(--text-dim); }
+.shots-tl-end.ended i { background: var(--text-dim); }
+/* Что за точка — строкой под рядом: золотая черта слева и лёгкая подложка, действия справа */
+.shots-detail { display: flex; align-items: center; gap: 10px 12px; margin-top: 12px; padding: 8px 8px 8px 14px; border-left: 2px solid var(--gold); background: var(--gold-wash); }
+.shots-detail-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: var(--fs-sm); }
+.shots-detail-text b { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text); }
+.shots-detail-text b svg { width: 15px; height: 15px; color: var(--gold); }
+.shots-detail-text small { color: var(--text-dim); font-size: var(--fs-xs); }
+.shots-detail .save-btn, .shots-detail .meta-status-btn { flex: none; }
+.shots-pin-note { cursor: default; pointer-events: none; }
+
+/* Клавиша H: превью моментов и пути, кадр целиком (портал в body — класс ему ставит сам ShotsPanel), как в галерее */
+.covers-hidden .shots-card img, .covers-hidden .shots-rw-pic img, .covers-hidden .path-thumb, .shots-view.covers-hidden img, .shots-view.covers-hidden .shots-view-strip img {
+  filter: blur(18px) brightness(0.55) saturate(0.7);
+}
+
+/* Кадр целиком: подпись и действия — полосой снизу; на телефоне — страницей (ниже) */
+.gallery-view.shots-view { align-items: flex-start; }
+.gallery-view.shots-view > img { max-height: calc(100% - 130px); }
+.shots-view-top, .shots-view-strip { display: none; }
+.shots-view-bar {
+  position: absolute; left: 50%; bottom: calc(14px + var(--safe-bottom)); transform: translateX(-50%); width: min(960px, calc(100% - 24px));
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 14px; border-radius: var(--radius-sm);
+  background: var(--plate); border: 1px solid var(--line-window);
+}
+.shots-view-cap { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.shots-view-cap b { color: var(--text); font-weight: 600; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shots-view-cap small { color: var(--text-dim); font-size: var(--fs-xs); }
+.shots-view-input { font: inherit; font-size: var(--fs-sm); color: var(--text); background: var(--veil); border: 1px solid var(--gold-dim); border-radius: var(--radius-sm); padding: 5px 8px; }
+.shots-view-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.shots-view-actions a { text-decoration: none; }
+.shots-view-actions svg { width: 14px; height: 14px; }
+
+/* Телефон: полки «Мои / Перемотка / Сейвы игры» на всю ширину, два кадра в ряд; нажатие на кадр — страница «‹ Мои моменты, 1 из 143»:
+   кадр во всю ширину, подпись, лента кадров дня, «Играть отсюда» и рядом «Подписать» / «Убрать». Все цели — от 44 px */
+@media (max-width: 640px) {
+  /* Сверху — такой же отступ, как снизу: иначе рамка переключателя прилипает к черте полосы вкладок окна */
+  .shots-shelfbar { gap: 12px; margin-top: 10px; }
+  .shots-seg { display: flex; width: 100%; }
+  .shots-seg button { flex: 1 1 0; min-height: 44px; padding: 0 6px; gap: 6px; }
+  .shots-seg button svg { display: none; }
+  .shots-seg .sw-mine.sw-full { display: none; }
+  .shots-seg .sw-mine.sw-short { display: inline; }
+  .shots-tools { margin-left: 0; width: 100%; justify-content: space-between; }
+  .shots-select, .shots-danger, .shots-plain { min-height: 44px; }
+  .shots-undo { width: 100%; }
+  .shots-undo .save-btn { margin-left: auto; min-height: 40px; }
+  .shots-undo-t { white-space: normal; }
+  .shots-act-sq { width: 44px; height: 44px; }
+  .shots-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .shots-tl-more { flex-basis: 52px; }
+  .shots-tl-tiles { gap: 10px 8px; }
+  .shots-rw-why { width: 18px; height: 18px; }
+  .shots-rw-why svg { width: 12px; height: 12px; }
+  /* Название — до двух строк без разрыва слов по буквам («услови/я»); время — одной строкой */
+  .shots-rw-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: normal; hyphens: none; }
+  .shots-detail { flex-wrap: wrap; }
+  .shots-detail-text { flex-basis: 100%; }
+  .shots-detail .save-btn, .shots-detail .meta-status-btn { flex: 1 1 0; min-height: 44px; justify-content: center; }
+  .shots .save-btn, .shots .meta-status-btn, .shots-view .meta-status-btn { min-height: 44px; }
+  .shots-frames-head { min-height: 44px; }
+
+  .shots-view { display: flex; flex-direction: column; align-items: stretch; padding-top: var(--safe-top); background: var(--bg-deep); }
+  .shots-view-top { display: flex; align-items: center; gap: 10px; flex: none; padding: 8px 12px; border-bottom: 1px solid var(--hair); }
+  .shots-view-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; background: none; border: 0; color: var(--gold-light); font: 600 var(--fs-md) var(--font-ui); }
+  .shots-view-back svg { width: 16px; height: 16px; }
+  .shots-view-pos { margin-left: auto; color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+  .shots-view .lightbox-close, .shots-view .lightbox-nav { display: none; }
+  .gallery-view.shots-view > img { flex: none; width: 100%; height: auto; max-height: 56%; object-fit: contain; background: var(--bg-deep); }
+  .shots-view-bar { position: static; transform: none; flex: 1; min-height: 0; width: auto; overflow-y: auto; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 14px; padding: 14px 16px calc(14px + var(--safe-bottom)); border: 0; background: none; }
+  .shots-view-cap { flex: none; }
+  .shots-view-cap b { font-size: var(--fs-lg); white-space: normal; }
+  .shots-view-cap small { font-size: var(--fs-sm); }
+  .shots-view-strip { display: block; margin-top: auto; }
+  .shots-view-strip > span { display: block; margin-bottom: 6px; color: var(--text-dim); font: 600 var(--fs-xs) var(--font-ui); }
+  .shots-view-strip small { font-weight: 400; margin-left: 4px; }
+  .shots-view-strip > div { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+  .shots-view-strip button { flex: 0 0 84px; padding: 0; border: 0; border-radius: var(--radius-xs); background: var(--bg-deep); outline: 1px solid var(--hair); outline-offset: -1px; }
+  .shots-view-strip button.on { outline: 2px solid var(--gold); outline-offset: -2px; }
+  .gallery-view.shots-view .shots-view-strip img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; max-height: none; object-fit: contain; }
+  .shots-view-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .shots-view-actions .shots-view-play { grid-column: 1 / -1; min-height: 48px; justify-content: center; font-size: var(--fs-md); }
+  .shots-view-actions .meta-status-btn { justify-content: center; }
+}
+/* Телефон лёжа: высоты мало — страница кадра в две колонки (кадр слева во всю высоту, подпись и действия справа): полоса не лежит на картинке */
+@media (max-height: 520px) and (pointer: coarse) {
+  .gallery-view.shots-view { flex-direction: row; align-items: stretch; }
+  .gallery-view.shots-view > img { flex: 1 1 0; min-width: 0; width: auto; height: 100%; max-height: none; }
+  .shots-view-bar { position: static; transform: none; flex: 0 0 38%; width: auto; overflow-y: auto; flex-direction: column; align-items: stretch; flex-wrap: nowrap;
+    padding: 60px 16px calc(12px + var(--safe-bottom)); border: 0; border-left: 1px solid var(--hair); border-radius: 0; background: var(--bg-deep); }
+  .shots-view-cap { flex: none; }
+  .shots-view .lightbox-nav.next { right: calc(38% + 8px); }
+  .shots-view-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .shots-view-actions .shots-view-play { grid-column: 1 / -1; min-height: 44px; justify-content: center; }
+  .shots-view-actions .meta-status-btn { justify-content: center; min-height: 44px; }
+  .shots-seg .sw-mine.sw-full { display: none; }
+  .shots-seg .sw-mine.sw-short { display: inline; }
+  .shots-seg .sw-saves.sw-full { display: none; }
+  .shots-seg .sw-saves.sw-short { display: inline; }
+  .shots-seg button { min-height: 44px; }
+  .shots-tools { flex-wrap: nowrap; }
+}
+
+/* Вкладка «Путь» (PathPanel): лента по дням — шаги с точкой на линии, сцены с кадром */
+.path-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-bottom: 16px; }
+.path-stats { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--text-dim); font-size: var(--fs-sm); }
+.path-stats b { color: var(--text); font-weight: 600; margin-right: 4px; }
+.path-chips { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
+/* Переключатель прохождений — тоже выбор, поэтому круглый, как чипы ниже («какие записи»): один вид у всех выборов окна */
+.path-runs { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.path-run { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 32px; padding: 5px 16px; background: none; border: 1px solid var(--line-chip); border-radius: var(--radius-pill); color: var(--text-dim); font: 500 var(--fs-xs) var(--font-ui); white-space: nowrap; cursor: pointer; }
+.path-run small { font-size: var(--fs-2xs); color: var(--text-dim); }
+.path-run[aria-pressed="true"] { color: var(--gold-light); border-color: var(--gold); background: var(--gold-fill); }
+.path-run[aria-pressed="true"] small { color: var(--gold-muted); }
+.path-run:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .path-run:hover { color: var(--text); } .path-run[aria-pressed="true"]:hover { color: var(--gold-light); } }
+.path-run-empty { margin: 4px 0 18px; font-size: var(--fs-sm); color: var(--text-dim); }
+.path-more { margin: 0 0 14px 10px; }
+/* Разрыв на линии времени: ромб на линии, золотая строка и черта до времени. position: relative — иначе ромб (top: 50%) встал бы вверху */
+.path-break { position: relative; display: flex; align-items: center; gap: 12px; min-height: 28px; color: var(--gold-light); font-size: var(--fs-sm); font-weight: 600; }
+.path-break::before { content: ''; position: absolute; left: -28px; top: 50%; width: 9px; height: 9px; background: var(--gold); transform: translateY(-50%) rotate(45deg); }
+.path-break i { flex: 1; border-top: 1px solid var(--hair); }
+.path-break small { color: var(--text-dim); font-weight: 400; font-size: var(--fs-xs); }
+.path-break span small { margin-left: 8px; }
+.path-break.quiet { color: var(--text-dim); font-weight: 500; }
+.path-break.quiet::before { background: var(--gold-muted); }
+.path-again { color: var(--gold-muted); }
+.path-day { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 8px; }
+.path-day h4 { margin: 0; font-size: var(--fs-sm); color: var(--text); font-weight: 600; }
+.path-day span { color: var(--text-dim); font-size: var(--fs-xs); }
+.path-line { list-style: none; margin: 0 0 18px 10px; padding: 0 0 0 22px; border-left: 1px solid var(--hair); display: flex; flex-direction: column; gap: 10px; }
+.path-step { position: relative; display: flex; gap: 12px; align-items: center; min-height: 28px; }
+.path-step::before {
+  content: ''; position: absolute; left: -27px; top: 50%; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--bg-deep); border: 1px solid var(--gold-muted); transform: translateY(-50%);
+}
+/* Не просто .scene: это имя занимает плеер сцены (gallery.css) — чёрный фон на всю строку и z-index 2700 */
+.path-step.path-scene::before { background: var(--gold); border-color: var(--gold); }
+/* Концовка: золотая строка — рамка вокруг значка и золотое название; кадр с золотой чертой слева */
+.path-step.ending::before { background: var(--gold); border-color: var(--gold-light); width: 11px; height: 11px; left: -28px; }
+.path-step.ending .path-ic { background: var(--gold-dim); color: var(--gold-light); }
+.path-step.ending .path-txt b { color: var(--gold-light); font-weight: 600; }
+.path-step.ending .path-thumb { outline-color: var(--gold-dim); }
+/* «Отметить пройденной?» над путём: одна строка с двумя кнопками, без рамки-карточки */
+.path-ask { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 14px; padding: 0 0 12px 10px; border-bottom: 1px solid var(--gold-fill); font-size: var(--fs-sm); color: var(--text); }
+.path-ask span { margin-right: auto; }
+.path-ic { width: 26px; height: 26px; flex-shrink: 0; border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; background: var(--gold-fill); color: var(--gold-light); }
+.path-ic svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.path-txt { min-width: 0; font-size: var(--fs-sm); color: var(--text); line-height: 1.35; overflow-wrap: anywhere; }
+.path-txt small { display: block; color: var(--text-dim); font-size: var(--fs-xs); }
+/* Название концовки целиком в одной строке: длинное обрезается многоточием, полное — в подсказке */
+.path-step.ending .path-txt b { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.path-txt em { font-style: normal; color: var(--gold-light); }
+.path-thumb { width: 150px; aspect-ratio: 4 / 3; object-fit: cover; flex-shrink: 0; border-radius: var(--radius-sm); outline: 1px solid var(--hair); background: var(--bg-deep); }
+.path-play {
+  margin-left: auto; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: var(--radius-pill);
+  border: 1px solid var(--line-chip); background: none; color: var(--gold-light); font: inherit; font-size: var(--fs-2xs); font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.path-play svg { width: 10px; height: 10px; }
+.path-play:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .path-play:hover { background: var(--gold-fill); border-color: var(--gold); } }
+@media (max-width: 640px) {
+  /* Фильтры в одну строку, лишнее прокручивается: один чип на второй строке выглядел потерянным */
+  .path-chips { margin-left: 0; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .path-chips::-webkit-scrollbar { display: none; }
+  .path-chips .chip { flex-shrink: 0; }
+  /* Переключатель прохождений — одной строкой, лишнее листается вбок; цель касания не меньше 44 px */
+  .path-runs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .path-runs::-webkit-scrollbar { display: none; }
+  .path-run { flex-shrink: 0; }
+  .path-break { flex-wrap: wrap; }
+  .path-break::before { left: -25px; }
+  .path-break i { display: none; }
+  .path-break small { flex-basis: 100%; }
+  .path-break span small { flex-basis: auto; }
+  .path-thumb { width: 96px; }
+  /* Кадр остаётся рядом с текстом; на отдельную строку уходит только «Играть отсюда» */
+  .path-step { flex-wrap: wrap; }
+  .path-txt { flex: 1 1 100px; }
+}
+
+/* «Ещё не видели» справа от пути: сколько сцен комнаты воспоминаний открыто; закрытые — без картинок */
+.path-cols { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 22px; align-items: start; }
+.path-room {
+  position: sticky; top: 0; border: 1px solid var(--line-window); border-radius: var(--radius-sm); padding: 14px;
+  box-shadow: inset 2px 0 var(--gold);
+}
+.path-room h4 { margin: 0 0 4px; color: var(--gold-light); font-size: var(--fs-sm); }
+.path-room p { margin: 0 0 10px; color: var(--text-dim); font-size: var(--fs-xs); line-height: 1.45; }
+.path-room small { display: block; margin-top: 8px; color: var(--text-dim); font-size: var(--fs-2xs); }
+.path-room-bar { height: 6px; border-radius: 3px; background: var(--veil); overflow: hidden; margin-bottom: 12px; }
+.path-room-bar i { display: block; height: 100%; background: var(--gold); }
+.path-room-tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.path-room-tiles span {
+  aspect-ratio: 1; border-radius: var(--radius-xs); display: flex; align-items: center; justify-content: center; font-size: var(--fs-2xs);
+  background: repeating-linear-gradient(135deg, var(--bg-mid) 0 6px, var(--bg-card) 6px 12px); border: 1px solid var(--hair); color: var(--text-dim);
+}
+.path-room-tiles span.open { background: var(--gold-fill); border-color: var(--gold-line-strong); color: var(--gold-light); }
+@media (max-width: 860px) {
+  .path-cols { grid-template-columns: 1fr; }
+  .path-room { position: static; order: -1; }
+}
+.shots-pin-note { cursor: default; pointer-events: none; }
+
+/* ───────── «Выборы»: карта-дерево (ChoicesPanel.jsx). Ствол — та же золотая черта, что у «Пути»; вопрос — точка на нём, место — ромб;
+   ответы — ветви: сплошная линия с галочкой — выбирали, пунктир — ещё нет. Линии и наконечники — границы, не символы ───────── */
+.br-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-bottom: 8px; }
+.br-prog { flex: 1 1 320px; min-width: 0; }
+.br-prog p { margin: 0 0 7px; font-size: var(--fs-sm); color: var(--text-dim); }
+.br-prog .path-room-bar { margin-bottom: 0; }
+.br-only { flex: 0 0 auto; gap: 12px; }
+.br-only .set-label { font-size: var(--fs-sm); color: var(--text-dim); }
+.br-only:has(input:checked) .set-label { color: var(--text); }
+.br-none { margin: 18px 0; font-size: var(--fs-sm); color: var(--text-dim); }
+
+.br, .br-qs, .br-ans { list-style: none; padding: 0; }
+.br { margin: 10px 0 18px 10px; padding-left: 22px; border-left: 1px solid var(--hair); }
+.br-qs { margin: 0; }
+.br-place { position: relative; margin: 22px 0 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.br-group:first-child > .br-place { margin-top: 4px; }
+.br-place::before { content: ''; position: absolute; left: -28px; top: 50%; width: 9px; height: 9px; background: var(--gold); transform: translateY(-50%) rotate(45deg); }
+
+.br-q { position: relative; display: grid; grid-template-columns: minmax(270px, 41%) minmax(0, 1fr); align-items: center; padding: 12px 0; }
+.br-q::before { content: ''; position: absolute; left: -27px; top: 50%; width: 9px; height: 9px; border-radius: 50%; background: var(--bg-deep); border: 1px solid var(--gold-muted); transform: translateY(-50%); }
+.br-q.done::before { background: var(--gold); border-color: var(--gold); }
+.br-qc { position: relative; align-self: center; min-width: 0; padding-right: 34px; }
+/* Линия от вопроса к скобке ветвей */
+.br-qc::after { content: ''; position: absolute; right: 0; top: 50%; width: 34px; border-top: 1px solid var(--hair); }
+.br-qt { font-size: var(--fs-md); line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+.br-qm { margin-top: 3px; font-size: var(--fs-xs); line-height: 1.4; color: var(--text-dim); }
+.br-play { margin: 9px 0 0; }
+.br-play:disabled { border-style: dashed; border-color: var(--line-field); color: var(--text-dim); cursor: default; }
+@media (hover: hover) { .br-play:disabled:hover { background: none; border-color: var(--line-field); } }
+@media (pointer: coarse) { .path-run { min-height: 44px; } }
+@media (pointer: coarse) { .br-play { min-height: 44px; padding: 4px 16px; font-size: var(--fs-xs); } .br-play svg { width: 12px; height: 12px; } }
+.br-note { margin: 7px 0 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--text-dim); }
+
+.br-ans { align-self: center; margin: 0; padding-left: 44px; }
+.br-a { position: relative; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 3px 0; font-size: var(--fs-sm); line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
+/* Скобка: вертикальный отрезок на каждый ответ (у первого — от середины, у последнего — до середины) */
+.br-a::before { content: ''; position: absolute; left: -44px; top: 0; bottom: 0; border-left: 1px solid var(--hair); }
+.br-a:first-child::before { top: 50%; }
+.br-a:last-child::before { bottom: 50%; }
+.br-a:only-child::before { display: none; }
+.br-ln { position: absolute; left: -44px; top: 50%; width: 38px; border-top: 1px solid var(--gold); }
+.br-ln::after { content: ''; position: absolute; right: -1px; top: -4px; width: 7px; height: 7px; border-top: 1px solid var(--gold); border-right: 1px solid var(--gold); transform: rotate(45deg); }
+.br-a.fresh .br-ln { border-top: 1px dashed var(--text-dim); }
+.br-a.fresh .br-ln::after { border-color: var(--text-dim); }
+.br-a.fresh, .br-a.plain, .br-a.unknown { padding-left: 21px; }
+.br-a.unknown { color: var(--text-dim); }
+.br-a.unknown .br-ln, .br-a.plain .br-ln { border-top: 1px dotted rgba(232, 223, 200, 0.3); }
+.br-a.unknown .br-ln::after, .br-a.plain .br-ln::after { border-color: rgba(232, 223, 200, 0.3); }
+.br-a svg { flex-shrink: 0; width: 13px; height: 13px; color: var(--gold); }
+.br-a.tried { color: var(--gold-light); }
+/* Есть «сейчас» — в золото выделен только ответ текущего прохождения, остальные пробованные обычным цветом (галочка остаётся золотой) */
+.br-q.has-now .br-a.tried:not(.now) { color: var(--text); }
+.br-a.now { color: var(--gold-light); font-weight: 600; }
+.br-runs { margin-left: 8px; font-size: var(--fs-2xs); color: var(--text-dim); white-space: nowrap; }
+.br-a.now .br-runs { color: var(--gold); font-weight: 400; }
+/* Имена друзей у ответа: тихой строкой справа, не громче самого ответа */
+.br-who { font-weight: 400; margin-left: auto; padding-left: 12px; display: inline-flex; gap: 4px; align-items: center; font-size: var(--fs-2xs); color: var(--gold-muted); white-space: nowrap; }
+.br-a .br-who svg { width: 11px; height: 11px; color: inherit; }
+.br-a i { font-style: normal; font-variant-numeric: tabular-nums; font-size: var(--fs-xs); color: var(--gold-muted); }
+.br-a em { font-style: normal; padding: 1px 7px; border: 1px dashed var(--line-field); border-radius: var(--radius-xs); font-size: var(--fs-2xs); color: var(--text-dim); }
+
+/* Телефон: ответы столбиком под вопросом, скобка слева, кнопка на всю ширину; цели нажатия не меньше 44 px */
+@media (max-width: 640px) {
+  .br { margin-left: 6px; padding-left: 20px; }
+  .br-place::before { left: -25px; }
+  .br-q::before { left: -24px; top: 18px; transform: none; }
+  .br-q { grid-template-columns: minmax(0, 1fr); align-items: start; padding: 12px 0 14px; }
+  .br-qc { display: contents; }
+  .br-qc::after { display: none; }
+  .br-qt { order: 1; }
+  .br-qm { order: 2; }
+  .br-ans { order: 3; align-self: start; margin: 8px 0 0 8px; padding-left: 30px; }
+  .br-play { order: 4; justify-content: center; width: 100%; margin-top: 8px; }
+  .br-note { order: 5; }
+  .br-a { min-height: 44px; flex-wrap: wrap; }
+  .br-runs { flex-basis: 100%; margin: -8px 0 4px 21px; }
+  .br-who { flex-basis: 100%; margin: -4px 0 4px 21px; padding-left: 0; }
+  .br-a::before { left: -30px; }
+  .br-a:first-child::before { top: -8px; }
+  .br-a:only-child::before { display: block; top: -8px; bottom: 50%; }
+  .br-ln { left: -30px; width: 24px; }
+  .br-only { width: 100%; justify-content: space-between; min-height: 44px; }
+}

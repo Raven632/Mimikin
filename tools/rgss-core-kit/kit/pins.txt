@@ -1,0 +1,51 @@
+# Закреплённые git-зависимости сборки. Скачиваются только по коммиту (git fetch <коммит>), потом checkout этого коммита.
+# Список снят 06.12.2026 с клонов исходников и сверен с тегами на GitHub (git ls-remote).
+# Поля: вид  имя  адрес  ветка-или-тег  коммит
+#   main   — исходники в src/<имя>;
+#   fix    — исправление поверх mkxp-z (cherry-pick по порядку строк);
+#   mirror — голое зеркало mirror/<путь из адреса> с локальным тегом: этап 1 клонирует из него без сети;
+#   wrap   — подпроект meson subprojects/<имя>: в .wrap на время скачивания тег меняется на этот коммит;
+#   sub    — подмодуль внутри подпроекта: src/mkxp-z/subprojects/<имя>.
+main   demo             https://github.com/white-axe/mkxp-z-libretro-emscripten  main                       0b0a95277171dfdb2a261c8e50888bf48691ad6e
+main   mkxp-z           https://github.com/white-axe/mkxp-z                      libretro-syntax-transform  5cd3203660d16ab8cfb8dd962e04216662f8f8e9
+fix    mkxp-z           https://github.com/white-axe/mkxp-z                      lcg-table-bounds           a51febb2b2755beb4dc0dbeedab21b23a3d7764f
+fix    mkxp-z           https://github.com/white-axe/mkxp-z                      rgssad-infinite-recursion  334092c3e03bbf6c2118028382a52b2b853fceee
+main   retroarch        https://github.com/libretro/RetroArch                    v1.22.2                    69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576
+mirror ruby             https://github.com/ruby/ruby                             v3_3_10                    343ea050023cfc0374fdea6fdf625b2f57b716a4
+mirror wabt             https://github.com/WebAssembly/wabt                      1.0.37                     5e81f6aeddf94fd7743c8c2049f5084c74ff6ab1
+mirror libyaml          https://github.com/yaml/libyaml                          0.2.5                      2c891fc7a770e8ba2fec34fc6b545c672beb37e6
+mirror zlib             https://github.com/madler/zlib                           v1.3.1                     51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf
+mirror predef           https://github.com/boostorg/predef                       boost-1.90.0               e1211a4ca467bb6512e99025772ca25afa8d6159
+wrap   boost_asio            https://github.com/boostorg/asio                    boost-1.90.0               8b22ca054c15f32b5aea8649c0189f48f8ad874e
+wrap   boost_assert          https://github.com/boostorg/assert                  boost-1.90.0               e107bd7b556d72ef5273c17f4099198a28edaa4d
+wrap   boost_config          https://github.com/boostorg/config                  boost-1.90.0               a7d5a9b05d70c9cfea980dc3539ca3d3461411b3
+wrap   boost_container_hash  https://github.com/boostorg/container_hash          boost-1.90.0               060d4aea6b5b59d2c9146b7d8e994735b2c0a582
+wrap   boost_core            https://github.com/boostorg/core                    boost-1.90.0               239953da9f0f11883f96548032b13ff0fd6453bb
+wrap   boost_describe        https://github.com/boostorg/describe                boost-1.90.0               ee215421cb33a915620855cd892377e6d16c0fad
+wrap   boost_mp11            https://github.com/boostorg/mp11                    boost-1.90.0               fe7447470d96b80eefed91b6206a4a240b664b73
+wrap   boost_optional        https://github.com/boostorg/optional                boost-1.90.0               121f3efde91de78ca018019904732f55d33b5788
+wrap   boost_preprocessor    https://github.com/boostorg/preprocessor            boost-1.90.0               cd1b1bd03900b68505822cfa25cb16851bd6caf1
+wrap   boost_static_assert   https://github.com/boostorg/static_assert           boost-1.90.0               9a6a86efc8dea37083ed1a78fb0998673517cf4e
+wrap   boost_throw_exception https://github.com/boostorg/throw_exception         boost-1.90.0               74bea78a391ccbba61d5287925c31a4ead1114d1
+wrap   boost_type_traits     https://github.com/boostorg/type_traits             boost-1.90.0               67a6c32499866ea4485e249e8e406fb1348eb5d2
+wrap   egl-registry          https://github.com/KhronosGroup/EGL-Registry        -                          3ae2b7c48690d2ce13cc6db3db02dfc0572be65e
+wrap   flac                  https://github.com/xiph/flac                        1.5.0                      1507800de4b70e21be71f38caa0d9079d0bc6e45
+wrap   fluidsynth            https://github.com/FluidSynth/fluidsynth            v2.5.0                     df432e151dcaf463b1ecc7e873803bfa19733fd3
+wrap   freetype              https://github.com/freetype/freetype                VER-2-14-1                 526ec5c47b9ebccc4754c85ac0c0cdf7c85a5e9b
+wrap   libretro-common       https://github.com/libretro/libretro-common         -                          7caf0cd9448d5d745924c7e64e7365fb61ecda55
+wrap   libsndfile            https://github.com/libsndfile/libsndfile            1.2.2                      72f6af15e8f85157bd622ed45b979025828b7001
+wrap   mpg123                https://github.com/madebr/mpg123                    -                          fe143d4e9c885ec34596c561481dff96357fd797
+wrap   ogg                   https://github.com/xiph/ogg                         v1.3.6                     be05b13e98b048f0b5a0f5fa8ce514d56db5f822
+wrap   openal-soft           https://github.com/kcat/openal-soft                 1.24.3                     dc7d7054a5b4f3bec1dc23a42fd616a0847af948
+wrap   opengl-registry       https://github.com/KhronosGroup/OpenGL-Registry     -                          d38ff693f3e99ac5a61e3858de76c6c02976fa67
+wrap   opus                  https://github.com/xiph/opus                        v1.5.2                     ddbe48383984d56acd9e1ab6a090c54ca6b735a6
+wrap   physfs                https://github.com/icculus/physfs                   release-3.2.0              eb3383b532c5f74bfeb42ec306ba2cf80eed988c
+wrap   picosha2              https://github.com/okdshin/PicoSHA2                 v1.0.1                     161cb3fc4170fa7a3eca9e582cebd27cc4d1fe29
+wrap   pixman-region         https://github.com/adamdmoss/pixman-region          -                          6380f6e0fa6fdeed921cef39eb1d22d76f3f7014
+wrap   priority-deque        https://github.com/nmcclatchey/Priority-Deque       -                          7475dacb65d112a4de7e5c24fe32cfffc2264fa9
+wrap   stb                   https://github.com/nothings/stb                     -                          f1c79c02822848a9bed4315b12c8c8f3761e1296
+wrap   theora                https://github.com/xiph/theora                      v1.2.0                     8e4808736e9c181b971306cc3f05df9e61354004
+wrap   theoraplay            https://github.com/icculus/theoraplay               -                          672cf6d7591009612123e90a192e6f3cd9f532c2
+wrap   vorbis                https://github.com/xiph/vorbis                      v1.3.7                     0657aee69dec8508a0011f47f3b69d7538e9d262
+wrap   zlib                  https://github.com/madler/zlib                      v1.3.1                     51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf
+sub    fluidsynth/gcem       https://github.com/kthohr/gcem                      -                          012ae73c6d0a2cb09ffe86475f5c6fba3926e200

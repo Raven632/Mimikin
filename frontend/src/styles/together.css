@@ -1,0 +1,234 @@
+/* «Играть вместе»: панель хозяина поверх игры (TogetherPanel), экран гостя (TogetherView), вход по коду (JoinForm в окне «Вместе») */
+
+/* ---- Хозяин: панель справа поверх рамки игры ----
+   Рамка в масштабе 1/--zoom (игра в настоящий размер), панели возвращаем масштаб страницы. Сверху отступ под кнопку ⚙ игры */
+.tg-panel {
+  position: absolute;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  z-index: 2;
+  zoom: var(--zoom);
+  width: min(340px, calc(100% - 24px));
+  max-height: calc(100% - 76px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  padding: 12px 14px 14px;
+  background: var(--plate);
+  border: 1px solid var(--line-window);
+  border-left: 2px solid var(--hair);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: 400 var(--fs-sm)/1.4 var(--font-ui);
+}
+.tg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; color: var(--gold); }
+.tg-title { flex: 1; margin: 0; font: 600 var(--fs-lg)/1 var(--font-ui); color: var(--gold-light); }
+.tg-x, .tg-kick, .tg-bar-btn {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-sm);
+  background: none; color: var(--text-dim); cursor: pointer;
+}
+.tg-x svg, .tg-kick svg { width: 16px; height: 16px; }
+@media (hover: hover) { .tg-x:hover, .tg-kick:hover, .tg-bar-btn:hover { color: var(--gold-light); background: var(--gold-wash); } }
+.tg-x:focus-visible, .tg-kick:focus-visible, .tg-bar-btn:focus-visible, .tg-mode:focus-visible, .tg-badge:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+@media (pointer: coarse) { .tg-x, .tg-kick, .tg-bar-btn { width: 44px; height: 44px; } }
+
+.tg-body { display: flex; flex-direction: column; gap: 14px; }
+.tg-sec { display: flex; flex-direction: column; gap: 6px; }
+.tg-sub { margin: 0; font: 600 var(--fs-xs)/1.2 var(--font-ui); color: var(--text); }
+.tg-hint { margin: 0; font-size: var(--fs-xs); color: var(--text-dim); }
+.tg-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.tg-wait { display: flex; justify-content: center; padding: 18px 0; }
+.tg-error { margin: 0; color: var(--danger); }
+
+/* Код — шесть клеток пиксельным шрифтом: его читают с экрана другого устройства */
+.tg-code { display: flex; gap: 6px; }
+.tg-code span {
+  flex: 1; display: flex; align-items: center; justify-content: center; height: 44px;
+  border-bottom: 2px solid var(--gold); background: var(--gold-wash);
+  font: 600 1.75rem/1 var(--font-ui); color: var(--gold-light);
+}
+.tg-code.old span { border-color: var(--gold-dim); color: var(--text-dim); }
+
+/* Строки списка: значок, имя, справа — действие. Без маркеров браузера */
+.tg-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tg-item { display: flex; align-items: center; gap: 8px; min-height: 36px; border-bottom: 1px solid var(--hair); }
+.tg-item:last-child { border-bottom: 0; }
+/* Причина, почему гость не подключился: отдельной строкой под строкой гостя */
+.tg-item:has(.tg-why) { flex-wrap: wrap; }
+.tg-why { flex-basis: 100%; padding-bottom: 6px; }
+.tg-check { display: flex; flex-direction: column; gap: 6px; }
+.tg-ic { display: inline-flex; color: var(--gold); }
+.tg-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-call { flex: none; }
+.tg-tag { font-size: var(--fs-2xs); color: var(--ok); }
+/* Связь гостя: слово, а перед ним пиксель того же цвета */
+.tg-q { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-2xs); color: var(--text-dim); white-space: nowrap; }
+.tg-q::before { content: ''; width: 4px; height: 4px; background: currentColor; }
+.tg-q.ok { color: var(--ok); }
+.tg-q.weak { color: var(--gold); }
+.tg-q.relay { color: var(--wish); }
+/* У кого управление «По очереди» — золотой ромб у имени */
+.tg-holds { flex: none; width: 7px; height: 7px; background: var(--gold); transform: rotate(45deg); }
+
+/* Режим — три сегмента в одной рамке */
+.tg-modes { display: flex; border: 1px solid var(--line-chip); border-radius: var(--radius-sm); overflow: hidden; }
+.tg-mode {
+  flex: 1; min-height: 34px; padding: 4px 6px; border: 0; border-left: 1px solid var(--hair);
+  background: none; color: var(--text-dim); font: 500 var(--fs-xs)/1.15 var(--font-ui); cursor: pointer;
+}
+.tg-mode:first-child { border-left: 0; }
+.tg-mode:disabled { opacity: 0.4; cursor: default; }
+.tg-mode.on { background: var(--gold-fill); color: var(--gold-light); }
+@media (hover: hover) { .tg-mode:not(.on):hover { color: var(--text); background: var(--gold-wash); } }
+@media (pointer: coarse) { .tg-mode { min-height: 44px; } }
+.tg-turns { display: flex; flex-direction: column; gap: 6px; }
+.tg-holder { margin: 0; color: var(--gold-light); font-weight: 600; }
+.tg-pick-btn { width: 100%; padding: 8px 6px; border: 0; border-bottom: 1px solid var(--hair); background: none; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+@media (hover: hover) { .tg-pick-btn:hover { color: var(--gold-light); background: var(--gold-wash); } }
+.tg-toggle { padding-top: 6px; }
+.tg-toggle .set-label { font-size: var(--fs-sm); }
+.tg-toggle .set-hint { font-size: var(--fs-2xs); }
+
+/* Стук, просьба управления, «Закончить?» — плашка с золотой гранью слева */
+.tg-plate {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px;
+  background: var(--bg-card); border: 1px solid var(--line-window); border-left: 3px solid var(--gold); border-radius: var(--radius-xs);
+}
+.tg-plate-text { flex: 1 1 160px; min-width: 0; }
+.tg-plate-btns { display: flex; gap: 6px; }
+.tg-plate-own { border-left-color: var(--ok); }
+.tg-stop { color: var(--danger); border-color: var(--danger-line); }
+.tg-end { align-self: flex-start; color: var(--danger); }
+/* Не сворачивать вкладку: пиксель перед строкой, как предупреждение в окне игры */
+.tg-warn { margin: 0; display: flex; gap: 8px; align-items: baseline; color: var(--warn); font-size: var(--fs-xs); }
+.tg-warn::before { content: ''; flex: none; width: 5px; height: 5px; background: var(--warn); transform: translateY(-1px); }
+
+/* Свёрнутая панель: золотой значок и над ним плашки стука */
+.tg-dock {
+  position: absolute;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  z-index: 2;
+  zoom: var(--zoom);
+  width: min(320px, calc(100% - 24px));
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  pointer-events: none;
+}
+.tg-dock > * { pointer-events: auto; }
+.tg-dock .tg-plate { width: 100%; box-sizing: border-box; }
+.tg-badge {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; min-height: 32px;
+  border: 0; border-radius: var(--radius-sm); background: var(--gold); color: var(--on-gold);
+  font: 600 var(--fs-xs)/1 var(--font-ui); cursor: pointer; opacity: 0.85;
+}
+.tg-badge svg { width: 16px; height: 16px; }
+@media (hover: hover) { .tg-badge:hover { opacity: 1; background: var(--gold-light); } }
+
+/* ---- Гость: на весь экран, только поток ---- */
+.tg-view { position: fixed; inset: 0; z-index: 3000; background: var(--bg-view); color: var(--text); outline: none; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.tg-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.tg-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--bg-view); }
+.tg-stage.dim .tg-video { opacity: 0.35; }
+/* Плашка вместо застывшего кадра: меню, пауза, свернул, встала, связь пропала, закончилась */
+.tg-stage-plate {
+  position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 12px;
+  max-width: min(420px, calc(100% - 32px)); padding: 16px 20px; text-align: center;
+  background: var(--plate); border: 1px solid var(--line-window); border-radius: var(--radius-sm);
+}
+.tg-stage-plate b { font: 600 var(--fs-lg)/1.2 var(--font-ui); color: var(--gold-light); }
+.tg-stage-plate span { font-size: var(--fs-sm); color: var(--text-dim); }
+.tg-stage-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.tg-stage-plate.soft { background: rgba(8,7,6,0.75); }
+
+/* Строка сверху: прячется через 3 с без движения */
+.tg-bar {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 2;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: calc(6px + var(--safe-top)) 12px 6px;
+  background: var(--plate);
+  border-bottom: 1px solid var(--hair);
+  transform: translateY(-100%); opacity: 0; transition: transform var(--t-pop) var(--ease-out), opacity var(--t-pop) linear;
+}
+.tg-view.bar .tg-bar { transform: none; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .tg-bar { transition: none; } }
+.tg-bar-what { flex: 1 1 200px; min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; }
+.tg-bar-game { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; }
+.tg-bar-host { flex: none; color: var(--gold-muted); font-size: var(--fs-xs); }
+.tg-bar-control { flex: none; padding: 3px 8px; border: 1px solid var(--line-chip); border-radius: var(--radius-xs); font-size: var(--fs-xs); color: var(--text-dim); }
+.tg-bar-control.mine { border-color: var(--gold-line-strong); color: var(--gold-light); }
+.tg-bar-sound { display: inline-flex; align-items: center; gap: 4px; }
+.tg-bar-btn svg { width: 18px; height: 18px; }
+/* Громкость: тонкая золотая черта и квадратный бегунок */
+.tg-volume { -webkit-appearance: none; appearance: none; width: 84px; height: 20px; background: none; cursor: pointer; }
+.tg-volume::-webkit-slider-runnable-track { height: 2px; background: var(--gold-line-strong); }
+.tg-volume::-moz-range-track { height: 2px; background: var(--gold-line-strong); }
+.tg-volume::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 10px; margin-top: -4px; background: var(--gold-light); border: 0; border-radius: 0; }
+.tg-volume::-moz-range-thumb { width: 10px; height: 10px; background: var(--gold-light); border: 0; border-radius: 0; }
+.tg-volume:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.tg-sound-on { position: absolute; z-index: 2; left: 50%; bottom: calc(24px + var(--safe-bottom)); transform: translateX(-50%); color: var(--gold-light); background: var(--bg-card); }
+/* Плашки под верхней строкой: пока она на виду — под ней (высоту мерит TogetherView), когда спрятана — у самого края */
+.tg-notes { position: absolute; z-index: 2; left: 12px; right: 12px; top: calc(8px + var(--safe-top)); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; transition: top var(--t-pop) var(--ease-out); }
+.tg-view.bar .tg-notes { top: calc(var(--tg-bar-h, 0px) + 8px); }
+@media (prefers-reduced-motion: reduce) { .tg-notes { transition: none; } }
+/* Как плашка поверх игры у хозяина (rpg-fixes ._mk_plate): тонкая золотая рамка, светлый текст, скруглённые углы */
+.tg-turn { max-width: 100%; box-sizing: border-box; margin: 0; padding: 5px 16px; background: var(--plate); border: 1px solid var(--gold-line); border-radius: var(--radius-sm); color: var(--text); font: 500 var(--fs-sm)/1.35 var(--font-ui); text-align: center; }
+.tg-rotate { max-width: 100%; margin: 0; text-align: center; font-size: var(--fs-xs); color: var(--gold-muted); }
+
+/* Экранные кнопки гостя: крестовина слева, «Меню», B и A справа. Полупрозрачные, чтобы не закрывать игру */
+.tg-pad { position: absolute; inset: auto 0 0 0; z-index: 2; height: 0; pointer-events: none; }
+.tg-pad button {
+  pointer-events: auto; touch-action: none; border: 1px solid rgba(232, 223, 200, 0.28); background: rgba(8,7,6,0.42);
+  color: var(--text); font: 600 var(--fs-md)/1 var(--font-ui); padding: 0; -webkit-tap-highlight-color: transparent;
+}
+.tg-pad button:active { background: var(--gold-fill); border-color: var(--gold); color: var(--gold-light); }
+.tg-cross { position: absolute; left: calc(18px + env(safe-area-inset-left, 0px)); bottom: calc(18px + var(--safe-bottom)); width: 144px; height: 144px; }
+.tg-dir { position: absolute; width: 48px; height: 48px; border-radius: var(--radius-xs); }
+.tg-dir span { display: block; width: 0; height: 0; margin: auto; border: 7px solid transparent; }
+.tg-dir.up { left: 48px; top: 0; } .tg-dir.up span { border-bottom-color: currentColor; transform: translateY(-3px); }
+.tg-dir.down { left: 48px; bottom: 0; } .tg-dir.down span { border-top-color: currentColor; transform: translateY(3px); }
+.tg-dir.left { left: 0; top: 48px; } .tg-dir.left span { border-right-color: currentColor; transform: translateX(-3px); }
+.tg-dir.right { right: 0; top: 48px; } .tg-dir.right span { border-left-color: currentColor; transform: translateX(3px); }
+.tg-ab { position: absolute; right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(18px + var(--safe-bottom)); width: 150px; height: 140px; }
+.tg-a, .tg-b { position: absolute; width: 60px; height: 60px; border-radius: 50%; }
+.tg-a { right: 0; bottom: 34px; border-color: var(--gold-line-strong) !important; color: var(--gold-light) !important; }
+.tg-b { right: 72px; bottom: 0; }
+.tg-menu { position: absolute; right: 70px; top: -18px; height: 30px; padding: 0 10px !important; border-radius: var(--radius-xs); font-size: var(--fs-xs) !important; }
+.tg-pad.off button { opacity: 0.3; pointer-events: none; }
+.tg-pad-off { position: absolute; right: 18px; bottom: calc(168px + var(--safe-bottom)); margin: 0; padding: 4px 8px; background: var(--plate); border: 1px solid var(--line-chip); font-size: var(--fs-xs); color: var(--text-dim); pointer-events: none; }
+
+/* Свой экран спрятан (H у гостя) */
+.tg-hide { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 24px; border: 0; background: var(--bg-cover); cursor: pointer; }
+.tg-hide span { color: rgba(255, 255, 255, 0.25); font-size: var(--fs-2xs); }
+
+/* ---- Вход по коду ---- */
+.tg-join-form { display: flex; flex-direction: column; gap: 12px; }
+.tg-join-field { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.tg-join-label { font-size: var(--fs-xs); color: var(--gold-muted); }
+/* Поле само прозрачное поверх клеток: набирают в него, видно клетки */
+.tg-join-field input {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 52px; width: 100%; box-sizing: border-box;
+  opacity: 0.01; border: 0; font-size: 16px; text-transform: uppercase; cursor: text;
+}
+.tg-join-cells { display: flex; gap: 8px; pointer-events: none; }
+.tg-join-cells span {
+  flex: 1; height: 52px; display: flex; align-items: center; justify-content: center;
+  border-bottom: 2px solid var(--line-field); background: var(--gold-wash);
+  font: 600 1.75rem/1 var(--font-ui); color: var(--gold-light);
+}
+.tg-join-cells span.on { border-color: var(--gold); }
+.tg-join-field:focus-within .tg-join-cells span:not(.on) { border-color: var(--gold-line-strong); }
+.tg-join-form .save-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; }
+.tg-connect { margin-left: 0; }
+
+/* Панель игры в месте П или плашка после P (GameFrame, tgPlace): значок и панель встают туда, куда велит рамка. Числа — точки экрана
+   игры; у самой панели масштаб страницы, поэтому делим на --zoom */
+.tg-dock.placed, .tg-panel.placed {
+  top: calc(var(--tg-top) / var(--zoom) + env(safe-area-inset-top, 0px));
+  right: calc(var(--tg-right) / var(--zoom) + env(safe-area-inset-right, 0px));
+}
+.tg-panel.placed { max-height: calc(100% - var(--tg-top) / var(--zoom) - 12px); }
+/* Сколько стучится, пока плашки ждут: тёмная цифра в золотом значке, не отдельная кнопка */
+.tg-badge-n { min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-xs); background: var(--bg-deep); color: var(--gold-light); font: 700 var(--fs-2xs)/1 var(--font-ui); }
+@media (pointer: coarse) { .tg-badge { min-height: 44px; } }

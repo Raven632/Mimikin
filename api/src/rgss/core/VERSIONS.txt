@@ -1,0 +1,192 @@
+mkxp-z libretro core for the browser (emscripten) + RetroArch frontend — exact sources and tools (PC kit v2: build 2 of 2026-12-06, build 3 = JSPI)
+Built with the PC kit v2 (start.cmd -> run.ps1 -> kit/runner.sh -> kit/steps/*.sh), see BUILD-INFO.txt next to the result.
+Since 2026-12-12 one run builds build 3 (target jspi) and then build 2 (target unthreaded); both share the fetch and
+stage 1 steps and use mkxp-z without the built-in GMGSx.sf2 (DEVIATION below).
+License of the result: GPL (mkxp-z GPL-2.0-or-later + RetroArch GPL-3.0-or-later => GPL-3.0-or-later).
+License texts of everything compiled in: <target>/LICENSES/ (unthreaded = build 2, jspi = build 3).
+Machine-readable pins (checked by the kit at every run): kit/pins.txt (git commits), kit/files.sha256 (files),
+kit/requirements.txt (pip hashes).
+
+== BUILD 2 (2026-12-06): no OpenAL/Asyncify, no network («сборка 2: без OpenAL/Asyncify и без сети») ==
+Same sources and the same core library (mkxp-z_libretro.a) as build 1; only the RetroArch frontend flags changed.
+- HAVE_AL=0 (build 1: HAVE_AL=1). In RetroArch's Makefile.emscripten HAVE_AL=1 without PROXY_TO_PTHREAD forces ASYNC=1,
+  that is full Asyncify (-s ASYNCIFY=1) over the whole module, Ruby included. Audio now goes through rwebaudio; waiting
+  for audio switches the main loop timing (EMSCRIPTEN_AUDIO_FAKE_BLOCK), as in RetroArch's default single-threaded build.
+  ASYNC=0 and MIN_ASYNC=0 are set explicitly.
+- HAVE_NETWORKING=0: no HTTP, sockets, netplay, network commands, online updater, cloud sync, RetroAchievements or
+  Discord are compiled in (RetroArch builds them only inside HAVE_NETWORKING). HAVE_TRANSLATE and HAVE_NETLOGGER sit
+  outside that block and are off too. Makefile.emscripten still defines HAVE_ONLINE_UPDATER, HAVE_UPDATE_ASSETS and
+  HAVE_UPDATE_CORE_INFO; without HAVE_NETWORKING they only add menu entries, the updater code is not built.
+- The frontend step checks the result: mkxp-z_libretro.js must not contain asyncify_start_unwind, ___syscall_socket or
+  emscripten_async_wget.
+- Rebuilt by the kit of 2026-12-12 (together with build 3): the same flags and sources, except mkxp-z without the built-in
+  GMGSx.sf2 sound font (DEVIATION below). The build of 2026-12-06 still has it.
+
+== BUILD 3 (target jspi, 2026-12): build 2 + game files that wait for the network without stopping the page ==
+Same sources as build 2, except that mkxp-z has no built-in GMGSx.sf2 sound font (kit patch, see DEVIATION below); the
+RetroArch flags of build 2 plus MIMIKIN_JSPI=1, and wasm setjmp/longjmp.
+- Why: the page loads game files on demand. Build 2 can only wait for a missing piece with a synchronous XHR, which
+  freezes the tab until it arrives. Build 3 suspends the core's stack (JSPI: WebAssembly.Suspending / promising) while the
+  page keeps drawing, takes input and shows "waiting for a file". Browsers without JSPI get build 2.
+- Core library (core step): EMCC_CFLAGS=-sSUPPORT_LONGJMP=wasm for every emcc call (meson and the cmake subprojects).
+  JS setjmp/longjmp (invoke_* imports) would put JS frames on the stack, and JSPI cannot suspend through them.
+  C++ exceptions stay off (mkxp-z builds with -fno-exceptions for emscripten).
+- RetroArch (frontend step): kit/patches/retroarch-1.22.2-jspi.patch adds a MIMIKIN_JSPI block to Makefile.emscripten:
+  -s JSPI=1 -s JSPI_EXPORTS=main,emscripten_mainloop, _emscripten_mainloop in EXPORTED_FUNCTIONS, -s SUPPORT_LONGJMP=wasm,
+  -Wl,--wrap=__wasi_fd_read,--wrap=__wasi_fd_pread, emscripten/mimikin_lazy_wrap.c and
+  --js-library emscripten/library_mimikin_lazy.js (both from kit/jspi/, GPL-3.0-or-later, compiled into the core).
+  The wrap asks the page before each libc read (fread, read, readv, pread, preadv) whether the bytes are there and
+  suspends only on a miss, through the one Suspending import _mimikin_lazy_wait. RetroArch's own JSPI=1 option does not
+  exist in v1.22.2 (later versions tie it to full Asyncify), so it is not used.
+- Pins: the sha256 of the patch and the two files are in kit/steps/frontend.sh (JSPI_FILES), not in kit/files.sha256
+  (that file is in every step's fingerprint); the frontend step checks them before use.
+- The frontend step checks the result as for build 2 (no asyncify_start_unwind, ___syscall_socket,
+  emscripten_async_wget) and also: no invoke_* imports, _mimikin_lazy_wait is the only Suspending import, the wrap
+  imports are linked, main and emscripten_mainloop are in the promising export list, and the main loop runs through
+  the library (LZ.call, frame gate, MainLoop_runner present).
+- emsdk stays 4.0.8 (same image digest); JSPI there is marked experimental, the browser API is the final one.
+
+== DEVIATION FROM THE DEMO PIN (documented) ==
+mkxp-z = pin 5cd3203660d16ab8cfb8dd962e04216662f8f8e9 + two fixes by the same author (white-axe), cherry-picked in order:
+  a51febb2b2755beb4dc0dbeedab21b23a3d7764f  "Fix an out-of-bounds read in `advanceMagicN()` in src/crypto/rgssad.cpp"
+      (branch lcg-table-bounds; +3 lines: n &= 0x3fffffff before the LCG table walk)
+  334092c3e03bbf6c2118028382a52b2b853fceee  "Prevent infinite recursion when parsing RGSSAD archives"
+      (branches rgssad-infinite-recursion, syntax-transform-rgssad-infinite-recursion; skips "", ".", ".." entries)
+  Both touch only src/crypto/rgssad.cpp (+5 -1) and apply cleanly: the file at the pin and at both parents is blob d5117f9d.
+  Result: commit 2a6e4be5ba2b993993c754da63470c42992ed353, tree a80220badd19cfcda0a260d76ed04653d9fa6494
+  (author kept; committer "mkxp-z kit <kit@localhost>", date fixed 2026-12-06T00:00:00Z, so the commit id is reproducible).
+  The kit checks the tree id after the cherry-pick.
+  Why: security review 2026-12-06 (Безопасность.md, section 3, "low"): out-of-bounds read and infinite recursion
+  when parsing game archives (.rgssad/.rgss2a/.rgss3a).
+Since build 3 (kit 2026-12-12), one more change on top, our own: kit/patches/mkxp-z-no-gmgsx.patch
+  (sha256 1985e60b05e9ff127c2806f494c663843bd74d061c820a6a8bda33ad9eaa7daf, pinned in kit/steps/fetch.sh)
+  removes assets/GMGSx.sf2 and its embedding into the libretro core (assets/meson.build) and, in
+  src/audio/sharedmidistate.h, the built-in branch of the sound font reader: with an empty midiSoundFont the libretro core
+  now does what the desktop build does (a warning, MIDI is silent). Reading midiSoundFont through PhysicsFS is unchanged.
+  Why: GMGSx.sf2 is marked "Public Domain" in its own metadata, but its author and origin are unknown. Mimikin gives
+  the core its own sound font at run time (midiSoundFont in mkxp.json, a file in the core's System folder).
+  Applied with git apply --index and committed with author and committer "mkxp-z kit <kit@localhost>", date
+  2026-12-12T00:00:00Z: commit cf66e2b7d4e99364ec3386caa0e850ecd8b4d10c, tree 958c34a5d1b069f3ed64523b08908b73eae44da6.
+  The kit checks the tree id. Build 2 (2026-12-06) was built before this change, from tree a80220ba; a build 2 rebuilt
+  with this kit (target unthreaded) has tree 958c34a5 too.
+
+== Main sources ==
+mkxp-z-libretro-emscripten (demo, build recipe)  https://github.com/white-axe/mkxp-z-libretro-emscripten
+    commit 0b0a95277171dfdb2a261c8e50888bf48691ad6e  (main, 2026-10-21; branch head on 2026-12-06)
+mkxp-z (core)                                     https://github.com/white-axe/mkxp-z
+    branch libretro-syntax-transform = PR #255 (libretro/emscripten) + PR #304 (Ruby 1.8 syntax transform)
+    commit 5cd3203660d16ab8cfb8dd962e04216662f8f8e9  (2026-08-27) = the demo's submodule pin (the kit checks the link)
+    + the two fixes above (+ kit/patches/mkxp-z-no-gmgsx.patch since build 3)
+RetroArch (frontend)                              https://github.com/libretro/RetroArch
+    commit 69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576  = tag v1.22.2 (2025-11-20)
+
+== Stage 1 (Ruby -> WASI -> wasm2c), mkxp-z/libretro/Makefile ==
+Cloned by the Makefile from local bare mirrors (GITHUB=/f/mirror) made by the fetch step at these commits:
+ruby       https://github.com/ruby/ruby          v3_3_10        343ea050023cfc0374fdea6fdf625b2f57b716a4
+           + mkxp-z/syntax-transform/3.3/*.patch (PR #304) + mkxp-z/libretro/ruby-*.patch
+wabt       https://github.com/WebAssembly/wabt   1.0.37         5e81f6aeddf94fd7743c8c2049f5084c74ff6ab1 (wasm2c, build tool)
+libyaml    https://github.com/yaml/libyaml       0.2.5          2c891fc7a770e8ba2fec34fc6b545c672beb37e6
+zlib       https://github.com/madler/zlib        v1.3.1         51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf
+boost predef https://github.com/boostorg/predef  boost-1.90.0   e1211a4ca467bb6512e99025772ca25afa8d6159
+PicoSHA2   https://raw.githubusercontent.com/okdshin/PicoSHA2/161cb3fc4170fa7a3eca9e582cebd27cc4d1fe29/picosha2.h
+           sha256 b13c180161ffac8d0adc81e033e493c409457c4d1258ab9781ac80579ba3bdd8 (placed before make; CURL=false)
+GNU config.guess / config.sub — shipped in the kit (kit/gnu/) and placed before make, so Ruby's tool/downloader.rb -e
+           finds them and does not download gcc-mirror/gcc@master from cdn.jsdelivr.net:
+           config.guess sha256 7d1e3c79b86de601c3a0457855ab854dffd15163f53c91edac54a7be2e9c931b
+                        = gcc-mirror/gcc at 74af13c174714dd3b9f1ded4b39955f003c16361 (timestamp 2021-01-25)
+           config.sub   sha256 71b8d73e46e0c31b1dc91ba5306f5ef0af009273b3bb283f31d8dad69666fa9e
+                        = gcc-mirror/gcc at 6fad101f3063d722e3348d07dc93cf737f8709e4 (timestamp 2021-10-27)
+Ruby bundled gems — placed before make, so "update-gems" downloads nothing; sha256 = rubygems.org API "sha":
+           16 gems listed in kit/files.sha256 (minitest 5.20.0 ... racc 1.7.3, platform "ruby"). Not linked into the core.
+
+== Stage 2 meson subprojects (mkxp-z/subprojects/*.wrap) ==
+Downloaded by the fetch step with "meson subprojects download"; for the time of the download each wrap-git revision
+is replaced by the commit from kit/pins.txt (meson then fetches exactly that commit), then the original .wrap is restored.
+boost_* (asio assert config container_hash core describe mp11 optional preprocessor static_assert throw_exception
+         type_traits)  https://github.com/boostorg/<name>  boost-1.90.0 (commits in kit/pins.txt)
+egl-registry     https://github.com/KhronosGroup/EGL-Registry     3ae2b7c48690d2ce13cc6db3db02dfc0572be65e
+flac             https://github.com/xiph/flac                     1.5.0          1507800de4b70e21be71f38caa0d9079d0bc6e45
+fluidsynth       https://github.com/FluidSynth/fluidsynth         v2.5.0         df432e151dcaf463b1ecc7e873803bfa19733fd3
+  + gcem (FluidSynth submodule) https://github.com/kthohr/gcem    012ae73c6d0a2cb09ffe86475f5c6fba3926e200
+    (placed into fluidsynth/gcem by the fetch step, as "git submodule update" would; otherwise cmake downloads it)
+freetype         https://github.com/freetype/freetype             VER-2-14-1     526ec5c47b9ebccc4754c85ac0c0cdf7c85a5e9b
+libiconv         https://ftpmirror.gnu.org/libiconv/libiconv-1.18.tar.gz  sha256 3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8
+libidn           https://ftpmirror.gnu.org/libidn/libidn-1.43.tar.gz      sha256 bdc662c12d041b2539d0e638f3a6e741130cdb33a644ef3496963a443482d164
+libretro-common  https://github.com/libretro/libretro-common      7caf0cd9448d5d745924c7e64e7365fb61ecda55
+libsndfile       https://github.com/libsndfile/libsndfile         1.2.2          72f6af15e8f85157bd622ed45b979025828b7001
+mpg123           https://github.com/madebr/mpg123                 fe143d4e9c885ec34596c561481dff96357fd797
+ogg              https://github.com/xiph/ogg                      v1.3.6         be05b13e98b048f0b5a0f5fa8ce514d56db5f822
+openal-soft      https://github.com/kcat/openal-soft              1.24.3         dc7d7054a5b4f3bec1dc23a42fd616a0847af948
+opengl-registry  https://github.com/KhronosGroup/OpenGL-Registry  d38ff693f3e99ac5a61e3858de76c6c02976fa67
+opus             https://github.com/xiph/opus                     v1.5.2         ddbe48383984d56acd9e1ab6a090c54ca6b735a6
+physfs           https://github.com/icculus/physfs                release-3.2.0  eb3383b532c5f74bfeb42ec306ba2cf80eed988c
+picosha2         https://github.com/okdshin/PicoSHA2              v1.0.1         161cb3fc4170fa7a3eca9e582cebd27cc4d1fe29
+pixman-region    https://github.com/adamdmoss/pixman-region       6380f6e0fa6fdeed921cef39eb1d22d76f3f7014
+priority-deque   https://github.com/nmcclatchey/Priority-Deque    7475dacb65d112a4de7e5c24fe32cfffc2264fa9
+stb              https://github.com/nothings/stb                  f1c79c02822848a9bed4315b12c8c8f3761e1296
+theoraplay       https://github.com/icculus/theoraplay            672cf6d7591009612123e90a192e6f3cd9f532c2
+theora           https://github.com/xiph/theora                   v1.2.0         8e4808736e9c181b971306cc3f05df9e61354004
+uchardet         https://deb.debian.org/debian/pool/main/u/uchardet/uchardet_0.0.8.orig.tar.xz  sha256 e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0
+vorbis           https://github.com/xiph/vorbis                   v1.3.7         0657aee69dec8508a0011f47f3b69d7538e9d262
+zlib             https://github.com/madler/zlib                   v1.3.1         51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf
+(each with the patches in mkxp-z/subprojects/packagefiles; zlib-darwin.wrap is not used on emscripten)
+All tags above were re-checked with "git ls-remote" on 2026-12-06 (peeled tag = pinned commit).
+emscripten port zlib (RetroArch -s USE_ZLIB=1): https://github.com/madler/zlib/archive/refs/tags/v1.3.1.tar.gz
+           sha256 17e88863f3600672ab49182f217281b6fc4d3c762bde361935e436a95214d05c (plus the sha512 from emscripten's
+           tools/ports/zlib.py); unpacked into the port cache before the frontend step, so emcc downloads nothing.
+
+== Tools ==
+Runner              docker:cli 29.10.1  docker@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25
+                    (only container with docker.sock; mounts no volume; nothing is installed into it)
+Stage 1 container   ubuntu:24.04  ubuntu@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+                    apt: git curl ca-certificates build-essential automake libtool zip universal-ctags ruby patch
+                    from the Ubuntu archive snapshot https://snapshot.ubuntu.com/ubuntu/20261205T000000Z/
+                    (signed lists; 175 .deb downloaded by the fetch-apt step and installed offline in stage 1)
+WASI SDK 30.0       https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-30/wasi-sdk-30.0-x86_64-linux.tar.gz
+                    sha256 0507679dff16814b74516cd969a9b16d2ced1347388024bc7966264648c78bfb (llvm 21.1.4, wasi-libc ec0effd769df)
+Binaryen 126        https://github.com/WebAssembly/binaryen/releases/download/version_126/binaryen-version_126-x86_64-linux.tar.gz
+                    sha256 e487e0eac1f02a6739816c617270b033e5d3f8ca90439301fd0286460322fd76
+Stage 2 container   emscripten/emsdk:4.0.8 (emcc 4.0.8, 70404efec4458b60b953bc8f1529f2fa112cdfd1)
+                    emscripten/emsdk@sha256:92c97951b9a6835cb5da9592e9d95226f67e09ecd01a541d817a5b4801f235a4
+                    pip --require-hashes: meson==1.3.2 ninja==1.11.1.1 cmake==3.31.6 (= versions on the CI runner)
+                      meson-1.3.2-py3-none-any.whl                0ba4a71fbc060c44721c7b674807598c5af9ea51335073cae7a3e9a95b375c89
+                      ninja-1.11.1.1-...manylinux_2_5_x86_64.whl  84502ec98f02a037a169c4b0d5d86075eaf6afc55e1879003d6cab51ced2ea4b
+                      cmake-3.31.6-...manylinux2014_x86_64.whl    1c8b05df0602365da91ee6a3336fe57525b137706c4ab5675498f662ae1dbcec
+
+== Network ==
+Only two steps have network: fetch-apt (Ubuntu snapshot) and fetch (git, files, pip, meson subprojects).
+Stage 1, core and frontend run with --network none; their inputs come read-only from the fetch volume.
+
+== Build flags ==
+core:      meson setup --cross-file <emscripten cross.ini> --wrap-mode=nodownload --buildtype release -Db_lto=true
+           -Dlibretro=true -Dlibretro_save_states=true -Demscripten_threaded=false
+           -Dlibretro_stage1_path=<stage 1 volume>/build/libretro-stage1   (LTO_MODE=default = full LTO, as in CI)
+frontend:  emmake make -f Makefile.emscripten LIBRETRO=mkxp-z
+           unthreaded (build 2): HAVE_THREADS=0 PROXY_TO_PTHREAD=0 HAVE_AUDIOWORKLET=0 HAVE_RWEBAUDIO=1 HAVE_AL=0
+             ASYNC=0 MIN_ASYNC=0 ALLOW_AUDIO_BUSYWAIT=0 HAVE_WASMFS=0 HAVE_EXTRA_WASMFS=0 HAVE_NETWORKING=0
+             HAVE_NETPLAYDISCOVERY=0 HAVE_NETLOGGER=0 HAVE_CHEEVOS=0 HAVE_DISCORD=0 HAVE_CLOUDSYNC=0 HAVE_TRANSLATE=0
+           (build 1 had HAVE_AL=1 and networking on; see BUILD 2 above)
+           jspi (build 3): the unthreaded flags + MIMIKIN_JSPI=1, EMCC_CFLAGS=-sSUPPORT_LONGJMP=wasm (see BUILD 3 above)
+core (jspi): the same meson setup with EMCC_CFLAGS=-sSUPPORT_LONGJMP=wasm
+Stage 1 build prefix: BUILD_PREFIX=<stage 1 volume>/build (instead of libretro/build inside the sources).
+
+== Source archive ==
+One archive with the complete source of the core: make-source-archive.sh next to the kit (see its README.md); the server
+serves it next to the core when the operator has placed it (SOURCE.md next to the core says where).
+Git bundles of mkxp-z and of the demo it was made from on 2026-12-06 (fresh clones in a container, full history,
+"git bundle verify" ok):
+  mkxp-z-5cd3203-kit-v2.bundle              sha256 5c716ed0811323ff09799261ba1312297af9b8a1aeb4feea56fc58b82e28782b
+      heads: libretro-syntax-transform-pin 5cd3203, fix-lcg-table-bounds a51febb2,
+             fix-rgssad-infinite-recursion 334092c3, kit-v2 2a6e4be5
+  mkxp-z-libretro-emscripten-0b0a952.bundle sha256 f2cb951ee796d3062bf258d14f5fe796650ff6fba8c2a7fe376013479cf71909
+      head: main-pin 0b0a952
+
+== Licenses added after build 2 ==
+FreeType, Boost, libretro-common, Liberation Sans (the built-in font) and GMGSx.sf2 (the built-in sound font) had no
+license text in build 2's LICENSES/. Their texts are now in kit/licenses/ (origin of each: kit/licenses/SOURCES.txt), so a
+rebuild puts them into LICENSES/ by itself; the committed build 2 has them added by hand. The core itself is unchanged.
+The GMGSx.sf2 note left kit/licenses/ again on 2026-12-12: from build 3 on the core is built without that sound font.
+
+== Not reproducible byte for byte ==
+mkxp-z/libretro/Makefile writes random bytes from /dev/urandom into mkxp-sandbox-ruby-func-types.h, so two builds
+of the same sources differ. Compare sources (above), not binaries.

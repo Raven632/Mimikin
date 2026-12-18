@@ -1,0 +1,78 @@
+/* «Копии»: список копий, второе место, стойка после восстановления (components/BackupCopies.jsx) и окно «Где найти»
+   (components/ShelfFind.jsx). Цвета и размеры — общие, свои только раскладка стойки и окна */
+
+/* Список копий: строки с тонкими чертами, без карточек */
+.bk-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--gold-fill); }
+.bk-row { padding: 10px 2px; border-bottom: 1px solid var(--gold-fill); }
+.bk-row-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: var(--fs-sm); color: var(--text-dim); }
+.bk-date { color: var(--text); font-weight: 600; }
+.bk-size { font-variant-numeric: tabular-nums; }
+.bk-flag { font-size: var(--fs-xs); }
+.bk-flag.ok { color: var(--gold); }
+.bk-row-act { margin-left: auto; display: flex; gap: 8px; }
+/* Кнопки строки — малая ступень, 32 px: рядом с кнопками по 40 они в 25 px выглядели случайными */
+.bk-row-act .meta-status-btn { min-height: 32px; }
+.bk-pass { margin-top: 10px; max-width: 360px; }
+.bk-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.bk-note { color: var(--gold-light); }
+.bk-warn { color: var(--gold-light); }
+.bk-good { color: var(--gold); }
+.bk-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 18px; margin: 0; font-size: var(--fs-sm); }
+.bk-facts dt { color: var(--text-dim); }
+.bk-facts dd { margin: 0; overflow-wrap: anywhere; }
+.bk-facts code { font-size: var(--fs-xs); }
+.bk-calm { border-left: 2px solid var(--gold-fill); padding-left: 12px; display: flex; flex-direction: column; gap: 8px; }
+.bk-calm b { color: var(--text); font-weight: 600; }
+.bk-path { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.bk-path .auth-field { flex: 1 1 260px; }
+@media (max-width: 560px) {
+  /* Строка нажимается целиком (≥44 px) и раскрывает «Восстановить» и «Скачать» под собой */
+  .bk-row-tap { display: flex; width: 100%; min-height: 44px; padding: 0; background: none; border: 0; font: inherit; text-align: left; cursor: pointer; }
+  .bk-row-tap:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .bk-caret { display: inline-flex; margin-left: auto; color: var(--gold-muted); }
+  .bk-caret svg { width: 16px; height: 16px; }
+  .bk-row-tap[aria-expanded="true"] .bk-caret { transform: rotate(180deg); }
+  .bk-row-act { margin: 4px 0 6px; width: 100%; }
+  .bk-row-act .meta-status-btn { flex: 1; min-height: 44px; }
+}
+
+/* Стойка: гнёзда — тёмные углубления с тонкой обводкой. Обложка въезжает сверху и садится; кромка снизу — «контакт».
+   Во время показа стойка не листается (и сама тоже), и всё, что за видимыми рядами, стоит прозрачным до общего проявления */
+.rb-stand { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.rb-tally { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 6px 22px; }
+.rb-big { display: flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; color: var(--text-dim); font-size: var(--fs-sm); }
+.rb-big b { font-size: 30px; font-weight: 600; color: var(--gold-light); line-height: 1; }
+.rb-split { display: flex; gap: 22px; justify-content: flex-end; font-size: var(--fs-sm); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.rb-split b { color: var(--text); font-weight: 600; margin-left: 4px; }
+.rb-split .on b { color: var(--gold-light); }
+.rb-bar { grid-column: 1 / -1; display: flex; height: 3px; background: var(--veil); contain: layout paint; }
+.rb-bar i { display: block; height: 100%; }
+.rb-bar .on { background: var(--gold); }
+.rb-bar .off { background: rgba(232,223,200,0.28); }
+.rb-rack { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; max-height: 436px; overflow-y: auto; padding: 2px 4px 2px 2px; overscroll-behavior: contain; }
+.rb-rack.rb-play { overflow: hidden; }
+.rb-slot { position: relative; aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--radius-xs); background: var(--bg-cover); box-shadow: inset 0 0 0 1px var(--hair); cursor: default; padding: 0; border: 0; display: block; }
+.rb-slot img, .rb-nocover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.rb-nocover { display: grid; place-items: center; color: var(--gold-dim); }
+.rb-slot.off img { filter: grayscale(1) brightness(0.5); }
+.rb-slot.off { cursor: pointer; }
+.rb-rack.rb-play .rb-slot.off { cursor: default; }
+.rb-edge { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--gold); transform-origin: left; }
+.rb-slot .rb-mark { position: absolute; left: 4px; bottom: 4px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--mark-radius); background: var(--mark-bg); border: var(--mark-border); color: var(--gold); }
+.rb-slot .rb-mark svg { width: 13px; height: 13px; }
+.rb-slot:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .rb-slot.off:hover img { filter: grayscale(1) brightness(0.75); } }
+/* Остальные игры — одно тихое проявление разом; только прозрачность */
+.rb-rack.rb-play .rb-slot.rest { opacity: 0; }
+.rb-rack.rb-play.rb-rest-in .rb-slot.rest { opacity: 1; }
+.rb-slot.peek { transition: opacity var(--t-fade) var(--ease-out); }
+.rb-rack.only .rb-slot.on { display: none; }
+.rb-end { min-height: 1.5em; }
+.rb-foot { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding-top: 4px; }
+.rb-foot .set-toggle { justify-content: flex-start; gap: 12px; }
+@media (max-width: 560px) {
+  .rb-rack { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-height: calc(44 * var(--vh)); }
+  .rb-split { gap: 14px; }
+  .rb-foot { flex-direction: column; align-items: stretch; gap: 14px; }
+  .rb-foot .continue-btn, .rb-foot .meta-status-btn { min-height: 48px; }
+}

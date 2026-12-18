@@ -1,0 +1,217 @@
+/* Страница плеера игр RPG Maker XP / VX / VX Ace (page.js). Вид — тот же, что у окон поверх игр MV (rpg-fixes.js: UI_LOOK,
+   #_sys_btn, #_mob_ctrl): CSS библиотеки сюда не приходит (страница на адресе игр), поэтому её значения скопированы под теми же
+   именами с приставкой mk-, как в rpg-fixes. Тест rgssPlayer.test.mjs сверяет их с frontend/src/styles/base.css: поменялись
+   там — поменять и здесь. Шрифт — Fira Sans библиотеки с сервера игр (/ui-fonts, routes/play.js) под своим именем;
+   не пришёл — системный */
+@font-face { font-family: 'MimikinUI'; font-weight: 400; font-display: swap; src: url('/ui-fonts/fira-sans-cyrillic-400-normal.woff2') format('woff2'); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: 'MimikinUI'; font-weight: 400; font-display: swap; src: url('/ui-fonts/fira-sans-latin-400-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'MimikinUI'; font-weight: 500; font-display: swap; src: url('/ui-fonts/fira-sans-cyrillic-500-normal.woff2') format('woff2'); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: 'MimikinUI'; font-weight: 500; font-display: swap; src: url('/ui-fonts/fira-sans-latin-500-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'MimikinUI'; font-weight: 600; font-display: swap; src: url('/ui-fonts/fira-sans-cyrillic-600-normal.woff2') format('woff2'); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: 'MimikinUI'; font-weight: 600; font-display: swap; src: url('/ui-fonts/fira-sans-latin-600-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+:root {
+  --mk-font: 'MimikinUI', system-ui, -apple-system, 'Segoe UI', Roboto, 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans KR', sans-serif;
+  --mk-gold: #c9a84c; --mk-gold-light: #e0bf66; --mk-gold-dim: #826737; --mk-gold-press: #b5943f;
+  --mk-gold-wash: rgba(201,168,76,0.045); --mk-gold-line: rgba(201,168,76,0.3); --mk-gold-line-strong: rgba(201,168,76,0.6);
+  --mk-line-chip: rgba(201,168,76,0.3); --mk-line-chip-hover: rgba(201,168,76,0.6);
+  --mk-line-window: rgba(232,210,160,0.14); --mk-line-pic: rgba(232,210,160,0.22);
+  --mk-bg-deep: #080706; --mk-bg-card: #171512; --mk-plate: rgba(8,7,6,0.92);
+  --mk-text: #e8dfc8; --mk-text-dim: #b6aa8f; --mk-danger: #dc7a5c;
+  --mk-radius-sm: 6px; --mk-radius-lg: 12px;
+  /* Поля вокруг картинки игры — цвет её фона (rgssFixture DARK), а не окна библиотеки */
+  --bg: #0a0a0b;
+  --cw: 544px; --ch: 416px;
+  color-scheme: dark;
+}
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--mk-text); font: 15px/1.4 var(--mk-font);
+  /* Игра — картинка: выделять, масштабировать и листать нечего (iOS иначе показывала лупу на долгом касании) */
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  touch-action: none; overscroll-behavior: none;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+[hidden] { display: none !important; }
+svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Картинка игры: по центру; телефон стоя с кнопками на экране — сверху, кнопки под ней (.below). Размер — из переменных:
+   ядро ставит холсту свои размеры атрибутами, а правило таблицы стилей остаётся */
+#screen {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  display: block; width: var(--cw); height: var(--ch); background: #000; outline: none; touch-action: none;
+}
+html.below #screen { top: calc(max(8px, env(safe-area-inset-top)) + 52px); transform: translateX(-50%); }
+
+/* Стекло экранных кнопок — как ._glass у MV */
+.glass {
+  background: rgba(8,7,6,0.3); border: 1.5px solid var(--mk-line-pic); color: var(--mk-text);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+
+/* «В библиотеку» — на месте ⚙ у игр MV (#_sys_btn): справа вверху, тот же круг, стекло и прозрачность. Меню у этих игр нет,
+   поэтому кнопка одна и сразу ведёт в библиотеку */
+.home {
+  position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); z-index: 30;
+  width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 1px solid var(--mk-line-pic); background: rgba(8,7,6,0.45);
+  color: rgba(255,255,255,0.9); display: flex; align-items: center; justify-content: center;
+  opacity: 0.65; transition: opacity .2s, background .2s; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.home svg { width: 20px; height: 20px; }
+/* Палец — не меньше 44 px (общее правило библиотеки) */
+@media (hover: none), (pointer: coarse) { .home { width: 44px; height: 44px; } }
+.home:hover, .home:focus-visible { opacity: 1; background: rgba(8,7,6,0.7); }
+
+/* ---------- экран загрузки ---------- */
+.loader {
+  position: fixed; inset: 0; z-index: 20; background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px;
+}
+.loader-line { margin: 0; min-height: 1.4em; color: var(--mk-text-dim); font-variant-numeric: tabular-nums; text-align: center; }
+/* A — мимик из клеток: горят снизу по доле загрузки. 96 точек = 6 на клетку, без размытых краёв */
+.mimic { width: 96px; height: 96px; display: block; overflow: visible; }
+.mimic rect { stroke: none; transition: fill .25s; }
+.mimic .off { fill: var(--mk-gold-line); }
+.mimic .on { fill: var(--mk-gold); }
+.mimic .eye { fill: var(--mk-gold-light); }
+.mimic .f-half { opacity: 0; }
+/* Игра запускается: мимик жуёт (кадры знака «открыт» и «прикрыл», как плашка загрузок библиотеки) */
+.loader.starting .mimic .f-open { animation: chew-open 2.4s step-end infinite; }
+.loader.starting .mimic .f-half { animation: chew-half 2.4s step-end infinite; }
+@keyframes chew-open { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes chew-half { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+.loader-bar { display: none; }
+/* B — тонкая золотая полоса внизу и строка */
+[data-loader="b"] .mimic, [data-loader="c"] .mimic { display: none; }
+[data-loader="b"] .loader-bar {
+  display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--mk-gold-line);
+}
+[data-loader="b"] .loader-bar i { display: block; height: 100%; width: 0; background: var(--mk-gold); transition: width .25s; }
+/* C — только строка с процентами (её текст собирает page.js) */
+@media (prefers-reduced-motion: reduce) {
+  .mimic rect, [data-loader="b"] .loader-bar i { transition: none; }
+  .loader.starting .mimic .f-open, .loader.starting .mimic .f-half { animation: none; }
+}
+
+/* Сейвы не пришли: вопрос прямо на загрузчике, игра тем временем качается */
+.ask { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 360px; text-align: center; }
+.ask-text { margin: 0; color: var(--mk-text); }
+.ask-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+
+/* Кнопки — как у библиотеки (controls.css, press.css): главная — золотая заливка, обычная — контур --line-chip. У обеих нижняя
+   кромка (тень без размытия), нажатая утопает на её высоту без перехода. Высота 40, на сенсорном экране 44 */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 40px; padding: 0 16px;
+  border-radius: var(--mk-radius-sm); border: 1px solid var(--mk-line-chip); background: transparent; color: var(--mk-text);
+  font: 600 14px/1.2 var(--mk-font); white-space: nowrap; box-shadow: 0 2px 0 var(--mk-bg-deep);
+  transition: background .12s, border-color .12s, color .12s;
+}
+.btn.gold { background: var(--mk-gold); border-color: var(--mk-gold); color: var(--mk-bg-deep); box-shadow: 0 3px 0 var(--mk-gold-dim); }
+@media (hover: hover) {
+  .btn:hover { background: var(--mk-gold-wash); border-color: var(--mk-line-chip-hover); color: var(--mk-gold-light); }
+  .btn.gold:hover { background: var(--mk-gold-light); border-color: var(--mk-gold-light); color: var(--mk-bg-deep); }
+}
+.btn:active { transform: translateY(2px); box-shadow: none; transition: none; background: var(--mk-bg-deep); border-color: var(--mk-gold); color: var(--mk-gold-light); }
+.btn.gold:active { transform: translateY(3px); background: var(--mk-gold-press); border-color: var(--mk-gold-press); color: var(--mk-bg-deep); }
+@media (pointer: coarse) { .btn { min-height: 44px; } }
+.btn:focus-visible, .home:focus-visible { outline: 2px solid var(--mk-gold); outline-offset: 2px; }
+
+/* Плашка сейвов (нет сети, на сервере новее) — сверху по центру, как общая плашка MV (_mk_plate): тёмная, край — кость,
+   состояние — полосой слева */
+.plate {
+  position: fixed; z-index: 25; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  box-sizing: border-box; width: max-content; max-width: calc(100vw - 120px); padding: 7px 16px; text-align: center;
+  border: 1px solid var(--mk-line-window); border-left: 3px solid var(--mk-gold-light); border-radius: var(--mk-radius-sm);
+  background: var(--mk-plate); color: var(--mk-text); font: 500 13px/1.35 var(--mk-font); pointer-events: none;
+}
+.plate.lost, .plate.error { border-left-color: var(--mk-danger); }
+
+/* Ядро ждёт файл с сервера (сборка 3, JSPI): та же плашка, но живая — с «Выйти». Полоса слева медленно дышит: страница не
+   висит, она ждёт */
+.wait {
+  position: fixed; z-index: 26; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 120px);
+  padding: 5px 5px 5px 14px; border: 1px solid var(--mk-line-window); border-left: 3px solid var(--mk-gold);
+  border-radius: var(--mk-radius-sm); background: var(--mk-plate); color: var(--mk-text-dim); font: 500 13px/1.35 var(--mk-font);
+  animation: wait-breath 1.8s ease-in-out infinite;
+}
+.wait-text { min-width: 0; }
+.wait .btn { min-height: 32px; padding: 0 12px; font-size: 13px; box-shadow: none; }
+@media (pointer: coarse) { .wait .btn { min-height: 44px; } }
+@keyframes wait-breath { 0%, 100% { border-left-color: var(--mk-gold); } 50% { border-left-color: var(--mk-gold-dim); } }
+@media (prefers-reduced-motion: reduce) { .wait { animation: none; } }
+
+/* Игра остановилась, а рамки библиотеки нет (страницу открыли саму по себе): то же окно, что у рамки (GameCrash, frame.css) —
+   мимик с закрытой крышкой, заголовок, текст ошибки и кнопка */
+.fail { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0,0,0,0.85); }
+.fail-box {
+  box-sizing: border-box; width: min(440px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+  padding: 26px 24px 18px; text-align: center; background: var(--mk-bg-card); border: 1px solid var(--mk-line-window);
+  border-radius: var(--mk-radius-lg); box-shadow: 0 25px 60px rgba(0,0,0,0.9);
+}
+.fail-mark { align-self: center; width: 48px; height: 48px; color: var(--mk-gold); }
+.fail-mark path { fill: currentColor; stroke: none; }
+.fail-box h2 { margin: 0; color: var(--mk-gold-light); font: 600 24px/1.15 var(--mk-font); }
+.fail-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.fail-box .btn { min-height: 48px; margin-top: 8px; }
+
+/* «Скрыть» (H, замок библиотеки): тёмный экран поверх всего; касание — вернуть */
+.quiet { position: fixed; inset: 0; z-index: 50; background: #0d0d10; cursor: pointer; touch-action: none; }
+.quiet-hint {
+  position: absolute; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  color: rgba(255,255,255,0.25); font-size: 12px; font-weight: 500; white-space: nowrap;
+}
+
+/* ---------- экранные кнопки ---------- */
+/* A — как у MV-игр (rpg-fixes, #_mob_ctrl): слева джойстик, справа «да», «меню» и «бег» дугой под большим пальцем, стекло,
+   без касаний гаснут. Единица --u — от короткой стороны экрана: на телефоне не закрывают полэкрана, на планшете не теряются */
+.pad {
+  --u: clamp(38px, 10.5vmin, 58px);
+  position: fixed; left: 0; right: 0; bottom: 0; height: 0; z-index: 10; pointer-events: none; touch-action: none;
+  opacity: 0.92; transition: opacity .4s;
+}
+.pad.idle { opacity: 0.38; }
+html.below .pad.idle { opacity: 0.7; }
+/* Джойстик встаёт под палец в любом месте левого нижнего угла: целиться в него не нужно */
+.stick-zone { position: fixed; left: 0; bottom: 0; width: min(45vw, 440px); height: min(60vh, calc(100vh - 70px)); pointer-events: auto; touch-action: none; }
+.stick {
+  position: fixed; left: calc(max(14px, env(safe-area-inset-left)) + 6px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6px);
+  width: calc(var(--u) * 2.35); height: calc(var(--u) * 2.35); border-radius: 50%; pointer-events: auto; touch-action: none;
+  transition: transform .18s ease-out;
+}
+.stick.float { transition: none; }
+.dir { position: absolute; width: 22%; height: 22%; color: rgba(255,255,255,0.4); transition: color .12s; }
+.dir svg { display: block; width: 100%; height: 100%; }
+.dir[data-dir="up"] { top: 3%; left: 39%; }
+.dir[data-dir="down"] { bottom: 3%; left: 39%; transform: rotate(180deg); }
+.dir[data-dir="left"] { left: 3%; top: 39%; transform: rotate(-90deg); }
+.dir[data-dir="right"] { right: 3%; top: 39%; transform: rotate(90deg); }
+.dir.on { color: #fff; }
+.knob {
+  position: absolute; left: 29%; top: 29%; width: 42%; height: 42%; border-radius: 50%;
+  background: rgba(255,255,255,0.18); border: 1.5px solid rgba(255,255,255,0.5); box-shadow: 0 2px 10px rgba(0,0,0,0.35);
+  transition: transform .14s ease-out, background .12s;
+}
+.stick.drag .knob { transition: background .12s; background: rgba(255,255,255,0.28); }
+
+.buttons {
+  position: fixed; right: calc(max(14px, env(safe-area-inset-right)) + 6px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6px);
+  width: calc(var(--u) * 2.45); height: calc(var(--u) * 2.85); pointer-events: none;
+}
+/* На кнопке — клавиша игры крупно, под кнопкой — что она делает, как Z, X и A у MV. Золото у MV только на кнопках самой
+   библиотеки («момент», «перемотка»); у клавиш игры — светлая обводка */
+.buttons button {
+  position: absolute; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font: 600 calc(var(--u) * 0.42) var(--mk-font); pointer-events: auto; touch-action: none; transition: transform .08s, background .08s;
+}
+.buttons button.on { transform: scale(0.93); background: rgba(255,255,255,0.3); }
+/* «Да» — крупная, под большим пальцем; «меню» — ниже и левее; «бег» — выше и левее */
+.btn-ok { right: 0; bottom: calc(var(--u) * 0.55); width: calc(var(--u) * 1.25); height: calc(var(--u) * 1.25); border-color: rgba(255,255,255,0.42); }
+.btn-cancel { right: calc(var(--u) * 1.375); bottom: calc(var(--u) * 0.05); width: calc(var(--u) * 1.05); height: calc(var(--u) * 1.05); font-size: calc(var(--u) * 0.36); }
+.btn-dash { right: calc(var(--u) * 1.305); bottom: calc(var(--u) * 1.52); width: calc(var(--u) * 0.95); height: calc(var(--u) * 0.95); font-size: calc(var(--u) * 0.34); }
+.btn-dash svg { width: 46%; height: 46%; }
+.cap {
+  position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; font-size: 10px; font-weight: 500;
+  color: rgba(232,223,200,0.65); white-space: nowrap; pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pad, .stick, .knob, .dir, .buttons button { transition: none; }
+}

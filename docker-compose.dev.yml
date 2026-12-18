@@ -1,0 +1,69 @@
+# docker-compose.dev.yml (Локальная разработка)
+services:
+  rpg-library:
+    # Сервер перезапускается сам, когда меняется его код: --watch следит за всеми файлами,
+    # которые сервер подключил (src, server.js), — игры, сейвы и тесты сюда не входят
+    command: node --watch server.js
+    volumes:
+      # Прокидываем всю папку src разом (там лежат db, routes, services)
+      - ./api/src:/app/api/src
+      # Скрипты для консоли (scripts/reset-password.js): их запускают и тесты
+      - ./api/scripts:/app/api/scripts
+      # Главный файл сервера
+      - ./api/server.js:/app/api/server.js
+      # Без этого npm test в контейнере гоняет копию тестов из образа, а не твою правку
+      - ./api/server.test.js:/app/api/server.test.js
+      - ./api/http.test.js:/app/api/http.test.js
+      - ./api/package.json:/app/api/package.json
+      # Ювелирно прокидываем только один скрипт из папки public
+      - ./api/public/rpg-fixes.js:/app/api/public/rpg-fixes.js
+      - ./api/public/cheats.js:/app/api/public/cheats.js
+      # «Играть вместе» у игры (грузит rpg-fixes по первому гостю)
+      - ./api/public/together-host.js:/app/api/public/together-host.js
+      # «Призраки» у игры (грузит rpg-fixes, когда человек включил их в Настройках)
+      - ./api/public/ghosts.js:/app/api/public/ghosts.js
+    environment:
+      - NODE_ENV=development
+      # Разбор всех кадров для поиска по картинкам на dev выключен: dev и prod на одном сервере, а разбор занимает три
+      # ядра на сутки. Включить: PICTURE_PASS=1 в окружении при docker compose up
+      - PICTURE_PASS=${PICTURE_PASS:-0}
+      
+  frontend:
+      image: node:20@sha256:8f693eaa7e0a8e71560c9a82b55fd54c2ae920a2ba5d2cde28bac7d1c01c9ba5
+      restart: unless-stopped
+      working_dir: /app/frontend
+      # Устанавливаем модули (если надо) и запускаем Vite с доступом по локалке
+      command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+      volumes:
+        # Прокидываем папку с исходниками React внутрь контейнера
+        - ./frontend:/app/frontend
+      ports:
+        - "5173:5173" # Открываем порт Vite
+      environment:
+        - NODE_ENV=development
+        - VITE_BACKEND_PORT=${HTTP_PORT:-8080}
+      # Как у остальных служб (docker-compose.yml): журнал контейнера не растёт без конца. Якорь из другого файла не
+      # подхватывается, поэтому настройки повторены
+      logging:
+        driver: json-file
+        options:
+          max-size: "10m"
+          max-file: "3"
+      depends_on:
+        - rpg-library
+        
+  # Проверка совместимости игр (Playwright). С остальными сервисами не стартует —
+  # только вручную: docker compose run --rm --build compat
+  compat:
+    build: ./tests/compat
+    profiles: ["test"]
+    init: true
+    # Chromium держит данные страниц в /dev/shm, а у Docker там по умолчанию всего 64 МБ
+    shm_size: "1gb"
+    environment:
+      - RPG_USER=${COMPAT_USER}
+      - RPG_PASS=${COMPAT_PASS}
+    volumes:
+      - ./tests/compat/report:/work/report
+    depends_on:
+      - rpg-library

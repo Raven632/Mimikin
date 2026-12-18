@@ -1,0 +1,27 @@
+/* «Как кино» (film.js, FilmBar.jsx) и «Дальше похожие» (DriftView.jsx): наезд на лицо, звук сцены */
+/* Увеличенная картинка не должна вылезать за край окна, пока идёт наезд (scale — отдельное свойство, transform занят зумом и свайпом) */
+.gallery-view.film { overflow: hidden; }
+.gallery-view.film > img:not(.gallery-layer) { will-change: scale; }
+
+/* Строка «Скрыто…» вместо счёта не гаснет вместе с панелью (gallery.css): она говорит, почему показ стоит */
+.gallery-counter b { color: var(--gold-light); font-weight: 600; }
+.gallery-counter.film-hid { color: var(--text-dim); }
+
+/* Окошко «Звук сцены»: чёрное, золотая рамка, без теней */
+.film-pop {
+  position: fixed; z-index: 5; width: 300px; transform: translateX(-50%); padding: 12px 16px;
+  background: var(--bg-deep); border: 1px solid var(--gold-dim); border-radius: var(--radius-lg);
+  display: flex; flex-direction: column; gap: 0;
+}
+.film-pop-title { margin: 0 0 6px; color: var(--text-dim); font-size: var(--fs-sm); white-space: normal; }
+.film-pop-title b { color: var(--text); font-weight: 600; }
+.film-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--hair); color: var(--text); font-size: var(--fs-sm); white-space: normal; }
+.film-pop .film-pop-title + .film-row { border-top: 0; }
+.film-row.none { color: var(--text-dim); }
+.film-volume { justify-content: space-between; }
+.film-volume .film-vol { flex: 1 1 120px; }
+@media (pointer: coarse) { .film-row { min-height: 44px; } }
+
+@media (max-width: 560px) {
+  .film-pop { left: 12px !important; right: 12px; width: auto; transform: none; }
+}

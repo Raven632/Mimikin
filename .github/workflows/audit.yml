@@ -1,0 +1,74 @@
+name: Dependency audit
+
+# Известные уязвимости в пакетах, что едут к людям (api и frontend без dev-зависимостей). Новый совет может появиться
+# без единого коммита, поэтому задание не входит в needs у mark-deployable (ci.yml): чужая находка не должна
+# останавливать выкладку. Красное задание видно, но прод не стопорит. Раз в неделю — по понедельникам
+#
+# Слепой угол: npm audit не применяет совет «<2.3.0» к предрелизной версии вида 1.4.5-lts.2 (semver). Предрелизов
+# в пакетах, что едут к людям, быть не должно: сейчас это pixi-live2d-display 0.5.0-beta во frontend. Зелёный
+# audit не гарантия «чисто»
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+  workflow_call:
+
+# Токен заданий по умолчанию — только чтение; кому нужно больше, просит у себя (mark-deployable — contents: write)
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+    - name: Скачивание кода
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Настройка Node.js 22
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: '22'
+
+    # Аудит читает package.json и lock, пакеты ставить не нужно. В обычном CI (push, PR) находка не краснит запуск:
+    # шаг не блокирует, но пишет заметное предупреждение и строку в сводку. Красным шаг остаётся только в запуске
+    # по расписанию — это отдельный сигнал, он никому не мешает работать
+    - name: Уязвимости в пакетах сервера
+      working-directory: ./api
+      continue-on-error: ${{ github.event_name != 'schedule' }}
+      shell: bash
+      env:
+        PART: сервера
+      run: |
+        npm audit --omit=dev --audit-level=high --json > /tmp/audit.json; rc=$?
+        node "$GITHUB_WORKSPACE/.github/audit-report.js" /tmp/audit.json "$PART" || true
+        exit $rc
+
+    - name: Уязвимости в пакетах интерфейса
+      working-directory: ./frontend
+      continue-on-error: ${{ github.event_name != 'schedule' }}
+      shell: bash
+      env:
+        PART: интерфейса
+      run: |
+        npm audit --omit=dev --audit-level=high --json > /tmp/audit.json; rc=$?
+        node "$GITHUB_WORKSPACE/.github/audit-report.js" /tmp/audit.json "$PART" || true
+        exit $rc
+
+    # Линтер, сборщик и тесты к людям не едут: только предупреждение и строка в сводке, задание не краснеет
+    - name: Уязвимости dev-пакетов (не блокирует)
+      working-directory: ./frontend
+      continue-on-error: true
+      shell: bash
+      run: |
+        if ! npm audit --audit-level=high > /tmp/audit-dev.txt 2>&1; then
+          echo "::warning::В dev-пакетах интерфейса есть уязвимости уровня high и выше (в сборку для людей не попадают)"
+          {
+            echo "### Dev-пакеты интерфейса: есть уязвимости"
+            echo '```'
+            tail -n 40 /tmp/audit-dev.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi

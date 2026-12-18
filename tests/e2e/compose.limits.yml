@@ -1,0 +1,8 @@
+# Только для локального запуска, поверх compose.yml. Игры RGSS точечно (не после `source .env`: down -v из run.sh попал бы в dev):
+#   COMPOSE_FILE=compose.yml:compose.limits.yml RGSS_ONLY=1 tests/e2e/run.sh --project=rgss
+# Браузер с ядром RGSS (SwiftShader, wasm 42 МБ) берёт все ядра и гигабайты памяти, а сервер общий с продом.
+# В compose.yml чисел нет: у раннера GitHub два ядра, и docker отказал бы в cpus: 3
+services:
+  runner:
+    cpus: 3
+    mem_limit: 4g

@@ -1,0 +1,131 @@
+{
+ "ogLocale": "de_DE",
+ "title": "Mimikin: deine RPG-Maker-Spiele in jedem Browser",
+ "description": "Mimikin ist eine selbst gehostete Bibliothek für Spiele mit RPG Maker MV, MZ, XP, VX und VX Ace. Archiv hochladen, und das Spiel läuft im Browser-Tab, auch auf dem Handy. Probier die Live-Demo aus.",
+ "ogDescription": "Eine selbst gehostete Bibliothek für Spiele mit RPG Maker MV, MZ, XP, VX und VX Ace. Probier die Live-Demo direkt im Browser aus.",
+ "ogAlt": "Mimikin: eine Mimic-Truhe aus Pixeln neben der Startseite der Bibliothek",
+ "navLabel": "Seite",
+ "langLabel": "Sprache",
+ "shotsLabel": "Screenshots",
+ "navAbout": "Was es kann",
+ "navInstall": "Installation",
+ "h1": "Deine RPG-Maker-Spiele, in jedem Browser spielbar",
+ "lead": "Mimikin ist eine Bibliothek für Spiele mit RPG Maker MV, MZ, XP, VX und VX Ace, die auf deinem eigenen Server läuft. Archiv hochladen, und das Spiel öffnet sich im Browser-Tab, auch auf dem Handy. Die Spielstände bleiben auf dem Server: am Schreibtisch anfangen, auf dem Sofa weiterspielen.",
+ "demoBtn": "Demo ausprobieren",
+ "demoNote": "Die Demo ist die echte Oberfläche mit erfundenen Spielen. Sie läuft in deinem Browser; nach dem Neuladen ist alles wie vorher.",
+ "sourceBtn": "Quellcode auf GitHub",
+ "versionLabel": "Version",
+ "facts": [
+  {
+   "k": "Spiele",
+   "v": "RPG Maker MV, MZ, XP, VX und VX Ace"
+  },
+  {
+   "k": "Läuft in",
+   "v": "Jedem modernen Browser, auch auf dem Handy"
+  },
+  {
+   "k": "Läuft auf",
+   "v": "Deinem Server, mit Docker Compose"
+  },
+  {
+   "k": "Oberfläche",
+   "v": "Deutsch, Englisch, Russisch"
+  },
+  {
+   "k": "Lizenz",
+   "v": "Freie Software, AGPL-3.0"
+  }
+ ],
+ "shots": [
+  {
+   "caption": "Startseite: das zuletzt gespielte Spiel, „Weiterspielen“ ist einen Klick entfernt.",
+   "alt": "Startseite von Mimikin: das zuletzt gespielte Spiel mit Weiterspielen-Knopf, zuletzt gespielte und noch nicht begonnene Spiele",
+   "thumb": "Startseite"
+  },
+  {
+   "caption": "Jedes Spiel hat sein Fenster: Cover, Status, Spielzeit, Beschreibung und Screenshots.",
+   "alt": "Spielfenster in Mimikin: Cover, Status, Spielzeit, Beschreibung und Screenshots",
+   "thumb": "Spielfenster"
+  },
+  {
+   "caption": "Dieselbe Bibliothek auf dem Handy.",
+   "alt": "Mimikin auf dem Handy: ein Spiel mit Weiterspielen-Knopf und darunter die nächsten Spiele",
+   "thumb": "Handy"
+  }
+ ],
+ "aboutH": "Was es kann",
+ "points": [
+  {
+   "h": "PC-Spiele auf dem Handy",
+   "p": "Windows-Versionen von MV- und MZ-Spielen laufen in Safari auf dem iPhone. Mimikin ergänzt, was NW.js liefern würde: Dateizugriff, Ton auf dem iPhone, Videos, Schriften und Ordnernamen in falscher Groß- und Kleinschreibung."
+  },
+  {
+   "h": "Spielstände liegen auf deinem Server",
+   "p": "Alle Geräte spielen von denselben Slots. Überschriebene Slots landen im Speicherverlauf, und ein offline gemachter Spielstand überschreibt nie einen neueren von einem anderen Gerät."
+  },
+  {
+   "h": "Zurückspulen",
+   "p": "<kbd>P</kbd> hält einen Moment fest: ein Screenshot plus ein Spielstand, von dem aus du weiterspielen kannst. <kbd>Backspace</kbd> springt zurück zu Punkten vor Szenen, Entscheidungen und Kämpfen, bis hinunter zu einer einzelnen Dialogzeile."
+  },
+  {
+   "h": "Eine Galerie aus den Dateien des Spiels",
+   "p": "CGs, Figuren und Hintergründe sind in Alben sortiert, Bildfolgen laufen als Animation, dazu gibt es einen Soundraum. Du musst das Spiel vorher nicht spielen."
+  },
+  {
+   "h": "Maschinelle Übersetzung, die das Spiel in Ruhe lässt",
+   "p": "Dialoge, Plugin-Texte und auf Bilder gezeichnete Beschriftungen. Der Text wird beim Ausliefern der Dateien eingesetzt, das Spiel auf der Platte bleibt im Original. DeepL, Microsoft, Google oder dein eigenes LibreTranslate."
+  },
+  {
+   "h": "Eine Bibliothek, die sich selbst füllt",
+   "p": "Cover, Beschreibungen, Tags und Erscheinungsdaten kommen von itch.io, VNDB und Steam. Uploads in beliebiger Größe machen dort weiter, wo sie abgebrochen sind, auch von einem anderen Gerät."
+  }
+ ],
+ "installH": "Zu Hause starten",
+ "installP": "Du brauchst Linux mit Docker Engine. Compose baut alles aus dem Repository, Redis und der OCR-Dienst starten mit.",
+ "installSmall": "Danach http://dein-server öffnen und das Konto des Besitzers anlegen. Beim ersten Bau werden die OCR-Modelle geladen, einige hundert MB.",
+ "copy": "Kopieren",
+ "copied": "Kopiert",
+ "copyFailed": "Markieren und kopieren",
+ "footer": "Mimikin ist ein Ein-Personen-Projekt, freie Software unter AGPL-3.0. © 2026 Raven.",
+ "changelog": "Änderungsverlauf",
+ "license": "Lizenz",
+ "privacy": "Datenschutz",
+ "pv": {
+  "title": "Datenschutzerklärung: Mimikin",
+  "description": "Welche Daten beim Besuch dieser Seite und des Demos anfallen.",
+  "h1": "Datenschutzerklärung",
+  "updated": "Stand: November 2026",
+  "intro": "Diese Erklärung gilt für diese Seite und das Demo unter raven632.github.io/Mimikin. Wer Mimikin auf einem eigenen Server betreibt, ist für diese Installation selbst verantwortlich.",
+  "sections": [
+   {
+    "h": "Verantwortlich",
+    "p": "Raven, Entwickler von Mimikin. Kontakt über das GitHub-Profil <a href=\"https://github.com/Raven632\">github.com/Raven632</a>."
+   },
+   {
+    "h": "Hosting bei GitHub Pages",
+    "p": "Seite und Demo liegen auf GitHub Pages, einem Dienst von GitHub, Inc. (88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, USA). Beim Aufruf überträgt Ihr Browser die Daten, die zum Ausliefern nötig sind, darunter Ihre IP-Adresse. Ohne sie lässt sich die Seite nicht ausliefern. GitHub speichert die IP-Adresse nach eigenen Angaben aus Sicherheitsgründen, wie lange, legt GitHub fest. Ich habe auf diese Protokolle keinen Zugriff und bekomme keine Daten über Besucher."
+   },
+   {
+    "h": "Rechtsgrundlage und Übermittlung in die USA",
+    "p": "Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse: die Seite sicher und zuverlässig ausliefern. Dabei können Daten in die USA übermittelt werden. GitHub stützt sich dafür auf das EU-US Data Privacy Framework und auf Standardvertragsklauseln der EU-Kommission. Mehr dazu in der <a href=\"https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement\">Datenschutzerklärung von GitHub</a>."
+   },
+   {
+    "h": "Keine Cookies, keine Analyse",
+    "p": "Die Seite setzt keine Cookies und nutzt keine Analyse-, Werbe- oder Tracking-Dienste. Schriften und Bilder liegen auf derselben Seite, von fremden Servern wird nichts geladen."
+   },
+   {
+    "h": "Das Demo",
+    "p": "Das Demo läuft ganz in Ihrem Browser und sendet nichts an mich oder an Dritte: Alle Antworten sind vorab aufgenommen und Teil der Seite. Was Sie im Demo ändern, gilt bis zum Neuladen der Seite. Ansicht, Filter und Sprache merkt sich Ihr Browser im lokalen Speicher (localStorage, sessionStorage) auf Ihrem Gerät, und von dort gehen sie nirgendwohin. »Von vorn beginnen« in der Leiste des Demos löscht sie, ebenso die Einstellungen Ihres Browsers. Diese Speicherung ist für das Demo, das Sie aufrufen, unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG)."
+   },
+   {
+    "h": "Links zu GitHub",
+    "p": "Links zum Quellcode, zum Änderungsverlauf und zur Lizenz führen zu GitHub. Dort gilt die Datenschutzerklärung von GitHub."
+   },
+   {
+    "h": "Ihre Rechte",
+    "p": "Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit (Art. 15–20 DSGVO), das Recht, der Verarbeitung nach Art. 6 Abs. 1 lit. f zu widersprechen (Art. 21 DSGVO), und können sich bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO). Automatisierte Entscheidungen oder Profiling gibt es nicht. Da ich keine Besucherdaten erhalte, habe ich über Sie in der Regel nichts gespeichert. Fragen zu den Protokollen von GitHub richten Sie am besten direkt an GitHub."
+   }
+  ]
+ }
+}

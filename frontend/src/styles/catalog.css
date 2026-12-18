@@ -1,0 +1,647 @@
+/* «Найти»: режимы, фильтры, карточки, подробный просмотр, «Хочу поиграть» (Catalog) */
+
+/* Вкладка «Найти»: шире статистики, сетка карточек */
+.stats-content.catalog-content { width: min(1400px, calc(96 * var(--vw))); }
+
+.catalog-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; position: relative; z-index: 5; }
+
+/* Поиск и списки — одной полосой: поиск забирает свободное место, списки — по своей подписи */
+.catalog-filters .search-box { flex: 1 1 240px; min-width: 0; }
+
+.catalog-filters .picker { min-width: 150px; flex: 0 1 auto; }
+
+/* Списки фильтров — под кнопкой «Фильтры» на любой ширине: закрыто — их нет, открыто — отдельным рядом под поиском.
+   Кнопка в «Найти» нужна всегда, а общее правило прячет её на широкой главной (toolbar.css) */
+.catalog-filters .filters-toggle { display: inline-flex; }
+.catalog-filter-list { display: none; }
+.catalog-filter-list.open { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex: 1 1 100%; }
+.catalog-filter-list .catalog-check { padding: 0 6px; }
+
+.catalog-chosen { margin-bottom: 14px; }
+/* Как ряд «Все игры» (.shelf-row.find-open): шесть колонок от 1200, ниже — по ширине 200; карточки не меняют размер между вкладками */
+.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 26px 20px; }
+@media (min-width: 1200px) { .catalog-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+.catalog-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+  overflow: hidden;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  transition: transform var(--t-fast);
+}
+
+/* Карточка без рамки и подложки, как на витрине Steam: рамка — только у обложки, текст под ней свободно */
+@media (hover: hover) {
+  .catalog-card:hover .catalog-cover { border-color: var(--gold-line-strong); }
+  .catalog-card:hover .catalog-card-title { color: var(--gold-light); }
+}
+
+.catalog-card:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+.catalog-cover { position: relative; aspect-ratio: 16 / 9; background: var(--bg-deep); overflow: hidden; border: 1px solid var(--gold-fill); border-radius: var(--radius-sm); transition: border-color var(--t-fast); }
+
+.catalog-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.catalog-status,
+.catalog-owned {
+  position: absolute;
+  z-index: 1;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--plate);
+}
+
+.catalog-status { left: 8px; top: 8px; color: var(--text-dim); }
+
+.catalog-owned { right: 8px; bottom: 8px; color: var(--gold-light); }
+
+.catalog-owned.update { color: var(--ok); }
+
+.catalog-card-title {
+  font-family: var(--font-ui);
+  font-size: 1.02rem;
+  font-weight: 600;
+  transition: color var(--t-fast);
+  line-height: 1.3;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.catalog-card-line {
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+  /* До двух строк: части строки фактов разделены воздухом, в одну на узкой карточке не влезают */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+/* Часть строки целиком: автор из двух слов не рвётся посередине, а уходит на вторую строку; слишком длинная — с «…» */
+.catalog-card-line .meta-part, .shelf-note .meta-part { display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+
+/* Теги строки списка: одна тихая строка через запятую, как жанры в «Продолжить»; свои — светлым золотом */
+.catalog-card-tags { min-width: 0; overflow: hidden; font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; text-overflow: ellipsis; }
+.catalog-card-tags .fav { color: var(--gold-light); }
+.catalog-card-tags .more { color: var(--gold-muted); }
+
+.catalog-more { margin: 22px auto 0; }
+
+/* Подробный просмотр игры с сайта */
+/* Тихая кнопка (controls.css) — текст вровень с краем окна */
+.catalog-back { margin-bottom: 14px; margin-left: -8px; }
+
+.catalog-back:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+.catalog-detail-title { margin-bottom: 8px; }
+
+.catalog-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+
+.catalog-detail-meta .catalog-owned { position: static; }
+
+.catalog-detail-media { margin: 14px 0; overflow: hidden; }
+
+.catalog-detail-main {
+  display: block;
+  width: 100%;
+  max-height: calc(60 * var(--vh));
+  object-fit: contain;
+  background: var(--bg-deep);
+  border-radius: var(--radius-sm);
+}
+
+.catalog-detail-thumbs { display: flex; gap: 8px; margin-top: 8px; overflow-x: auto; }
+
+.catalog-thumb {
+  flex: 0 0 auto;
+  width: 120px;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  cursor: zoom-in;
+  overflow: hidden;
+  border: 1px solid var(--gold-fill);
+  border-radius: var(--radius-sm);
+  background: var(--bg-deep);
+}
+
+.catalog-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.catalog-detail-tags { margin: 12px 0 18px; }
+
+.catalog-detail-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* Скрытие обложек касается и игр с сайтов */
+.covers-hidden .catalog-cover img, .covers-hidden .catalog-detail-main, .covers-hidden .catalog-detail-fill {
+  filter: blur(18px) brightness(0.55) saturate(0.7);
+  transform: scale(1.1);
+}
+
+.covers-hidden .catalog-thumb img { filter: blur(8px) brightness(0.55) saturate(0.7); }
+
+/* Заголовок вкладки длинный — на телефоне не заходит под крестик закрытия */
+.catalog-content .stats-title { padding-right: 36px; }
+
+/* Цена на обложке выдачи itch.io: бесплатная — зелёным, платная — золотом */
+.catalog-status.free { color: var(--ok); }
+
+.catalog-status.paid { color: var(--gold-light); }
+
+.catalog-detail-text { white-space: pre-line; margin: 14px 0; }
+
+/* Закладка «Отложить» — рядом с карточкой, в общей обёртке: кнопка в кнопке недопустима */
+.catalog-card-box { position: relative; display: flex; min-width: 0; container-type: inline-size; }
+
+.catalog-card-box > .catalog-card { flex: 1; min-width: 0; }
+
+/* Закладка — значком в строке названия под обложкой, справа: кругом на обложке она закрывала край нарисованного названия (на телефоне —
+   на каждой карточке). Высота обложки считается от ширины карточки (cqw): 16:9 в сетке сайтов, 16:10 в рядах */
+.catalog-wish {
+  position: absolute;
+  z-index: 2;
+  top: calc(100cqw * 9 / 16 + 5px);
+  right: -6px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--gold-muted);
+  transition: color var(--t-fast);
+}
+.catalog-card-box > .shelf-card ~ .catalog-wish { top: calc(100cqw * 10 / 16 + 4px); }
+.catalog-wish svg { width: 18px; height: 18px; }
+/* Название не заходит под закладку */
+.catalog-card-box .catalog-card-title, .catalog-card-box .shelf-name { padding-right: 26px; }
+
+.catalog-wish.on { color: var(--gold-light); }
+
+.catalog-wish.on svg path, .catalog-wish-btn.on svg path { fill: currentColor; }
+
+.catalog-wish:focus-visible { outline: 2px solid var(--gold); outline-offset: 0; }
+.catalog-wish:active { color: var(--gold-light); }
+
+/* С мышью незаложенная закладка — под курсором и при фокусе с клавиатуры: шесть на ряд отвлекали. Заложенная видна всегда: это состояние */
+@media (hover: hover) and (pointer: fine) {
+  .catalog-wish { transition: color var(--t-fast), opacity var(--t-fast); }
+  .catalog-wish:not(.on):not(:focus-visible) { opacity: 0; }
+  .catalog-card-box:hover .catalog-wish, .catalog-row-box:hover .catalog-wish { opacity: 1; }
+}
+
+@media (hover: hover) {
+  .catalog-wish:hover { color: var(--gold-light); }
+}
+
+.catalog-sources .chip.has-news::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 7px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+/* «Найти»: поиск, списки и «Фильтры» — тоже одной высоты (было 43–47 и 52) */
+.catalog-filters .search-box input, .catalog-filters .picker-btn, .catalog-filters .filters-toggle {
+  height: 42px;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* Список с подписью: она мелко над значением, высота поля та же (42) */
+.picker-btn.has-caption { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 1px; text-align: left; line-height: 1.2; }
+.picker-btn.has-caption .picker-cap { font-size: 11px; color: var(--text-dim); }
+.picker-btn.has-caption .picker-val { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (hover: hover) {
+  .catalog-back:hover { color: var(--gold-light); }
+}
+
+/* Название игры в подробном просмотре «Найти» — как в окне игры: читаемым шрифтом, без капса */
+.stats-title.catalog-detail-title {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: 2rem;
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+/* Размеры названия — как в окне библиотеки (#modal-title): длинное мельче, на телефоне ещё мельче */
+.stats-title.catalog-detail-title.long { font-size: 1.5rem; }
+@media (max-width: 560px) {
+  .stats-title.catalog-detail-title { font-size: 1.4rem; }
+  .stats-title.catalog-detail-title.long { font-size: 1.2rem; }
+}
+
+@media (max-width: 700px) {
+  .catalog-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 12px; }
+  .catalog-card-title { font-size: var(--fs-sm); }
+  /* По два списка в ряд, ровно по половине: пятый не растягивается на всю ширину.
+     И ниже, чем в библиотеке, — чтобы карточки начинались на первом экране */
+  .catalog-filters { gap: 8px; }
+  .catalog-filters .picker { min-width: 0; flex: 0 0 calc(50% - 4px); }
+  /* Поиск и «Фильтры» — в одну строку, списки раскрываются под ними; у itch.io поиска нет —
+     кнопка на всю строку */
+  .catalog-filters .search-box { flex: 1 1 0; }
+  .catalog-filter-list.open { gap: 8px; }
+  .catalog-filters > .filters-toggle:first-child { flex: 1 1 100%; justify-content: center; }
+  .catalog-owned { font-size: 11px; }
+}
+
+/* ---------- Шапка: только режимы вкладками. Вид, «?» и выбор сайта — в ряду управления ниже: шапка у всех режимов одной высоты,
+   вкладки не прыгают при переходе ---------- */
+.catalog-head { display: flex; align-items: flex-end; gap: 12px 28px; padding-right: 44px; margin-bottom: 16px; border-bottom: 1px solid var(--gold-fill); }
+/* Вкладка шапки уже называется «Найти»: заголовок только для читалок */
+.catalog-head .stats-title { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.filter-chips.catalog-sources { flex: 1; min-width: 0; margin: 0; gap: 22px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.filter-chips.catalog-sources::-webkit-scrollbar { display: none; }
+/* Вкладки окна «Галерея» (.lib-tabs) подчёркнуты теми же правилами, что режимы «Найти»: чипы-пилюли оставлены фильтрам под ними */
+:is(.filter-chips.catalog-sources, .gallery-head > .lib-tabs) .chip {
+  flex: 0 0 auto; height: auto; min-height: 0; padding: 0 0 12px; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  background: none; color: var(--text-dim); font-size: var(--fs-sm); letter-spacing: 0; white-space: nowrap;
+}
+:is(.filter-chips.catalog-sources, .gallery-head > .lib-tabs) .chip.active { color: var(--gold-light); border-bottom-color: var(--gold); background: none; }
+/* «Отложенные» невыбранными — тем же серым, что соседние вкладки: золотая подпись выглядела выбранной рядом с «Сайтами» */
+@media (hover: hover) {
+  :is(.filter-chips.catalog-sources, .gallery-head > .lib-tabs) .chip:not(.active):hover { color: var(--gold); background: none; }
+}
+:is(.filter-chips.catalog-sources, .gallery-head > .lib-tabs) .chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.catalog-view { display: flex; border: 1px solid var(--line-chip); border-radius: var(--radius-sm); overflow: hidden; }
+.catalog-view button {
+  display: flex; align-items: center; justify-content: center; width: 32px; height: 30px; padding: 0; border: 0;
+  background: none; color: var(--text-dim); cursor: pointer; font: 600 var(--fs-sm) var(--font-ui);
+}
+.catalog-view button[aria-pressed="true"] { background: var(--gold-fill); color: var(--gold-light); }
+/* «?» у источника — тихий знак из controls.css, размером с подпись кнопок рядом */
+.catalog-help { width: 1rem; height: 1rem; margin-left: 4px; }
+.catalog-view button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) {
+  .catalog-view button:hover { color: var(--gold-light); }
+}
+.catalog-hint { margin: -6px 0 14px; }
+
+
+/* Новый фильтр, ответа ещё нет: прежняя сетка приглушена, над ней тонкая золотая полоса хода (11a). Обе — через четверть секунды:
+   быстрый ответ обходится без мигания, как мимик StateView. Полоса стоит в зазоре под рядом управления: сетка не сдвигается */
+@keyframes catalog-feed-show { to { opacity: 1; } }
+/* ---------- Список: строка на игру, как поиск Steam ---------- */
+/* Не шире 1040px: оценка, лайки и дата стоят рядом с названием, а не через полэкрана; закладка — сразу за ними */
+/* Список — на всю ширину содержимого, как сетка: раньше он обрывался на 1040, а страница и переключатель вида шли дальше, и справа
+   оставалась пустая полоса. Число и оценки (.catalog-row-stats) прижаты к правому краю, текст растёт */
+.catalog-rows { display: flex; flex-direction: column; border-top: 1px solid var(--gold-fill); }
+.catalog-row-box { position: relative; border-bottom: 1px solid var(--gold-fill); }
+.catalog-card.catalog-row { display: grid; grid-template-columns: 176px minmax(0, 1fr) auto; gap: 18px; align-items: center; width: 100%; padding: 12px 52px 12px 4px; }
+.catalog-row-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.catalog-row-stats { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; }
+.catalog-row-box .catalog-wish { top: 50%; right: 6px; transform: translateY(-50%); }
+@media (hover: hover) {
+  .catalog-card.catalog-row:hover { background: var(--gold-wash); }
+  .catalog-row-box:hover .catalog-wish { transform: translateY(-50%); }
+}
+@media (max-width: 700px) {
+  .catalog-card.catalog-row { grid-template-columns: 112px minmax(0, 1fr); gap: 4px 12px; padding: 10px 44px 10px 0; }
+  .catalog-row .catalog-cover { grid-row: span 2; }
+  .catalog-row-stats { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; white-space: normal; }
+  .catalog-card-tags { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+}
+
+/* ---------- Окно игры в две колонки: слева обложка, кадры и описание, справа название, сведения, кнопки, теги и другие сайты ---------- */
+.catalog-detail-grid {
+  display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); grid-template-rows: auto auto 1fr auto;
+  grid-template-areas: "cover side" "shots side" "text side" "from from"; gap: 0 32px; align-items: start;
+}
+.catalog-detail-head .catalog-detail-title { margin: 0 0 6px; }
+.catalog-detail-side { grid-area: side; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* Сведения — одной тихой строкой, две части почти впритык */
+.catalog-detail-side .catalog-detail-meta { margin: 0; font-size: var(--fs-md); }
+.catalog-detail-side .jd-steps-box { margin-top: 0; }
+.catalog-detail-side .catalog-detail-tags { margin: 0; }
+/* Кадры: плитка покрупнее (на телефоне по три в ряд), все видны сразу */
+.catalog-detail-grid .catalog-detail-thumbs { grid-area: shots; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; margin: 8px 0 0; overflow: visible; }
+.catalog-detail-grid .catalog-thumb { width: auto; min-width: 0; }
+@media (hover: hover) { .catalog-thumb:hover, button.catalog-detail-frame:hover { border-color: var(--gold); } }
+.catalog-thumb:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* Картинка целиком, по бокам — она же размытая: у узких и высоких нет чёрных полос */
+.catalog-detail-frame { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-deep); }
+/* Обложка — кнопка: нажатие открывает картинки крупно (PicViewer), как и кадры под ней */
+button.catalog-detail-frame { display: block; width: 100%; padding: 0; border: 1px solid transparent; color: inherit; font: inherit; cursor: zoom-in; }
+button.catalog-detail-frame:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.catalog-detail-fill { position: absolute; inset: -24px; width: calc(100% + 48px); height: calc(100% + 48px); object-fit: cover; filter: blur(26px) brightness(0.45); }
+.catalog-detail-frame .catalog-detail-main { position: relative; width: 100%; height: 100%; max-height: none; object-fit: contain; background: none; border-radius: 0; }
+.catalog-detail-actions { display: flex; flex-direction: column; gap: 8px; }
+.catalog-detail-actions-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.catalog-detail-actions-row > * { flex: 1 1 auto; justify-content: center; }
+/* «Не предлагать» — тихая текстовая кнопка по ширине слов, не плита во всю строку рядом с главным действием */
+.meta-status-btn.catalog-primary { width: 100%; justify-content: center; background: var(--gold); border-color: var(--gold); color: var(--on-gold); font-weight: 700; }
+.meta-status-btn.catalog-primary:disabled { opacity: 0.55; }
+@media (hover: hover) {
+  .meta-status-btn.catalog-primary:not(:disabled):hover { background: var(--gold-light); border-color: var(--gold-light); color: var(--on-gold); }
+}
+/* Уже 900 px вкладки не помещаются в строку — переносятся, а не уезжают за край вместе с «Хочу поиграть»;
+   и выше — под палец */
+@media (max-width: 900px) {
+  .filter-chips.catalog-sources { flex-wrap: wrap; overflow-x: visible; row-gap: 2px; }
+  .filter-chips.catalog-sources .chip { padding-top: 12px; }
+  .catalog-view button { width: 40px; height: 38px; }
+  /* Одна колонка. Сторона «растворяется»: название, сведения и кнопки идут сразу за обложкой, описание и кадры — до тегов и других сайтов */
+  .catalog-detail-grid { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
+  .catalog-detail-side { display: contents; }
+  .catalog-detail-head { order: 2; }
+  .catalog-detail-grid .catalog-detail-thumbs { order: 5; margin: 0; }
+}
+@media (max-width: 700px) {
+  .catalog-detail-grid .catalog-detail-thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+}
+@media (max-width: 700px) {
+  .catalog-head { padding-right: 0; }
+  .filter-chips.catalog-sources { flex: 1 1 100%; }
+}
+
+/* Ход загрузки «Загрузить» (components/JdProgress.jsx): пять шагов точками на линии, под ними — полоса и что сейчас */
+.jd-steps-box { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--gold-dim); border-radius: var(--radius-lg); background: var(--bg-mid); }
+
+.jd-steps { display: flex; margin: 0; padding: 0; list-style: none; }
+
+.jd-steps li { position: relative; flex: 1; text-align: center; font-size: var(--fs-2xs); color: var(--text-dim); }
+
+/* Линия к предыдущему шагу — от его точки до своей */
+.jd-steps li + li::before { content: ""; position: absolute; top: 9px; right: 50%; width: 100%; height: 2px; background: var(--track); }
+
+.jd-steps li.done::before, .jd-steps li.now::before, .jd-steps li.bad::before { background: var(--gold); }
+
+.jd-dot {
+  position: relative; z-index: 1;
+  display: flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; margin: 0 auto 6px;
+  border: 2px solid var(--track); border-radius: 50%;
+  background: var(--bg-deep); font-size: 11px; font-weight: 700;
+}
+
+.jd-steps li.done .jd-dot { border-color: var(--gold); background: var(--gold); color: var(--bg-deep); }
+
+.jd-steps li.now { color: var(--gold-light); }
+
+.jd-steps li.now .jd-dot { border-color: var(--gold); box-shadow: 0 0 0 4px var(--gold-fill); }
+
+.jd-steps li.bad { color: var(--danger); }
+
+.jd-steps li.bad .jd-dot { border-color: var(--danger); color: var(--danger); }
+
+.jd-bar { height: 6px; margin: 14px 0 0; overflow: hidden; border-radius: var(--radius-pill); background: var(--track); }
+
+.jd-bar i { display: block; height: 100%; background: var(--gold); transition: width var(--t-bar) ease; }
+
+/* Перенос и распаковка — без байтов: полоса целиком, медленно дышит */
+.jd-bar.transfer i,
+.jd-bar.import i{ animation: jd-breathe 1.6s ease-in-out infinite alternate; }
+
+.jd-bar.collect i { animation: jd-run 1.4s ease-in-out infinite; }
+
+@keyframes jd-breathe { from { opacity: 0.35; } to { opacity: 0.8; } }
+
+@keyframes jd-run { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+
+.jd-line { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin: 10px 0 0; font-size: var(--fs-sm); color: var(--text); }
+
+.jd-line.bad { color: var(--danger); }
+
+.jd-line.ok { color: var(--gold-light); }
+
+.jd-file { color: var(--text-dim); font-size: var(--fs-2xs); overflow-wrap: anywhere; }
+
+.jd-open { padding: 0; border: 0; background: none; color: var(--gold); font: inherit; text-decoration: underline; cursor: pointer; }
+
+@media (hover: hover) {
+  .jd-open:hover { color: var(--gold-light); }
+}
+
+/* На обложке — только тонкая полоса хода загрузки по низу; слово о ходе загрузки — в строке фактов под картинкой (.fact-jd) */
+
+@media (prefers-reduced-motion: reduce) {
+  .jd-bar i,
+.jd-bar.collect i,
+.jd-bar.transfer i,
+.jd-bar.import i{ animation: none; transition: none; }
+}
+
+/* «Найти» страницей (вкладка в шапке): по ширине страницы, без рамки окна и места под крестик */
+.catalog-page { max-width: var(--content-width); margin: 0 auto; padding: var(--page-top) var(--page-pad) 64px; box-sizing: border-box; }
+.catalog-page .catalog-head { padding-right: 0; }
+/* Пока код «Найти» грузится (App.jsx): место под вкладки и те же заготовки, что у «Все игры» */
+.catalog-boot-head { height: var(--btn-h); margin-bottom: 16px; }
+@media (max-width: 700px) {
+  .catalog-page { padding-bottom: 48px; }
+}
+
+/* «Ссылка на файл» в окне игры, у которой своей «Загрузить» нет */
+.cat-link-form { display: flex; gap: 8px; }
+.cat-link-form input {
+  flex: 1; min-width: 0; padding: 9px 12px; font: inherit; font-size: var(--fs-sm); color: var(--text);
+  background: transparent; border: 0; border-bottom: 1px solid var(--line-field); border-radius: 0;
+}
+.cat-link-form input:focus { outline: none; border-bottom-color: var(--gold); }
+.cat-link-form input::placeholder { color: var(--text-dim); }
+.cat-link-form .meta-status-btn.catalog-primary { width: auto; flex: none; padding-inline: 18px; }
+
+/* Над выдачей: «Скрыть мои» и «Следить» за отбором */
+.catalog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: -6px 0 16px; }
+.catalog-check { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--text-dim); cursor: pointer; }
+.catalog-check:has(input:checked) { color: var(--text); }
+.jd-target { margin: 10px 0 0; font-size: var(--fs-xs); color: var(--gold-muted); }
+
+/* Тихая строка под полем ссылки: почему поля нет и куда идти (MyJDownloader не подключён) */
+.cat-code-note { margin: -4px 0 14px; color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.5; }
+.cat-code-note a { color: var(--gold-light); }
+
+/* Имя автора — обычный текст, при наведении загорается золотом: кнопка-рамка в строке сведений выглядела чужой */
+.author-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; transition: color var(--t-fast); }
+@media (hover: hover) {
+  .author-link:hover { color: var(--gold-light); }
+}
+.author-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 3px; }
+/* Имена художника, озвучки и сценария (CreatorNames): золотые с пунктиром — видно, что по имени можно нажать; у разработчика рядом
+   имя остаётся обычным текстом */
+.author-link.creator-link { color: var(--gold-light); border-bottom: 1px dotted var(--gold-dim); }
+@media (hover: hover) {
+  .author-link.creator-link:hover { color: var(--gold); border-bottom-style: solid; border-bottom-color: var(--gold); }
+}
+/* Окно «Загрузить в Mimikin?» от закладки: сведения слева, поля — во всю ширину */
+.jd-panel { text-align: left; }
+.jd-panel .confirm-title { text-align: center; }
+.jd-panel-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: var(--fs-sm); }
+.jd-panel-facts dt { color: var(--text-dim); }
+.jd-panel-facts dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.jd-panel-url { max-height: 4.5em; overflow: hidden; font-size: var(--fs-xs); }
+.jd-panel .confirm-text { text-align: left; font-size: var(--fs-sm); }
+.jd-panel .auth-error:empty { display: none; }
+.meta-status-btn.catalog-primary.jd-bookmark { width: auto; flex: none; padding-inline: 20px; cursor: grab; }
+
+/* ---------- Строка фактов под картинкой (SiteCard.jsx, cardFacts.jsx): всё, что раньше стояло надписями на обложке — место в трендах, статус игры,
+   новость, «в библиотеке», цена, оценка. Квадратик-метка и слово цветом по виду; части разделены воздухом, как в остальных строках карточки ---------- */
+/* ---------- «Найти»: ряды режимов «Для вас» и «Популярное» (Find.jsx). Классы рядов и карточек те же, что на Главной ---------- */
+/* .shelves рассчитаны на Главную и дают свои поля; внутри страницы поля уже есть */
+.catalog-page .shelves { padding: 0; margin: 0 0 16px; max-width: none; }
+.catalog-page .shelves:empty { display: none; }
+
+/* Звезда рядом с карточкой ряда, как в сетке: кнопка в кнопке недопустима */
+.catalog-card-box > .shelf-card { flex: 1; min-width: 0; }
+
+/* Заголовок ряда: название и что считаем — одной строкой */
+.catalog-page .shelf-head .hot-title-row { align-items: baseline; }
+
+/* С кнопкой «Ещё» и без неё обложки на одном расстоянии от заголовка */
+@media (min-width: 701px) {
+  .catalog-page .shelf-head { min-height: 34px; }
+}
+
+/* Ряд, раскрытый кнопкой: те же карточки в две строки */
+.shelf-row.find-open { grid-auto-flow: row; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-columns: auto; row-gap: 22px; overflow: visible; }
+
+/* «Все игры» (FindAll.jsx): сколько найдено, откуда каталог */
+/* Выбранные теги «Всех игр»: чип из двух кнопок — название (нажатие меняет «с» на «без») и крестик */
+/* Первая строка над рядами: подпись и то, что можно нажать */
+.find-line { margin: 0 0 22px; font-size: var(--fs-sm); color: var(--text-dim); }
+.find-offline-line { margin-bottom: 14px; }
+
+@media (max-width: 700px) {
+  /* Название всегда одной высоты со значками вида: режимы не прыгают между вкладками, от шапки сайта есть воздух */
+  .catalog-head { row-gap: 0; }
+  /* Четыре режима одной строкой, «Отложенные» словом: значок закладки с числом не читался как вкладка (разбор 11.12). Значок на телефоне
+     не рисуем, подписи — размером подписей кнопок (13 px), зазор сужается с экраном: на 390 по-русски остаётся запас на «Отложенные 123» */
+  .filter-chips.catalog-sources { flex-wrap: nowrap; overflow-x: auto; gap: 2px clamp(8px, 2.6 * var(--vw), 16px); }
+  .filter-chips.catalog-sources .chip { flex-shrink: 0; white-space: nowrap; font-size: var(--fs-xs); }
+  .filter-chips.catalog-sources .chip.catalog-wish-tab .glyph { display: none; }
+  .shelf-row.find-open { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+  /* Заголовок ряда — название, под ним что считаем; «Ещё» справа от названия */
+  /* nowrap и stretch: с переносом или flex-start ширину детей ничто не держит, и длинный заголовок раздвигает страницу вбок вместо многоточия */
+  .catalog-page .shelf-head .hot-title-row { flex-flow: column nowrap; align-items: stretch; gap: 4px; }
+}
+
+/* Текст запроса — не шире 640 px: «Принять» и «Отказать» стоят рядом с ним, а не в 850 px у края экрана */
+.req-pick { grid-column: 1 / -1; margin-top: 8px; display: flex; flex-direction: column; gap: 12px; }
+.req-pick .catalog-primary { width: auto; }
+.req-pick-game { width: 100%; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; }
+@media (max-width: 374px) {
+  /* Самые узкие телефоны (360, 320): словом четыре вкладки не помещаются — у «Отложенных» значок закладки и число, подпись остаётся для читалок */
+  .filter-chips.catalog-sources .chip.catalog-wish-tab .glyph { display: inline-block; width: 18px; height: 18px; vertical-align: -0.25em; }
+}
+@media (max-width: 340px) {
+  /* 320: по-русски и со значком не хватало 5 px — зазор 6 px, всё ещё шире пробела внутри «Все игры» */
+  .filter-chips.catalog-sources { column-gap: 6px; }
+}
+/* Ссылки на скачивание из Atlas GamesDB — в cardfacts.css */
+
+/* выше ряда «Прямо с сайта» под ним: список «Сайт» раскрывается поверх него */
+.find-fwrap { position: relative; display: flex; }
+/* «Наш каталог / Прямо с сайта»: под рядом управления «Всех игр», когда выбран один сайт с живой лентой; вид тот же, что у «Новые / Рейтинг» */
+.find-fpop { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; width: min(440px, calc(100 * var(--vw) - 24px)); padding: 14px 16px 6px; background: var(--bg-card); border: 1px solid var(--line-window); border-radius: var(--radius-lg); outline: none; }
+.find-fgroup { margin: 0 0 14px; padding: 0; border: 0; min-width: 0; }
+.find-fgroup legend { padding: 0; margin-bottom: 6px; font-size: var(--fs-xs); color: var(--text-dim); }
+.find-fchips { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.find-fmine { display: flex; justify-content: space-between; width: 100%; min-height: 40px; margin-bottom: 8px; }
+/* Выбранное над сеткой: чип со своим крестиком; «Сбросить всё» — текстом в конце */
+.all-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; overflow-x: visible; }
+/* Все чипы и «Сбросить» в строке выбранного — одной высоты кнопок (--btn-h), круглые */
+.all-chip { display: inline-flex; align-items: center; gap: 8px; padding: 0 10px 0 14px; }
+.all-chip { min-height: var(--btn-h); box-sizing: border-box; }
+.all-chip svg { width: 12px; height: 12px; flex: none; }
+.all-chosen .all-reset { margin: 0; padding: 0 6px 0 0; min-height: var(--btn-h); }  /* без отступа слева: на своей строке (чипы заняли ряд) подпись встаёт по левому краю чипов */
+/* Значок глобуса у кнопки «Сайт» — только там, где имя скрыто и осталось одно слово «Все» (телефон) */
+@media (max-width: 700px) {
+  /* Шторка «Фильтров» (FindFilters.jsx): снизу, над страницей; кнопка внизу всегда на виду */
+  .find-fscrim { position: fixed; z-index: 90; inset: 0; background: var(--scrim-sheet); }
+  .find-fsheet { position: fixed; z-index: 91; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; max-height: min(calc(86 * var(--dvh)), calc(100 * var(--dvh) - var(--header-stuck, 0px) - 16px)); background: var(--bg-card);
+    border-top: 1px solid var(--line-window); border-radius: var(--radius-lg) var(--radius-lg) 0 0; outline: none; }
+  .find-fsheet-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 4px 0 18px; }
+  .find-fsheet-head h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+  .find-fsheet-x { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; padding: 0; background: none; border: 0; color: var(--text-dim); cursor: pointer; }
+  .find-fsheet-x svg { width: 16px; height: 16px; }
+  .find-fsheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 18px 4px; overscroll-behavior: contain; }
+  .find-fchips .chip { min-height: 44px; padding-top: 0; padding-bottom: 0; display: inline-flex; align-items: center; }
+  .find-fsheet-foot { display: flex; align-items: center; gap: 12px; padding: 8px calc(18px + var(--safe-right, 0px)) calc(10px + var(--safe-bottom)) 18px; border-top: 1px solid var(--gold-fill); }
+  .find-fshow { flex: 1 1 auto; min-height: 48px; }
+  .find-fshow:disabled { background: none; color: var(--text-dim); border-color: var(--line-chip); }
+  .find-fsheet-foot .tag-reset { min-height: 44px; }
+}
+.find-fsheet-x:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+
+/* ---------- «Найти»: ряд управления кнопками ступеней (контракт кнопок, n1127) ----------
+   «Порядок», «Сайт», «Теги», «Фильтры» — плиты .btn2 одной высоты, у каталога и у «Прямо с сайта» одни и те же. Выбранное — на самой кнопке
+   («Порядок: обновлённые»), золотом — значение не по умолчанию */
+.picker-plate .btn2-val { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-plate.plate-bare .btn2-name { color: var(--text); font-weight: 600; }
+.picker-plate.plate-bare.set .btn2-name { color: var(--gold-light); }
+.picker-plate:disabled { opacity: 0.45; cursor: default; }
+/* Лист «Фильтры»: одна строка о том, чьи это фильтры, длинное — под «Подробнее» */
+.find-fnote { margin: 0 0 12px; font-size: var(--fs-sm); color: var(--text-dim); }
+.find-fnote p { margin: 0; }
+.find-fnote-title { display: flex; align-items: center; gap: 4px; color: var(--text); font-weight: 600; }
+.find-fnote-long { margin-top: 4px; line-height: 1.45; }
+@media (pointer: coarse) {
+  /* Закладка на карточке — зона 44; название уступает ей место справа, чтобы нажатие по названию её не задевало */
+  .catalog-card-box > .catalog-wish { width: 44px; height: 44px; right: -13px; margin-top: -7px; }
+  .catalog-card-box .shelf-name, .catalog-card-box .catalog-card-title { padding-right: 34px; }
+}
+
+/* ---------- Окно игры с сайта (ступени кнопок, n1127) ----------
+   Одна золотая — главное действие; рядом с ней «Отложить» плитой, остальное — плитами вторым рядом */
+.catalog-detail-main { flex-wrap: nowrap; }
+.catalog-detail-main > :first-child { flex: 1 1 auto; }
+.catalog-detail-main > .catalog-wish-btn { flex: 0 0 auto; }
+.catalog-detail-actions .btn2 { width: auto; }
+.cat-link-form .btn2 { flex: none; }
+/* Шрифтов в окне игры с сайта три размера (название, сведения 16, остальное 14): теги 13 рядом с кнопками 14 не ставим */
+.modal-tags.catalog-detail-tags, .modal-tags.catalog-detail-tags .tag { font-size: var(--fs-sm); }
+
+/* Теги — одна строка на любой ширине: пять чипов и «Все теги». Чипы листаются вбок, кнопка всегда на виду. Остальное — в листе */
+/* «Все подходящие игры» — под рядами, по левому краю колонки, как «Показать ещё» под сеткой */
+.catalog-page .shelf-title { font: 600 var(--fs-md) var(--font-ui); color: var(--text); }
+
+/* ---------- «Популярное»: чарт сайта списком карточек с местами (FindPopular.jsx) ----------
+   Место стоит слева от названия под обложкой (на обложке ничего не лежит); золото — только у первых трёх. Управление не выше 36 */
+/* Телефон: зона касания не меньше 44 px. Видимый размер прежний — зону добирает невидимый ::after, как у .tap44; на компьютере правил нет */
+@media (pointer: coarse) {
+  .catalog-help::after { inset: -17px; }
+  /* Авторы и создатели — строки текста; зона 44 по высоте, строки стоят вплотную и не перекрываются */
+  .author-link { position: relative; }
+  .author-link::after { content: ''; position: absolute; inset: -12px -4px; }
+  .filter-chips.catalog-sources .chip.catalog-wish-tab { min-width: 44px; justify-content: center; }
+}
+
+/* «Найти» с itch.io и «Сохранёнными» (components/Catalog.jsx): подпись карточки, инструменты шапки, низ карточки */
+.catalog-card-info { display: flex; flex-direction: column; gap: 4px; padding: 11px 2px 0; }
+.catalog-tools { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; }
+.catalog-card-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 2px; font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; }
+.catalog-card-foot > span { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 700px) {
+  .catalog-tools { order: 1; padding-bottom: 12px; margin-right: 44px; margin-left: auto; }
+  .catalog-page .catalog-tools { margin-right: 0; }
+  .catalog-card-foot { flex-wrap: wrap; white-space: normal; }
+}

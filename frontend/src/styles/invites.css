@@ -1,0 +1,105 @@
+/* «Сейчас здесь» и «Позвать играть»: число на знаке человека и у пункта «Вместе», окно «Вместе», полоса внизу библиотеки, плашка
+   поверх игры, окно приглашения (HeaderMenu, TogetherHub, HereList, InviteBar, InvitePlate, InviteSheet). Золото на чёрном, без
+   зелёного: зелёный в шапке — «новости» */
+
+/* Число людей: правый нижний угол знака. Верхний правый занят точкой новостей, левый нижний — очередью поиска на телефоне. Не круг:
+   срезанные углы, как у знака человека */
+.here-n {
+  position: absolute; right: -4px; bottom: -4px; z-index: 2; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center; pointer-events: none;
+  background: var(--bg-deep); border: 1px solid var(--gold); color: var(--gold); font: 700 var(--fs-2xs)/1 var(--font-ui);
+  clip-path: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px);
+}
+
+/* То же число у пункта «Вместе» в меню: сколько людей сейчас здесь. Тот же вид, что на знаке, — это не новость, а счёт */
+.header-menu-count {
+  margin-left: auto; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--gold); color: var(--gold); font: 700 var(--fs-2xs)/1 var(--font-ui);
+  clip-path: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px);
+}
+
+/* Окно «Вместе» (TogetherHub): разделы друг под другом через тонкую черту — кто здесь, вход по коду, телефон, ссылка на «Для других».
+   Ширина, прокрутка и лист снизу на телефоне — от окна приглашения (.inv-sheet ниже) */
+.tg-hub { gap: 0; }
+.tg-hub > .stats-title { margin-bottom: 8px; }
+.tg-hub-sec { display: flex; flex-direction: column; gap: 8px; padding: 14px 0; border-top: 1px solid var(--hair); }
+.tg-hub-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--hair); }
+.tg-hub-line .meta-status-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.tg-hub-line .meta-status-btn svg { width: 16px; height: 16px; }
+.tg-hub-others { align-self: flex-start; padding: 12px 0 2px; }
+/* Подпись «Код» — для диктора: раздел уже назван заголовком над полем */
+.tg-hub .tg-join-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Без мыши это телефон или планшет: «Открыть на телефоне» там ни к чему (так же было у пункта меню, header.css) */
+@media (hover: none) { .tg-hub-phone { display: none; } }
+@media (pointer: coarse) { .tg-hub-line .meta-status-btn { min-height: 44px; } .tg-hub-others { min-height: 44px; } }
+
+/* «Сейчас здесь» в окне «Вместе»: строка на человека */
+.here-group { list-style: none; margin: 0; padding: 0; }
+.here-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 0; }
+.here-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; color: var(--text); font-size: var(--fs-sm); }
+button.here-who { align-self: stretch; justify-content: center; padding: 0; border: 0; background: none; font-family: var(--font-ui); text-align: left; cursor: pointer; }
+.here-name, .here-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.here-sub { font-size: var(--fs-2xs); color: var(--text-dim); transition: color var(--t-fast); }
+@media (hover: hover) { button.here-who:hover .here-sub { color: var(--gold-light); } }
+button.here-who:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.here-invite { flex: none; }
+@media (pointer: coarse) { .here-invite { min-height: 44px; } }
+
+/* Слово статуса приглашения: пиксель того же цвета перед ним, как у связи гостя (together.css, .tg-q) */
+.inv-st { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-2xs); white-space: nowrap; color: var(--text-dim); }
+.inv-st::before { content: ''; width: 4px; height: 4px; background: currentColor; }
+.inv-st.ok { color: var(--gold-light); }
+/* Человек сейчас в библиотеке: золотой квадрат у имени (в «Играть вместе»), в окне приглашения — тусклое слово */
+.inv-on { flex: none; width: 6px; height: 6px; background: var(--gold); }
+.inv-here { flex: none; font-size: var(--fs-2xs); color: var(--text-dim); white-space: nowrap; }
+
+/* Полоса внизу: то же место и вид, что у «Игра продолжена на телефоне» (library.css, .handoff-away) */
+.inv-bar .inv-line { flex-basis: 100%; font-size: var(--fs-2xs); color: var(--gold-muted); }
+
+/* Плашка поверх игры: колонка «Играть вместе» под ⚙ (together.css). Свёрнутая — квадрат с буквой, чтобы не лежать на картинке */
+.inv-plate b { color: var(--text); font-weight: 600; }
+.inv-dock { position: absolute; top: calc(64px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); z-index: 2; zoom: var(--zoom); width: min(320px, calc(100% - 24px)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.inv-dock > * { pointer-events: auto; }
+.inv-dock .tg-plate { width: 100%; box-sizing: border-box; }
+.inv-dock.placed { top: calc(var(--tg-top) / var(--zoom) + env(safe-area-inset-top, 0px)); right: calc(var(--tg-right) / var(--zoom) + env(safe-area-inset-right, 0px)); }
+.inv-fold { position: relative; flex: none; width: 34px; height: 34px; padding: 2px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-deep); border: 1px solid var(--gold-line-strong); border-radius: var(--radius-xs); cursor: pointer; }
+.inv-fold:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+/* Палец: площадь нажатия 44, рисунок остаётся маленьким */
+@media (pointer: coarse) { .inv-fold::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); } }
+
+/* Окно приглашения. На телефоне — лист снизу на всю ширину */
+.inv-sheet { width: min(460px, calc(100% - 24px)); max-height: calc(100 * var(--dvh) - 40px - var(--safe-top) - var(--safe-bottom)); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }
+/* Окно листается, а не сжимает строки: без этого переключатель вида и список игр на телефоне схлопывались */
+.inv-sheet > * { flex-shrink: 0; }
+.inv-sub { margin: 0; color: var(--text-dim); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.inv-who { display: flex; align-items: center; gap: 10px; }
+.inv-who-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--gold-light); }
+.inv-sec { display: flex; flex-direction: column; gap: 6px; }
+.inv-item { flex-wrap: nowrap; }
+.inv-x { width: 28px; height: 28px; }
+.inv-send { flex: none; }
+.inv-find {
+  width: 100%; box-sizing: border-box; height: 40px; padding: 0 2px; border: 0; border-bottom: 1px solid var(--line-field); border-radius: 0;
+  background: none; color: var(--text); font: 400 16px/1 var(--font-ui);
+}
+.inv-find:focus { outline: none; border-bottom-color: var(--gold); }
+.inv-find::placeholder { color: var(--text-dim); }
+.inv-games { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+.inv-game {
+  width: 100%; min-height: 52px; padding: 6px 8px; box-sizing: border-box; display: flex; align-items: center; gap: 10px;
+  background: none; border: 0; border-left: 2px solid transparent; border-bottom: 1px solid var(--hair); color: var(--text);
+  font: 400 var(--fs-sm)/1.25 var(--font-ui); text-align: left; cursor: pointer;
+}
+.inv-game img { flex: none; width: 40px; height: 40px; object-fit: cover; border-radius: var(--radius-xs); background: var(--bg-deep); }
+.inv-game-title { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+.inv-game.on { border-left-color: var(--gold); background: var(--gold-fill); color: var(--gold-light); }
+@media (hover: hover) { .inv-game:not(.on):hover { background: var(--gold-wash); } }
+.inv-game:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.inv-go { align-self: flex-start; margin-top: 4px; }
+@media (pointer: coarse) { .inv-plate .meta-status-btn { min-height: 44px; } .inv-send { min-height: 44px; } .inv-x { width: 44px; height: 44px; } .inv-item { min-height: 52px; } .inv-go { min-height: 44px; } }
+@media (max-width: 560px) {
+  .modal-overlay.inv-overlay { align-items: flex-end; padding: 0; }
+  .inv-sheet { width: 100%; max-height: calc(100 * var(--dvh) - 24px - var(--safe-top)); padding: 0 18px calc(16px + var(--safe-bottom)); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  /* Заголовок листа, как у «Фильтров» и «Добавить игру» (.find-fsheet-head h3); место сверху занимает ручка */
+  .inv-sheet .stats-title { margin: 0; padding-right: 44px; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+}

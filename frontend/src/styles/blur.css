@@ -1,0 +1,13 @@
+/* Размытие, испечённое заранее (blurBake.js): у картинки под H, «размывать» или «Без спойлеров» фоном лежит маленькая размытая и притемнённая копия её
+   рамки, а сама картинка уезжает из рамки (содержимое <img> обрезается по рамке). object-fit: none — иначе при fill (пиксельная
+   графика в просмотре) и без object-fit сдвигать нечего: оригинал остался бы на месте, чётким поверх копии. filter снимаем — Safari пересчитывал его на каждой
+   перерисовке. Пока копии нет (не испеклась, картинка чужого сайта) — как раньше, filter из правил окон. !important — правила
+   размытия окон сильнее по весу, а у кадра просмотра фон (миниатюра) и image-rendering (пиксельная графика) стоят в style.
+   transform не трогаем: scale у обложек и сдвиг ленты свайпа — свои */
+:is(.covers-hidden, [data-veil], .scene-tile.veiled) img[data-blur] {
+  filter: none !important;
+  background: var(--blur-img) 0 0 / 100% 100% no-repeat content-box !important;
+  object-fit: none !important;
+  object-position: -10000px 0 !important;
+  image-rendering: auto !important;
+}

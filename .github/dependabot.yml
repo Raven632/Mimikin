@@ -1,0 +1,52 @@
+# Dependabot раз в месяц проверяет зависимости и присылает один pull request на всё сразу: пакеты сервера и интерфейса,
+# образы Docker и действия GitHub (общая группа нескольких экосистем, multi-ecosystem-groups). CI (ci.yml) гоняет на этом PR
+# тесты и сборку: сливать можно только зелёный. Мажорные версии пакетов и Node в пачку не входят: они ломают чаще, их
+# обновляют вручную. Исправления уязвимостей (security updates, если они включены в настройках репозитория) этого расписания
+# не ждут и приходят отдельно
+version: 2
+multi-ecosystem-groups:
+  monthly:
+    schedule:
+      interval: monthly
+
+updates:
+  - package-ecosystem: npm
+    directory: /api
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+
+  # Базовые образы в Dockerfile (сервер, OCR, раннеры тестов): они закреплены по digest, Dependabot предлагает новый.
+  # Переход на новую мажорную версию Node — вручную, вместе с CI. Образы заданий в workflows он не обновляет
+  - package-ecosystem: docker
+    directories: ["/", "/ocr", "/tests/e2e", "/tests/compat"]
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+    ignore:
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+
+  # Образы в docker-compose.yml и docker-compose.dev.yml (Redis, LibreTranslate, node для dev)
+  - package-ecosystem: docker-compose
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+    ignore:
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+
+  # У действий новая версия — всегда мажорная (actions/checkout@v4 → v5), поэтому они входят в пачку и мажорными
+  - package-ecosystem: github-actions
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: monthly

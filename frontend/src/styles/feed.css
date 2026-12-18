@@ -1,0 +1,96 @@
+/* Лента «По вкусу» и «По одному» (PictureFeed, TasteWhy, FeedOne, TasteSettings). Рамкой и цветом текста, без заливок и теней */
+
+/* Второй ряд шапки: переключатель слева, «Теги» справа. Ручка — слева от подписи (подпись в разметке первая, чтобы читалась по порядку) */
+.feed-switch { flex-direction: row-reverse; min-height: 44px; color: var(--text); }
+.feed-switch span { font-size: var(--fs-sm); }
+.feed-switch:has(input:not(:checked)) { color: var(--text-dim); }
+.feed-switch-note { color: var(--text-dim); font-size: var(--fs-sm); }
+.feed .gallery-lv2 { gap: 6px 14px; }
+.feed .gallery-tools { gap: 6px 14px; }
+@media (max-width: 699px) { .feed-switch-note { display: none; } }
+/* Телефон: ряд идёт под крестиком, как вкладки окна */
+@media (max-width: 560px) {
+  .feed .gallery-lv2 { width: calc(100% + 44px); gap: 6px 10px; }
+}
+
+/* Строка главы стала div с кнопкой: название — кнопка, вся строка нажимается тоже */
+.feed-title-go { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.feed-title-go:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* Метка главы: «по вкусу» — золотой рамкой и камнем, «наугад» — тихим словом. Нажимается как 44-пиксельная цель, рамка при этом маленькая */
+.taste-mark { position: relative; flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 8px; border: 1px solid var(--line-chip); border-radius: var(--radius-pill); background: none; color: var(--gold-light); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.taste-mark::after { content: ''; position: absolute; inset: -9px -4px; }
+.taste-mark.rnd { border-color: var(--line-chip); color: var(--text-dim); padding-left: 10px; }
+.taste-mark.open { border-color: var(--gold); background: var(--gold-fill); }
+.taste-mark:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.taste-gem-mark { display: inline-block; width: 11px; height: 9px; background: var(--gold-light); clip-path: polygon(3px 0, 8px 0, 11px 3px, 5.5px 9px, 0 3px); flex: none; }
+@media (hover: hover) { .taste-mark:hover { border-color: var(--gold); } }
+@media (max-width: 560px) {
+  .feed-title.has-mark .feed-n { display: none; }
+  .feed-title.has-mark .taste-mark { margin-left: auto; }
+}
+
+/* «Почему эта глава»: чёрный лист под меткой, как «Как открыть сцену» */
+.taste-why { position: fixed; z-index: 5; width: min(360px, calc(100 * var(--vw) - 24px)); padding: 14px 16px 16px; background: var(--bg-deep); border: 1px solid var(--gold-dim); border-radius: var(--radius-lg); color: var(--text); font-size: var(--fs-sm); line-height: 1.45; }
+.taste-why p { margin: 0; }
+.taste-why-pics { display: flex; gap: 6px; margin-top: 10px; }
+.taste-why-pics img { flex: 1 1 0; min-width: 0; height: 66px; object-fit: cover; border: 1px solid var(--gold-dim); border-radius: var(--radius-sm); }
+.taste-why-pics + .taste-why-mix, .taste-why-mix { margin-top: 10px; color: var(--text-dim); }
+.gallery.covers-hidden .taste-why-pics img { filter: blur(18px) brightness(0.55) saturate(0.7); }
+
+/* Вкус ещё не набран: блок под шапкой до первой главы, ход — золотая черта с камнем (как у перемотки) */
+.taste-wait { max-width: 1240px; margin: 0 auto; padding: 4px 16px 18px; }
+.taste-wait h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+.taste-wait p { margin: 4px 0 0; max-width: 640px; color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.45; }
+.taste-prog { display: flex; align-items: center; gap: 12px; margin-top: 10px; max-width: 420px; }
+.taste-line { position: relative; flex: 1; height: 24px; }
+.taste-line::before { content: ''; position: absolute; left: 0; right: 0; top: 10.5px; height: 3px; background: var(--gold-fill); }
+.taste-fill { position: absolute; left: 0; top: 10.5px; height: 3px; background: var(--gold); }
+.taste-gem { position: absolute; top: 6px; width: 14px; height: 12px; margin-left: -7px; background: var(--gold-light); clip-path: polygon(3.5px 0, 10.5px 0, 14px 4px, 7px 12px, 0 4px); }
+.taste-num { color: var(--text); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Настройки → Вкус ленты: три числа и подписи */
+.taste-tally { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 6px 0 10px; }
+.taste-tally > div { display: flex; flex-direction: column; gap: 2px; }
+.taste-tally b { font-size: 1.5rem; line-height: 1.1; font-weight: 600; color: var(--gold-light); font-variant-numeric: tabular-nums; }
+.taste-tally span { color: var(--text-dim); font-size: var(--fs-sm); }
+
+/* «По одному»: слой во весь экран. Строка игры сверху, строка кнопок снизу, кадр между ними целиком; поверх кадра нет ничего.
+   Лёжа строк нет — справа полоса. Выше крестика окна (.feed .gallery-close, z-index 3) */
+.feed-one { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; background: var(--bg-view); }
+.feed-one.land { flex-direction: row; }
+/* Галерея-вкладка: окно ленты начинается под шапкой, а на iPhone fixed-слой внутри прокручиваемого fixed-окна обрезается по его краям — строка
+   игры с × оставалась над обрезкой, под шапкой, и «По одному» было без выхода (владелец, 30.11). Слой ставим от низа шапки */
+html.lib-gallery-page .feed-one { top: var(--header-stuck, 0px); }
+html.lib-gallery-page .feed-one .one-top { height: 56px; padding-top: 0; }   /* верхнее поле экрана уже закрыто шапкой */
+.one-top { flex: none; display: flex; align-items: center; gap: 12px; height: calc(56px + var(--safe-top)); padding: var(--safe-top) 2px 0 16px; border-bottom: 1px solid var(--gold-dim); background: var(--bg-view); }
+.one-cover { flex: none; width: 44px; height: 28px; object-fit: cover; border: 1px solid var(--gold-dim); border-radius: var(--radius-sm); }
+.one-name { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; font-size: var(--fs-md); color: var(--gold-light); }
+.one-pos { flex: 1; color: var(--text-dim); font-size: var(--fs-sm); white-space: nowrap; }
+.one-top .one-btn:last-child { margin-left: 12px; }
+.one-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--text-dim); font: inherit; cursor: pointer; }
+.one-btn svg { width: 22px; height: 22px; }
+.one-btn.on { color: var(--gold-light); }
+.one-btn:focus-visible, .one-track:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.one-track { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; outline: none; }
+.one-track::-webkit-scrollbar { display: none; }
+.one-slide { height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; align-items: center; justify-content: center; }
+.one-pic { width: 100%; height: 100%; }
+.one-pic img { display: block; width: 100%; height: 100%; object-fit: contain; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.one-end { padding: 0 24px; text-align: center; color: var(--text-dim); }
+.one-end-t { margin: 0 0 16px; color: var(--text); font-size: var(--fs-md); }
+.one-end-acts { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.one-end .gallery-play { min-height: 44px; }
+.one-bot { flex: none; display: flex; align-items: center; gap: 4px; height: calc(64px + var(--safe-bottom)); padding: 0 6px var(--safe-bottom) 16px; border-top: 1px solid var(--gold-fill); background: var(--bg-view); }
+.one-scene-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-dim); font-size: var(--fs-sm); }
+.one-scene { min-height: 44px; margin-right: 4px; display: inline-flex; align-items: center; gap: 6px; }
+.one-scene svg { width: 14px; height: 14px; }
+.one-rail { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: space-between; width: calc(68px + env(safe-area-inset-right, 0px)); padding: 2px env(safe-area-inset-right, 0px) 4px 0; border-left: 1px solid var(--gold-fill); background: var(--bg-view); }
+.one-rail-group { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.one-rail-game { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.one-rail .one-cover { width: 52px; height: 33px; }
+.one-rail small { font-size: var(--fs-2xs); color: var(--text-dim); }
+.one-rail .one-scene span { display: none; }
+.one-rail .one-scene { width: 44px; padding: 0; justify-content: center; margin: 0; }
+.gallery.covers-hidden .one-pic img { filter: blur(18px) brightness(0.55) saturate(0.7); }
+.gallery.covers-hidden .one-cover { filter: blur(6px) brightness(0.55); }
+@media (prefers-reduced-motion: reduce) { .one-track { scroll-behavior: auto; } }

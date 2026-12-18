@@ -1,0 +1,24 @@
+--- a/Makefile.emscripten
++++ b/Makefile.emscripten
+@@ -131,6 +131,21 @@
+ LIBS   := -s USE_ZLIB=1
+ CFLAGS := -s USE_ZLIB=1
+ 
++# Mimikin build 3 (JSPI): a read of a game file whose bytes are not in the page yet waits for them without stopping the page.
++# emscripten/mimikin_lazy_wrap.c wraps the libc reads (fd_read, fd_pread) and suspends only on a miss, through the one
++# Suspending import of emscripten/library_mimikin_lazy.js. The main loop function and main may suspend (JSPI_EXPORTS);
++# emscripten_mainloop is exported so that its table entry comes wrapped in WebAssembly.promising.
++# Needs wasm setjmp/longjmp everywhere (no invoke_* JS frames to suspend through): the Mimikin kit builds the core library
++# and RetroArch with EMCC_CFLAGS=-sSUPPORT_LONGJMP=wasm. Everything else is build 2 (ASYNC=0, no OpenAL, no network).
++MIMIKIN_JSPI ?= 0
++ifeq ($(MIMIKIN_JSPI), 1)
++   OBJ += emscripten/mimikin_lazy_wrap.o
++   EXPORTED_FUNCTIONS := $(EXPORTED_FUNCTIONS),_emscripten_mainloop
++   LIBS += -s JSPI=1 -s JSPI_EXPORTS=main,emscripten_mainloop -s SUPPORT_LONGJMP=wasm \
++           -Wl,--wrap=__wasi_fd_read,--wrap=__wasi_fd_pread \
++           --js-library emscripten/library_mimikin_lazy.js
++endif
++
+ ifeq ($(HAVE_EXTRA_WASMFS), 1)
+    LIBS += -lfetchfs.js -lopfs.js
+    DEFINES += -DHAVE_EXTRA_WASMFS

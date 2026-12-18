@@ -1,0 +1,105 @@
+/* Отклик кнопок «Клавиша» — один на все виды кнопок. Файл подключается последним (styles/index.css): нажатие и «занята»
+   должны быть главнее правил компонентов с тем же весом, а !important у нас нет.
+   У кнопки нижняя кромка (тень без размытия — размеры и вёрстка не меняются); нажали — кнопка утопла на высоту кромки.
+   Занята — aria-busy="true": по нижнему краю бежит пунктир. Готово — значок на секунду становится отметкой (DoneMark.jsx).
+   Движения по своей воле нет: утопание — ответ на нажатие и идёт без перехода; пунктир стоит при «уменьшить движение» */
+
+/* Кромка. Золотые — тёмным золотом, контурные — золотой линией, тёмные плитки — почти чёрным */
+.save-btn, .continue-btn, .auth-submit, .confirm-actions .confirm-ok { box-shadow: 0 3px 0 var(--gold-dim); }
+#modal-play-btn { box-shadow: 0 3px 0 var(--gold-dim); }
+.confirm-actions .confirm-ok.danger { box-shadow: 0 3px 0 color-mix(in srgb, var(--danger) 50%, #000); }
+.gallery-play:not(.tag-apply) { box-shadow: 0 2px 0 var(--bg-deep); }
+.upload-btn, .btn2, .btn4, .meta-status-btn, .audit-retry, .cancel-btn, .toast-action,
+.confirm-actions .confirm-cancel, .confirm-actions .confirm-other { box-shadow: 0 2px 0 var(--bg-deep); }
+
+/* Нажали: утопла, кромки нет. Без перехода — кадр нажатия должен совпасть с пальцем */
+.save-btn:not(:disabled):active, .continue-btn:not(:disabled):active, .auth-submit:not(:disabled):active,
+.confirm-actions .confirm-ok:not(:disabled):active {
+  transform: translateY(3px); box-shadow: none; transition: none;
+}
+.save-btn:not(:disabled):active, .continue-btn:not(:disabled):active, .auth-submit:not(:disabled):active,
+.confirm-actions .confirm-ok:not(.danger):not(:disabled):active { background: var(--gold-press); border-color: var(--gold-press); }
+#modal-play-btn:not(:disabled):active { transform: translateY(3px); box-shadow: none; background: var(--gold-press); border-color: var(--gold-press); transition: none; }
+
+.upload-btn:not(:disabled):active, .gallery-play:not(:disabled):active,
+.btn2:not(:disabled):active, .btn4:not(:disabled):active, .meta-status-btn:not(:disabled):active, .audit-retry:not(:disabled):active,
+.cancel-btn:not(:disabled):active, .toast-action:active,
+.confirm-actions .confirm-cancel:active, .confirm-actions .confirm-other:active {
+  transform: translateY(2px); box-shadow: none; transition: none;
+  background: var(--bg-deep); border-color: var(--gold); color: var(--gold-light);
+}
+/* «Вид» и «Выбрать» — в общей рамке: кромка у рамки, тонет подпись внутри */
+.chip:not(:disabled):active { transform: translateY(1px); transition: none; background: var(--bg-deep); color: var(--gold-light); }
+.filters-toggle:active { color: var(--gold-light); border-bottom-color: var(--gold); }
+.modal-tab:active { color: var(--gold-light); }
+.words-go:not(.btn2):not(:disabled):active, .words-reset:active { color: var(--gold-light); transform: translateY(1px); transition: none; }
+/* Переключатель: ручка под пальцем шире, как клавиша под нажимом */
+.set-toggle:not(.busy) input:not(:disabled):active::after, .catalog-check input:not(:disabled):active::after { width: 22px; }
+.set-toggle:not(.busy) input:checked:not(:disabled):active::after, .catalog-check input:checked:not(:disabled):active::after { left: -2px; }
+@media (hover: hover) {
+  .set-toggle input:not(:disabled):hover, .catalog-check input:not(:disabled):hover { border-color: var(--gold); }
+}
+
+/* Фокус с клавиатуры — одно кольцо на все виды: светлое золото с отступом, видно и на золотой кнопке */
+.save-btn:focus-visible, .continue-btn:focus-visible, .auth-submit:focus-visible, .confirm-actions button:focus-visible,
+.upload-btn:focus-visible, .gallery-play:focus-visible, .btn2:focus-visible, .btn4:focus-visible, .meta-status-btn:focus-visible,
+.audit-retry:focus-visible, .cancel-btn:focus-visible, .toast-action:focus-visible, .chip:focus-visible, .filters-toggle:focus-visible,
+.set-toggle input:focus-visible, .catalog-check input:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 3px; }
+
+/* Занята: пунктир по нижнему краю. Кнопка остаётся своего размера и цвета — подпись тускнеет, пунктир яркий.
+   Свою прозрачность «выключенной» снимаем: иначе потускнел бы и пунктир */
+.save-btn[aria-busy="true"], .continue-btn[aria-busy="true"], .auth-submit[aria-busy="true"], .confirm-actions button[aria-busy="true"],
+.upload-btn[aria-busy="true"], .gallery-play[aria-busy="true"], .btn2[aria-busy="true"], .btn4[aria-busy="true"], .meta-status-btn[aria-busy="true"],
+.audit-retry[aria-busy="true"], .cancel-btn[aria-busy="true"], .chip[aria-busy="true"], .words-go[aria-busy="true"],
+.continue-line-go[aria-busy="true"] {
+  position: relative; opacity: 1; cursor: progress; --busy-ink: var(--gold-light);
+}
+#modal-play-btn[aria-busy="true"] { position: relative; opacity: 1; cursor: progress; --busy-ink: var(--on-gold); }
+.save-btn[aria-busy="true"], .continue-btn[aria-busy="true"], .auth-submit[aria-busy="true"], .confirm-actions .confirm-ok[aria-busy="true"] { --busy-ink: var(--on-gold); }
+[aria-busy="true"]:is(button, a) > :is(span, svg, b, small) { opacity: 0.55; }
+:is(.save-btn, .continue-btn, .auth-submit, .confirm-actions button, .upload-btn, .gallery-play, .btn2, .btn4, .meta-status-btn,
+  .audit-retry, .cancel-btn, .chip, .words-go, .continue-line-go, #modal-play-btn)[aria-busy="true"]::after {
+  content: ''; position: absolute; left: 6px; right: 6px; bottom: 3px; height: 2px; pointer-events: none;
+  background: repeating-linear-gradient(90deg, var(--busy-ink) 0 5px, transparent 5px 8px);
+  /* Шаг — ровно один период пунктира (8px) за четыре кадра: штрихи «бегут», а не плывут */
+  animation: var(--busy-run, busy-run) 0.32s steps(4, jump-none) infinite;
+}
+#modal-play-btn[aria-busy="true"]::after { height: 3px; }
+@keyframes busy-run { from { background-position-x: 0; } to { background-position-x: 8px; } }
+/* Переключатель: ручка стоит, строка бежит под дорожкой, пока сервер не ответит */
+.set-toggle.busy input::before {
+  content: ''; position: absolute; left: 3px; right: 3px; bottom: -6px; height: 2px;
+  background: repeating-linear-gradient(90deg, var(--gold-light) 0 5px, transparent 5px 8px);
+  animation: var(--busy-run, busy-run) 0.32s steps(4, jump-none) infinite;
+}
+/* «Уменьшить движение»: пунктир стоит. Через переменную, а не отдельным правилом: у правил выше разный вес, перебивать каждое — хрупко */
+@media (prefers-reduced-motion: reduce) {
+  :root { --busy-run: none; }
+}
+
+/* Готово: отметка из клеток на месте значка (DoneMark.jsx). Размер — как у значка, который она заменила: его задаёт
+   правило кнопки для svg; где такого нет — 1em. Рамка кнопки на эту секунду золотая */
+.done-mark { width: 1em; height: 1em; flex: none; fill: currentColor; shape-rendering: crispEdges; }
+/* Кнопка без значка: слово на секунду уступает место отметке, ширина прежняя */
+.done-swap { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.done-swap > .done-word { visibility: hidden; }
+.done-swap > .done-mark { position: absolute; width: 14px; height: 14px; }
+:is(.upload-btn, .gallery-play, .btn2, .btn4, .meta-status-btn, .chip)[data-done] { border-color: var(--gold); color: var(--gold-light); }
+/* «Сохранить» после удачи обычно снова выключена (поле опустело): на секунду отметки — в полную силу, иначе её не видно */
+:is(.save-btn, .meta-status-btn, .words-go)[data-done] { opacity: 1; }
+.words-go[data-done] { color: var(--gold-light); border-bottom-color: var(--gold); }
+/* Строка «Продолжить»: отметка встаёт на кадр сейва, туда же, где был значок запуска */
+.continue-line-shot .done-mark { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; color: var(--gold-light); }
+
+/* Подсказка первого раза (Coach.jsx): записка со стрелкой к кнопке. Рамка костяная, без тени и затемнения — экран под ней живой */
+.coach { pointer-events: none; position: fixed; z-index: 9990; box-sizing: border-box; width: min(268px, calc(100 * var(--vw) - 16px)); padding: 12px 14px; background: var(--bg-raise);
+  border: 1px solid var(--line-window); border-radius: var(--radius-sm); color: var(--text); font-size: var(--fs-sm); line-height: 1.45; }
+.coach::before { content: ''; position: absolute; left: var(--ax, 24px); top: -7px; width: 12px; height: 12px; background: var(--bg-raise);
+  border-left: 1px solid var(--line-window); border-top: 1px solid var(--line-window); transform: rotate(45deg); }
+.coach.up::before { top: auto; bottom: -7px; transform: rotate(225deg); }
+.coach b { display: block; margin-bottom: 3px; color: var(--gold-light); font-weight: 600; }
+.coach-row { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 10px; color: var(--text-dim); font-size: var(--fs-xs); }
+.coach-ok { pointer-events: auto; min-height: 36px; padding: 0 16px; background: none; border: 1px solid var(--line-chip); border-radius: var(--radius-sm); color: var(--gold-light);
+  font: 600 var(--fs-xs) var(--font-ui); cursor: pointer; box-shadow: 0 2px 0 var(--bg-deep); }
+.coach-ok:active { transform: translateY(2px); box-shadow: none; background: var(--bg-deep); border-color: var(--gold); }
+.coach-ok:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 3px; }

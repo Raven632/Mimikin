@@ -1,0 +1,460 @@
+/* Шапка: знак Mimikin, меню «⋯» (Header, HeaderMenu) */
+
+/* Шапка — одна узкая строка (Header.jsx): знак слева, меню справа. Внизу — ровная тонкая золотая линия. Прилипает к верху; под ней прилипает панель поиска (Toolbar меряет высоту шапки) */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  padding: calc(10px + var(--safe-top)) 0 10px;
+  background: rgba(8,7,6,0.94);
+  border-bottom: 1px solid var(--hair);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.header-inner {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 0 var(--page-pad);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* gap — здесь, а не в правиле про JDownloader ниже: то стояло позже и перебивало gap: 0 на телефоне */
+.header-side { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--gold); text-decoration: none; border-radius: var(--radius-sm); }
+
+.brand:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+
+/* Над знаком тащат обложку: золотая рамка вокруг знака и названия — место, куда бросать. Без движения, потому и при «уменьшить движение» */
+.brand.drop-over { outline: 2px solid var(--gold); outline-offset: 4px; }
+
+.brand-mark { display: block; flex-shrink: 0; }
+
+/* Живой мимик (BrandMark live, mimicMood.js): место знака всегда 32 × 32, сам знак — целое число клеток по центру.
+   svg больше места на запас клеток (монета над крышкой, обложка справа от рта), лежит поверх и мышь не принимает.
+   Касание не выделяет и не увеличивает: пять щелчков подряд — не двойной тап */
+.brand { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.brand-slot { display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; }
+.brand-mark.m16 { position: relative; }
+.brand-mark.m16 svg { position: absolute; overflow: visible; pointer-events: none; shape-rendering: crispEdges; }
+.mood-coin { fill: var(--gold-light); }
+.mood-spit { fill: var(--text); }
+
+/* Название — пиксельным Tiny5, как у знака-мимика: только 24px и обычным начертанием (жирный браузер дорисовал бы сам).
+   Tiny5 в интерфейсе — только здесь и в надписи на входе (auth.css) */
+.brand-title {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--gold);
+}
+
+/* Разделы рядом со знаком: «Главная» и «Библиотека» — текстом; у открытого золотая черта по нижнему
+   краю шапки, как у вкладок Steam и Jellyfin */
+.main-nav { position: relative; display: flex; align-items: center; gap: 4px; margin: 0 auto 0 24px; }
+/* Золотая черта — одна на ряд и переезжает под выбранный раздел (tabInk.js, motion.css); отступ от краёв вкладки и нижний край — свои на каждой ширине */
+.main-nav > .tabs-ink { --ink-inset: 14px; bottom: -10px; border-radius: 2px; }
+
+.nav-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-dim);
+  transition: background var(--t-fast);
+}
+
+.nav-tab.active { color: var(--gold-light); }
+
+
+/* Значок раздела — только на телефоне (см. ниже): на компьютере разделы одним словом */
+.nav-icon { display: none; }
+.nav-icon svg { display: block; width: 20px; height: 20px; }
+
+.nav-count { font-size: var(--fs-xs); font-weight: 500; color: var(--text-dim); }
+
+.nav-tab.active .nav-count { color: var(--gold-muted); }
+
+/* Новости «Хочу поиграть» у «Найти» — зелёным, как отметка новостей на вкладке внутри */
+.nav-count.nav-news, .nav-tab.active .nav-count.nav-news { color: var(--ok); }
+
+@media (hover: hover) {
+  .nav-tab:not(.active):hover { color: var(--gold); background: var(--gold-wash); }
+}
+.nav-tab:not(.active):active { color: var(--gold); background: var(--gold-wash); }
+
+.nav-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* Очередь поиска данных игр: самоцвет и число рядом со знаком человека. На компьютере — таблетка в ряду; на телефоне места в ряду нет,
+   и она уголком лежит на знаке (ниже). Страницу не двигает: раньше это была полоса под шапкой */
+.header-queue {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; padding: 0 10px;
+  border: 1px solid var(--line-chip); border-radius: var(--radius-pill);
+  background: none; color: var(--gold-light);
+  font: inherit; font-size: var(--fs-xs); font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.header-queue b { font-weight: 600; }
+.header-queue:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+@media (hover: hover) {
+  .header-queue:hover { border-color: var(--gold); background: var(--surface-btn-hover); }
+}
+
+/* Меню редких действий */
+.header-menu { position: relative; }
+
+.header-menu-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--gold-light);
+  cursor: pointer;
+  transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+}
+
+.header-menu-btn svg { width: 20px; height: 20px; }
+
+.header-menu-btn.active { border-color: var(--gold); background: var(--gold-fill); }
+
+@media (hover: hover) {
+  .header-menu-btn:hover { background: var(--surface-btn-hover); }
+}
+
+.header-menu-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+.header-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 120;
+  min-width: 280px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-raise);
+  /* Как меню «⋯» в окне игры: плотная золотая рамка вместо мягкой тени */
+  border: 1px solid var(--line-window);
+  border-radius: var(--radius-lg);
+  /* Не выше видимого экрана (над панелью браузера и вырезом): на телефоне в альбомной ориентации пункты внизу иначе недостижимы */
+  max-height: calc(100 * var(--dvh) - 84px - var(--safe-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.header-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 14px;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  letter-spacing: 0;
+  color: var(--text-dim);
+  text-align: left;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+
+@media (hover: hover) {
+  .header-menu-item:hover { background: var(--gold-fill); color: var(--gold-light); }
+}
+.header-menu-item:active { background: var(--gold-fill); color: var(--gold-light); }
+
+.header-menu-item:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+
+.header-menu-icon { display: inline-flex; color: var(--text-dim); transition: color var(--t-fast); }
+@media (hover: hover) { .header-menu-item:hover .header-menu-icon { color: var(--gold-light); } }
+.header-menu-item:active .header-menu-icon { color: var(--gold-light); }
+/* Значки меню одного размера и одной толщины линии: часть из них — общие значки (.glyph, 1em и линия 2), они выходили
+   мельче и жирнее соседей */
+.header-menu-icon svg { flex: none; width: 18px; height: 18px; }
+.header-menu-icon .glyph { stroke-width: 1.7; }
+
+.header-menu-item.mobile-only { display: none; }
+.header-menu-sep { height: 1px; margin: 5px 14px; background: var(--gold-fill); }
+.header-menu-sep.mobile-only { display: none; }
+
+/* Подпись пункта (меню ⋯) — одна строка, без серой строки под ней */
+.header-menu-text { min-width: 0; color: var(--text); transition: color var(--t-fast); }
+@media (hover: hover) { .header-menu-item:hover .header-menu-text { color: var(--gold-light); } }
+.header-menu-item:active .header-menu-text { color: var(--gold-light); }
+
+.header-menu-item .header-menu-badge { margin-left: auto; }
+
+@media (hover: hover) {
+  .header-menu-item:hover .header-menu-icon { color: var(--gold-light); }
+}
+
+/* «Выйти» под пунктами меню, мелко */
+.header-menu-extras {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 8px 6px;
+  margin-top: 6px;
+  border-top: 1px solid var(--gold-fill);
+}
+
+/* Кто вошёл — первой строкой меню: знак, имя, роль. Только когда в библиотеке есть другие люди или поставлена картинка;
+   нажатие открывает «Мой профиль» */
+.menu-person {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 8px 12px 12px;
+  margin-bottom: 4px;
+  background: none; border: 0;
+  border-bottom: 1px solid var(--gold-fill);
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.menu-person:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.menu-person-text { display: flex; flex-direction: column; min-width: 0; }
+.menu-person-name { color: var(--gold-light); font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; }
+.menu-person-role { color: var(--text-dim); font-size: var(--fs-xs); }
+.menu-person-role.adm { color: var(--gold-light); font-weight: 600; }
+@media (hover: hover) {
+  .menu-logout:hover { color: var(--danger); }
+}
+
+.menu-logout:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* Меню: число новостей у пункта и точка на «⋯», пока меню закрыто */
+.header-menu-badge {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  text-align: center;
+  background: var(--ok);
+  color: var(--bg-deep);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.header-menu-btn.has-news::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 2px rgba(19,17,14, 0.9);
+}
+
+
+/* Не 1100: на этой ширине кнопка уже в шапке (Toolbar.jsx, HEADER_TOOLS). Дробная — ширина при масштабе браузера бывает и такой */
+@media (max-width: 1099.98px) {
+  .header-menu-item.mobile-only { display: flex; }
+  .header-menu-sep.mobile-only { display: block; }
+}
+
+/* Окна галереи (.gallery, LibraryGallery) — вкладка шапки: шапка над ними на месте, а они начинаются под ней. Класс ставит App, пока
+   галерея открыта сама (не поверх игры). Просмотр кадра (.gallery-view) — отдельный слой на весь экран: шапки в нём нет.
+   --header-stuck — высота шапки, её меряет Toolbar */
+html.lib-gallery-page .gallery { top: var(--header-stuck, 0px); padding-top: 16px; }
+/* Открыт просмотр кадра — окно на весь экран, от самого верха. На iPhone fixed-слой внутри прокручиваемого fixed-окна обрезается
+   по краям окна: просмотр начинался под шапкой, его × и счёт уходили под шапку, а нажатия по шапке ловил невидимый верх просмотра
+   (владелец, 28.11: «нет крестика, шапка не нажимается»). Без прокрутки окна обрезать нечему */
+html.lib-gallery-page .gallery:has(.gallery-view) { top: 0; overflow: hidden; }
+/* Лента: у корня верхнего поля нет (липкие названия глав считают от края внутри полей), голову и колонку ставит gallery.css (.lib-tab) */
+html.lib-gallery-page .gallery.feed { padding-top: 0; }
+@media (max-width: 899px) { html.lib-gallery-page .gallery.feed .gallery-head .lib-tabs { width: 100%; } }
+/* Название и × у окон библиотеки тут ни к чему: название — вкладка шапки над ними, выход — любая вкладка, Escape и «Назад». Только у них
+   (в голове — вкладки .lib-tabs): «Кадры» игры, открытые из ленты поверх них, свой × оставляют — на iPhone в режиме приложения жеста
+   «Назад» нет, и без × из них было не выйти обратно в ленту */
+html.lib-gallery-page .gallery-head > h2:has(~ .lib-tabs), html.lib-gallery-page .gallery > .gallery-head:has(> .lib-tabs) > .gallery-close { display: none; }
+
+/* Глаз «Скрыть обложки» — в шапке на любой ширине, на всех вкладках (Toolbar, портал в .header-tools); «Добавить игру» — от 1100 */
+.header-tools { display: flex; align-items: center; gap: 8px; }
+.header-tools .cover-toggle { flex: 0 0 auto; width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; }
+
+@media (max-width: 700px) {
+  /* Цели в шапке — 44: вкладки, глаз, знак человека */
+  .header-menu-btn, .header-tools .cover-toggle { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+  .header-side, .header-tools { gap: 0; }
+  /* Уголок на знаке слева снизу; нажимаемая площадь шире рисунка (36 × 36), но короче 44: больше — закрыла бы знак */
+  .header-side { position: relative; }
+  .header-queue { position: absolute; right: 30px; bottom: -8px; z-index: 2; height: 18px; gap: 3px; padding: 0 5px; border-color: var(--line-chip); background: var(--bg-deep); font-size: 11px; line-height: 1; }
+  .header-queue::after { content: ''; position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; transform: translate(-50%, -50%); }
+  .header-queue .svc-gem { width: 8px; height: 7px; clip-path: polygon(2px 0, 6px 0, 8px 2.5px, 4px 7px, 0 2.5px); }
+  /* Раздел на телефоне — значок и подпись 12 px под ним; выбранный подчёркнут, как на компьютере */
+  .nav-tab { flex-direction: column; justify-content: center; gap: 2px; min-width: 44px; min-height: 44px; padding: 0 6px; font-size: var(--fs-2xs); }
+  .nav-icon { display: block; }
+  .main-nav > .tabs-ink { bottom: -8px; }
+  .nav-tab .nav-count { position: absolute; top: 2px; right: 0; }
+  /* Под строкой состояния — фон шапки, ниже знак и меню */
+  header { padding: calc(6px + var(--safe-top)) 0 8px; }
+  /* Полупрозрачная шапка на телефоне пропускала «Продолжить» с главной при прокрутке: тут фон сплошной (размытие за ним уже ни к чему) */
+  header { background: var(--bg-deep); }
+  .header-inner { gap: 8px; }
+  .brand { gap: 10px; }
+  /* Пальцем пункты меню ⋯ нужны крупнее: в макете подпись 14px, а не 13 */
+  .header-menu-item { font-size: var(--fs-sm); padding: 12px 14px; }
+  .main-nav { margin-left: 4px; }
+  .main-nav > .tabs-ink { --ink-inset: 6px; bottom: -8px; }
+}
+
+/* Знак, четыре раздела, глаз и знак человека на узком телефоне: разделы плотнее, число игр у «Библиотеки» прячем (число новостей
+   у «Найти» остаётся) — иначе знак наезжал на «Главную» */
+@media (max-width: 430px) {
+  .header-inner { gap: 4px; }
+  .main-nav { margin-left: 0; min-width: 0; gap: 0; }
+  .nav-tab { padding: 0 2px; }
+  .main-nav > .tabs-ink { --ink-inset: 2px; }
+}
+/* Лупа поиска заняла 44 точки в шапке: подписи разделов не помещаются, у всех четырёх остаётся значок (слово — в aria-label и подсказке
+   data-tip). Выбранный раздел виден по золоту и черте снизу. Расчёт по ширинам — в плане «Поиск в шапке», подтверждён прогоном 360–1099 */
+@media (max-width: 560px) {
+  .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* На 375 и 360 и 44-точечные разделы с лупой не помещаются: 40 по ширине (высота 44 остаётся), зазоры шапки убраны */
+@media (max-width: 380px) {
+  .header-inner { gap: 0; }
+  .nav-tab { min-width: 40px; width: 40px; }
+}
+
+@media (max-width: 860px) {
+  /* Рядом с разделами и лупой место только знаку: название остаётся для экранного диктора */
+  .brand-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Поле поиска страницы (.header-search, Header.jsx): одно место на всех страницах. React в нём ничего не рисует — SearchBox ложится порталом
+   (App раздаёт узел по view). От 1100 поле в строке шапки между разделами и глазом, правый край в 8 px от него (margin-right гасит gap 16) */
+.header-search { min-width: 0; }
+.header-find-btn {
+  display: none;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color var(--t-fast), background-color var(--t-fast);
+}
+.header-find-btn svg { width: 20px; height: 20px; }
+.header-find-btn.on { color: var(--gold-light); }
+@media (hover: hover) { .header-find-btn:hover { color: var(--gold); background: var(--gold-wash); } }
+.header-find-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+@media (min-width: 1100px) {
+  .header-search { flex: 1 1 0; display: flex; justify-content: flex-end; margin-right: -8px; }
+  /* Поле уступает первым: ниже 340 подпись в нём ещё читается до 120. Вес селекторов выше .controls-zone .search-box (toolbar.css грузится позже) */
+  header .header-search > * { flex: 0 1 340px; min-width: 120px; }
+  header .header-search .search-box input { height: 40px; min-height: 40px; padding: 0 8px 0 32px; font-size: var(--fs-sm); }
+  header .header-search .search-box.has-value input { padding-right: 36px; }
+  header .header-search .search-icon { left: 8px; width: 16px; height: 16px; }
+  header .header-search .search-clear { right: 2px; width: 32px; height: 32px; }
+}
+
+/* Ниже 1100 поля в строке нет: лупа в .header-side открывает его строкой под рядом разделов — частью шапки (фон и золотая черта общие).
+   Строка видна, пока открыта (.open), пока в поле текст (Header ставит .open и по нему) или пока в нём фокус. Шрифт не меньше 16px:
+   от меньшего iOS увеличивает страницу при фокусе. Появляется сразу, без анимации */
+@media (max-width: 1099.98px) {
+  .header-find-btn { display: inline-flex; }
+  .header-inner { flex-wrap: wrap; row-gap: 8px; }
+  .header-search { order: 10; flex: 1 0 100%; display: none; }
+  .header-search.open, .header-search:focus-within { display: flex; }
+  header .header-search > * { flex: 1 1 auto; min-width: 0; }
+  header .header-search .search-box input { height: 44px; min-height: 44px; font-size: 16px; }
+  header .header-search .search-clear { right: 0; width: 44px; height: 44px; }
+}
+
+/* Загрузки JDownloader (components/JdProgress.jsx): значок с кольцом хода — виден, пока в списке что-то есть */
+.jd-menu { position: relative; }
+
+/* На телефоне кольцо вставало на «Найти», а список обрезался слева. Загрузки JDownloader там — в плашке внизу (TransferBar.jsx) */
+@media (max-width: 700px) { .jd-menu { display: none; } }
+
+.jd-ring {
+  display: flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: conic-gradient(var(--gold-dim) 0 100%);
+}
+
+.jd-ring.going { background: conic-gradient(var(--gold) calc(var(--share, 0) * 100%), var(--track) 0); }
+
+.jd-ring.bad { background: conic-gradient(var(--danger) 0 100%); }
+
+.jd-ring > span { position: relative; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: var(--bg-deep); color: var(--gold); }
+
+.jd-ring svg { width: 16px; height: 16px; }
+
+.jd-ring b { position: absolute; right: -4px; top: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--gold); color: var(--bg-deep); font-size: 10px; line-height: 16px; }
+
+.jd-ring:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+.jd-list {
+  position: absolute; right: 0; top: calc(100% + 10px); z-index: 60;
+  width: min(420px, calc(100 * var(--vw) - 32px)); max-height: min(480px, calc(70 * var(--vh))); overflow-y: auto;
+  padding: 8px 12px; border: 1px solid var(--line-window); border-radius: var(--radius-lg);
+  background: var(--bg-raise);
+}
+
+.jd-list-title { margin: 4px 0 6px; font-size: var(--fs-2xs); color: var(--text-dim); }
+
+.jd-item { padding: 10px 0; border-top: 1px solid var(--track); }
+
+.jd-item-head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+
+.jd-item b { font-weight: 500; font-size: var(--fs-sm); color: var(--text); }
+
+.jd-item small { display: block; margin-top: 3px; font-size: var(--fs-2xs); color: var(--text-dim); }
+
+.jd-item small.ok { color: var(--ok); }
+
+.jd-item small.bad { color: var(--danger); }
+
+.jd-item .jd-bar { height: 4px; margin-top: 8px; }
+
+.jd-forget { flex-shrink: 0; display: flex; padding: 2px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-dim); cursor: pointer; }
+
+@media (hover: hover) {
+  .jd-forget:hover { color: var(--gold); }
+}
+
+.jd-forget svg { width: 14px; height: 14px; }
+

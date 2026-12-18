@@ -1,0 +1,78 @@
+/* Движение: одно правило «Меньше движения» и общие входы-уходы списков, листов, окон и тостов.
+   Длительности — токены base.css (--t-*), сырые миллисекунды здесь и в других файлах запрещены (tests/unit/motion-tokens.test.js).
+   Вход мягкая кривая, уход всегда короче входа и только прозрачностью; блоки не выезжают снизу — кроме листов (они листы).
+   Уход списков и меню играет класс .leaving (usePresence, useClosing.js), окон и листов, которые закрывает сам компонент, — .closing */
+
+/* «Меньше движения»: системная настройка или переключатель в Настройках (html.calm, motion.js). Одно правило на всё: движения нет,
+   всё встаёт на место сразу. Анимации — 1 мс, не «none»: событие animationend тогда не приходит, а на него кто-то ждёт.
+   Переходы — 0, не 1 мс: «transition-duration» у * включает переход «all» и у тех, у кого его не было, и в первый кадр дети
+   остаются со старой visibility (hidden) — фокус на только что показанную кнопку (плашка «Ранее в игре», выбор сцены) не ставится
+   Повторы (кружки, бегущие полосы) останавливаются на последнем кадре */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+}
+html.calm *, html.calm *::before, html.calm *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+
+/* Списки и меню: проявление и лёгкая «посадка» без сдвига; точка отсчёта — у кнопки */
+@keyframes pop-in { from { opacity: 0; transform: scale(.98); } }
+@keyframes pop-out { to { opacity: 0; } }
+.picker-pop, .header-menu-list, .modal-more-list, .find-fpop { transform-origin: 50% var(--oy, 0%); animation: pop-in var(--t-pop) var(--ease-out); }
+.picker-pop.right, .header-menu-list, .modal-more-list { transform-origin: 100% var(--oy, 0%); }
+.find-fpop { transform-origin: 0 var(--oy, 0%); }
+.picker-pop.leaving, .header-menu-list.leaving, .modal-more-list.leaving, .find-fpop.closing,
+.tag-panel.closing, .tag-scrim.closing { animation: pop-out var(--t-pop-out) linear forwards; pointer-events: none; }
+
+/* Панель тегов на компьютере — список под кнопкой; на телефоне — лист (ниже) */
+@media (min-width: 561px) {
+  .tag-panel { transform-origin: 100% var(--oy, 0%); animation: pop-in var(--t-pop) var(--ease-out); }
+  .tag-panel.under { transform-origin: 0 var(--oy, 0%); }
+}
+
+/* Листы снизу: в translateY(100%) → 0 по кривой iPhone, затемнение проявляется; уход — вниз быстрее, затемнение гаснет.
+   --sheet-drag — где лист отпустили при закрытии жестом: уходит оттуда, а не с места (sheet.js) */
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes sheet-out { from { transform: translateY(var(--sheet-drag, 0px)); } to { transform: translateY(100%); } }
+@keyframes scrim-in { from { opacity: 0; } }
+@keyframes scrim-out { to { opacity: 0; } }
+.find-fsheet { animation: sheet-in var(--t-sheet) var(--ease-sheet); }
+.find-fscrim { animation: scrim-in var(--t-scrim) linear; }
+.find-fsheet.closing { animation: sheet-out var(--t-sheet-out) var(--ease-in) forwards; pointer-events: none; }
+.find-fscrim.closing { animation: scrim-out var(--t-sheet-out) linear forwards; pointer-events: none; }
+/* Меню «⋯» окна игры: до 700 px — лист (game.css), выше — список под кнопкой */
+@media (max-width: 700px) {
+  .modal-more-list { transform-origin: 50% 100%; animation: sheet-in var(--t-sheet) var(--ease-sheet); }
+  .more-scrim { animation: scrim-in var(--t-scrim) linear; }
+  .modal-more-list.leaving, .modal-more-list.closing { animation: sheet-out var(--t-sheet-out) var(--ease-in) forwards; pointer-events: none; }
+  .more-scrim.leaving { animation: scrim-out var(--t-sheet-out) linear forwards; pointer-events: none; }
+}
+@media (max-width: 560px) {
+  .tag-panel, .tag-panel.under { animation: sheet-in var(--t-sheet) var(--ease-sheet); transform-origin: 50% 100%; }
+  .tag-scrim { animation: scrim-in var(--t-scrim) linear; }
+  .tag-panel.closing, .tag-panel.under.closing { animation: sheet-out var(--t-sheet-out) var(--ease-in) forwards; pointer-events: none; }
+  .tag-scrim.closing { animation: scrim-out var(--t-sheet-out) linear forwards; }
+  /* «Позвать играть» и «Посоветовать» — то же: окно на компьютере, лист на телефоне */
+  .modal-overlay.inv-overlay.pop, .modal-overlay.fs-overlay.pop { animation: scrim-in var(--t-scrim) linear; }
+  .modal-overlay.inv-overlay.pop > .inv-sheet, .modal-overlay.fs-overlay.pop > .fs-sheet { animation: sheet-in var(--t-sheet) var(--ease-sheet); }
+  .modal-overlay.inv-overlay.pop.closing, .modal-overlay.fs-overlay.pop.closing { transition-duration: var(--t-sheet-out); }
+  .modal-overlay.inv-overlay.pop.closing > .inv-sheet, .modal-overlay.fs-overlay.pop.closing > .fs-sheet { animation: sheet-out var(--t-sheet-out) var(--ease-in) forwards; }
+}
+
+/* Ручка листа: за неё лист тянут вниз. Видна только там, где окно — лист (в каждом месте включает свой @media) */
+.sheet-handle { display: none; flex: none; height: 24px; position: relative; touch-action: none; cursor: grab; }
+.sheet-handle::before { content: ''; position: absolute; left: 50%; top: 10px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--text-faint); }
+@media (max-width: 560px) { .tag-panel > .sheet-handle, .inv-sheet > .sheet-handle, .fs-sheet > .sheet-handle { display: block; } }
+.find-fsheet > .sheet-handle { display: block; }
+@media (max-width: 700px) { .modal-more-list > .sheet-handle { display: block; } }
+/* Шапка листа тоже захват: за заголовок листа тянут так же, как за ручку */
+[data-sheet-grip] { touch-action: none; }
+
+/* Тост: проявляется с подъёмом на 4 px, уходит быстрее и опускается обратно */
+.toast { transform: translate(-50%, 4px); transition: opacity var(--t-toast-out) linear, transform var(--t-toast-out) var(--ease-in); }
+.toast.show { transform: translate(-50%, 0); transition: opacity var(--t-toast) linear, transform var(--t-toast) var(--ease-out); }
+
+/* Вкладки: одна золотая черта на ряд, она переезжает под новую вкладку; подпись меняет цвет сразу, новое содержимое коротко
+   проявляется (прозрачность, без выезда). Черту ставит useTabInk (tabInk.js) */
+.tabs-ink { position: absolute; left: 0; bottom: 0; height: 2px; width: 1px; background: var(--gold); transform-origin: 0 0; pointer-events: none;
+  transition: transform var(--t-win) var(--ease-out); }
+.tabs-ink.still { transition: none; }
+@keyframes tab-in { from { opacity: 0; } }

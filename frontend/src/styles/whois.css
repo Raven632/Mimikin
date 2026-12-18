@@ -1,0 +1,569 @@
+/* «Кто есть кто» (PeoplePanel.jsx, PeopleLinks.jsx), классы whois-* (people-* — у «Пользователей» в windows.css): люди — строками ведомости, а не карточками: лицо из игры в тонкой золотой
+   рамке, имя кремовым, кто он — приглушённым золотом; номера реплик — обычным жирным (пиксельный в 12px путал цифры). Не встретили — силуэт */
+
+/* Одна строка над лицами: разделы «Люди / Места / Связи» одной плашкой, лупа, «Без спойлеров» справа */
+.whois-bar { display: flex; align-items: center; gap: 8px 12px; margin: 2px 0 16px; }
+.whois-tabs { display: flex; flex: none; border: 1px solid var(--line-chip); border-radius: var(--radius-sm); overflow: hidden; }
+.whois-seg { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; background: none; border: 0; color: var(--text-dim);
+  font: 600 var(--fs-sm) var(--font-ui); white-space: nowrap; cursor: pointer; }
+.whois-seg + .whois-seg { border-left: 1px solid var(--line-chip); }
+.whois-seg.on { background: var(--gold-fill); color: var(--gold-light); }
+.whois-seg:focus-visible { outline: 2px solid var(--gold); outline-offset: -3px; }
+@media (hover: hover) { .whois-seg:not(.on):hover { color: var(--text); } }
+.whois-seg-n { font: 600 var(--fs-2xs)/1 var(--font-sub); color: var(--gold-muted); }
+.whois-seg.on .whois-seg-n { color: var(--gold-light); }
+.wh-find-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; background: none; border: 0;
+  border-radius: var(--radius-sm); color: var(--text-dim); cursor: pointer; }
+.wh-find-btn svg { width: 18px; height: 18px; }
+.wh-find-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+@media (hover: hover) { .wh-find-btn:hover { color: var(--gold); } }
+.wh-grow { flex: 1 1 auto; }
+
+.whois-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 18px 0 0; padding-top: 16px; border-top: 1px solid var(--gold-wash); font-size: var(--fs-sm); color: var(--text-dim); }
+.whois-note { font-size: var(--fs-sm); color: var(--text-dim); }
+.whois-note.warn { color: var(--danger); }
+
+.whois-list { list-style: none; margin: 0; padding: 0; }
+.whois-place { display: flex; flex-direction: column; gap: 4px; padding: 12px 0; border-top: 1px solid var(--gold-wash); }
+.whois-place:first-child { border-top: 0; padding-top: 4px; }
+
+/* Лицо: окно листа 4×2 (фон — весь лист, сдвиг — peopleData.faceStyle). Рамка — линия, без тени и скругления карточки */
+.whois-face { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px;
+  background-color: var(--bg-deep); background-repeat: no-repeat; border: 1px solid var(--line-window); border-radius: var(--radius-xs); overflow: hidden; }
+.whois-face-sm { width: 44px; height: 44px; }
+.whois-face-xs { width: 26px; height: 26px; border-color: var(--gold-fill); }
+.whois-face.avatar { background: var(--bg-cover); }
+.whois-face.avatar svg { width: 88%; height: 88%; display: block; }
+.whois-face.veiled { background: var(--bg-cover); border-style: dashed; border-color: var(--gold-dim); }
+.whois-face.veiled svg { width: 64%; height: 64%; fill: var(--gold-dim); opacity: 0.55; }
+/* Картинка из игры без листа лиц: голова кадра в рост, враг — целиком в окне; спрайт карты (px) — крупными пикселями, без размытия */
+.whois-face.pic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.whois-face.px img { image-rendering: pixelated; }
+/* Голова из CG сцены (cg) — кадр сцены: H и сворачивание размывают её, как лицо в «Ранее в игре» (frame.css). Скрытый тег при
+   «Размывать» (veil-face) — то же размытие, что у data-veil (library.css), но без общего нажатия «Показать»: лицо в списке открывает карточку */
+.covers-hidden .whois-face.cg img { filter: blur(8px); }
+.whois-face.veil-face img { filter: blur(22px) brightness(0.5) saturate(0.6); transform: scale(1.12); }
+
+.whois-head { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding-right: 36px; }
+.whois-name { margin: 0; font-size: var(--fs-lg); font-weight: 600; line-height: 1.25; color: var(--text); overflow-wrap: anywhere; }
+.whois-role { font-size: var(--fs-sm); color: var(--gold-muted); }
+.whois-edit-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+  padding: 0; background: none; border: 0; border-radius: var(--radius-sm); color: var(--text-dim); cursor: pointer; opacity: 0.6; }
+.whois-edit-btn svg { width: 16px; height: 16px; }
+.whois-edit-btn:focus-visible { opacity: 1; outline: 2px solid var(--gold); outline-offset: 1px; }
+@media (hover: hover) {
+  .whois-edit-btn:hover { opacity: 1; color: var(--gold); }
+}
+
+.whois-count { margin: 4px 0 0; font-size: var(--fs-xs); color: var(--text-dim); }
+.whois-count b { font-weight: 500; color: var(--gold-light); }
+
+
+/* Предложения: каждое с номерами — кнопка целиком (касание раскрывает, откуда строка); номера — золотые цифры без рамки, в конце «⌄».
+   Раскрытое — золотая черта слева, под ним место, событие и «Смотреть с этой реплики» */
+.whois-text { display: flex; flex-direction: column; align-items: flex-start; max-width: 68ch; }
+.whois-sent { display: block; width: calc(100% + 14px); margin: 0 0 0 -14px; padding: 3px 0 3px 12px; background: none; border: 0; border-left: 2px solid transparent;
+  color: var(--text); font: inherit; font-size: var(--fs-md); line-height: 1.6; text-align: left; cursor: pointer; }
+.whois-sent.plain { width: auto; margin: 0; padding: 3px 0; border: 0; cursor: auto; }
+.whois-sent.on { border-left-color: var(--gold); }
+.whois-sent:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .whois-sent:not(.plain):not(.on):hover { border-left-color: var(--gold-dim); } }
+@media (pointer: coarse) { .whois-sent:not(.plain) { min-height: 44px; } }
+.whois-nb { white-space: nowrap; }
+.whois-refs b { margin-left: 5px; font: 600 12px/1 var(--font-ui); color: var(--gold-muted); }
+.whois-refs b + b { margin-left: 6px; }
+.whois-sent.on .whois-refs b { color: var(--gold-light); }
+.whois-sent svg { width: 15px; height: 15px; margin-left: 6px; vertical-align: -2px; color: var(--gold-muted); transition: transform var(--t-fast); }
+.whois-sent.on svg { transform: rotate(180deg); color: var(--gold); }
+.whois-src { align-self: stretch; margin: 0 0 8px -14px; padding: 2px 0 4px 12px; border-left: 2px solid var(--gold-dim); font-size: var(--fs-sm); color: var(--text-dim); }
+.whois-src p { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin: 0; }
+.whois-src-n { font: 600 12px/1 var(--font-ui); color: var(--gold-muted); }
+.whois-src-play { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 0; background: none; border: 0; color: var(--gold-light);
+  font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+.whois-src-play svg { width: 12px; height: 12px; }
+.whois-src-play:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .whois-src-play:hover { color: var(--gold); } }
+@media (pointer: coarse) { .whois-src-play { min-height: 44px; } }
+
+.whois-profile { max-width: 68ch; margin: 8px 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-dim); white-space: pre-line; }
+.whois-profile span { margin-right: 8px; padding: 1px 8px; border: 1px solid var(--gold-fill); border-radius: var(--radius-pill); font-size: var(--fs-2xs); color: var(--gold-muted); }
+
+.whois-more { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 0; background: none; border: 0;
+  color: var(--gold); font-size: var(--fs-sm); cursor: pointer; }
+.whois-more svg { width: 14px; height: 14px; }
+.whois-more:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .whois-more:hover { color: var(--gold-light); } }
+.whois-edited { display: block; margin-top: 6px; font-size: var(--fs-2xs); color: var(--text-dim); }
+
+/* Правка владельца — поля как в «Настройках»: подпись над полем, нижняя черта */
+.whois-edit { display: flex; flex-direction: column; gap: 10px; max-width: 68ch; margin-top: 10px; }
+.whois-edit-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); color: var(--text-dim); }
+.whois-edit-field input, .whois-edit-field textarea { width: 100%; padding: 6px 0; background: transparent; border: 0; border-bottom: 1px solid var(--line-field);
+  color: var(--text); font: inherit; font-size: var(--fs-md); line-height: 1.5; resize: vertical; }
+.whois-edit-field input:focus, .whois-edit-field textarea:focus { outline: none; border-bottom-color: var(--gold); }
+.whois-edit-hint { margin: 0; font-size: var(--fs-xs); color: var(--text-dim); }
+.whois-edit-actions { display: flex; gap: 10px; }
+/* «Тот же человек»: переключатели склеенных написаний — под чертой, отдельно от текста */
+.whois-edit-same { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--gold-wash); font-size: var(--fs-sm); }
+
+.whois-unmet { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 6px 0 0; padding-top: 14px; border-top: 1px solid var(--gold-wash);
+  font-size: var(--fs-sm); color: var(--text-dim); }
+/* Места */
+.whois-place .whois-head { padding-right: 0; }
+.whois-place .whois-name { font-size: var(--fs-md); }
+.whois-visited { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-2xs); color: var(--gold-muted); }
+.whois-visited svg { width: 12px; height: 12px; }
+.whois-place-line { max-width: 68ch; margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--text); }
+.whois-place-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.whois-place-meta .whois-count { margin: 0; }
+.whois-place-who { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* Связи: линии — SVG во весь блок, люди и подписи — поверх, в долях блока */
+.whois-links-wrap { max-width: 680px; }
+.whois-links { position: relative; width: 100%; aspect-ratio: 3 / 2; margin: 8px 0 0; }
+/* Только слой линий (прямой потомок): иначе правило растянет и svg бюста в узле — он вылезет из рамки на подпись */
+.whois-links > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.whois-links > svg line { stroke: var(--gold); stroke-linecap: round; transition: opacity var(--t-fast); }
+.whois-node { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 92px; padding: 0; transform: translate(-50%, -36%);
+  background: none; border: 0; color: var(--text-dim); cursor: default; }
+.whois-node.center { width: 110px; transform: translate(-50%, -40%); }
+.whois-node .whois-face { border-color: var(--gold-muted); }
+.whois-node.center .whois-face { width: 64px; height: 64px; border-color: var(--gold); }
+.whois-node.on .whois-face { border-color: var(--gold-light); }
+.whois-node:focus-visible { outline: none; }
+.whois-node:focus-visible .whois-face { outline: 2px solid var(--gold); outline-offset: 2px; }
+.whois-node-name { max-width: 100%; padding: 0 4px; background: var(--bg-deep); font-size: var(--fs-2xs); line-height: 1.3; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.whois-node.center .whois-node-name { font-size: var(--fs-xs); color: var(--gold-light); }
+.whois-link-label { position: absolute; transform: translate(-50%, -50%); padding: 1px 6px; background: var(--bg-deep); border: 1px solid var(--gold-fill);
+  font-size: var(--fs-2xs); color: var(--gold-muted); white-space: nowrap; pointer-events: none; }
+.whois-links-note { min-height: 3.2em; margin-top: 10px; font-size: var(--fs-sm); color: var(--text-dim); }
+.whois-links-note p { margin: 0; }
+.whois-links-note ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.whois-links-note li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.whois-links-note b { font-weight: 600; color: var(--text); }
+
+/* Имя не из игры на вашем языке — транслитерация: золотое точечное подчёркивание, оригинал в подсказке */
+.whois-name.translit { text-decoration: underline dotted var(--gold-dim); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.whois-name[data-tip] { cursor: help; }
+.whois-name:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* Под сценами выбранного: «она же», описание, строки «с начала». Кнопка правки — в углу (владельцу) */
+.whois-details { max-width: 68ch; padding: 6px 0 0; }
+.whois-aka { margin: 0; font-size: var(--fs-sm); color: var(--text); }
+.whois-aka span { margin-right: 8px; color: var(--text-dim); }
+.whois-details .whois-text { margin-top: 6px; }
+.whois-auto { margin: -4px 0 12px; }
+.whois-edit-gender { display: flex; flex-wrap: wrap; gap: 6px; }
+.whois-edit-join { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 10px; border-top: 1px solid var(--gold-wash); font-size: var(--fs-sm); color: var(--text-dim); }
+
+/* ===== Полоса лиц ===== */
+.wh-find { flex: 1 1 220px; min-width: 160px; max-width: 320px; }
+.wh-find .search-box input { padding: 9px 30px 9px 34px; font-size: var(--fs-sm); }
+.wh-find .search-icon { left: 6px; }
+/* Клетка лица — шире самого лица: имя из нескольких слов переносится по словам («Девушка из гильдии»), слово посередине не рвётся;
+   имя одним длинным словом кончается многоточием */
+.wh-face { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; width: 76px; flex: 0 0 auto; padding: 0; background: none; border: 0;
+  color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.wh-face .whois-face { width: 68px; height: 68px; }
+.wh-face .nm { width: 100%; font-size: var(--fs-2xs); font-weight: 500; line-height: 1.2; color: var(--text-dim); overflow-wrap: normal; word-break: normal; hyphens: none;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wh-face .nm.one { display: block; white-space: nowrap; text-overflow: ellipsis; }
+/* Метка под лицом: у выбранного золотая 2px, у остальных место занято, но не видно — полоса не прыгает */
+.wh-mark { display: block; width: 28px; height: 2px; margin-top: -1px; background: var(--gold-light); visibility: hidden; }
+.wh-face.on .whois-face { border-color: var(--gold); }
+.wh-face.on .wh-mark { visibility: visible; }
+.wh-face.on .nm { color: var(--gold-light); }
+.wh-face:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .wh-face:hover .nm { color: var(--text); } .wh-face:hover .whois-face { border-color: var(--gold-muted); } }
+/* Золотая точка — у угла рамки, не на лице: сцену с этим человеком можно открыть по сейву уже сейчас */
+.wh-dot { position: absolute; left: 71px; top: 0; width: 6px; height: 6px; background: var(--gold-light); box-shadow: 0 0 0 1px var(--bg-deep); }
+/* Безымянные роли — одна запись «+N»: пунктир, как у того, кого не встретили */
+.wh-face.roles .whois-face { font: 600 var(--fs-sm)/1 var(--font-sub); color: var(--gold-light); background: var(--bg-cover); border-style: dashed; border-color: var(--gold-dim); }
+
+.wh-rail-wrap { position: relative; }
+/* Стрелки — только там, где мышью нечем листать вбок, и только с той стороны, где ещё есть лица (data-fade ставит useFadeEdges) */
+.wh-rail-arrow { display: none; position: absolute; top: 22px; width: 30px; height: 68px; padding: 0; align-items: center; justify-content: center; background: rgba(8,7,6,0.82);
+  border: 1px solid var(--line-chip); border-radius: var(--radius-xs); color: var(--gold-light); cursor: pointer; }
+.wh-rail-arrow svg { width: 16px; height: 16px; }
+.wh-rail-arrow.left { left: 0; }
+.wh-rail-arrow.right { right: 0; }
+@media (hover: hover) {
+  .wh-rail[data-fade~="left"] ~ .wh-rail-arrow.left, .wh-rail[data-fade~="right"] ~ .wh-rail-arrow.right { display: flex; }
+  .wh-rail-arrow:hover { border-color: var(--gold); }
+}
+/* Группы выровнены по верху: подписи групп и ряды лиц на одной линии, два ряда имени их не сдвигают */
+.wh-rail { display: flex; align-items: flex-start; gap: 0; margin: 0 0 14px; padding: 0 0 6px; overflow-x: auto; }
+.wh-rail[data-fade~="right"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+.wh-rail[data-fade~="left"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 48px); mask-image: linear-gradient(to right, transparent, #000 48px); }
+.wh-rail[data-fade~="left"][data-fade~="right"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
+.wh-rail-part { display: flex; align-items: stretch; flex: 0 0 auto; }
+.wh-rail-sep { flex: 0 0 1px; align-self: stretch; margin: 22px 16px 26px 4px; background: var(--gold-wash); }
+.wh-rail-group { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
+.wh-rail-group > small { height: 14px; font-size: var(--fs-2xs); line-height: 14px; color: var(--text-dim); white-space: nowrap; }
+.wh-rail-group > small b { margin-left: 6px; font-weight: 600; color: var(--gold-muted); }
+.wh-rail-group > div { display: flex; align-items: flex-start; gap: 8px; }
+.wh-roles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: -4px 0 14px; padding: 0; list-style: none; }
+.wh-role-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 0; background: none; border: 0; color: var(--text-dim); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.wh-role-btn.on { color: var(--gold-light); }
+.wh-role-btn .n { font: 600 var(--fs-2xs)/1 var(--font-sub); color: var(--gold-muted); }
+.wh-role-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .wh-role-btn:hover { color: var(--text); } }
+
+/* «Ещё не встретили: N ⌄» — раскрывает на месте ряд силуэтов («⌄» в конце, как у предложений); касание силуэта — вопрос строкой под рядом */
+.whois-unmet.wh-unmet { display: block; margin: -6px 0 12px; padding-top: 0; border-top: 0; }
+.wh-unmet-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0; background: none; border: 0; color: var(--text-dim); font: inherit;
+  font-size: var(--fs-sm); cursor: pointer; }
+.wh-unmet-btn svg { width: 14px; height: 14px; color: var(--gold-muted); transition: transform var(--t-fast); }
+.wh-unmet-btn.open svg { transform: rotate(180deg); }
+.wh-unmet-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .wh-unmet-btn:hover { color: var(--text); } }
+.wh-ghosts { display: flex; gap: 10px; margin: 4px 0 10px; padding: 3px; overflow-x: auto; scrollbar-width: none; }
+.wh-ghosts[data-fade~="right"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
+.wh-ghost { flex: none; padding: 0; background: none; border: 0; cursor: pointer; }
+.wh-ghost .whois-face { width: 52px; height: 52px; }
+.wh-ghost.on .whois-face { border-style: solid; border-color: var(--gold-light); outline: 1px solid var(--gold); outline-offset: 2px; }
+.wh-ghost:focus-visible .whois-face { outline: 2px solid var(--gold); outline-offset: 2px; }
+.wh-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 6px; padding: 10px 0 10px 14px; border-left: 2px solid var(--gold);
+  font-size: var(--fs-sm); color: var(--text); }
+.wh-ask .meta-status-btn { width: auto; padding: 8px 16px; }
+.wh-ask small { flex-basis: 100%; font-size: var(--fs-xs); color: var(--text-dim); }
+
+/* ===== Карточка выбранного (вариант «карточка с лицом»): лицо крупно, текст рядом, справа числа и «Смотреть подряд», ниже ряд сцен ===== */
+.wh-pick { padding-top: 16px; border-top: 1px solid var(--gold-wash); }
+.wh-card { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; gap: 0 22px; align-items: start; margin-bottom: 16px; }
+.whois-face-lg { width: 132px; height: 132px; }
+/* Крупное лицо не нажимается — без рамки, чтобы не походить на лица-кнопки полосы */
+.wh-big .whois-face { border-color: transparent; border-radius: var(--radius-sm); }
+.wh-big .whois-face.veiled, .wh-big .whois-face.avatar { border-color: var(--gold-wash); }
+.wh-nameline { display: flex; align-items: center; gap: 4px 8px; }
+.wh-card .whois-name { font-size: var(--fs-xl); }
+.wh-who { min-width: 0; }
+.wh-who .wh-role { display: block; margin: 2px 0 8px; }
+.wh-who .whois-aka { margin: -2px 0 8px; }
+.wh-lbl { display: block; margin: 0 0 2px; font-size: var(--fs-2xs); color: var(--text-dim); }
+.wh-side { display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 176px; }
+.wh-side .gallery-play, .wh-play-wide .gallery-play { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; }
+.wh-play-wide { margin: 0 0 14px; }
+.wh-play-wide .gallery-play { width: 100%; }
+.wh-role { font-size: var(--fs-sm); color: var(--gold-muted); }
+.wh-count { font-size: var(--fs-sm); color: var(--text-dim); }
+.wh-count b { font-weight: 500; color: var(--gold-light); }
+.wh-pick .whois-details { margin: 0 0 14px; padding: 0; }
+.wh-pick .whois-details:empty { display: none; }
+.wh-empty { margin: 0 0 12px; font-size: var(--fs-md); color: var(--text); }
+
+/* «Впервые» и первая реплика у эпизодического без сцен */
+.wh-first { display: flex; flex-direction: column; gap: 12px; max-width: 68ch; }
+.wh-first-at { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-sm); color: var(--text); }
+.wh-first-at svg { width: 16px; height: 16px; flex: none; color: var(--gold-muted); }
+.wh-first-at span { color: var(--text-dim); }
+.wh-first-line { margin-left: 0; }
+.wh-first-line small { display: block; margin-bottom: 4px; font-size: var(--fs-2xs); color: var(--text-dim); }
+.wh-first-line q { display: block; font-size: var(--fs-md); line-height: 1.5; color: var(--text); }
+
+/* Плитка сцены 16:9: тонкая золотая рамка; закрытая — пунктир с замком */
+.wh-grid { display: grid; gap: 10px; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); }
+.wh-shot { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; background: var(--bg-deep); border: 1px solid var(--line-window); border-radius: var(--radius-xs); overflow: hidden; cursor: pointer; }
+.wh-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.wh-shot.locked { background: var(--bg-cover); border-style: dashed; border-color: var(--gold-dim); }
+.wh-shot .tile-lock svg { width: 20px; height: 20px; }
+.wh-shot:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+@media (hover: hover) { .wh-shot:hover { border-color: var(--gold); } }
+/* Ряд во вкладке: кадры одной ширины и узкая плитка «ещё N — её страница» сразу за ними (под замком кадров бывает меньше, чем мест) */
+.wh-row { --more: 92px; display: flex; gap: 10px; }
+.wh-row .wh-shot { flex: 0 0 calc((100% - var(--more) - var(--cols, 4) * 10px) / var(--cols, 4)); width: auto; }
+.wh-more { flex: 0 0 var(--more); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 64px; padding: 4px;
+  background: var(--bg-cover); border: 1px solid var(--line-chip); border-radius: var(--radius-xs); color: var(--gold-light); font: inherit; cursor: pointer; }
+.wh-more b { font: 600 24px/1 var(--font-ui); color: var(--gold-light); }
+.wh-more small { font-size: var(--fs-2xs); line-height: 1.2; color: var(--gold-muted); }
+.wh-more small.pg { white-space: nowrap; }
+.wh-more:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+@media (hover: hover) { .wh-more:hover { border-color: var(--gold); } }
+/* H, сворачивание, два пальца: плитки, главный кадр, портрет и моменты «Её страницы» размыты, как обложки (страница — портал, класс
+   covers-hidden ставит она сама) */
+.covers-hidden .wh-shot img, .covers-hidden .wh-key img, .covers-hidden .wh-tall img, .covers-hidden .wh-mom img { filter: blur(12px) brightness(0.55) saturate(0.7); }
+/* «Смотреть с этой реплики» — плеер вне галереи: H и сворачивание размывают его, как в галерее (gallery.css, .gallery.covers-hidden) */
+.wh-scene.covers-hidden .scene-pic, .wh-scene.covers-hidden .scene-spine, .wh-scene.covers-hidden .scene-vid { filter: blur(18px) brightness(0.55) saturate(0.7); }
+/* Число частей события — мелко в углу тёмной плашкой, как метки на обложках */
+.wh-parts { position: absolute; right: 6px; bottom: 6px; min-width: 20px; padding: 2px 6px; background: rgba(8,7,6,0.82); border: var(--mark-border); border-radius: var(--mark-radius);
+  font: 600 var(--fs-2xs)/1 var(--font-sub); color: var(--gold-light); text-align: center; }
+
+/* Места: лицо — кнопка к человеку (на телефоне с именем) */
+.whois-place-face { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; background: none; border: 0; color: var(--text-dim); font: inherit;
+  font-size: var(--fs-xs); cursor: pointer; }
+.whois-place-face:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .whois-place-face:hover .whois-face { border-color: var(--gold); } }
+/* Связи: под схемой — строки со «›», каждая ведёт к человеку */
+.whois-link-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; width: 100%; min-height: 36px; padding: 6px 0; background: none; border: 0;
+  border-top: 1px solid var(--gold-wash); color: var(--text-dim); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.whois-link-row svg { width: 14px; height: 14px; margin-left: auto; align-self: center; color: var(--gold-muted); }
+.whois-links-note li:first-child .whois-link-row { border-top: 0; }
+.whois-links-note li.self b { color: var(--gold-light); }
+.whois-link-row:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .whois-link-row:hover b { color: var(--gold-light); } }
+.whois-node { cursor: pointer; }
+
+/* ===== «Её страница» (вариант «разделы»): окно поверх окна игры; слой ниже галереи (2500) — галерея и плеер ложатся на неё сверху ===== */
+.wh-over { position: fixed; inset: 0; z-index: 2400; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.8); }
+.wh-page { position: relative; width: min(1640px, calc(100 * var(--vw) - 80px)); height: calc(100 * var(--dvh) - 80px); display: flex; flex-direction: column;
+  background: var(--bg-card); border: 1px solid var(--line-window); border-radius: var(--radius-lg); overflow: hidden; }
+.wh-page:focus { outline: none; }
+.wh-page-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* Крестик не прокручивается вместе со страницей; полоса разделов, прилипнув к верху, оставляет ему место справа */
+.wh-close { position: absolute; right: 12px; top: 12px; z-index: 3; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0;
+  background: none; border: 0; color: var(--text-dim); cursor: pointer; }
+.wh-close svg { width: 22px; height: 22px; }
+.wh-page-top { flex: 0 0 auto; display: flex; align-items: center; height: 52px; padding: 0 8px; border-bottom: 1px solid var(--gold-wash); }
+.wh-back { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; background: none; border: 0; color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
+.wh-back svg { width: 16px; height: 16px; }
+.wh-back:focus-visible, .wh-close:focus-visible, .wh-link:focus-visible, .wh-key:focus-visible, .wh-galbtn:focus-visible, .wh-next:focus-visible,
+.wh-sec:focus-visible, .wh-mom:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .wh-back:hover, .wh-close:hover { color: var(--gold); } }
+
+/* Шапка: кадр слева, справа кто она, числа и «Смотреть подряд», «Дальше с ней»; портрет в рост (если есть) — у правого края */
+.wh-head { display: grid; grid-template-columns: 560px minmax(0, 1fr); gap: 32px; align-items: center; padding: 28px 32px 22px; }
+.wh-head.tall { grid-template-columns: 560px minmax(0, 1fr) auto; }
+.wh-head.nokey { grid-template-columns: minmax(0, 1fr); }
+.wh-head.nokey.tall { grid-template-columns: minmax(0, 1fr) auto; }
+.wh-keybox { min-width: 0; }
+.wh-key { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; background: var(--bg-deep); border: 1px solid var(--line-chip);
+  border-radius: var(--radius-sm); overflow: hidden; cursor: pointer; }
+.wh-key img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (hover: hover) { .wh-key:hover { border-color: var(--gold); } }
+.wh-keycap { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: var(--fs-sm); line-height: 1.3; color: var(--text-dim); }
+.wh-keycap .wh-link { flex: none; min-height: 32px; font-size: var(--fs-xs); color: var(--text-dim); }
+.wh-id { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.wh-idline { display: flex; align-items: center; gap: 18px; }
+/* Маленькое лицо у имени не нажимается — без рамки */
+.wh-idline .whois-face { border-color: transparent; border-radius: var(--radius-sm); }
+.wh-nameblock { min-width: 0; }
+.wh-nameblock h3 { margin: 0; font: 600 2.25rem/1.1 var(--font-ui); color: var(--text); overflow-wrap: anywhere; }
+.wh-nameblock .wh-role { display: block; margin-top: 6px; font-size: var(--fs-md); }
+.wh-srow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
+.wh-srow .gallery-play { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.wh-tall { display: flex; align-items: flex-end; align-self: end; height: 330px; margin-right: 40px; }
+.wh-tall img { display: block; height: 100%; width: auto; max-width: 260px; object-fit: contain; }
+/* Числа: цифры Fira Sans 32px, подпись под ними */
+.wh-stats { display: flex; margin: 0; }
+.wh-stat { display: flex; flex-direction: column; gap: 4px; padding: 0 24px; border-left: 1px solid var(--hair); }
+.wh-stat:first-child { padding-left: 0; border-left: 0; }
+.wh-stat b { font: 600 32px/1 var(--font-ui); color: var(--gold-light); }
+.wh-stat span { font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; }
+.wh-stats.sm .wh-stat { padding: 0 16px; }
+.wh-stats.sm .wh-stat:first-child { padding-left: 0; }
+.wh-stats.sm .wh-stat b { font-size: 24px; }
+/* «Дальше с ней»: строка-переход со «›» — ключ, подпись, место и условие; нажатие — лист «Как открыть сцену» у неё */
+.wh-next { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px 8px 14px; background: var(--gold-wash); border: 0;
+  border-left: 2px solid var(--gold); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.wh-next.now { background: var(--gold-fill); }
+.wh-next > svg { flex: none; width: 16px; height: 16px; color: var(--gold-muted); }
+.wh-next > svg:first-child { width: 18px; height: 18px; color: var(--gold); }
+.wh-next-t { flex: 1; min-width: 0; font-size: var(--fs-sm); line-height: 1.45; }
+.wh-next-t small { display: block; font-size: var(--fs-2xs); color: var(--text-dim); }
+.wh-next-t b { font-weight: 600; color: var(--gold-light); }
+@media (hover: hover) { .wh-next:hover > svg:last-child { color: var(--gold); } }
+.wh-link { display: inline-flex; align-items: center; padding: 2px 0; background: none; border: 0; font: inherit; font-size: var(--fs-sm); color: var(--gold-light); cursor: pointer;
+  text-decoration: underline dotted var(--gold-dim); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.wh-link.quiet { color: var(--text-dim); }
+@media (hover: hover) { .wh-link:hover { color: var(--gold); text-decoration-color: var(--gold); } }
+
+/* Разделы: выбранный — золотом с чертой; при прокрутке полоса прилипает к верху */
+.wh-secs { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 28px; padding: 0 76px 0 32px; background: var(--bg-card); border-bottom: 1px solid var(--gold-wash); }
+.wh-sec { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 48px; margin-bottom: -1px; padding: 0; background: none; border: 0;
+  border-bottom: 2px solid transparent; color: var(--text-dim); font: 600 var(--fs-md) var(--font-ui); white-space: nowrap; cursor: pointer; }
+.wh-sec.on { color: var(--gold); border-bottom-color: var(--gold); }
+@media (hover: hover) { .wh-sec:not(.on):hover { color: var(--text); } }
+.wh-body { padding: 20px 32px 40px; }
+
+/* «Сцены»: чипы «с кем» листаются слева, «Её сцены» — справа в той же строке, одно место на всех размерах */
+.wh-withrow { display: flex; align-items: center; gap: 14px; margin: 0 0 14px; }
+.wh-with { display: flex; flex: 1 1 auto; min-width: 0; gap: 8px; overflow-x: auto; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); }
+.wh-with .chip { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; min-height: 36px; padding: 4px 12px 4px 4px; font-size: var(--fs-xs); }
+.wh-with .chip.face-less { padding-left: 12px; }
+.wh-with .chip .whois-face { width: 26px; height: 26px; border-radius: var(--radius-pill); }
+.wh-with .chip .n { font: 600 var(--fs-2xs)/1 var(--font-sub); color: var(--gold-muted); }
+.wh-with .chip.active .n { color: var(--gold-light); }
+.wh-galbtn { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; background: none; border: 1px solid var(--line-chip);
+  border-radius: var(--radius-sm); color: var(--gold-light); font: inherit; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.wh-galbtn svg { width: 17px; height: 17px; }
+@media (hover: hover) { .wh-galbtn:hover { border-color: var(--gold); } }
+/* Режим выбора главного кадра (владелец): строка над сеткой, на картинках ничего; можно выбрать — пунктир, нынешний — золотая рамка */
+.wh-pickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 14px; padding: 8px 14px; background: var(--surface-plate);
+  border: 1px solid var(--line-window); border-radius: var(--radius-sm); font-size: var(--fs-sm); color: var(--text); }
+.wh-pickbar > span { flex: 1 1 auto; }
+.wh-pickbar .meta-status-btn { width: auto; padding: 8px 16px; }
+.wh-shot.pick.can { outline: 1px dashed var(--gold-muted); outline-offset: 3px; }
+.wh-shot.pick.main { outline: 2px solid var(--gold-light); outline-offset: 3px; }
+.wh-page-grid { gap: 10px; }
+.wh-cell { min-width: 0; }
+
+/* «О ней»: текст слева, её числа и моменты справа */
+.wh-about-grid { display: grid; grid-template-columns: minmax(0, 68ch) minmax(0, 1fr); gap: 56px; align-items: start; }
+.wh-about h5 { margin: 18px 0 4px; font: 600 var(--fs-2xs)/1.2 var(--font-ui); color: var(--text-dim); }
+.wh-about h5:first-child { margin-top: 0; }
+.wh-manner { margin: 0; font-size: var(--fs-sm); line-height: 1.6; color: var(--text); }
+.wh-game { margin: 0; padding: 2px 0 2px 12px; border-left: 2px solid var(--gold-dim); font-size: var(--fs-sm); line-height: 1.6; color: var(--text); white-space: pre-line; }
+.wh-aside { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+.wh-aside:empty { display: none; }
+.wh-sect { display: flex; align-items: baseline; gap: 10px; margin: 0 0 12px; font: 600 var(--fs-sm)/1.2 var(--font-sub); color: var(--text-dim); }
+.wh-sect .n { font-size: var(--fs-2xs); color: var(--gold-muted); }
+.wh-sect::after { content: ''; flex: 1; height: 1px; align-self: center; background: var(--gold-wash); }
+/* «Её числа» не нажимаются: без рамки, без руки; изменение с начала — мелко рядом */
+.wh-nums { display: flex; flex-wrap: wrap; gap: 14px 0; }
+.wh-num { display: flex; flex-direction: column; gap: 5px; min-width: 96px; padding: 0 20px; border-left: 1px solid var(--hair); }
+.wh-num:first-child { padding-left: 0; border-left: 0; }
+.wh-num b { display: flex; align-items: baseline; gap: 8px; font: 600 24px/1 var(--font-ui); color: var(--gold-light); }
+.wh-num em { font: 600 var(--fs-2xs)/1 var(--font-ui); font-style: normal; color: var(--ok); }
+.wh-num em.down { color: var(--text-dim); }
+.wh-num span { font-size: var(--fs-xs); color: var(--text-dim); }
+.wh-nums-note { margin: 8px 0 0; font-size: var(--fs-2xs); color: var(--text-dim); }
+/* Записи словаря игры — каждая своим абзацем под «Из игры» */
+.wh-game + .wh-game { margin-top: 10px; }
+.wh-moms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.wh-mom { display: block; padding: 0; aspect-ratio: 4 / 3; background: var(--bg-deep); border: 1px solid var(--line-window); border-radius: var(--radius-xs); overflow: hidden; cursor: pointer; }
+.wh-mom img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (hover: hover) { .wh-mom:hover { border-color: var(--gold); } }
+
+/* «Где встретить»: маршрут сверху вниз, квадратные узлы (залит — вы там были), первое место — «впервые: событие». Под замком после
+   увиденных мест — ровная тёмная полоса без числа. Ничего не нажимается */
+.wh-where { display: flex; flex-direction: column; max-width: 68ch; }
+.wh-legend { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: var(--fs-2xs); color: var(--text-dim); }
+.wh-legend i { width: 8px; height: 8px; background: var(--gold); }
+.wh-route { position: relative; margin: 0; padding: 0; list-style: none; }
+.wh-route::before { content: ''; position: absolute; left: 4px; top: 18px; bottom: 19px; width: 1px; background: var(--gold-line); }
+.wh-route.one::before { display: none; }
+.wh-route li { position: relative; display: flex; align-items: flex-start; gap: 14px; padding: 9px 0; font-size: var(--fs-sm); line-height: 20px; color: var(--text-dim); }
+.wh-route li > i { flex: none; width: 9px; height: 9px; margin-top: 5px; background: var(--bg-card); border: 1px solid var(--gold-dim); }
+.wh-route li.seen { color: var(--text); }
+.wh-route li.seen > i { background: var(--gold); border-color: var(--gold); }
+.wh-route small { display: block; margin-top: 3px; font-size: var(--fs-2xs); color: var(--gold-muted); }
+.wh-where-rest { height: 36px; margin-top: 8px; background: var(--bg-cover); }
+.wh-where .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Компьютер с узким окном: кадр — меньше половины, портрет в рост не помещается */
+@media (max-width: 1180px) {
+  .wh-head, .wh-head.tall { grid-template-columns: minmax(0, 44%) minmax(0, 1fr); }
+  .wh-head.nokey, .wh-head.nokey.tall { grid-template-columns: minmax(0, 1fr); }
+  .wh-tall { display: none; }
+  .wh-about-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 32px; }
+}
+
+/* ===== Телефон (стоя и лёжа — один «телефон», как у галереи: useScreen в peopleData.js) ===== */
+@media (max-width: 700px), (max-height: 500px) {
+  /* Заголовок «Кто есть кто» над вкладкой повторял бы её имя в ленте прямо над ним, а строка на телефоне дорога (data-tab — GameModal) */
+  .modal-content[data-tab="people"] .modal-section-label { display: none; }
+  .whois-seg { min-height: 44px; }
+  .wh-over { align-items: stretch; }
+  .wh-page { width: calc(100 * var(--vw)); height: calc(100 * var(--dvh)); border: 0; border-radius: 0; }
+  .wh-with .chip { min-height: 44px; }
+  .whois-place-face { min-height: 44px; }
+  .whois-link-row { min-height: 44px; }
+  .wh-role-btn { min-height: 44px; }
+  .wh-ghost .whois-face { width: 48px; height: 48px; }
+  /* Остальные цели — тоже от 44 px: «Ещё не встретили», «Дальше по сюжету», ссылки («Не надо», у владельца «Сменить кадр» и «Вернуть по
+     умолчанию») и карандаш */
+  .wh-unmet-btn, .whois-more { min-height: 44px; }
+  .wh-link, .wh-keycap .wh-link { min-height: 44px; }
+  .wh-ask .meta-status-btn, .wh-pickbar .meta-status-btn { min-height: 44px; }
+  .whois-edit-btn { width: 44px; height: 44px; }
+}
+/* Стоя: в строке над лицами числа не помещаются вместе с целями 44 px; поиск раскрытый — один во всю строку */
+@media (max-width: 700px) and (orientation: portrait) {
+  .whois-bar { gap: 4px; }
+  .whois-seg { padding: 0 10px; }
+  .whois-seg-n { display: none; }
+  /* Поиск раскрыт — отрезки уступают ему строку («Без спойлеров» теперь в ряду вкладок окна, здесь его нет) */
+  .whois-bar.finding .whois-tabs { display: none; }
+  .whois-bar.finding .wh-find { flex: 1 1 auto; max-width: none; }
+  .whois-face { width: 56px; height: 56px; }
+  .whois-face-sm { width: 36px; height: 36px; }
+  .whois-face-xs { width: 24px; height: 24px; }
+  .whois-face-lg { width: 84px; height: 84px; }
+  .wh-face { width: 64px; }
+  .wh-face .whois-face { width: 58px; height: 58px; }
+  .wh-dot { left: 61px; }
+  .wh-rail-group > div { gap: 6px; }
+  .wh-card { grid-template-columns: 84px minmax(0, 1fr); gap: 0 16px; align-items: center; margin-bottom: 14px; }
+  .wh-card .whois-name { font-size: 1.4rem; }
+  .wh-row { --more: 84px; gap: 6px; }
+  .wh-row .wh-shot { flex-basis: calc((100% - var(--more) - var(--cols, 2) * 6px) / var(--cols, 2)); }
+  .wh-grid { gap: 6px; }
+  .whois-links { aspect-ratio: 1 / 1; }
+  .whois-node { width: 72px; }
+  .whois-node.center { width: 88px; }
+  .whois-node.center .whois-face { width: 52px; height: 52px; }
+}
+
+/* Страница на телефоне стоя: кадр во всю ширину, ниже кто она, числа, «Дальше с ней», разделы на всю ширину */
+.wh-page.phone .wh-head { display: block; padding: 0; }
+.wh-page.phone .wh-key { border: 0; border-bottom: 1px solid var(--hair); border-radius: 0; }
+.wh-page.phone .wh-keycap { padding: 0 16px; }
+.wh-page.phone .wh-id { gap: 14px; padding: 12px 16px 16px; }
+.wh-page.phone .wh-nameblock h3 { font-size: 1.6rem; }
+.wh-page.phone .wh-nameblock .wh-role { font-size: var(--fs-sm); }
+.wh-page.phone .wh-srow { gap: 12px 22px; }
+.wh-page.phone .wh-stat { padding: 0 16px; }
+.wh-page.phone .wh-stat:first-child { padding-left: 0; }
+.wh-page.phone .wh-stat b { font-size: 24px; }
+.wh-page.phone .wh-secs { gap: 0; padding: 0 16px; }
+.wh-page.phone .wh-sec { flex: 1; font-size: var(--fs-sm); }
+.wh-page.phone .wh-body { padding: 10px 16px 30px; }
+.wh-page.phone .wh-withrow { gap: 10px; }
+.wh-page.phone .wh-galbtn { padding: 0 12px; }
+.wh-page.phone .wh-about-grid { display: flex; flex-direction: column; gap: 24px; }
+.wh-page.phone .wh-page-grid { gap: 6px; }
+.wh-page.phone .wh-moms { gap: 6px; }
+
+/* Лёжа: кадр 280 px слева (меньше половины ширины), справа имя, числа, «Дальше с ней» и разделы. Разделы стоят в нижних 44 px правой
+   колонки шапки; прокрутили — прилипли к верху во всю ширину (stuck, WhoPage) */
+.wh-page.land .wh-page-top { height: 44px; }
+.wh-page.land .wh-head { grid-template-columns: 280px minmax(0, 1fr); gap: 18px; align-items: start; padding: 10px 16px 0; }
+.wh-page.land .wh-id { gap: 8px; padding-bottom: 44px; }
+.wh-page.land .wh-nameblock h3 { font-size: 1.5rem; }
+.wh-page.land .wh-nameblock .wh-role { margin-top: 2px; font-size: var(--fs-sm); }
+.wh-page.land .wh-keycap { margin-top: 3px; font-size: var(--fs-xs); }
+.wh-page.land .wh-stat { padding: 0 16px; }
+.wh-page.land .wh-stat:first-child { padding-left: 0; }
+.wh-page.land .wh-stat b { font-size: 24px; }
+.wh-page.land .wh-srow { gap: 8px 22px; }
+.wh-page.land .wh-next { min-height: 44px; padding: 5px 10px 5px 12px; }
+.wh-page.land .wh-next-t { font-size: var(--fs-xs); line-height: 1.35; }
+.wh-page.land .wh-secs { gap: 22px; margin: -44px 0 0 314px; padding: 0; background: none; border-bottom: 0; }
+.wh-page.land .wh-head.nokey + .wh-secs { margin-left: 16px; }
+.wh-page.land .wh-secs.stuck { margin-left: 0; padding: 0 16px; background: var(--bg-card); border-bottom: 1px solid var(--gold-wash); }
+.wh-page.land .wh-sec { min-height: 44px; font-size: var(--fs-sm); }
+.wh-page.land .wh-body { padding: 8px 16px 30px; }
+.wh-page.land .wh-withrow { margin-bottom: 8px; }
+.wh-page.land .wh-page-grid { gap: 8px; }
+.wh-page.land .wh-about-grid { grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; }
+.wh-page.land .wh-num { min-width: 0; padding: 0 14px; }
+.wh-page.land .wh-num:first-child { padding-left: 0; }
+
+/* Вкладка лёжа — раскладка компьютера, сжатая по высоте: карточка выбранного — на первом экране, ряд сцен — на втором (design 2.1).
+   Окно игры на этой вкладке — во всю свою ширину: колонка «Моя игра» слева брала треть ширины, и карточка уходила за край первого
+   экрана. Обложка и своё остаются на «Обзоре» (data-tab ставит GameModal) */
+@media (max-height: 500px) and (orientation: landscape) {
+  .modal-content[data-tab="people"] .modal-side, .modal-content[data-tab="people"] .modal-info > .mine-quick, .modal-content[data-tab="people"] .modal-info > .modal-mine-reveal, .modal-content[data-tab="people"] .modal-info > .modal-friends-reveal { display: none; }
+  /* Левой колонки нет — лента не выступает влево и колонка не опущена под неё */
+  .modal-content[data-tab="people"] .modal-tabs-bar > .modal-tabs { margin-left: 0; }
+  .whois-bar { margin-bottom: 8px; }
+  .whois-face-lg { width: 92px; height: 92px; }
+  .wh-card { grid-template-columns: 92px minmax(0, 1fr) auto; gap: 0 18px; }
+  .wh-card .whois-name { font-size: 1.5rem; }
+  .wh-rail { margin-bottom: 8px; }
+  .wh-rail-group > div { gap: 6px; }
+  .wh-face { width: 64px; }
+  .wh-face .whois-face { width: 56px; height: 56px; }
+  .wh-face .nm, .wh-face .nm.one { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+  .wh-dot { left: 59px; }
+  .wh-rail-sep { margin: 22px 12px 20px 2px; }
+  .wh-rail-arrow { height: 56px; }
+  .wh-pick { padding-top: 12px; }
+}
+
+/* Подпись «Смотреть подряд» остаётся и на телефоне: места хватает, а один треугольник непонятен */
+.wh-side .gallery-play .tool-label, .wh-play-wide .gallery-play .tool-label, .wh-srow .gallery-play .tool-label { display: inline; }
+.wh-keycap > span { min-width: 0; }
+.wh-page.land .wh-keycap > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

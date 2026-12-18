@@ -1,0 +1,675 @@
+[
+ {
+  "ja": [
+   "男子生徒",
+   "男子学生"
+  ],
+  "en": [
+   "Male Student",
+   "Student"
+  ],
+  "ru": "Студент",
+  "de": "Schüler",
+  "gender": "m",
+  "en_out": "Male student"
+ },
+ {
+  "ja": [
+   "女子生徒",
+   "女子学生"
+  ],
+  "en": [
+   "Female Student"
+  ],
+  "ru": "Студентка",
+  "de": "Schülerin",
+  "gender": "f",
+  "en_out": "Female student"
+ },
+ {
+  "ja": [
+   "男性客"
+  ],
+  "en": [
+   "Male Client",
+   "Client"
+  ],
+  "ru": "Клиент",
+  "de": "Kunde",
+  "gender": "m",
+  "en_out": "Male client"
+ },
+ {
+  "ja": [
+   "客",
+   "お客"
+  ],
+  "en": [
+   "Customer",
+   "Male Customer"
+  ],
+  "ru": "Покупатель",
+  "de": "Kunde",
+  "en_out": "Customer"
+ },
+ {
+  "ja": [],
+  "en": [
+   "Female Customer"
+  ],
+  "ru": "Покупательница",
+  "de": "Kundin",
+  "gender": "f",
+  "en_out": "Female customer"
+ },
+ {
+  "ja": [
+   "通行人"
+  ],
+  "en": [
+   "Passerby",
+   "Passer-by",
+   "Bystander"
+  ],
+  "ru": "Прохожий",
+  "de": "Passant",
+  "en_out": "Passerby"
+ },
+ {
+  "ja": [
+   "受付",
+   "受付嬢",
+   "係員"
+  ],
+  "en": [
+   "Receptionist"
+  ],
+  "ru": "Администратор",
+  "de": "Empfangsperson",
+  "en_out": "Receptionist"
+ },
+ {
+  "ja": [
+   "店員"
+  ],
+  "en": [
+   "Clerk",
+   "Shop Clerk",
+   "Store Clerk"
+  ],
+  "ru": "Продавец",
+  "de": "Verkäufer",
+  "en_out": "Clerk"
+ },
+ {
+  "ja": [
+   "店主",
+   "店長"
+  ],
+  "en": [
+   "Shopkeeper",
+   "Shop Owner",
+   "Store Owner",
+   "Storekeeper"
+  ],
+  "ru": "Хозяин лавки",
+  "de": "Ladenbesitzer",
+  "gender": "m",
+  "en_out": "Shopkeeper"
+ },
+ {
+  "ja": [
+   "メイド"
+  ],
+  "en": [
+   "Maid"
+  ],
+  "ru": "Горничная",
+  "de": "Dienstmädchen",
+  "gender": "f",
+  "en_out": "Maid"
+ },
+ {
+  "ja": [
+   "使用人",
+   "召使い"
+  ],
+  "en": [
+   "Servant"
+  ],
+  "ru": "Слуга",
+  "de": "Diener",
+  "en_out": "Servant"
+ },
+ {
+  "ja": [
+   "村人"
+  ],
+  "en": [
+   "Villager"
+  ],
+  "en_out": "Villager"
+ },
+ {
+  "ja": [
+   "町人",
+   "住人",
+   "市民"
+  ],
+  "en": [
+   "Townsperson",
+   "Townsfolk",
+   "Town Resident",
+   "Citizen"
+  ],
+  "ru": "Горожанин",
+  "de": "Stadtbewohner",
+  "en_out": "Townsperson"
+ },
+ {
+  "ja": [],
+  "en": [
+   "Male Citizen"
+  ],
+  "ru": "Горожанин",
+  "de": "Bürger",
+  "gender": "m",
+  "en_out": "Male citizen"
+ },
+ {
+  "ja": [],
+  "en": [
+   "Female Citizen"
+  ],
+  "ru": "Горожанка",
+  "de": "Bürgerin",
+  "gender": "f",
+  "en_out": "Female citizen"
+ },
+ {
+  "ja": [
+   "衛兵",
+   "門番"
+  ],
+  "en": [
+   "Guard"
+  ],
+  "en_out": "Guard"
+ },
+ {
+  "ja": [
+   "兵士",
+   "士兵"
+  ],
+  "en": [
+   "Soldier"
+  ],
+  "en_out": "Soldier"
+ },
+ {
+  "ja": [
+   "騎士"
+  ],
+  "en": [
+   "Knight"
+  ],
+  "en_out": "Knight"
+ },
+ {
+  "ja": [
+   "商人"
+  ],
+  "en": [
+   "Merchant"
+  ],
+  "en_out": "Merchant"
+ },
+ {
+  "ja": [
+   "行商人"
+  ],
+  "en": [
+   "Peddler"
+  ],
+  "ru": "Разносчик",
+  "de": "Hausierer",
+  "en_out": "Peddler"
+ },
+ {
+  "ja": [],
+  "en": [
+   "Drug Dealer"
+  ],
+  "ru": "Торговец зельем",
+  "de": "Dealer",
+  "en_out": "Drug dealer"
+ },
+ {
+  "ja": [
+   "奴隷商人"
+  ],
+  "en": [
+   "Slave Owner"
+  ],
+  "ru": "Рабовладелец",
+  "de": "Sklavenhalter",
+  "en_out": "Slave owner"
+ },
+ {
+  "ja": [
+   "山賊",
+   "盗賊団"
+  ],
+  "en": [
+   "Bandit"
+  ],
+  "ru": "Бандит",
+  "de": "Bandit",
+  "en_out": "Bandit"
+ },
+ {
+  "ja": [
+   "チンピラ"
+  ],
+  "en": [
+   "Thug"
+  ],
+  "ru": "Головорез",
+  "de": "Schläger",
+  "gender": "m",
+  "en_out": "Thug"
+ },
+ {
+  "ja": [
+   "僧侶"
+  ],
+  "en": [
+   "Priest"
+  ],
+  "en_out": "Priest"
+ },
+ {
+  "ja": [
+   "シスター",
+   "修道女"
+  ],
+  "en": [
+   "Nun"
+  ],
+  "ru": "Монахиня",
+  "de": "Nonne",
+  "gender": "f",
+  "en_out": "Nun"
+ },
+ {
+  "ja": [
+   "先生",
+   "教師"
+  ],
+  "en": [
+   "Teacher"
+  ],
+  "ru": "Учитель",
+  "de": "Lehrer",
+  "en_out": "Teacher"
+ },
+ {
+  "ja": [],
+  "en": [
+   "Club Member"
+  ],
+  "ru": "Член клуба",
+  "de": "Clubmitglied",
+  "en_out": "Club member"
+ },
+ {
+  "ja": [],
+  "en": [
+   "Member"
+  ],
+  "ru": "Участник",
+  "de": "Mitglied",
+  "en_out": "Member"
+ },
+ {
+  "ja": [
+   "スタッフ"
+  ],
+  "en": [
+   "Staff"
+  ],
+  "ru": "Сотрудник",
+  "de": "Mitarbeiter",
+  "en_out": "Staff"
+ },
+ {
+  "ja": [],
+  "en": [
+   "Waiter"
+  ],
+  "ru": "Официант",
+  "de": "Kellner",
+  "gender": "m",
+  "en_out": "Waiter"
+ },
+ {
+  "ja": [
+   "ウェイトレス"
+  ],
+  "en": [
+   "Waitress"
+  ],
+  "ru": "Официантка",
+  "de": "Kellnerin",
+  "gender": "f",
+  "en_out": "Waitress"
+ },
+ {
+  "ja": [
+   "バーテンダー",
+   "マスター"
+  ],
+  "en": [
+   "Bartender"
+  ],
+  "ru": "Бармен",
+  "de": "Barkeeper",
+  "en_out": "Bartender"
+ },
+ {
+  "ja": [
+   "宿屋の主人",
+   "宿屋の女将"
+  ],
+  "en": [
+   "Innkeeper"
+  ],
+  "ru": "Хозяин трактира",
+  "de": "Gastwirt",
+  "en_out": "Innkeeper"
+ },
+ {
+  "ja": [
+   "乞食",
+   "物乞い"
+  ],
+  "en": [
+   "Beggar"
+  ],
+  "ru": "Нищий",
+  "de": "Bettler",
+  "en_out": "Beggar"
+ },
+ {
+  "ja": [
+   "浮浪者"
+  ],
+  "en": [
+   "Vagabond"
+  ],
+  "ru": "Бродяга",
+  "de": "Landstreicher",
+  "en_out": "Vagabond"
+ },
+ {
+  "ja": [],
+  "en": [
+   "Resident"
+  ],
+  "ru": "Житель",
+  "de": "Bewohner",
+  "en_out": "Resident"
+ },
+ {
+  "ja": [],
+  "en": [
+   "Slum Resident"
+  ],
+  "ru": "Житель трущоб",
+  "de": "Slumbewohner",
+  "en_out": "Slum resident"
+ },
+ {
+  "ja": [
+   "老人",
+   "爺さん",
+   "おじいさん"
+  ],
+  "en": [
+   "Old Man"
+  ],
+  "ru": "Старик",
+  "de": "Alter Mann",
+  "gender": "m",
+  "en_out": "Old man"
+ },
+ {
+  "ja": [
+   "老婆",
+   "おばあさん"
+  ],
+  "en": [
+   "Old Woman"
+  ],
+  "ru": "Старуха",
+  "de": "Alte Frau",
+  "gender": "f",
+  "en_out": "Old woman"
+ },
+ {
+  "ja": [
+   "男",
+   "男性"
+  ],
+  "en": [
+   "Man"
+  ],
+  "ru": "Мужчина",
+  "de": "Mann",
+  "gender": "m",
+  "en_out": "Man"
+ },
+ {
+  "ja": [
+   "女",
+   "女性"
+  ],
+  "en": [
+   "Woman"
+  ],
+  "ru": "Женщина",
+  "de": "Frau",
+  "gender": "f",
+  "en_out": "Woman"
+ },
+ {
+  "ja": [
+   "少年"
+  ],
+  "en": [
+   "Boy"
+  ],
+  "ru": "Мальчик",
+  "de": "Junge",
+  "gender": "m",
+  "en_out": "Boy"
+ },
+ {
+  "ja": [
+   "少女"
+  ],
+  "en": [
+   "Girl"
+  ],
+  "ru": "Девочка",
+  "de": "Mädchen",
+  "gender": "f",
+  "en_out": "Girl"
+ },
+ {
+  "ja": [],
+  "en": [
+   "Guy"
+  ],
+  "ru": "Парень",
+  "de": "Kerl",
+  "gender": "m",
+  "en_out": "Guy"
+ },
+ {
+  "ja": [
+   "子供"
+  ],
+  "en": [
+   "Child",
+   "Kid"
+  ],
+  "ru": "Ребёнок",
+  "de": "Kind",
+  "en_out": "Child"
+ },
+ {
+  "ja": [],
+  "en": [
+   "Worshiper",
+   "Worshipper"
+  ],
+  "ru": "Прихожанин",
+  "de": "Gläubiger",
+  "en_out": "Worshiper"
+ },
+ {
+  "ja": [
+   "観客"
+  ],
+  "en": [
+   "Spectator",
+   "Audience"
+  ],
+  "ru": "Зритель",
+  "de": "Zuschauer",
+  "en_out": "Spectator"
+ },
+ {
+  "ja": [
+   "患者"
+  ],
+  "en": [
+   "Patient"
+  ],
+  "ru": "Пациент",
+  "de": "Patient",
+  "en_out": "Patient"
+ },
+ {
+  "ja": [
+   "医者"
+  ],
+  "en": [
+   "Doctor"
+  ],
+  "ru": "Врач",
+  "de": "Arzt",
+  "en_out": "Doctor"
+ },
+ {
+  "ja": [
+   "看護師",
+   "ナース"
+  ],
+  "en": [
+   "Nurse"
+  ],
+  "ru": "Медсестра",
+  "de": "Krankenschwester",
+  "gender": "f",
+  "en_out": "Nurse"
+ },
+ {
+  "ja": [
+   "囚人"
+  ],
+  "en": [
+   "Prisoner"
+  ],
+  "ru": "Заключённый",
+  "de": "Gefangener",
+  "en_out": "Prisoner"
+ },
+ {
+  "ja": [],
+  "en": [
+   "Imprisoned Woman"
+  ],
+  "ru": "Заключённая",
+  "de": "Gefangene",
+  "gender": "f",
+  "en_out": "Imprisoned woman"
+ },
+ {
+  "ja": [
+   "奴隷"
+  ],
+  "en": [
+   "Slave"
+  ],
+  "ru": "Раб",
+  "de": "Sklave",
+  "en_out": "Slave"
+ },
+ {
+  "ja": [
+   "農民"
+  ],
+  "en": [
+   "Farmer"
+  ],
+  "ru": "Фермер",
+  "de": "Bauer",
+  "en_out": "Farmer"
+ },
+ {
+  "ja": [
+   "船乗り",
+   "水夫"
+  ],
+  "en": [
+   "Sailor"
+  ],
+  "ru": "Моряк",
+  "de": "Seemann",
+  "gender": "m",
+  "en_out": "Sailor"
+ },
+ {
+  "ja": [
+   "魔物"
+  ],
+  "en": [
+   "Monster"
+  ],
+  "en_out": "Monster"
+ },
+ {
+  "ja": [
+   "見知らぬ人"
+  ],
+  "en": [
+   "Stranger"
+  ],
+  "ru": "Незнакомец",
+  "de": "Fremder",
+  "en_out": "Stranger"
+ },
+ {
+  "ja": [
+   "貴族"
+  ],
+  "en": [
+   "Noble"
+  ],
+  "ru": "Дворянин",
+  "de": "Adliger",
+  "en_out": "Noble"
+ }
+]

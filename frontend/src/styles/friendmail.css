@@ -1,0 +1,96 @@
+/* Советы и картинки друзьям: карточка «От друзей» на полке, строки в окне игры и окно «Посоветовать» / «Отправить» (FriendCard,
+   FriendMailNotices, FriendSend). Чёрное с золотом; левая золотая черта — как у .game-notice, без теней и без одинаковых скруглённых плит */
+
+/* Вкладка «От друзей» — ряд шире обычных обложек: на компьютере 300, на телефоне 82% экрана */
+.shelf-row.friends { grid-auto-columns: 300px; }
+@media (max-width: 700px) { .shelf-row.friends { grid-auto-columns: calc(82 * var(--vw)); } }
+
+.friend-card {
+  scroll-snap-align: start; min-width: 0; box-sizing: border-box; padding: 2px 0 2px 12px; border-left: 2px solid var(--gold-dim);
+  display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-template-rows: 1fr auto; column-gap: 12px; row-gap: 6px;
+  transition: opacity var(--t-fast);
+}
+.friend-card.leaving { opacity: 0; }
+.fc-cover {
+  grid-row: 1; position: relative; width: 72px; height: 96px; padding: 0; box-sizing: border-box; overflow: hidden; cursor: pointer;
+  background: var(--bg-cover); border: 1px solid var(--gold-fill); border-radius: var(--radius-sm); transition: border-color var(--t-fast);
+}
+.fc-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fc-cover:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .fc-cover:hover { border-color: var(--gold); } }
+/* Табличка «Показать» не по размеру миниатюре: хватает размытия, причина — в подсказке */
+.fc-cover[data-veil]::after { content: none; }
+.fc-text { grid-row: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.fc-name {
+  max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: 600 var(--fs-sm)/1.3 var(--font-ui); text-align: left;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+}
+.fc-name:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .fc-name:hover { color: var(--gold-light); } }
+.fc-by { font-size: var(--fs-2xs); color: var(--gold-muted); }
+.fc-line {
+  margin: 0; font-size: var(--fs-xs); line-height: 1.35; color: var(--text); quotes: "«" "»"; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.fc-acts { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 0 4px; margin-left: -8px; }
+.fc-answer { color: var(--text); }
+@media (pointer: coarse) { .fc-acts .btn3 { min-height: 44px; } }
+
+/* Строки в окне игры: полоска картинок. Плитка 4:3, под ней имя и подпись; «Убрать» — в углу плитки */
+.fm-strip { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; padding: 2px 0 6px; scrollbar-width: thin; overscroll-behavior-x: contain; }
+.fm-item { flex: none; width: 120px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 3px; }
+.fm-tile {
+  position: relative; display: block; width: 120px; height: 90px; padding: 0; box-sizing: border-box; overflow: hidden; cursor: pointer;
+  background: var(--bg-cover); border: 1px solid var(--gold-fill); border-radius: var(--radius-sm); color: var(--text-dim); font: 400 var(--fs-2xs)/1.3 var(--font-ui);
+}
+.fm-tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fm-tile:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .fm-tile:hover { border-color: var(--gold); } }
+/* Закрыто «Без спойлеров»: размыто, поверх — «Показать» (как у data-veil, но решение страницы, а не списка «Не показывать») */
+.fm-tile.spoil img { filter: blur(18px) brightness(0.5) saturate(0.6); transform: scale(1.15); }
+.fm-tile.spoil::after {
+  content: attr(data-label); position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: 4px 10px; white-space: nowrap; pointer-events: none;
+  border: 1px solid var(--gold-dim); border-radius: var(--radius-sm); background: rgba(8,7,6,0.86); color: var(--gold-light); font-weight: 600;
+}
+/* Скрыто «Не показывать» (режим «убирать»): картинку не просим вовсе, на месте тёмная плитка с причиной */
+.fm-tile.gone { display: flex; align-items: center; justify-content: center; padding: 8px; text-align: center; cursor: default; background: var(--bg-deep); }
+.fm-from { font-size: var(--fs-2xs); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm-cap { flex: 1; font-size: var(--fs-2xs); color: var(--text); line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fm-del {
+  display: inline-flex; align-items: center; min-height: 28px; margin-top: auto; padding: 0; border: 0; background: none; color: var(--text-dim); font: 600 var(--fs-2xs) var(--font-ui); cursor: pointer; align-self: flex-start;
+}
+.fm-del:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (hover: hover) { .fm-del:hover { color: var(--gold-light); } }
+@media (pointer: coarse) { .fm-del { min-height: 44px; padding: 0 6px 0 0; } }
+.fm-all { margin-top: 2px; }
+
+/* Окно «Посоветовать» / «Отправить». На телефоне — лист снизу, как окно приглашения */
+/* Окно открывается и поверх просмотра момента и галереи (2600), и поверх PicViewer (3000) */
+.modal-overlay.fs-overlay { z-index: 3050; }
+.fs-sheet { width: min(420px, calc(100% - 24px)); max-height: calc(100 * var(--dvh) - 40px - var(--safe-top) - var(--safe-bottom)); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }
+.fs-sheet > * { flex-shrink: 0; }
+.fs-pic { display: flex; justify-content: center; background: var(--bg-deep); border: 1px solid var(--gold-fill); border-radius: var(--radius-sm); }
+.fs-pic img { display: block; max-width: 100%; max-height: 160px; object-fit: contain; }
+.fs-list { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+.fs-row { display: flex; align-items: center; gap: 8px; min-height: 48px; border-bottom: 1px solid var(--hair); border-left: 2px solid transparent; }
+.fs-row.on { border-left-color: var(--gold); background: var(--gold-fill); }
+.fs-pick {
+  flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px; padding: 4px 8px; border: 0; background: none; color: var(--text);
+  font: 400 var(--fs-sm)/1.25 var(--font-ui); text-align: left; cursor: pointer;
+}
+.fs-pick:disabled { cursor: default; color: var(--text-dim); }
+.fs-pick:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.fs-row.on .fs-pick { color: var(--gold-light); }
+@media (hover: hover) { .fs-pick:not(:disabled):hover { background: var(--gold-wash); } }
+.fs-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-st { flex: none; font-size: var(--fs-2xs); color: var(--text-dim); white-space: nowrap; }
+.fs-st.ok { color: var(--gold-light); }
+.fs-row .btn3 { flex: none; }
+.fs-field input { height: 44px; }
+.fs-go { align-self: flex-start; }
+@media (pointer: coarse) { .fs-row .btn3, .fs-go { min-height: 44px; } .fs-row { min-height: 52px; } }
+@media (max-width: 560px) {
+  .modal-overlay.fs-overlay { align-items: flex-end; padding: 0; }
+  .fs-sheet { width: 100%; max-height: calc(100 * var(--dvh) - 24px - var(--safe-top)); padding: 0 18px calc(16px + var(--safe-bottom)); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .fs-sheet .stats-title { margin: 0; padding-right: 44px; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+}

@@ -1,0 +1,583 @@
+/* Панель над библиотекой: поиск, списки, «Фильтры», «Добавить игру», загрузка архива (Toolbar, Picker, SearchBox) */
+
+/* Панель поиска и фильтров прилипает к верху под шапкой: фильтровать, не прокручивая к началу
+   (особенно на планшете). Фон — отдельным слоем позади панели на всю ширину экрана: так он ничего
+   не обрезает, и раскрытые списки фильтров видны целиком. Тень снизу — когда панель прилипла */
+.controls-zone {
+  max-width: var(--content-width);
+  margin: 16px auto 14px;
+  padding: 0 var(--page-pad);
+  display: flex;
+  gap: 15px;
+  flex-wrap: wrap;
+  position: sticky;
+  top: var(--header-stuck, 0px);
+  z-index: 50;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  margin-top: 6px;
+  margin-bottom: 8px;
+}
+
+.search-box { flex: 2; min-width: 250px; position: relative; }
+
+/* Поле — одна нижняя черта (поиск, списки панели). Чтобы оно не выглядело как поле Material Design,
+   у фокуса и открытого списка слева вырастает короткая золотая метка 2px — наша деталь; черта при
+   этом золотая. Метка — фоном, поэтому работает и у input, и у button */
+.search-box input, .sort-box {
+  background-color: transparent;
+  background-image: linear-gradient(var(--gold-light), var(--gold-light));
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  background-size: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line-field);
+  border-radius: 0;
+}
+
+.search-box input:focus, .sort-box:focus-visible, .sort-box[aria-expanded="true"] { border-bottom-color: var(--gold); background-size: 28px 2px; }
+
+.search-box input {
+  width: 100%;
+  padding: 16px 20px 16px 45px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  letter-spacing: 0;
+  color: var(--text);
+  outline: none;
+  transition: background-size var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+}
+
+.search-box input::placeholder { color: var(--text-dim); }
+
+/* Крестик «очистить» — когда в поле что-то есть; текст под него не заходит */
+.search-box.has-value input { padding-right: 50px; }
+
+.search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--text-dim);
+  font-size: var(--fs-xl);
+  line-height: 1;
+  font-family: inherit;
+  transition: color var(--t-fast), background var(--t-fast);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (hover: hover) {
+  .search-clear:hover { color: var(--gold-light); background: var(--gold-fill); }
+}
+
+.search-clear:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+
+.search-icon {
+  position: absolute;
+  left: 15px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  display: flex;
+  color: var(--gold-dim);
+  pointer-events: none;
+}
+
+.sort-box {
+  flex: 1;
+  min-width: 180px;
+  /* Справа место под стрелку: она нарисована фоном, и при узком списке
+     (на телефоне их теперь два в ряд) длинное название налезало на неё */
+  padding: 16px 38px 16px 20px;
+  text-overflow: ellipsis;
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  letter-spacing: 0;
+  color: var(--text);
+  outline: none;
+  cursor: pointer;
+  transition: background-size var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+  appearance: none;
+  -webkit-appearance: none;
+  /* Стрелка и золотая метка — два фона одного поля */
+  background-image: linear-gradient(var(--gold-light), var(--gold-light)), url('data:image/svg+xml;utf8,<svg viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg"><path d="M7 10l5 5 5-5" fill="none" stroke="%23c9a84c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+  background-repeat: no-repeat, no-repeat;
+  background-position: left bottom, right 10px center;
+  background-size: 0 2px, 24px 24px;
+}
+
+.sort-box:focus-visible, .sort-box[aria-expanded="true"] { background-size: 28px 2px, 24px 24px; }
+
+@media (hover: hover) { .sort-box:hover { border-bottom-color: var(--gold-dim); } }
+
+.sort-box option { background: var(--bg-deep); color: var(--text); }
+
+/* Списки панели — жанры, языки, сортировка: кнопка в стиле поля, окошко со строками.
+   У жанров сверху поиск, у коротких списков его нет */
+.picker { position: relative; flex: 1; min-width: 180px; display: flex; }
+/* От 1100 сортировка стоит рядом с «Фильтры» и не растягивается на всю строку */
+@media (min-width: 1100px) {
+  .controls-zone > .sort-order, .zone-head > .sort-order { flex: 0 1 240px; }
+}
+
+.picker .picker-btn {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.picker .picker-btn:disabled { opacity: 0.5; cursor: default; }
+.picker-btn.has-value { border-bottom-color: var(--gold); color: var(--gold-light); }
+.picker-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(360px, calc(calc(100 * var(--vw)) - 40px));
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-raise);
+  border: 1px solid var(--line-window);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.picker-search {
+  min-width: 0;
+  margin: 8px;
+  padding: 10px 12px;
+  outline: none;
+  /* Поле — как остальные поля: одна нижняя черта и золотая метка 28×2 у фокуса (см. .search-box input) */
+  background-color: transparent;
+  background-image: linear-gradient(var(--gold-light), var(--gold-light));
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  background-size: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line-field);
+  border-radius: 0;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  transition: background-size var(--t-fast), border-color var(--t-fast);
+}
+
+.picker-search:focus { border-bottom-color: var(--gold); background-size: 28px 2px; }
+
+.picker-search::placeholder { color: var(--text-dim); }
+
+.picker-pop.right { left: auto; right: 0; }
+
+/* В ряду списков окошко — ровно под своей кнопкой и той же ширины: длинная строка переносится, а не сдвигает его */
+.controls-zone .picker-pop, .catalog-filters .picker-pop { left: 0; right: 0; width: auto; min-width: 0; max-width: none; }
+.controls-zone .picker-list, .catalog-filters .picker-list { max-height: 400px; }
+
+.picker-backdrop { position: fixed; inset: 0; z-index: 29; }
+
+/* Кнопка открытого списка — над подложкой: повторный клик по ней закрывает список сам */
+.picker-btn[aria-expanded="true"] { position: relative; z-index: 31; }
+
+.picker-list { list-style: none; margin: 0; padding: 0 6px 6px; max-height: 320px; overflow-y: auto; }
+
+.picker-list:first-child { padding-top: 6px; }
+
+/* Фокус у списка без поиска виден по подсвеченной строке — рамка вокруг лишняя */
+.picker-list:focus { outline: none; }
+
+.picker-opt {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+.picker-opt.active { background: var(--gold-fill); color: var(--gold-light); }
+
+/* Подпись группы над её первым вариантом (Picker: group) — «Формат» в списке жанров */
+.picker-opt.group-start { flex-wrap: wrap; margin-top: 6px; }
+
+.picker-opt.group-start::before {
+  content: attr(data-group);
+  flex: 1 1 100%;
+  margin: -2px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--gold-fill);
+  color: var(--gold-muted);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.picker-opt.selected .picker-name { color: var(--gold); font-weight: 700; }
+
+.picker-count { font-size: var(--fs-sm); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+.picker-empty { padding: 10px; color: var(--text-dim); }
+
+.upload-btn {
+  /* «Добавить игру» — кнопка ступени 2 (.btn2, controls.css): тёмная плита и тонкая граница. Золотой контуром она была второй
+     золотой на экране рядом с «Играть». Здесь — только раскладка */
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+
+/* Переключатель «скрыть обложки» — в одном стиле с панелью, но узкий */
+.cover-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  letter-spacing: 0;
+  cursor: pointer;
+  transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+  /* Только иконка: подпись занимала 230px, менялась при каждом нажатии и заставляла
+     держать фиксированную ширину, чтобы панель не прыгала. Смысл понятен и без неё. */
+  min-width: 52px;
+  padding: 16px;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+/* «Фильтры» в панели библиотеки — на любой ширине; у «Найти» (Catalog) своя, на любой ширине (catalog.css) */
+.filters-toggle { display: none; }
+.controls-zone .filters-toggle { display: inline-flex; }
+
+
+/* Вид кнопки «Фильтры»: ниже — в одну строку с полем поиска, одна нижняя черта, как у поля: плашка спорила с ним за внимание */
+.filters-toggle {
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 0 14px;
+  min-height: 52px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line-field);
+  border-radius: 0;
+  color: var(--text-dim);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  letter-spacing: 0;
+  cursor: pointer;
+  transition: border-color var(--t-fast), color var(--t-fast);
+}
+.filters-toggle svg { width: 18px; height: 18px; flex-shrink: 0; color: var(--gold-dim); transition: color var(--t-fast); }
+.filters-toggle.open, .filters-toggle.active { border-bottom-color: var(--gold); color: var(--gold-light); }
+.filters-toggle.open svg, .filters-toggle.active svg { color: var(--gold); }
+.filters-toggle:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.filters-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--gold);
+  color: var(--bg-deep);
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  text-align: center;
+}
+
+.cover-toggle.active { background: var(--gold-fill); border-color: var(--gold); color: var(--gold-light); }
+
+/* Поиск по смыслу (LibraryWords.jsx): строка над выдачей — тихий текст слева, действие справа золотом без плиты: платная кнопка видна, но
+   не спорит с играми. Цена рядом с названием кнопки, приглушена */
+@media (max-width: 700px) {
+  /* Фильтры живут в ряду над играми; в панели (если ряда нет) они делят строку с порядком */
+  .zone-head > .find-fwrap { flex: 1 1 0; }
+  .find-fwrap > .filters-toggle { flex: 1 1 auto; justify-content: center; }
+}
+
+.cover-toggle:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+.cover-toggle svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+@media (hover: hover) {
+  /* Наведение — только там, где есть настоящий курсор.
+     На тапе iOS вешает :hover на кнопку и снимает его лишь при тапе в другом месте,
+     из-за чего последняя нажатая кнопка продолжает светиться. */
+  .cover-toggle:hover { background: var(--surface-btn-hover); color: var(--gold-light); }
+}
+
+
+/* Оверлей перетаскивания: архив можно бросить в любое место страницы.
+   pointer-events: none — оверлей только показывает, события достаются странице
+   как и раньше, иначе счётчик входов-выходов сбивался бы на его собственных детях. */
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(8,7,6,0.82);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: drop-in var(--t-fast) ease-out;
+}
+
+.drop-overlay-frame {
+  width: min(560px, 100%);
+  padding: 56px 32px;
+  text-align: center;
+  border: 2px dashed var(--gold);
+  border-radius: var(--radius-lg);
+  background: var(--gold-wash);
+}
+
+.drop-overlay-icon {
+  width: 72px;
+  height: 72px;
+  color: var(--gold-light);
+  margin-bottom: 18px;
+}
+/* Линия тоньше, чем у значков 18px: при росте до 72px толщина растёт вместе с картинкой */
+.drop-overlay-icon svg { width: 72px; height: 72px; stroke-width: 1.1; }
+
+.drop-overlay-title {
+  font-family: var(--font-ui);
+  font-size: var(--fs-xl);
+  color: var(--gold-light);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+
+.drop-overlay-hint { margin-top: 10px; font-size: var(--fs-md); color: var(--text-dim); }
+
+/* Видимый фокус для клавиатуры: цвет темы, поведение мыши не меняется */
+.upload-btn:focus-visible, .sort-box:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+/* Поле поиска и прежние списки панели — одной высоты (было 52 и 53); кнопки ступени 2 — своей, --btn-h */
+.controls-zone .search-box input,
+.controls-zone .picker-btn:not(.btn2) {
+  height: 52px;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.controls-zone::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - calc(50 * var(--vw)));
+  right: calc(50% - calc(50 * var(--vw)));
+  z-index: -1;
+  background: var(--bg-deep);
+  transition: box-shadow var(--t-fast), background var(--t-fast);
+}
+
+/* Прилипшая панель опущена на 14px ниже полей: без рамок у полей нижние края чипов статусов торчали из-под неё */
+.controls-zone[data-stuck="1"]::before { background: var(--bg-deep); bottom: -14px; box-shadow: 0 10px 18px rgba(0, 0, 0, 0.55); }
+
+.search-clear svg { width: 16px; height: 16px; }
+
+@media (max-width: 1099.98px) {
+  /* Планшет и узкое окно (до 1100px): «Фильтры» и «Порядок» — одна строка; «Добавить игру» — в меню «⋯» */
+  /* С телефона и планшета игры добавляют редко: кнопка — в меню «⋯» */
+  .upload-btn { display: none; }
+  .search-box { min-width: 0; flex: 1 1 0; }
+  .filters-toggle { display: inline-flex; }
+  /* Глаз стал иконкой и больше не требует своей строки: делит ряд с кнопкой добавления */
+  .cover-toggle { min-width: 52px; flex: 0 0 52px; }
+}
+
+@media (max-width: 700px) {
+  .drop-overlay-frame { padding: 40px 20px; }
+  .drop-overlay-title { font-size: var(--fs-lg); }
+  .sort-box, .picker { min-width: calc(50% - 5px); flex: 1 1 calc(50% - 5px); }
+  /* Сортировка делит ряд с «Фильтры» и забирает всё, что осталось */
+  .picker.sort-order { min-width: 0; flex: 1 1 0; }
+  /* На телефоне подпись «Порядок:» съедала ширину, и значение обрезалось («Снача…»): видно само значение, как у сортировки в «Найти»; имя
+     остаётся в aria-label */
+  .picker.sort-order .btn2-name { display: none; }
+  .controls-zone { gap: 10px; }
+}
+
+/* Поле поиска — в шапке на любой странице (Header.jsx, .header-search; Toolbar кладёт его порталом, размеры — header.css). В самой зоне
+   остаются только кнопки; когда их там нет (Главная; Библиотека от 1100, кнопки в ряду над играми) зона не рисует ящик и воздуха не даёт.
+   Тот же узел поля живёт и на Главной, и в Библиотеке: поиск с главной уводит в библиотеку, и поле не должно терять фокус и набранное.
+   «Глаз» и «Добавить игру» от 1100 стоят в самой шапке, на всех вкладках (Toolbar, портал в .header-tools): в библиотеке
+   они отнимали 250 точек у сортировки, а в «Найти» глаза не было совсем */
+.controls-zone.headless { display: contents; }
+.controls-zone.headless::before { content: none; }
+/* «Добавить игру» — значком, как глаз рядом (Toolbar.jsx): без плиты и рамки, слово — в подсказке. Открытое меню — та же золотая
+   рамка, что у включённого глаза (.upload-btn[aria-expanded]) */
+@media (min-width: 1100px) {
+  .header-tools .upload-btn { display: inline-flex; flex: 0 0 40px; justify-content: center; width: 40px; height: 40px; min-height: 40px; padding: 0;
+    background: transparent; border-color: transparent; color: var(--text-dim); }
+  .header-tools .upload-btn svg { width: 18px; height: 18px; }
+  .header-tools .upload-btn[aria-expanded="true"] { color: var(--gold-light); }
+}
+@media (min-width: 1100px) and (hover: hover) {
+  .header-tools .upload-btn:not(:disabled):hover { border-color: transparent; }
+}
+/* Первый ряд Главной стоит под шапкой на одном отступе со всеми страницами */
+.content.view-home { padding-top: var(--page-top); }
+
+@keyframes drop-in { from { opacity: 0; } to { opacity: 1; } }
+
+
+/* На странице «Найти» строки поиска нет (у «Найти» свой поиск); сама панель — с загрузкой — на месте */
+.controls-zone.bar-hidden { display: none; }
+
+/* «Фильтры», «Своими словами», «Порядок», «Вид» и «Выбрать» — кнопки ступени 2 (.btn2, controls.css), одни и те же в Библиотеке и в «Найти».
+   Свой здесь только вес против прежнего .filters-toggle (подчёркнутая строка, им ещё пользуются другие места). Золото — когда включено
+   или открыто; число включённых фильтров — в скобках */
+.btn2.filters-toggle {
+  display: inline-flex;
+  min-width: 0; min-height: var(--btn-h); padding: 0 16px; gap: 8px;
+  border: 1px solid var(--line-chip); border-radius: var(--radius-sm); background: var(--surface-btn); box-shadow: none;
+  color: var(--text); font-size: var(--fs-sm); font-weight: 600;
+}
+.btn2.filters-toggle svg { width: 16px; height: 16px; color: var(--text-dim); }
+.btn2.filters-toggle.open, .btn2.filters-toggle.active { border-color: var(--gold); color: var(--gold-light); background: var(--surface-btn); }
+.btn2.filters-toggle.open svg, .btn2.filters-toggle.active svg { color: var(--gold); }
+@media (hover: hover) { .btn2.filters-toggle:hover { background: var(--surface-btn-hover); color: var(--gold-light); } }
+.btn2.filters-toggle .filters-count { min-width: 0; height: auto; padding: 0; background: none; color: var(--gold); font-size: inherit; line-height: inherit; font-weight: 600; }
+.btn2.filters-toggle .filters-count::before { content: '('; }
+.btn2.filters-toggle .filters-count::after { content: ')'; }
+
+/* Ряд над играми в Библиотеке (App.jsx кладёт сюда Toolbar): «Фильтры» и «Порядок», следом «Вид» (LibraryLook.jsx) — три кнопки ступени 2 одной высоты.
+   «Порядок» и «Вид» — значками, «Фильтры» на компьютере с подписью, на телефоне тоже значком; значение порядка — в подсказке и aria-label, число
+   фильтров — на значке. Золотая точка на значке — выбрано не по умолчанию (порядок) или включён выбор игр. Ширина значка 48, как у «Найти» */
+/* Узкая панель (если ряда над играми нет): кнопки ступени 2 стоят в одной строке с полем поиска, выше их — по центру ряда */
+.controls-zone > .btn2, .zone-head > .btn2 { align-self: center; }
+.lib-actions { display: flex; align-items: center; gap: 8px; }
+.lib-actions:empty { display: none; }
+/* Список «Порядок» и меню «Вид» открываются вниз из ряда над играми: у ряда и сетки один z-index, сетка идёт позже и перекрывала бы их */
+.library-bar:has(.picker-pop, .find-fpop) { z-index: 2; }
+.lib-actions .picker { flex: 0 0 auto; min-width: 0; }
+.lib-actions .picker .picker-btn.plate-icon, .lib-ctl .look-btn { width: 48px; padding: 0; justify-content: center; position: relative; }
+.lib-actions .picker-plate.plate-icon svg, .lib-ctl .look-btn svg { width: 18px; height: 18px; color: var(--text-dim); }
+.lib-actions .plate-icon.set svg, .lib-ctl .look-btn.open svg, .lib-ctl .look-btn.set svg { color: var(--gold); }
+.lib-actions .plate-icon.set::after, .lib-ctl .look-btn.set::after { content: ''; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
+.lib-ctl .btn2.open { border-color: var(--gold); }
+/* Окошко «Фильтров» раскрывается влево от кнопки: справа от неё ещё два значка, а до края экрана тесно */
+.lib-actions .find-fpop { left: auto; right: 0; transform-origin: 100% var(--oy, 0%); }
+.lib-actions .picker .picker-pop { min-width: min(240px, calc(100 * var(--vw) - 24px)); }
+.lib-actions .picker-pop { z-index: 31; }
+.lib-words-host:empty { display: none; }
+.lib-words-host { max-width: var(--content-width); margin: -6px auto 16px; padding: 0 var(--page-pad); }
+.words-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; min-height: 36px; color: var(--text-dim); font-size: var(--fs-sm); }
+.words-text { margin: 0; font-variant-numeric: tabular-nums; }
+.words-text small { display: block; margin-top: 2px; font-size: var(--fs-xs); }
+.words-go, .words-reset { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 4px; background: none; border: 0; color: var(--gold-light); font: 600 var(--fs-sm) var(--font-ui); white-space: nowrap; cursor: pointer; }
+.words-go-cost { color: var(--text-dim); font-weight: 400; font-variant-numeric: tabular-nums; }
+.words-go:disabled { cursor: default; opacity: 0.5; }
+.words-why { color: var(--text-dim); font-size: var(--fs-xs); }
+@media (hover: hover) { .words-go:not(:disabled):hover, .words-reset:hover { color: var(--gold); } }
+.words-go:focus-visible, .words-reset:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* На пустом экране та же кнопка — плита ступени 2: цена в ней тусклая, как и в строке */
+.words-go.btn2 { padding: 0 16px; border: 1px solid var(--line-chip); color: var(--text); }
+@media (max-width: 700px) {
+  .words-go, .words-reset { min-height: 44px; }
+  .lib-top .lib-ctl .btn2 { min-height: 44px; }
+  /* Подпись «Фильтры» читалке, глазу — значок; число — значком-кружком в углу */
+  .lib-actions .filters-toggle { width: 48px; padding: 0; justify-content: center; position: relative; }
+  .lib-actions .filters-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .lib-actions .btn2.filters-toggle .filters-count { position: absolute; top: 3px; right: 3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--gold); color: var(--bg-deep); font-size: 11px; line-height: 16px; text-align: center; }
+  .lib-actions .btn2.filters-toggle .filters-count::before, .lib-actions .btn2.filters-toggle .filters-count::after { content: none; }
+  .lib-actions .picker-opt { min-height: 44px; align-items: center; }
+}
+
+/* Голова зоны — ряд кнопок; прозрачна для раскладки (элементы остаются детьми зоны) */
+.zone-head { display: contents; }
+
+/* Выбранные фильтры чипами над сеткой (Toolbar.jsx, appliedChips); пустой ряд не рисуется вовсе */
+.lib-chips { max-width: var(--content-width); margin: 0 auto 12px; padding: 0 var(--page-pad); }
+/* На компьютере чипы стоят под рядом кнопок, в полосе страницы (App.jsx, .lib-chips-host): полоса — у хоста, у ряда своих полей нет */
+.lib-chips-host:empty { display: none; }
+.lib-chips-host { max-width: var(--content-width); margin: 0 auto 12px; padding: 0 var(--page-pad); }
+.lib-chips-host .lib-chips { margin: 0; padding: 0; max-width: none; }
+/* Одна высота с кнопками ряда (--btn-h): чип 29 px рядом с кнопкой 40 выглядел из другого набора */
+.lib-chips .all-chip { display: inline-flex; align-items: center; min-height: var(--btn-h); }
+.lib-chips .all-reset { min-height: var(--btn-h); display: inline-flex; align-items: center; padding-block: 0; }
+
+/* Ряд над играми в Библиотеке (чипы статуса и значки «Фильтры / Порядок / Вид») до 1100 липнет под шапкой, как липла панель с этими кнопками:
+   листаешь триста игр — кнопки под рукой. Фон и тень — слоем позади, как у .controls-zone. От 1100 ряд обычный */
+@media (max-width: 1099.98px) {
+  .library-bar.lib-top { position: sticky; top: var(--header-stuck, 0px); z-index: 50; padding-top: 3px; padding-bottom: 3px; margin-top: 0; margin-bottom: 8px; }
+  .lib-top::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(50% - calc(50 * var(--vw))); right: calc(50% - calc(50 * var(--vw))); z-index: -1; background: var(--bg-deep); transition: box-shadow var(--t-fast); }
+  .lib-top[data-stuck="1"]::before { bottom: -6px; box-shadow: 0 10px 18px rgba(0, 0, 0, 0.55); }
+}
+/* Телефон (700 — как везде в Библиотеке): строка кнопок уходит при прокрутке вниз и возвращается при прокрутке вверх (Toolbar.jsx, data-away) */
+@media (max-width: 700px) {
+  .controls-zone, .lib-top { transition: transform var(--t-fast) ease, visibility 0s; }
+  .controls-zone[data-away="1"], .lib-top[data-away="1"] { transform: translateY(calc(-100% - var(--header-stuck, 0px) - 16px)); visibility: hidden; transition: transform var(--t-fast) ease, visibility 0s var(--t-fast); }
+}
+@media (prefers-reduced-motion: reduce) { .controls-zone, .controls-zone[data-away="1"], .lib-top, .lib-top[data-away="1"] { transition: none; } }
+
+/* «Фильтры» Библиотеки (LibFilters.jsx): окошко под кнопкой и шторка — те же, что у «Найти» (catalog.css). Жанры — список по разделам внутри них,
+   со своей прокруткой: сотня строк не должна растягивать окошко. Высота — доля экрана, чтобы шторка не прыгала, когда поле поиска
+   берёт фокус и выезжает клавиатура */
+.lib-fpop { width: min(460px, calc(100 * var(--vw) - 24px)); max-height: calc(80 * var(--dvh) - var(--header-stuck, 0px)); overflow-y: auto; overscroll-behavior: contain; }
+/* Телефон: жанры идут прямо в шторке без своей прокрутки (вложенная прокрутка на iPhone неудобна), прокручивается одно тело шторки;
+   поле поиска жанра прилипает к верху тела, пока листают список, и клавиатура его не сдвигает */
+@media (max-width: 700px) {
+  .lib-genre .lib-genre-list { max-height: none; overflow: visible; background: none; border: 0; padding: 0; }
+  .lib-genre .lib-genre-search { position: sticky; top: -8px; z-index: 2; padding: 14px 0 6px; background: var(--bg-card); }
+}
+/* Шторка Библиотеки не меняет высоту, пока в поиске жанров список то длиннее, то короче */
+.find-fsheet.steady { height: min(calc(86 * var(--dvh)), calc(100 * var(--dvh) - var(--header-stuck, 0px) - 16px)); }
+.lib-genre .lib-genre-search { padding: 0 0 6px; }
+.lib-genre-list { max-height: min(300px, calc(38 * var(--dvh))); padding: 2px 0; background: var(--bg-deep); border: 1px solid var(--line-field); border-radius: var(--radius-sm); }
+.lib-genre-list .tag-row-main { min-height: 40px; }
+.lib-chip-n { margin-left: 6px; color: var(--text-dim); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
+.chip.active .lib-chip-n { color: inherit; opacity: 0.7; }
+.lib-fpics { min-height: 44px; gap: 8px; }
+.lib-fpics svg { width: 15px; height: 15px; flex-shrink: 0; }
+/* Лист над окном Галереи (слой 2500) — «Сцены» на телефоне открывают тот же лист */
+.find-fscrim.over { z-index: 3000; }
+.find-fsheet.over { z-index: 3001; }
+
+/* «Добавить игру» у владельца: файлы или ссылка (AddGameMenu.jsx). Кнопка в шапке и окошко под ней — в одном узле, от него окошко и считает место */
+.add-box { position: relative; display: inline-flex; }
+/* .find-fpop из catalog.css подключён позже и весит столько же: без второго класса его left:0, ширина 440 и отступы перебивают наши */
+.find-fpop.add-pop { left: auto; right: 0; width: min(380px, calc(100 * var(--vw) - 24px)); padding: 6px; background: var(--bg-raise); transform-origin: 100% var(--oy, 0%); }
+/* Кнопки на виду нет: окошко стоит у правого края под шапкой, где она была бы */
+.find-fpop.add-pop.free { position: fixed; top: 68px; left: auto; right: 16px; z-index: 60; }
+/* Пока окошко открыто, кнопка подсвечена — как кнопка меню шапки */
+.upload-btn[aria-expanded="true"] { border-color: var(--gold); background: var(--gold-fill); }
+.add-link { padding: 0 0 8px; }
+/* Подпись «По ссылке» — не кнопка: строка меню без нажатия */
+.add-link-name { cursor: default; }
+/* Поле — в колонке текста пунктов (значок 18 + зазор 12) */
+.add-link .cat-link-form, .add-link .cat-code-note, .add-link .add-link-bad { margin: 0 14px 0 44px; }
+.add-link .cat-link-form input { min-height: var(--btn-h); box-sizing: border-box; }
+.add-link .cat-link-form input[aria-invalid="true"] { border-bottom-color: var(--danger); }
+.add-link .add-link-bad { margin-top: 8px; font-size: var(--fs-sm); color: var(--danger); }
+.add-sheet .find-fsheet-body { padding-bottom: calc(14px + var(--safe-bottom)); }
+.add-sheet .header-menu-item { min-height: 48px; }

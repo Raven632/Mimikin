@@ -1,0 +1,13 @@
+https://raw.githubusercontent.com/WebAssembly/wasi-libc/ec0effd769df/LICENSE -> wasi-libc.LICENSE.txt 910
+https://raw.githubusercontent.com/WebAssembly/wasi-sdk/wasi-sdk-30/LICENSE -> wasi-sdk.LICENSE.txt 12243
+https://raw.githubusercontent.com/WebAssembly/wasi-libc/ec0effd769df/libc-top-half/musl/COPYRIGHT -> wasi-libc.musl.COPYRIGHT.txt 6204
+emscripten.LICENSE.txt, emscripten.musl.COPYRIGHT.txt, emsdk.LICENSE.txt: from docker image emscripten/emsdk:4.0.8 (/emsdk/upstream/emscripten/LICENSE, .../system/lib/libc/musl/COPYRIGHT, /emsdk/LICENSE)
+https://raw.githubusercontent.com/WebAssembly/wasi-libc/ec0effd769df/LICENSE-MIT -> wasi-libc.LICENSE-MIT.txt 1023
+https://raw.githubusercontent.com/WebAssembly/wasi-libc/ec0effd769df/LICENSE-APACHE-LLVM -> wasi-libc.LICENSE-APACHE-LLVM.txt 12243
+https://raw.githubusercontent.com/WebAssembly/wasi-libc/ec0effd769df/libc-bottom-half/cloudlibc/LICENSE -> wasi-libc.libc-bottom-half.cloudlibc.LICENSE.txt 1292
+Added after build 2 (taken from the pinned sources of the build; git blob ids are of the pinned commits):
+https://github.com/freetype/freetype 526ec5c47b9ebccc4754c85ac0c0cdf7c85a5e9b:LICENSE.TXT (blob 0f9df2177a47) -> freetype.LICENSE.TXT 2149
+https://github.com/freetype/freetype 526ec5c47b9ebccc4754c85ac0c0cdf7c85a5e9b:docs/FTL.TXT (blob b9e8cbd66fff) -> freetype.FTL.TXT 6743
+https://github.com/madler/zlib 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf:contrib/dotzlib/LICENSE_1_0.txt (blob 30aac2cf4793) -> boost.LICENSE_1_0.txt 1359 (the Boost Software License 1.0 that every Boost header refers to; the boost_* repositories carry no copy)
+https://github.com/libretro/libretro-common 7caf0cd9448d5d745924c7e64e7365fb61ecda55:include/libretro.h (blob c7668146057d), license statement -> libretro-common.LICENSE.txt
+https://github.com/ruby/ruby 343ea050023cfc0374fdea6fdf625b2f57b716a4:lib/rdoc/generator/template/darkfish/css/fonts.css (blob 57302b518371), OFL 1.1 text -> liberation-fonts.OFL.txt

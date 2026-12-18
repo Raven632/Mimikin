@@ -1,0 +1,258 @@
+/* Основа: переменные (цвета, размеры, шрифт), сброс, фон страницы, общие мелочи */
+
+/* Шрифты свои, с сервера (frontend/public/ui-fonts, лицензии OFL рядом): ни одного запроса к Google.
+   Только латиница и кириллица, начертания 400–700 (у Tiny5 — одна латиница: он только для надписи MIMIKIN). swap — текст виден сразу
+   запасным шрифтом. Главные два файла грузятся заранее (index.html) */
+@font-face { font-family: 'Fira Sans'; font-style: normal; font-weight: 400; font-display: swap; src: url('/ui-fonts/fira-sans-cyrillic-400-normal.woff2') format('woff2'); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: 'Fira Sans'; font-style: normal; font-weight: 400; font-display: swap; src: url('/ui-fonts/fira-sans-latin-400-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'Fira Sans'; font-style: normal; font-weight: 500; font-display: swap; src: url('/ui-fonts/fira-sans-cyrillic-500-normal.woff2') format('woff2'); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: 'Fira Sans'; font-style: normal; font-weight: 500; font-display: swap; src: url('/ui-fonts/fira-sans-latin-500-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'Fira Sans'; font-style: normal; font-weight: 600; font-display: swap; src: url('/ui-fonts/fira-sans-cyrillic-600-normal.woff2') format('woff2'); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: 'Fira Sans'; font-style: normal; font-weight: 600; font-display: swap; src: url('/ui-fonts/fira-sans-latin-600-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'Fira Sans'; font-style: normal; font-weight: 700; font-display: swap; src: url('/ui-fonts/fira-sans-cyrillic-700-normal.woff2') format('woff2'); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
+@font-face { font-family: 'Fira Sans'; font-style: normal; font-weight: 700; font-display: swap; src: url('/ui-fonts/fira-sans-latin-700-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'Tiny5'; font-style: normal; font-weight: 400; font-display: swap; src: url('/ui-fonts/tiny5-latin-400-normal.woff2') format('woff2'); unicode-range: U+0000-00AA,U+00AC-00BA,U+00BC-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-2017,U+2020-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+
+:root {
+  /* Единая система (2026-10): три скругления и шесть размеров текста на весь интерфейс.
+     Раньше было 12 скруглений и 37 размеров — соседние элементы выглядели «чуть разными» */
+  --radius-xs: 3px; /* миниатюры меньше 80px, метки на обложках, флажок выбора */
+  --radius-sm: 6px; /* кнопки, поля, плитки, строки меню */
+  --radius-lg: 12px; /* окна, панели, всплывающие меню */
+  --radius-pill: 999px; /* значки, чипы, плашки */
+  /* Вложенное скругление = внешнее − отступ: в меню (--radius-lg) с отступом 6px строка — --radius-sm.
+     Иначе подсветка строки упирается в угол окна */
+  --fs-2xs: 0.75rem; /* мелкие подписи: версия, метки — не мельче 12px */
+  --fs-xs: 0.8125rem; /* подписи кнопок, чипы */
+  --fs-sm: 0.875rem; /* подсказки, вторичный текст */
+  --fs-md: 1rem; /* основной текст */
+  --fs-lg: 1.2rem; /* подзаголовки, названия */
+  --fs-xl: 1.5rem; /* заголовки окон */
+  /* Текст, названия игр и все заголовки — Fira Sans (был Inter, самый частый шрифт сгенерированных наборов). Заголовок
+     страницы и окна — Fira Sans 600 (в брендбуке), у страницы золотой. Пиксельный Tiny5 — только надпись MIMIKIN и знак-мимик
+     (шапка, вход): в нём строчная «и» похожа на «н», «Библиотека» читалась как «Бнблнотека». Размер Tiny5 — только 24px (пиксель
+     шрифта ложится в целые точки). Японского и корейского в обоих нет: их рисуют запасные шрифты в конце списка */
+  --font-ui: 'Fira Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans KR', sans-serif;
+  --font-pixel: 'Tiny5', var(--font-ui);
+  /* Подзаголовки внутри раздела и мелкие числа — Fira Sans жирным. Класс .sub-head — готовый вид подзаголовка */
+  --font-sub: var(--font-ui);
+  /* Метки языка и оценки — одной формы на карточке и в окне игры: тёмная плашка, тонкая золотая рамка, малые углы */
+  --mark-border: 1px solid var(--line-pic);
+  --mark-radius: var(--radius-xs);
+  --mark-bg: var(--plate);
+  --gold: #c9a84c;
+  --gold-light: #e0bf66; /* наведение и мелкие золотые детали */
+  --gold-press: #b5943f; /* нажатая золотая кнопка */
+  --gold-dim: #826737;
+  /* gold-dim хорош для линий и рамок, но как цвет мелкого текста даёт 3.2:1 к фону
+     карточки — ниже порога 4.5:1 (WCAG AA). Для текста — этот, 5.6:1. */
+  --gold-muted: #aa8844;
+  /* Движение: пиксельные кадры (мимик, вспышки) меняются раз в 80 мс или кратно; всё, что приезжает и садится
+     на место, идёт по --ease-out. Ease-in там, где что-то встаёт на видимое место, не берём: оно влетает на полной скорости */
+  --px-frame: 80ms;
+  --ease-out: cubic-bezier(.2, 0, 0, 1);
+  /* Длительности движения — одна мера на весь интерфейс (решение владельца, 29.11.2026). Уход всегда быстрее входа.
+     Списки и меню — «A, тихо»: 140 / 90 мс; тост 140 / 100; окна и листы — «B, мягко»: окна 200 / 140, лист 300 / 220 по кривой iPhone.
+     Полёт окна игры считает windowFly.js (240 / 200). Сырые миллисекунды в стилях запрещены (tests/unit/motion-tokens.test.js).
+     --t-fast — отклик наведения и цвета; --t-press — нажатие; --t-fade и --t-reveal — проявление картинки и раскрытие блока на месте */
+  --t-press: 80ms;
+  --t-fast: 120ms;
+  --t-pop: 140ms;
+  --t-pop-out: 90ms;
+  --t-toast: 140ms;
+  --t-toast-out: 100ms;
+  --t-win: 200ms;
+  --t-win-out: 140ms;
+  --t-sheet: 300ms;
+  --t-sheet-out: 220ms;
+  --t-scrim: 240ms;
+  --t-bar: 400ms;
+  --t-fade: 180ms;
+  --t-reveal: 180ms;
+  --ease-in: cubic-bezier(.3, 0, 1, 1);
+  --ease-sheet: cubic-bezier(.32, .72, 0, 1);
+  --flash: #fff6dc;
+  /* Палитра — чёрный и золото (брендбук 30.11.2026, владелец: «контур, а не заливка»; сине-чёрный попробовали — «синий сильно выбивается»):
+     почти чёрный с тёплым оттенком и золото; синий и фиолетовый запрещены (тон 200–330° — напротив золота). Слои различаются
+     только светлотой: страница → плита → окно → меню. Золото — главное действие (одно на экран), выбранное, рамка фокуса,
+     знак и заголовок страницы; остальное — слоновая кость и тонкий латунный контур. Старые #1c1a21/#13111a и сине-чёрный
+     сине-чёрный не вернуть: tests/unit/palette.test.js ловит их по всему CSS */
+  --bg-deep: #080706;
+  --bg-mid: var(--surface-plate); /* ступень сливается с плитой */
+  --bg-card: #171512; /* окно: на ступень светлее плиты */
+  --bg-raise: #1c1a17; /* меню, подсказка, тост — над окном */
+  --bg-view: #000; /* только просмотр одного кадра: картинка без рамки интерфейса */
+  --text: #e8dfc8;
+  /* Ступени поверхности вместо золотой рамки на всём: страница — --bg-deep, плита
+     (карточка «Продолжить», кнопки внутри неё) — на ступень светлее и без рамки, окно — --bg-card с тонкой костяной
+     рамкой --line-window, меню и подсказка — --bg-raise. Поле — одна нижняя черта; кнопка-значок без рамки до
+     наведения. Золото остаётся там, где что-то выбрано, открыто или это главное действие */
+  --surface-plate: #110f0d;
+  /* Вторичная кнопка — контур, а не заливка: фон прозрачный (под ней страница или окно), тонкая золотая рамка --line-chip;
+     при наведении и нажатии рамка сильнее и лёгкая золотая тень */
+  --surface-btn: transparent;
+  --surface-btn-hover: rgba(201,168,76,0.045); /* наведение слабее «выбрано» (.08) */
+  /* Подложки и дорожки на месте прежних серых заливок (ivory .05–.12 и #2a2530): тёплый подъём на ступень,
+     и линии-разделители в том же тоне. Обложки, ещё не загруженные, — --bg-cover */
+  --veil: rgba(232,210,160,0.04);
+  --veil-2: rgba(232,210,160,0.07);
+  --hair: rgba(232,210,160,0.10);
+  --bg-cover: var(--surface-plate);
+  --track: #2a2722; /* дорожка прогресса, шаг загрузки */
+  /* Золото с прозрачностью — четыре ступени (было 24 разных, от 0.03 до 0.7): лёгкая заливка при наведении,
+     заливка выбранного (золотая рамка + 12 %, у чипов, вкладок, строк списка), линия (рамки окон, черты), сильная линия
+     (рамка всплывающего меню, наведённая обложка). Новых ступеней не заводить — брать ближайшую */
+  --gold-wash: rgba(201,168,76,0.045);
+  --gold-fill: rgba(201,168,76,0.08);
+  --gold-line: rgba(201,168,76,0.3);
+  --gold-line-strong: rgba(201,168,76,0.6);
+  /* Один красный на ошибки и опасное (было 15 оттенков, часть розовые): текст 6.0:1 к окну. Опасная кнопка — им же
+     залита, текст тёмный, как у золотой (6.4:1); при наведении светлее. Заливка и черта — тот же красный, прозрачный */
+  --danger: #dc7a5c;
+  --danger-hover: #e88c70;
+  --danger-fill: rgba(220,122,92,0.1);
+  --danger-line: rgba(220,122,92,0.5);
+  /* «Удалить»: настоящий красный, а не лососёвый --danger (рядом с золотом тот читался розовым). Текст на окне 5.0:1, тёмная подпись
+     на красной заливке 5.5:1. Только для кнопок удаления; ошибки и статусы остались на --danger */
+  --delete: #e85d54;
+  --delete-hover: #f0665e;
+  --delete-line: rgba(232,93,84,0.5);
+  /* Цвета статусов на карточках (library.css), они же в «Статистике»: «Играю» и «готово» зелёный, «В планах» — тусклое
+     слово и пустой кружок (синего нет), «Пройдено» — --gold, «Брошено» — --danger. --warn — «внимание» (журнал, предупреждения) */
+  --ok: #a5cda5;
+  --ok-fill: rgba(165,205,165,0.10);
+  --ok-line: rgba(165,205,165,0.45);
+  --warn: #eca667;
+  --job-warn: var(--warn);
+  --wish: var(--text-dim);
+  /* Плашка поверх картинки (метки на обложках, подписи на кадрах): тёмная, чтобы и на светлой обложке читалось 4.5:1 */
+  --plate: rgba(8,7,6,0.92);
+  --line-window: rgba(232,210,160,0.14); /* край окна, меню, шторки — кость, не золото */
+  --line-pic: rgba(232,210,160,0.22); /* край метки на картинке */
+  --line-focus: var(--gold);
+  --on-gold: var(--bg-deep); /* подпись на золотой кнопке */
+  --close-plate: rgba(8,7,6,0.62);
+  --scrim: rgba(0,0,0,0.85);
+  --scrim-sheet: rgba(0,0,0,0.6);
+  --line-field: rgba(201,168,76,0.55); /* нижняя черта поля: единственный признак «сюда печатать», 3:1 к странице */
+  --line-chip: rgba(201,168,76,0.3); /* латунный контур кнопки и чипа, пока они не выбраны (у них есть подпись, потому ниже 3:1 можно) */
+  --line-chip-hover: rgba(201,168,76,0.6);
+  /* Тусклый текст — золотистый беж (из семьи золота, не нейтральный серый): 8.76:1 к странице, 7.93:1 к окну.
+     Было #a89878, до того #8f8470 (пепельный, 5.1:1) */
+  --text-dim: #b6aa8f;
+  --text-faint: #958872; /* ручка шторки и совсем второстепенное: не для текста, который читают */
+  /* Ширина колонки контента. Раньше панель инструментов и блок «Продолжить» были
+     1100px, а сетка игр 1400px: на широком экране их левые края расходились на
+     150px, и страница шла ступеньками. Теперь величина одна на всех. */
+  --content-width: 1600px;
+  /* Поля страницы и верх первого ряда — одни на всех страницах (Библиотека, Найти, Галерея), как у шапки: левые края сходятся.
+     --page-inline — то же для блоков во всю ширину окна (окна Галереи, position: fixed): колонка выходит та же, что у Библиотеки */
+  --page-pad: 20px;
+  --page-top: 16px;
+  --page-inline: max(var(--page-pad), calc((100% - var(--content-width)) / 2 + var(--page-pad)));
+  /* Вырезы экрана. На айфоне в режиме веб-приложения (viewport-fit=cover и прозрачная строка
+     состояния) страница начинается прямо под часами и «островком»: без этих отступов шапка с
+     меню «⋯» уходила под них, и меню было не открыть. В браузере и на компьютере они нулевые */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* Высота кнопок: обычная и крупная (controls.css); на сенсорных экранах обычная — 44px, ниже */
+  --btn-h: 40px;
+  --btn-h-lg: 48px;
+  /* Тёмная схема браузера и своя тонкая золотая полоса прокрутки на всех прокручиваемых блоках сразу:
+     раньше её рисовали три места по отдельности, остальные ~30 показывали светлую полосу системы */
+  color-scheme: dark;
+  scrollbar-color: var(--gold-dim) transparent;
+  scrollbar-width: thin;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* Широкий экран — весь интерфейс крупнее, как Ctrl+ в браузере: вёрстка рассчитана на ~1920 точек, и на 2560 и 4K всё
+   было мелким, с пустыми полями. vw, vh и dvh под масштабом растут вместе с ним — поэтому в стилях вместо них --vw, --vh и --dvh;
+   окно игры масштаб снимает (frame.css), координаты в коде делятся на него (pageZoom.js) */
+:root { --zoom: 1; --vw: calc(1vw / var(--zoom)); --vh: calc(1vh / var(--zoom)); --dvh: var(--vh); }
+/* Высота с панелями браузера телефона (dvh); где её нет — обычная vh */
+@supports (height: 1dvh) { :root { --dvh: calc(1dvh / var(--zoom)); } }
+@media (min-width: 2200px) { :root { --zoom: 1.2; } }
+@media (min-width: 2500px) { :root { --zoom: 1.33; } }
+@media (min-width: 3000px) { :root { --zoom: 1.6; } }
+@media (min-width: 3600px) { :root { --zoom: 2; } }
+html { zoom: var(--zoom); }
+
+/* Системная подсветка касания (серо-синяя) не из нашей палитры и на чёрном почти не видна: нажатие показывают
+   :active-правила (controls.css) — тот же вид, что при наведении */
+html { -webkit-tap-highlight-color: transparent; }
+
+body {
+  background: var(--bg-deep);
+  color: var(--text);
+  font-family: var(--font-ui);
+  min-height: calc(100 * var(--vh));
+  overflow-x: hidden;
+}
+
+/* Выделение текста — золотом, а не синим системным */
+::selection { background: var(--gold-line); color: var(--on-gold); }
+
+kbd {
+  display: inline-block;
+  min-width: 28px;
+  padding: 3px 8px;
+  text-align: center;
+  box-sizing: border-box;
+  border: 1px solid var(--gold-line);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background: rgba(255,255,255,0.04);
+  color: var(--gold-light);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: var(--fs-sm);
+}
+
+@media (pointer: coarse) {
+  :root { --btn-h: 44px; }
+}
+
+/* SVG-значки вместо символов (icons.jsx, Glyph): размер — от шрифта, в маленьких кнопках — свой */
+.glyph { display: inline-block; vertical-align: -0.125em; flex-shrink: 0; }
+/* Оценка звёздами (StarRow): звёзды вплотную, строкой с текстом */
+.star-row { display: inline-flex; gap: 1px; vertical-align: -0.125em; white-space: nowrap; }
+.star-row .glyph { vertical-align: 0; }
+
+/* Прокрутка к заголовку и к элементу в фокусе отступает на высоту прилипших шапки и панели
+   (Toolbar меряет --sticky-total): заголовок «Вся библиотека» и карточка, до которой дошли Tab'ом,
+   больше не прячутся под панелью (WCAG 2.2, 2.4.11) */
+html { scroll-padding-top: var(--sticky-total, 0px); }
+/* Открыто окно (layers.js, holdPage) — страница сзади не прокручивается. У body — clip, а не hidden: hidden сделал бы его
+   отдельной областью прокрутки, и липкая шапка уехала бы вместе с прокруткой страницы */
+html.layer-open { overflow: hidden; overscroll-behavior: none; }
+html.layer-open body { overflow: clip; }
+
+@media (max-width: 700px) {
+  /* clip, а не hidden: hidden у html и body разом делает body отдельной прокруткой, и липкая
+     шапка уезжала вместе со страницей. clip тоже обрезает лишнее по ширине, но прокруткой не
+     становится (iOS 16+; старым браузерам — hidden строкой выше) */
+  html, body { max-width: calc(100 * var(--vw)); overflow-x: hidden; overflow-x: clip; }
+}
+
+/* Поля страницы на телефоне — как у шапки (16) */
+@media (max-width: 700px) { :root { --page-pad: 16px; } }
+
+/* Части строки фактов (MetaLine): разделяет их только воздух. Отступ — справа у каждой, кроме последней;
+   вместе с пробелом между частями выходит около 16px */
+.meta-part:not(:last-child) { margin-right: 12px; }
+/* Часть не рвётся посередине («вышла в эту / минуту»): на новую строку уходит целиком, а длиннее строки — переносится внутри себя.
+   В строках с многоточием часть остаётся строчной: целую многоточие спрятало бы, а не обрезало */
+.meta-part { display: inline-block; max-width: 100%; }
+:is(.continue-meta, .shots-cap-txt, .shots-rw-txt, .shots-detail-text, .lookup-meta, .fav-where) .meta-part { display: inline; }
+/* Слово и его число («Уровень: 12») не рвутся на двух строках */
+.meta-nb { white-space: nowrap; }
+
+/* Цифры одной ширины там, где числа меняются на глазах или стоят столбцом: статистика, загрузки, список сайтов, ход
+   перевода и разбора картинок. Иначе строка дрожит при каждом обновлении, а столбец не ровный */
+.stat-bar-value, .stats-month-num, .audit-item-size, .tb-nums, .tb-sub, .tb-q-size, .jd-item, .catalog-row-stats, .tl-bar, .tl-state,
+.set-status { font-variant-numeric: tabular-nums; }
+
+/* Отрисовка упала (ErrorBoundary): строка и кнопка посреди экрана вместо пустой чёрной страницы */
+.app-crash { min-height: calc(100 * var(--vh)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; color: var(--text); }
+.app-crash p { margin: 0; max-width: 420px; }

@@ -1,0 +1,335 @@
+name: Node.js CI
+
+on:
+  push:
+    branches: [ "main" ] # Запускает пайплайн при прямом пуше
+  pull_request:
+    branches: [ "main" ] # Проверяет код ДО слияния чужих веток
+
+# Токен заданий по умолчанию — только чтение; кому нужно больше, просит у себя (mark-deployable — contents: write)
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Образ Debian с Node 24: ffmpeg ставится из зеркала Debian (CDN).
+    # Зеркало Ubuntu у раннеров 06.11 отдавало пакеты по 30 КБ/с, и задание дважды снимали по тайм-ауту.
+    # Образы заданий закреплены по digest; Dependabot их не видит — новый digest переносить руками (как в docker-compose.yml)
+    container: node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0
+
+    services:
+      redis:
+        image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+
+    steps:
+    # git — до скачивания кода, иначе checkout кладёт код без .git; ffmpeg и ffprobe — как в образе
+    # (Dockerfile): тесты галереи режут им настоящие ролики и анимации
+    - name: Установка ffmpeg и git
+      timeout-minutes: 6
+      run: apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update -q && apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -q --no-install-recommends ffmpeg util-linux git ca-certificates curl xz-utils
+
+    # 7-Zip — тот же архив и sha256, что в образе (Dockerfile): без 7zz тесты копий и сейвов из .7z пропускаются
+    - name: Установка 7-Zip
+      timeout-minutes: 3
+      run: |
+        curl -fsSL --retry 3 -o /tmp/7z.tar.xz https://github.com/ip7z/7zip/releases/download/26.00/7z2600-linux-x64.tar.xz
+        echo "c74dc4a48492cde43f5fec10d53fb2a66f520e4a62a69d630c44cb22c477edc6  /tmp/7z.tar.xz" | sha256sum -c -
+        tar -xJf /tmp/7z.tar.xz -C /usr/local/bin 7zz
+        7zz i > /dev/null
+
+    - name: Скачивание кода
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    # Node 24 уже в образе; кэш npm — отдельно, без setup-node
+    - name: Кэш npm
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ~/.npm
+        key: npm-${{ hashFiles('api/package-lock.json') }}
+
+    - name: Установка пакетов (Strict Mode)
+      working-directory: ./api
+      # CUDA для onnxruntime-node (≈300 МБ) тестам не нужна — распознавание в них подменяется
+      env:
+        ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+      run: npm ci
+
+    - name: Запуск тестов
+      working-directory: ./api
+      env:
+        REDIS_URL: redis://redis:6379  # в контейнере службу зовут по имени
+      # Упавший прогон повторяем один раз: тесты ходят по настоящим сокетам, диску и таймерам, и на
+      # двух ядрах раннера редкий сбой случается. Но сбой не прячем: предупреждение и строка в сводке
+      # называют тесты, упавшие в первый раз. Второй сбой — задание красное. «Прошли со второго раза»
+      # пишем только после того, как второй прогон правда прошёл
+      shell: bash
+      run: |
+        nproc
+        if ! npm test 2>&1 | tee /tmp/api-first.log; then
+          # Упал до первого теста — строк «✖» нет, а повтор всё равно нужен. Заголовок блока «✖ failing tests:» — не тест
+          failed=$(grep -E '^\s*(✖|not ok)' /tmp/api-first.log | grep -v 'failing tests' | sort -u | head -30) || true
+          echo "::warning::Тесты API упали в первый раз, запускаем второй. Упали: $(echo "$failed" | head -5 | tr '\n' ';')"
+          {
+            echo "### Тесты API: первый прогон упал"
+            echo '```'
+            echo "$failed"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          npm test
+          echo "::warning::Тесты API прошли только со второго раза. Упали в первый: $(echo "$failed" | head -5 | tr '\n' ';')"
+        fi
+
+  # Скрипт выкладки (deploy/pull-deploy.sh): его сбой виден только на сервере
+  deploy-scripts:
+    name: Deploy scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+    - name: Скачивание кода
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Запуск проверки
+      run: tests/deploy/test.sh
+
+  # Служба распознавания текста на картинках (ocr/): разбор картинки на синтетических «надписях», без моделей
+  ocr-tests:
+    name: OCR service tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+    - name: Скачивание кода
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Настройка Python 3.12
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      with:
+        python-version: '3.12'
+
+    - name: Установка пакетов (те же версии, что в образе службы)
+      run: pip install numpy==2.5.3 pillow==12.3.0 opencv-python-headless==5.0.0.93
+
+    - name: Запуск тестов
+      working-directory: ./ocr
+      run: python -m unittest -v test_pipeline
+
+  build-frontend:
+    name: Build frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+    - name: Скачивание кода
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Настройка Node.js 22
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: '22'
+        cache: npm
+        cache-dependency-path: frontend/package-lock.json
+
+    - name: Установка пакетов (Strict Mode)
+      working-directory: ./frontend
+      run: npm ci
+
+    # Линтер — до сборки: замечаний ноль, и новые не копятся (правила React — те же, что в редакторе)
+    - name: Линтер
+      working-directory: ./frontend
+      run: npm run lint
+
+    # Быстрые тесты чистой логики (громкость на iPhone, адрес игр): без браузера, секунды
+    - name: Тесты логики интерфейса
+      working-directory: ./frontend
+      run: npm test
+
+    - name: Сборка фронтенда
+      working-directory: ./frontend
+      run: npm run build
+
+  # Автотесты интерфейса: образ библиотеки из этого коммита, демо-библиотека из выдуманных игр и
+  # Playwright — всё в контейнерах, в сети без интернета (tests/e2e/run.sh). Упали — отчёт с трассами
+  # и журнал сервера лежат в артефакте e2e-report
+  e2e:
+    name: UI tests
+    runs-on: ubuntu-latest
+    # 716 тестов на машине GitHub (2 ядра) идут ~31 мин плюс ~3 мин сборка образа; 30 перестало хватать 14.11 — с запасом на рост
+    timeout-minutes: 50
+
+    steps:
+    - name: Скачивание кода
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Автотесты интерфейса
+      run: tests/e2e/run.sh
+      env:
+        CI: 'true'
+
+    - name: Отчёт Playwright
+      if: failure()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: e2e-report
+        path: tests/e2e/report
+        retention-days: 7
+
+  # Демо для сайта (pages.yml): запись данных, сборка, проверки и обход страницы в браузере без сети. Ломается — видно уже
+  # в pull request, а не после слияния. В needs у mark-deployable его нет: сбой демо не задерживает выкладку тем, кто
+  # ставит библиотеку к себе
+  demo:
+    name: Demo site
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+    - name: Скачивание кода
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Настройка Node.js 22
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: '22'
+        cache: npm
+        cache-dependency-path: |
+          api/package-lock.json
+          frontend/package-lock.json
+          tests/demo/package-lock.json
+
+    - name: Установка пакетов интерфейса
+      working-directory: ./frontend
+      run: npm ci
+
+    - name: Установка пакетов сервера
+      working-directory: ./api
+      env:
+        ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+      run: npm ci
+
+    - name: Установка ffmpeg
+      run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
+
+    # Модели поиска картинок по словам (≈360 МБ) качает tests/demo/models.sh с проверкой sha256; адреса прибиты к ревизиям
+    # в самом скрипте, поэтому ключ — его хэш: поменялась ревизия — кэш новый. Запись данных идёт без сети
+    - name: Кэш моделей поиска картинок
+      id: models-cache
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ${{ runner.temp }}/demo-cache/models
+        key: demo-models-${{ hashFiles('tests/demo/models.sh') }}
+
+    # Запускается всегда: при совпадении сумм sha256 скрипт ничего не качает, а испорченный или обрезанный файл кэша
+    # скачивает заново — запись не получит молча другие модели
+    - name: Модели поиска картинок
+      env:
+        DEMO_CACHE: ${{ runner.temp }}/demo-cache
+      run: timeout 1800 tests/demo/models.sh
+
+    # Пути — как в контейнере образа, чтобы данные вышли теми же байтами, что у tests/demo/record.sh (подробнее — в pages.yml).
+    # DEMO_STRICT: предупреждение записи здесь — ошибка, в pages.yml оно только в журнале
+    - name: Запись данных демо
+      env:
+        TZ: UTC
+      run: |
+        sudo ln -s "$GITHUB_WORKSPACE" /app
+        sudo ln -s "$GITHUB_WORKSPACE/frontend/demo" /frontend-demo
+        sudo mkdir /games && sudo chown "$(id -u):$(id -g)" /games
+        DEMO_MODELS="$RUNNER_TEMP/demo-cache/models" DEMO_OUT="$GITHUB_WORKSPACE/frontend/demo-data" DEMO_STRICT=1 timeout 1500 node tests/demo/record.js
+
+    - name: Сборка демо
+      working-directory: ./frontend
+      run: npm run build:demo
+
+    # Обычная сборка не несёт от демо ни байта: ни хука, ни пустышки сокета, ни полосы демо
+    - name: Обычная сборка без демо
+      working-directory: ./frontend
+      run: |
+        npm run build
+        if grep -rlE 'mimikinDemo|demo-off|fakeSocket' dist; then echo "::error::В обычной сборке остался код демо"; exit 1; fi
+
+    # Каждый адрес /api/ в коде интерфейса должен быть записан или обработан в демо; новый без ответа — ошибка с файлом и строкой
+    - name: Покрытие адресов
+      run: node tests/demo/coverage.mjs
+
+    # Настоящий сервер и ответ демо на одни и те же запросы: форма ответа не должна разойтись
+    - name: Сверка ответов с настоящим сервером
+      working-directory: ./api
+      env:
+        ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+      run: node --test --test-force-exit ../tests/demo/contract.test.mjs
+
+    # Таблица ответов демо без браузера: маршруты, обработчики, ключи и сдвиг времени
+    - name: Проверки таблицы демо
+      run: node --test --test-force-exit tests/demo/router.test.mjs tests/demo/handlers.test.mjs tests/demo/record-guard.test.mjs
+
+    # Свои пакеты Playwright у tests/demo: тест импортирует @playwright/test из своей папки
+    - name: Установка Playwright
+      working-directory: ./tests/demo
+      run: npm ci && npx playwright install --with-deps chromium webkit
+
+    # Обход собранного демо на настольном размере и на телефоне, в Chromium и WebKit: упадёт на любом запросе /api/ или
+    # /socket.io/, дошедшем до сети, на ошибке в консоли и на «[demo] unhandled»
+    - name: Обход демо
+      working-directory: ./tests/demo
+      env:
+        CI: 'true'
+      run: npx playwright test
+
+    - name: Отчёт Playwright
+      if: failure()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: demo-report
+        path: tests/demo/report
+        retention-days: 7
+        if-no-files-found: ignore
+
+  # Известные уязвимости в пакетах (audit.yml). Не входит в needs у mark-deployable: новый совет появляется и без
+  # коммитов, и выкладку из-за него останавливать не нужно
+  audit:
+    name: Dependency audit
+    uses: ./.github/workflows/audit.yml
+
+  # Тесты и сборка прошли — ветка deploy переезжает на этот коммит. Сервер забирает именно её
+  # (deploy/pull-deploy.sh): так ему не нужно спрашивать у API GitHub, зелёный ли CI, — у приватного
+  # репозитория этот вопрос без токена не задать. Более старый коммит, чей CI закончился позже,
+  # ветку назад не двигает
+  mark-deployable:
+    name: Mark for deploy
+    needs: [ build-and-test, ocr-tests, build-frontend, deploy-scripts, e2e ]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+    - name: Скачивание кода
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        fetch-depth: 0
+
+    # Сравниваем с тем, что на GitHub сейчас (FETCH_HEAD), а не с веткой на момент скачивания кода. Отказ при
+    # отправке, когда deploy уже на более новом коммите, — не ошибка: другой запуск успел первым. Красным — только
+    # если deploy ушла в сторону от main
+    - name: Ветка deploy — на этот коммит
+      run: |
+        newer() { git fetch -q origin deploy 2>/dev/null && git merge-base --is-ancestor HEAD FETCH_HEAD; }
+        if newer; then
+          echo "deploy уже на этом коммите или новее"
+        elif ! git push origin HEAD:refs/heads/deploy; then
+          if newer; then
+            echo "deploy уже на более новом коммите"
+          else
+            echo "::error::В ветке deploy есть коммит, которого нет в main. Верните её на коммит из main"
+            exit 1
+          fi
+        fi

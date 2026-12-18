@@ -1,0 +1,1845 @@
+/* Окно игры: обложка, «Играть», оценка, статусы, сведения, кадры, правка (GameModal) */
+
+.modal-content {
+  background: var(--bg-card);
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-lg);
+  max-width: 1400px;
+  width: calc(92 * var(--vw));
+  max-height: calc(90 * var(--vh));
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  box-shadow: 0 25px 60px rgba(0,0,0,0.9);
+  /* clip, а не hidden: hidden давал прокрутить окно вбок программно — при открытии правки форма
+     уезжала влево на сотню точек */
+  overflow: clip;
+  margin: 0 auto;
+}
+
+.modal-header {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 40px;
+  padding: 40px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  flex: 1;
+}
+
+/* Компьютер: высота окна постоянная, как у «Настроек», — иначе при смене вкладки верх прыгает на сотню точек, вкладки уезжают из-под
+   мыши и следующий щелчок попадает мимо. Лишнее прокручивается внутри (.modal-header) */
+@media (min-width: 701px) {
+  .modal-content { height: min(880px, calc(90 * var(--vh))); max-height: none; }
+}
+
+/* Левая колонка — обложка, своё и источники. Не закреплена: под обложкой теперь своё, и закреплённая колонка выше
+   окна прятала бы низ. Ширина — доля окна с потолком: действия и вкладки живут справа, им нужна ширина */
+.modal-side {
+  align-self: flex-start;
+  flex-shrink: 0;
+  width: clamp(200px, 25%, 300px);
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+
+/* Рамка обложки подстраивается под её пропорции */
+.modal-cover-wrapper {
+  position: relative;
+  width: 100%;
+  height: auto; /* КРИТИЧЕСКИ ВАЖНО: высота теперь подстроится автоматически! */
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  /* На тёмном фоне окна обложку держит рамка, без тени */
+  border: 1px solid var(--hair);
+  background: var(--bg-cover);
+}
+
+/* Обложки нет или файл не загрузился — знак Mimikin на пустой плитке широкой обложки */
+.modal-side .modal-placeholder { width: 300px; max-width: 100%; aspect-ratio: 4 / 3; color: var(--gold-dim); background: var(--veil); }
+
+#modal-cover {
+  width: 100%; /* Растягивается на все 290px ширины */
+  height: auto; /* КРИТИЧЕСКИ ВАЖНО: сохраняет естественную высоту арта */
+  /* Вертикальная витрина Steam (600×900) иначе вытягивала колонку выше окна,
+     и кнопки под ней уходили за край */
+  max-height: calc(45 * var(--vh));
+  object-fit: contain;
+  display: block;
+}
+
+/* Правая колонка: название и сведения */
+.modal-info {
+  flex: 1;
+  min-width: 0; /* Гарантирует, что длинный текст перенесется на новую строку */
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.modal-title-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 10px;
+  /* Справа место под крестик: он висит поверх, и длинное название уходило под него */
+  padding-right: 48px;
+}
+
+/* Японское название, которое заменили английским из папки */
+.modal-original-title { font-size: var(--fs-md); color: var(--text-dim); letter-spacing: 0.02em; }
+
+#modal-title {
+  margin: 0;
+  font-family: var(--font-ui);
+  color: var(--text); /* золотая в окне одна — «Играть» */
+  line-height: 1.2;
+}
+
+.meta-item { display: flex; align-items: baseline; gap: 8px; font-family: var(--font-ui); font-size: var(--fs-md); }
+
+.meta-label { color: var(--text-dim); font-size: var(--fs-sm); }
+
+.meta-value { color: var(--text); }
+
+/* Оценка в окне игры: цели под палец, наведение показывает будущую оценку */
+.modal-rating { display: flex; align-items: center; gap: 2px; justify-content: flex-start; }
+
+.rating-star {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: var(--fs-xl);
+  line-height: 1;
+  color: var(--text-dim);
+  transition: color var(--t-fast), transform var(--t-fast);
+}
+
+.rating-star.active { color: var(--gold); }
+
+.rating-star:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; border-radius: var(--radius-sm); }
+
+/* Отклик на нажатие (pulse.js): два кадра цвета по 80 мс, без увеличения. !important — чтобы кадр перекрыл цвет состояния
+   («горит», «нажата») и его плавный переход: вспышка должна идти кадрами, а не затухать */
+:is(button, span)[data-f="1"] { color: var(--flash) !important; transition: none !important; }
+:is(button, span)[data-f="2"] { color: var(--gold-light) !important; transition: none !important; }
+/* Искры нажатой звезды — крест из четырёх точек 2×2 вокруг значка, только в первом кадре; расстояние от размера звезды.
+   Сама псевдо-ячейка прозрачна — рисуются только тени */
+:is(button, span)[data-spark] { position: relative; }
+:is(button, span)[data-spark]::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 2px; height: 2px; margin: -1px 0 0 -1px;
+  --r: calc(0.5em + 4px);
+  box-shadow: 0 calc(-1 * var(--r)) var(--gold-light), 0 var(--r) var(--gold-light), calc(-1 * var(--r)) 0 var(--gold-light), var(--r) 0 var(--gold-light);
+  pointer-events: none;
+}
+
+/* «Обзор»: когда запускали, где остановился, сколько наиграно */
+.modal-progress { margin: 0; font-size: var(--fs-md); color: var(--text); text-align: left; }
+
+/* Статусы — одна сегментированная кнопка из четырёх частей */
+.status-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+/* Статус, найденный сам (gameStatus.js): пунктиром — видно, что его никто не ставил */
+.chip.auto { border-style: dashed; color: var(--gold-light); }
+
+/* «⋯» рядом с «Изменить»: меню открывается вниз — ряд стоит вверху окна, и вверх оно уходило за край */
+.modal-more { position: relative; flex: 0 0 auto; display: flex; }
+
+.modal-more-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  min-width: 200px;
+  width: max-content;
+  max-width: min(320px, calc(100 * var(--vw) - 32px));
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  /* Как меню «Ещё» и списки выбора: плотная золотая рамка вместо мягкой тени. Скругление окна 12 − отступ 6 = 6 у строки:
+     подсветка строки не упирается в угол */
+  background: var(--bg-raise);
+  border: 1px solid var(--line-window);
+  border-radius: var(--radius-lg);
+}
+
+.modal-more-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  letter-spacing: 0;
+  color: var(--text);
+}
+
+/* Все значки меню одного размера: «+» у «Добавить в серию» из строчного набора (1em) стоял на 6px левее подписей */
+.modal-more-item svg { flex-shrink: 0; width: 18px; height: 18px; color: var(--text-dim); transition: color var(--t-fast); }
+a.modal-more-item { text-decoration: none; box-sizing: border-box; }
+.modal-more-size { margin-left: auto; padding-left: 12px; white-space: nowrap; color: var(--text-dim); font-variant-numeric: tabular-nums; transition: color var(--t-fast); }
+@media (hover: hover) { .modal-more-item:hover svg, .modal-more-item:hover .modal-more-size { color: var(--gold-light); } }
+.modal-more-item:active svg, .modal-more-item:active .modal-more-size { color: var(--gold-light); }
+
+.modal-more-item.danger, .modal-more-item.danger svg { color: var(--delete); }
+/* Черта между группами: сейвы, файлы игры, убрать */
+.modal-more-sep { flex-shrink: 0; height: 1px; margin: 5px 10px; background: var(--gold-fill); }
+/* «или без сейвов» — тихая строка под «Скачать игру», вровень с её текстом (12 + значок 18 + промежуток 10) */
+.modal-more-item.modal-more-sub { padding: 2px 12px 8px 40px; font-size: var(--fs-2xs); color: var(--text-dim); }
+.modal-more-sub span { text-decoration: underline dotted; text-underline-offset: 3px; }
+
+@media (hover: hover) {
+  .modal-more-item:hover { background: var(--gold-fill); }
+  .modal-more-item.danger:hover { background: var(--danger-fill); }
+}
+.modal-more-item:active { background: var(--gold-fill); }
+.modal-more-item.danger:active { background: var(--danger-fill); }
+
+.modal-more-item:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+
+/* Теги — мелкими плашками без прокрутки внутри окна: первые 12 и «ещё N» */
+.modal-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 24px; flex-shrink: 0; font-size: var(--fs-xs); }
+
+/* Теги — тонкий контур без заливки: серые плиты на сине-чёрном окне выбивались из палитры */
+.modal-tags .tag {
+  padding: 3px 10px;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  border: 1px solid var(--hair);
+  background: none;
+  border-radius: var(--radius-sm);
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.modal-tags .tag-more {
+  font: inherit;
+  cursor: pointer;
+  color: var(--gold);
+  background: none;
+}@media (hover: hover) {
+  .modal-tags .tag-more:hover { color: var(--gold-light); }
+}
+
+/* Тег-кнопка выглядит как обычный тег, но ведёт себя как ссылка на фильтр.
+   Кнопка не наследует шрифт и цвет — задаём явно, иначе будет системный серый. */
+.modal-tags .tag-link {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color var(--t-fast), color var(--t-fast), background var(--t-fast);
+}
+
+@media (hover: hover) {
+  .modal-tags .tag-link:hover { border-color: var(--gold); color: var(--gold); background: var(--gold-fill); }
+}
+.modal-tags .tag-link:active { border-color: var(--gold); color: var(--gold); background: var(--gold-fill); transition-duration: var(--t-press); }
+
+.modal-tags .tag-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* Окно игры: «Не показывать такое» в ряду тегов. Пока включено, теги — выбор: пунктирная рамка, у скрытых — значок запрета */
+.modal-tags .tag-hide-pick { gap: 6px; color: var(--text-dim); }
+.modal-tags .tag-hide-pick svg, .modal-tags .tag-off svg { width: 13px; height: 13px; flex: none; }
+.modal-tags .tag-hide-pick.on { color: var(--gold-light); border-color: var(--gold-dim); }
+.modal-tags .tag-pick { border-style: dashed; border-color: var(--line-field); }
+.modal-tags .tag-off { gap: 5px; color: var(--text-dim); }
+/* Остальные теги — полосой на всю ширину под первыми (Reveal): так открываются высотой, а не прыжком */
+.modal-tags-rest { flex: 1 1 100%; }
+.modal-tags-more { display: flex; flex-wrap: wrap; gap: 6px; }
+.modal-tags .tag-hide-hint { flex-basis: 100%; margin: 2px 0 0; color: var(--text-dim); font-size: var(--fs-xs); line-height: 1.4; }
+@media (hover: hover) {
+  .modal-tags .tag-hide-pick:hover { color: var(--gold-light); }
+}
+
+.modal-description {
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  line-height: 1.65;
+  color: var(--text);
+  white-space: pre-wrap;
+  max-width: 72ch;
+  margin: 0;
+}
+
+.modal-description.clamped { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+
+.modal-desc-more { align-self: flex-start; margin-top: 6px; padding: 4px 0; border: none; background: none; color: var(--gold-light); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+@media (hover: hover) {
+  .modal-desc-more:hover { color: var(--gold); }
+}
+.modal-desc-more:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 2px; }
+/* Под описанием (GameAbout): «Читать полностью», чей перевод и «Оригинал» — одной строкой */
+.modal-desc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin-top: 6px; }
+.modal-desc-row .modal-desc-more { align-self: auto; margin-top: 0; }
+.about-sign { color: var(--text-dim); font-size: var(--fs-2xs); }
+/* «О чём игра»: две-три строки с золотой чертой слева — как цитата, а не ещё одна карточка; подзаголовок — тем же Fira, что текст */
+.about-game { max-width: 72ch; margin: 16px 0 0; padding: 2px 0 2px 14px; border-left: 2px solid var(--gold-dim); }
+.about-game-title { margin: 0 0 6px; color: var(--text); font-size: var(--fs-sm); font-weight: 600; }
+.about-game p { margin: 0 0 4px; color: var(--text); font-size: var(--fs-md); line-height: 1.55; }
+.about-game .about-sign { display: block; margin-top: 4px; }
+.about-make { align-self: flex-start; margin-top: 14px; }
+
+/* Правка сведений (GameEdit) — как окно с формой: заголовок, обложка слева, разделы формы справа,
+   кнопки внизу окна. Поля, подписи, пояснения и разделы — те же, что в «Настройках» и на входе
+   (auth-field, set-section), кнопки — из общей системы (controls.css) */
+.edit-layout {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 36px 40px 32px;
+  display: grid;
+  grid-template-columns: clamp(220px, 28%, 340px) minmax(0, 1fr);
+  grid-template-areas: "head head" "cover form" ". tools";
+  gap: 28px 40px;
+  align-items: start;
+}
+
+/* Подзаголовки правки — обычным шрифтом, как .sub-head (base.css): пиксельный только у названия окна */
+.edit-layout .set-title { font: 600 1.125rem/1.25 var(--font-sub); letter-spacing: 0; text-transform: none; }
+/* Справа — место под крестик окна */
+.edit-head { grid-area: head; padding-right: 48px; min-width: 0; }
+
+.stats-title.edit-title { margin: 0 0 4px; }
+
+.edit-game { margin: 0; font-size: var(--fs-md); color: var(--text-dim); overflow-wrap: anywhere; }
+
+/* Обложка закреплена, пока прокручивается форма */
+.edit-cover { grid-area: cover; position: sticky; top: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.edit-cover-frame {
+  border: 1px solid var(--gold-fill);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--bg-cover);
+}
+
+/* Выбрана новая — рамка золотая: видно, что это ещё не сохранено */
+.edit-cover-frame.changed { border-color: var(--gold); }
+
+.edit-cover-frame img { display: block; width: 100%; height: auto; max-height: calc(40 * var(--vh)); object-fit: contain; }
+
+.edit-cover-frame .cover-placeholder { aspect-ratio: 16 / 9; height: auto; }
+
+.covers-hidden .edit-cover-frame img { filter: blur(18px) brightness(0.55) saturate(0.7); transform: scale(1.1); }
+
+.edit-cover-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+.edit-cover-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.edit-form { grid-area: form; display: flex; flex-direction: column; gap: 26px; max-width: 800px; min-width: 0; }
+
+/* Поля — по два в ряд, название — во всю ширину */
+.edit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
+
+.edit-field { min-width: 0; }
+
+.edit-field.wide { grid-column: 1 / -1; }
+
+.edit-field .auth-hint, .edit-error { line-height: 1.4; }
+
+.edit-error { font-size: var(--fs-sm); color: var(--danger); }
+
+.edit-empty {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  border: 1px dashed var(--line-window);
+  border-radius: var(--radius-sm);
+}
+
+/* Источники — ведомость: сайт и что найдено, подписи колонок сверху, под каждой строкой линия */
+.edit-links { list-style: none; margin: 0 0 12px; padding: 0; }
+
+.edit-links-head, .edit-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 44px;
+  column-gap: 12px;
+  align-items: center;
+}
+
+.edit-links-head { padding-bottom: 8px; border-bottom: 1px solid var(--hair); font-size: var(--fs-xs); color: var(--text-dim); }
+
+.edit-link { min-height: 48px; border-bottom: 1px solid var(--gold-fill); }
+
+.edit-link-site {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: var(--fs-md);
+  text-decoration: none;
+}
+
+.edit-link-site b { color: var(--gold-light); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.edit-link-found { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); color: var(--text-dim); }
+
+/* Знак сайта: первая буква золотом в чёрной рамке; незнакомый сайт — значок ссылки */
+.edit-link-logo {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line-window);
+  border-radius: var(--radius-xs);
+  background: var(--bg-cover);
+  color: var(--gold);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.edit-link-logo svg { width: 14px; height: 14px; }
+
+.edit-link-site:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 2px; }@media (hover: hover) {
+  .edit-link-site:hover b { text-decoration: underline; }
+}
+
+.edit-link-remove {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  background: none;
+  color: var(--text-dim);
+  transition: color var(--t-fast), background var(--t-fast);
+}
+
+.edit-link-remove svg { width: 16px; height: 16px; }
+
+.edit-link-remove:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+
+@media (hover: hover) {
+  .edit-link-remove:hover { color: var(--danger); background: var(--danger-fill); }
+}
+
+/* Поле ссылки и «Добавить» — одной высоты */
+.edit-add { display: flex; gap: 8px; }
+
+.edit-add input { flex: 1; min-width: 0; }
+
+.edit-add .edit-add-btn { min-height: 48px; }
+
+/* «Действия с игрой» под формой: строками, как в меню «⋯», откуда они пришли; без рамки меню — это раздел окна, а не всплывающий список */
+.edit-tools { grid-area: tools; max-width: 800px; min-width: 0; }
+.edit-tools-list { display: flex; flex-direction: column; margin: 8px -12px 0; max-width: 420px; }
+.edit-tools-list .modal-tab-dot { margin-left: auto; flex-shrink: 0; }
+@media (max-width: 700px) {
+  .edit-tools-list { max-width: none; margin: 8px -14px 0; }
+  .edit-tools-list .modal-more-item { min-height: 48px; padding: 0 14px; font-size: var(--fs-sm); }
+}
+
+/* Кнопки правки — внизу окна, вне прокрутки: видны при любой длине формы.
+   «Отмена» слева, «Сохранить» справа — как в окне подтверждения */
+.edit-footer {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 40px;
+  border-top: 1px solid var(--gold-fill);
+  background: rgba(23,21,18,0.94);
+}
+
+.edit-footer .cancel-btn, .edit-footer .save-btn { flex: none; min-width: 128px; }
+
+.edit-footer .save-btn:disabled { opacity: 0.75; }@media (pointer: coarse) {
+  .edit-link-remove { width: 44px; height: 44px; }
+}@media (max-width: 900px) {
+  /* Одна колонка: заголовок, обложка строкой (картинка слева, кнопки справа), форма */
+  .edit-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "cover" "form" "tools"; gap: 22px; padding: 28px 28px 24px; }
+  .edit-cover { position: static; display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 10px 16px; }
+  .edit-cover > .set-title { grid-column: 1 / -1; }
+  .edit-cover-frame img { max-height: 200px; }
+  .edit-form { max-width: none; }
+  .edit-footer { padding: 12px 28px; }
+}@media (max-width: 560px) {
+  /* Крестик окна лежит поверх прокрутки и закрывал поля; выйти из правки — «Отмена» внизу */
+  .modal-content.editing > .modal-actions-top { display: none; }
+  /* Полосы нет — и места под неё сверху тоже (остаётся только вырез) */
+  .modal-content.editing { padding-top: var(--safe-top); }
+  .edit-head { padding-right: 0; }
+  .edit-layout { padding: 22px 16px 20px; }
+  .edit-grid { grid-template-columns: minmax(0, 1fr); }
+  .edit-cover { grid-template-columns: 104px minmax(0, 1fr); }
+  .edit-cover-actions { flex-direction: column; align-items: stretch; }
+  .edit-footer { padding: 12px 16px; }
+  .edit-footer .cancel-btn, .edit-footer .save-btn { flex: 1; min-width: 0; }
+}
+
+/* ▶ и название в полосе прокрутки — только на телефоне (ниже, @media 700): на компьютере окно не прокручивает шапку под полосу */
+.modal-actions-top .bar-play, .modal-actions-top .bar-title { display: none; }
+
+/* «Играть» — главное действие окна, залитая */
+#modal-play-btn {
+  padding: 0 30px;
+  min-height: 48px;
+  cursor: pointer;
+  background: var(--gold);
+  border: 1px solid var(--gold);
+  border-radius: var(--radius-sm);
+  color: var(--bg-deep);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+
+#modal-title { font-weight: 700; }
+
+#modal-title { letter-spacing: -0.01em; }
+
+#modal-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition: background var(--t-fast), border-color var(--t-fast);
+}
+
+#modal-play-btn .glyph { font-size: 1.1em; }
+
+#modal-play-btn:disabled { opacity: 0.7; cursor: progress; }@media (hover: hover) {
+  #modal-play-btn:not(:disabled):hover {
+    background: var(--gold-light);
+    border-color: var(--gold-light);
+  }
+}
+
+#modal-play-btn:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 3px; }
+
+/* «Играть»: светлеет на pointerdown, а не после отпускания — сразу за ним идёт переход (LaunchIntro) */
+#modal-play-btn:not(:disabled):active { background: var(--gold-light); border-color: var(--gold-light); transition: none; }
+
+/* Обложка-призрак, что летит из карточки в окно (windowFly.js): на время полёта настоящая спрятана */
+.modal-ghost {
+  display: none;
+  position: fixed;
+  z-index: 20;
+  transform-origin: 0 0;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+  will-change: transform;
+}
+.modal-ghost.fly { display: block; }
+.modal-content[data-flying] #modal-cover,
+.modal-content[data-flying] .modal-placeholder { visibility: hidden; }
+
+.covers-hidden #modal-cover {
+  filter: blur(18px) brightness(0.55) saturate(0.7);
+  /* размытие «съедает» края — увеличиваем, чтобы не было прозрачной кромки */
+  transform: scale(1.1);
+}
+
+/* Миниатюры в галерее — 145 px против 493 px у обложки. Те же 18 px дают там 12%
+   ширины вместо 4% и превращают кадр в однотонное пятно. Размытие должно быть
+   пропорционально размеру картинки, а не одинаковым в пикселях.
+   Наведение сюда же: правило .screen-thumb:hover img весит столько же, сколько
+   правило скрытия, и при равном весе побеждает то, что ниже в файле — оно снимало блюр. */
+.covers-hidden .game-screens img {
+  filter: blur(8px) brightness(0.55) saturate(0.7);
+  transform: scale(1.1);
+}
+@media (hover: hover) {
+  .covers-hidden .screen-thumb:hover img {
+    filter: blur(8px) brightness(0.55) saturate(0.7);
+    transform: scale(1.1);
+  }
+}
+
+/* Состояние поиска метаданных в окне игры. Показывается, только если что-то не так:
+   у готовых игр строки нет, чтобы не шуметь */
+.meta-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+  margin: -4px 0 20px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--line-chip);
+  background: var(--gold-wash);
+}
+
+.meta-status.error { border-color: var(--danger-line); background: var(--danger-fill); }
+
+.meta-status-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+
+.meta-status-text b { color: var(--text); font-weight: 600; }
+
+.meta-status-hint { font-size: var(--fs-sm); }
+
+/* Скриншоты игры со страницы магазина */
+.game-screens {
+  /* Сетка 3 в ряд (на телефоне — 2): лентой по 132 пикселя кадры было не разглядеть */
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  /* Отступ до «Тегов» даёт их подзаголовок */
+  margin: 0;
+  /* Окно — колонка, которая сжимает детей, когда содержимое длиннее экрана: лента кадров сжималась первой,
+     до 6 пикселей при картинках в 74 */
+  flex-shrink: 0;
+}
+
+/* Кадр 4:3 и целиком, как в галерее: RPG Maker снимает 816×624, а в 16:9 срезалось по 12 % сверху и снизу — и окно реплик
+   внизу. Кадр другой формы встаёт с тёмными полями, а не обрезается */
+.game-screens img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--ar, 4 / 3);
+  object-fit: contain;
+  background: var(--bg-deep);
+  display: block;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-window);
+  filter: brightness(0.85);
+  transition: transform var(--t-fast), filter var(--t-fast), border-color var(--t-fast);
+}
+
+.game-screens.wide { --ar: 16 / 9; }
+.screen-thumb { padding: 0; border: none; background: none; cursor: pointer; line-height: 0; flex-shrink: 0; overflow: hidden; border-radius: var(--radius-sm); }
+/* Плитка без картинки, пока окно летит из карточки: рамка и пропорции те же, что у кадра, — сетка не двигается */
+.screen-thumb.pending { display: block; width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--line-window); background: var(--veil); border-radius: var(--radius-sm); }
+/* В сетке кадры крупнее: на телефоне — два в ряд */
+@media (max-width: 700px) {
+  .game-screens { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}@media (hover: hover) {
+  .screen-thumb:hover img { filter: brightness(1); border-color: var(--gold); }
+}
+
+.screen-thumb:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+/* Переключатель «Из магазина / Из игры» над кадрами карточки (GameCardPics.jsx) и кнопка «Вся галерея» под CG */
+/* Тот же переключатель, что «Мои моменты / Перемотка» (.shots-seg, shots.css) */
+.card-pics-switch { align-self: flex-start; margin: 14px 0 10px; }
+/* Заголовок «Кадры» занимает ту же рамку, что переключатель: когда приходит ответ и вместо подписи встаёт переключатель, всё ниже не сдвигается */
+.card-pics-label { display: flex; align-items: center; min-height: var(--btn-h); margin: 14px 0 10px; }
+/* «Смотреть подряд» и прочие кнопки внутри окна игры — скруглены на 6 px, как остальные; круглой была одна она */
+.modal-tab-panel .gallery-play { border-radius: var(--radius-sm); }
+.card-pics-more { margin-top: 10px; align-self: flex-start; }
+
+/* «Файлы» игры (GameFiles.jsx): слева дерево, справа предпросмотр; на телефоне предпросмотр сверху. Только чтение */
+.gf-hint { margin: 0 0 10px; color: var(--text-dim); font-size: var(--fs-xs); }
+.gf-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.gf-tree { grid-column: 1; grid-row: 1; min-width: 0; border-top: 1px solid var(--hair); }
+.gf-side { grid-column: 2; grid-row: 1; position: sticky; top: 8px; min-width: 0; }
+.gf-row { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 6px 8px; border: none; border-bottom: 1px solid var(--hair); background: none;
+  color: var(--text); font: var(--fs-sm) var(--font-ui); text-align: left; cursor: pointer; }
+.gf-dir { color: var(--gold-light); }
+.gf-file.locked, .gf-dir.locked { color: var(--text-dim); }
+.gf-file.active { background: var(--gold-fill); color: var(--gold-light); }
+.gf-row:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+@media (hover: hover) { .gf-row:hover { background: var(--veil); } }
+.gf-chev { display: inline-flex; width: 12px; flex-shrink: 0; align-self: center; transition: transform var(--t-fast); }
+.gf-chev svg { width: 12px; height: 12px; }
+.gf-dir.open .gf-chev { transform: rotate(90deg); }
+.gf-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gf-dim { flex-shrink: 0; color: var(--text-dim); font-size: var(--fs-xs); }
+.gf-more { color: var(--gold); }
+.gf-note { margin: 6px 0; color: var(--text-dim); font-size: var(--fs-xs); }
+.gf-preview { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.gf-preview-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.gf-preview-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); color: var(--gold-light); }
+.gf-open { color: var(--gold); font-size: var(--fs-xs); }
+.gf-image, .gf-media { max-width: 100%; max-height: 420px; object-fit: contain; background: var(--bg-deep); border: 1px solid var(--line-window); border-radius: var(--radius-sm); }
+.gf-media { width: 100%; }
+.gf-text { margin: 0; max-height: 420px; overflow: auto; padding: 10px; background: var(--bg-deep); border: 1px solid var(--line-window); border-radius: var(--radius-sm);
+  font: var(--fs-xs) / 1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.covers-hidden .gf-image, .covers-hidden video.gf-media { filter: blur(14px) brightness(0.55) saturate(0.7); }
+@media (max-width: 700px) {
+  .gf-layout { grid-template-columns: minmax(0, 1fr); }
+  .gf-side { grid-column: 1; grid-row: 1; position: static; }
+  .gf-tree { grid-row: 2; grid-column: 1; }
+}
+
+/* Просмотрщик кадра. Лежит выше окна игры (оно 2000), фон приглушает всё под собой,
+   клик по фону закрывает — как в любой галерее. */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(40px + var(--safe-top)) 20px calc(40px + var(--safe-bottom));
+  background: rgba(8,7,6,0.93);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: lightbox-in var(--t-fast) ease-out;
+}
+
+.lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-window);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+}
+
+/* Клавиша H: просмотрщик лежит в body, вне .app-container — размывает себя сам (useCoversHidden в GameModal) */
+.lightbox.covers-hidden img { filter: blur(18px) brightness(0.55) saturate(0.7); }
+
+.lightbox-nav {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8,7,6,0.85);
+  color: var(--gold);
+  border: 1px solid var(--line-chip);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background var(--t-fast), border-color var(--t-fast), transform var(--t-fast);
+}
+
+/* Крестик просмотра — общий (controls.css), здесь только место: правый верхний угол поверх картинки */
+.lightbox-close { position: absolute; top: 18px; right: 18px; }
+
+.lightbox-nav { top: 50%; transform: translateY(-50%); width: 46px; height: 46px; font-size: 2rem; line-height: 1; }
+
+.lightbox-nav.prev { left: 14px; }
+
+.lightbox-nav.next { right: 14px; }
+
+@media (hover: hover) {
+  .lightbox-nav:hover { background: var(--gold-fill); border-color: var(--gold); }
+}
+
+.lightbox-counter {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-muted);
+}
+
+/* Картинки игры с сайта крупно (PicViewer, окно игры в «Найти»): тот же просмотр, но картинка — на всё место между полями,
+   как в галерее (маленькая растягивается, пропорции держит contain). Стрелки, крестик и счёт — на полях, а не на картинке.
+   Свайп и щипок разбирает сам просмотр (galleryView.js): браузер их не забирает, страница под ним не едет */
+.lightbox.pic-view {
+  padding: calc(16px + var(--safe-top)) max(76px, env(safe-area-inset-right, 0px)) calc(48px + var(--safe-bottom)) max(76px, env(safe-area-inset-left, 0px));
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+/* Чёрный фон без размытия страницы под ним: blur на весь экран тормозит на телефоне. Вход и уход — токены окна (motion.css: scrim-out) */
+.lightbox.pic-view { background: var(--bg-view); -webkit-backdrop-filter: none; backdrop-filter: none; animation: lightbox-in var(--t-win) var(--ease-out); }
+.lightbox.pic-view.closing { animation: scrim-out var(--t-win-out) linear forwards; pointer-events: none; }
+.lightbox.pic-view img { border: 0; border-radius: 0; box-shadow: none; }
+.lightbox.pic-view > img { width: 100%; height: 100%; }
+/* Копии картинки в ленте свайпа и при смене (useGalleryImage): ящик ставит код по настоящей картинке */
+.pic-view .gallery-layer { position: absolute; max-width: none; max-height: none; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.pic-view .lightbox-close { top: calc(12px + var(--safe-top)); right: max(12px, env(safe-area-inset-right, 0px)); }
+.pic-view .lightbox-nav { width: 48px; height: 48px; }
+.pic-view .lightbox-nav.prev { left: max(14px, env(safe-area-inset-left, 0px)); }
+.pic-view .lightbox-nav.next { right: max(14px, env(safe-area-inset-right, 0px)); }
+.pic-view .lightbox-counter { bottom: calc(16px + var(--safe-bottom)); }
+.pic-strip { display: none; }
+@media (max-width: 700px) {
+  /* Телефон: картинка во всю ширину, стрелки — внизу по бокам от счёта, под картинкой */
+  .lightbox.pic-view { padding: calc(64px + var(--safe-top)) 0 calc(72px + var(--safe-bottom)); }
+  .pic-view .lightbox-nav { top: auto; bottom: calc(12px + var(--safe-bottom)); transform: none; }
+  .pic-view .lightbox-nav.prev { left: calc(50% - 116px); }
+  .pic-view .lightbox-nav.next { right: calc(50% - 116px); }
+  .pic-view .lightbox-counter { bottom: calc(12px + var(--safe-bottom)); line-height: 48px; }
+}
+/* Компьютер: внизу — полоска всех картинок, нажатие открывает любую */
+@media (hover: hover) and (pointer: fine) and (min-width: 701px) and (min-height: 560px) {
+  .lightbox.pic-view { padding-bottom: calc(116px + var(--safe-bottom)); }
+  .pic-view .lightbox-counter { bottom: 90px; }
+  .pic-strip {
+    position: absolute; left: 0; right: 0; bottom: 14px; margin: 0 auto; width: max-content; max-width: calc(100% - 152px);
+    display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; touch-action: pan-x; scrollbar-width: thin;
+  }
+  .pic-strip button { flex: 0 0 auto; width: 96px; height: 60px; padding: 0; overflow: hidden; cursor: pointer; background: var(--bg-deep); border: 1px solid var(--gold-fill); border-radius: var(--radius-xs); }
+  .pic-strip button.on { border-color: var(--gold); }
+  .pic-strip img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0.55; transition: opacity var(--t-fast); }
+  .pic-strip button.on img, .pic-strip button:hover img { opacity: 1; }
+  .pic-strip button:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+}
+
+.catalog-update-actions { display: flex; flex-wrap: wrap; gap: 2px; }
+
+.catalog-update-actions .save-btn { flex: none; min-height: 40px; }
+
+.catalog-update-actions .meta-status-btn { min-height: 36px; padding: 0 10px; border-color: transparent; background: none; color: var(--gold-light); }
+
+@media (hover: hover) {
+  .catalog-update-actions .meta-status-btn:hover { background: var(--veil); }
+}
+
+.catalog-update-actions .meta-status-btn.subtle { color: var(--text-dim); }
+
+/* «На полке» в окне игры: та же тонкая рамка, что у новой версии, заголовок — со значком полки золотом. Ход «Скачать
+   снова» и ошибка — строкой под всем */
+.meta-status.shelf-note { padding: 10px 10px 10px 16px; border: 1px solid var(--line-chip); border-radius: var(--radius-sm); background: var(--bg-deep); }
+.shelf-note .meta-status-text { gap: 2px; }
+.shelf-note .meta-status-text b { display: inline-flex; align-items: center; gap: 7px; }
+.shelf-note .meta-status-text b svg { width: 17px; height: 17px; color: var(--gold); flex-shrink: 0; }
+.shelf-note > .jd-steps-box, .shelf-note > .jd-line { flex-basis: 100%; }
+
+/* «Похоже, это … с полки» — строкой с золотой чертой: это вопрос, а не новость */
+.meta-status.file-guess { padding: 8px 8px 8px 16px; border: none; border-left: 2px solid var(--gold); border-radius: var(--radius-xs); background: var(--gold-wash); }
+
+.catalog-update-actions a.meta-status-btn { text-decoration: none; }
+
+.modal-content > .modal-header { position: relative; z-index: 1; background: transparent; }
+
+.covers-hidden .modal-hero-bg { display: none; }
+
+.modal-content .status-row .chip {
+  min-height: 40px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 0;
+  border-left: 1px solid var(--hair);
+  background: transparent;
+  white-space: normal;
+  line-height: 1.2;
+  font-size: var(--fs-xs);
+}
+
+.modal-content .status-row .chip:first-child { border-left: none; }
+
+.modal-content .status-row .chip.active { background: var(--gold-fill); color: var(--gold-light); }
+
+.modal-content .status-row .chip.auto {
+  color: var(--gold-light);
+  text-decoration: underline dotted var(--gold-line-strong);
+  text-underline-offset: 4px;
+}
+
+@media (hover: hover) {
+  .modal-content .status-row .chip:not(.active):hover { background: var(--gold-wash); color: var(--gold); }
+}
+
+.lightbox-nav svg { width: 26px; height: 26px; }
+
+
+
+.rating-star .glyph { vertical-align: -0.1em; }@media (max-width: 700px) {
+  /* Две колонки (обложка слева, название вровень с её верхом) держатся и на планшете; обложку кладём сверху,
+     а тексту отдаём всю ширину окна, только на телефоне */
+  .modal-header { flex-direction: column; flex-wrap: nowrap; gap: 0; }
+  /* Одна колонка в порядке важности: обложка, название, «Играть» с оценкой и статусом,
+     потом всё остальное. Обе колонки растворяются (display: contents), и их части
+     встают по order — так не приходится дублировать разметку для телефона */
+  .modal-side, .modal-info { display: contents; }
+  /* Одна колонка (планшет, телефон): обложка своего размера, без серых полей по бокам */
+  .modal-cover-wrapper {
+    order: 1;
+    align-items: center;
+    justify-content: center;
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto 18px;
+    background: none;
+    max-height: none;
+  }
+  #modal-cover { object-fit: contain; width: auto; max-width: 100%; height: auto; max-height: 320px; }
+  .modal-info > * { order: 4; min-width: 0; }
+  .modal-info > .modal-title-block { order: 2; }
+  /* «История сейвов» открыта: обложка только отодвигала её на 585 px вниз */
+  .modal-side.history { display: none; }
+  /* Столбец окна ограничен по высоте, и флекс ужимал его части, чтобы влезли.
+     Обложку с overflow: hidden он сжимал до полоски — прокручивается окно, а не они */
+  .modal-cover-wrapper, .modal-info > *, .modal-mine-reveal, .modal-friends-reveal, .modal-mine, .modal-friends, .game-notes, .modal-src { flex-shrink: 0; }
+}
+
+@media (max-width: 700px) {
+  /* Полоса 52 px цвета окна над картинкой — всегда: на ней музыка и крестик через 12 px, на картинке ничего не лежит (на светлой
+     картинке крестик терялся, а музыка налезала на него). Линия под полосой — только после прокрутки, до неё полоса читается как
+     верхнее поле окна. Под вырезом iPhone полоса опущена на --safe-top */
+  .modal-content > .modal-actions-top {
+    top: 0; left: 0; right: 0;
+    height: calc(52px + var(--safe-top)); box-sizing: border-box;
+    padding: var(--safe-top) 4px 0 15px;
+    justify-content: flex-end; gap: 12px;
+    background: var(--bg-deep);
+    border-bottom: 1px solid transparent;
+  }
+  .modal-content > .modal-actions-top.scrolled { border-bottom-color: var(--hair); }
+  /* Музыка и крестик — один вид: простые значки 44 px без плиток */
+  .modal-content > .modal-actions-top .modal-close,
+  .modal-content > .modal-actions-top .theme-toggle.bar-music {
+    position: static; flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0;
+    background: none; border: 0; color: var(--text-dim);
+  }
+  .modal-content > .modal-actions-top .theme-toggle.bar-music svg { width: 20px; height: 20px; }
+  .modal-content > .modal-actions-top .theme-toggle.bar-music.on { color: var(--gold); background: none; }
+  .modal-content > .modal-actions-top .modal-close:active { color: var(--gold-light); }
+  /* Прокрутили: слева в полосе — маленькая золотая ▶ (44 — цель для пальца) и название игры с многоточием */
+  .modal-actions-top .bar-play { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0;
+    border: 1px solid var(--gold); border-radius: var(--radius-sm); background: var(--gold); color: var(--bg-deep); cursor: pointer; }
+  .modal-actions-top .bar-play svg { width: 16px; height: 16px; }
+  .modal-actions-top .bar-play:disabled { opacity: 0.7; cursor: progress; }
+  .modal-actions-top .bar-play:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+  .modal-actions-top .bar-title { display: block; flex: 1; min-width: 0; font-size: var(--fs-md); font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Две ссылки галерей в одном поле — каждая своей строкой, а не по слову */
+  .meta-item { flex-wrap: wrap; }
+}
+
+@media (max-width: 700px) {
+  /* Окно игры на телефоне — во весь экран, как «Настройки» и «Во что поиграть»: карточка с полями оставляла по бокам и снизу
+     просвечивающую библиотеку */
+  .game-overlay { padding: 0; align-items: stretch; }
+  .modal-content {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--bg-deep);
+    padding-top: calc(52px + var(--safe-top));
+    margin: 0;
+  }
+  /* Раскладку в колонку задаёт блок выше (1000px), здесь только телефонные мелочи */
+  .modal-header { padding: 15px; gap: 0; }
+  /* Обложка на телефоне — от края до края окна, а не рамкой с полями: полям там тесно, а картинка — первое, что видно. Без рамки и
+     линии: крестик теперь в полосе над ней, а не на картинке */
+  .modal-side > .modal-cover-wrapper {
+    width: auto;
+    max-width: none;
+    margin: -15px -15px 16px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .modal-side > .modal-cover-wrapper #modal-cover { width: 100%; }
+  /* Мелкая картинка (значок, кнопка: уже 400 px) не растягивается: свой размер по центру сцены от 120 px, цвет окна, без плиты */
+  .modal-side > .modal-cover-wrapper.small { display: flex; align-items: center; justify-content: center; min-height: 120px; padding: 16px; box-sizing: border-box; }
+  .modal-side > .modal-cover-wrapper.small #modal-cover { width: auto; max-width: 100%; height: auto; max-height: 288px; }
+  /* Обложки нет — знак Mimikin на такой же сцене, не на светлой плитке 4:3 */
+  .modal-side .modal-placeholder { width: 100%; height: 120px; aspect-ratio: auto; background: none; color: var(--gold-muted); }
+  .modal-side .modal-placeholder svg { width: 48px; height: 48px; }
+  /* Справа от названия больше нет крестика */
+  .modal-title-block { width: 100%; padding-right: 0; }
+  #modal-title { word-break: break-word; }
+  /* Очень длинное название (с подсказками клавиш) — мельче и не больше четырёх строк */
+  /* .long.xlong: иначе «.long» из блока 560 px ниже по файлу перебивает размер 1.1rem */
+  #modal-title.xlong, #modal-title.long.xlong { font-size: 1.1rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  #modal-play-btn { font-size: var(--fs-md); }
+}
+
+#modal-title { font-size: 2rem; }
+
+#modal-title.long { font-size: 1.5rem; }@media (max-width: 700px) {
+  a.meta-value { display: inline-flex; align-items: center; min-height: 32px; }
+}@media (max-width: 600px) {
+  /* На телефоне стрелки мельче и ближе к краю, иначе перекрывают саму картинку */
+  .lightbox { padding: 60px 8px; }
+  .lightbox-nav { width: 38px; height: 38px; font-size: var(--fs-xl); }
+  .lightbox-nav.prev { left: 6px; }
+  .lightbox-nav.next { right: 6px; }
+}@media (max-width: 560px) {
+  #modal-title { font-size: 1.4rem; }
+  #modal-title.long { font-size: 1.2rem; }
+}
+
+@keyframes lightbox-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Что у игры нашлось, а чего нет — строкой пунктов с галочкой или крестиком */
+.meta-parts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 2px; padding: 0; list-style: none; }
+
+.meta-parts li { display: inline-flex; align-items: center; gap: 5px; }
+
+.meta-parts li.ok { color: var(--text-dim); }
+
+.meta-parts li.ok .glyph { color: var(--ok); }
+
+.meta-parts li.no { color: var(--text); }
+
+.meta-parts li.no .glyph { color: var(--danger); }
+
+/* Любимый тег в окне игры — первым, с сердцем */
+.tag.tag-fav { border-color: var(--gold-line-strong); color: var(--gold-light); display: inline-flex; align-items: center; gap: 5px; }
+
+.tag.tag-fav .glyph { color: var(--gold); }
+
+/* «Как искали» и «Возможно, это она» — внутри строки о неполных данных, на всю её ширину */
+.lookup-help { flex-basis: 100%; display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px solid var(--gold-fill); font-size: var(--fs-sm); color: var(--text-dim); }
+.lookup-log summary { cursor: pointer; color: var(--gold-muted); width: fit-content; }
+.lookup-log summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.lookup-log ul { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.lookup-step b { color: var(--text); font-weight: 600; }
+.lookup-step.found b { color: var(--ok); }
+.lookup-step.down b { color: var(--danger); }
+.lookup-help a { color: inherit; text-decoration: none; border-bottom: 1px dotted currentColor; }
+.lookup-maybe { display: flex; flex-direction: column; gap: 6px; }
+.lookup-maybe-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.lookup-maybe-head b { color: var(--text); font-weight: 600; }
+.lookup-candidates { margin: 2px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.lookup-candidates li { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--veil); }
+.lookup-site { width: 18px; height: 18px; object-fit: contain; flex-shrink: 0; }
+.lookup-candidates .lookup-title { color: var(--text); border: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lookup-meta { flex: 1; min-width: 0; color: var(--text-dim); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lookup-candidates .meta-status-btn { margin-left: auto; }@media (hover: hover) {
+  .lookup-help a:hover, .lookup-log summary:hover { color: var(--gold-light); }
+}@media (max-width: 640px) {
+  .lookup-candidates li { flex-wrap: wrap; }
+  .lookup-meta { flex-basis: 100%; order: 3; }
+}
+
+/* «Перевод» в окне игры: язык выключателем, ход, загрузка готового перевода */
+.tl-bar { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 18px; padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--gold-fill); background: var(--gold-wash); font-size: var(--fs-sm); color: var(--text-dim); }
+.tl-langs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tl-track { height: 6px; border-radius: 3px; background: var(--veil); overflow: hidden; }
+.tl-track span { display: block; height: 100%; background: var(--gold); transition: width var(--t-bar) ease; }
+.tl-error { color: var(--danger); }
+.tl-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.tl-note { font-size: var(--fs-xs); }
+.tl-check { display: flex; flex-direction: column; gap: 8px; }
+.tl-check-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.tl-check-ok { color: var(--gold); }
+.tl-check-list { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.tl-check-list li { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--veil); overflow-wrap: anywhere; }
+.tl-check-kind { font-size: var(--fs-xs); color: var(--gold); }
+.tl-check-src { font-size: var(--fs-xs); white-space: pre-line; }
+.tl-check-text { color: var(--text); white-space: pre-line; }
+
+/* В карточке игры перевод — одной строкой (TranslateBar): язык выпадающим списком, ход, «Пауза»/«Продолжить» и
+   «Настройки перевода»; под ней — что требует внимания. Остальное — в окне «Настройки перевода» (.tl-window) */
+.tl-row { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+/* Язык перевода — тот же список, что у жанров (Picker): в строке карточки он не растягивается на ширину, как в панели фильтров */
+.picker.tl-select { flex: 0 0 auto; min-width: 150px; }
+.picker.tl-select .picker-btn { min-height: 34px; padding: 0 36px 0 12px; font-weight: 600; }
+/* Ход — своей строкой во всю ширину под языком и кнопками: в остатке ряда (около 220 px) он рвался на три строки.
+   Перевод выключен — в ряду короткая строка «выберите язык», она занимает свободное место */
+.tl-row-status { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.tl-row-off { flex: 1 1 220px; min-width: 0; }
+.tl-settings-btn { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.tl-settings-btn svg { width: 16px; height: 16px; }
+.tl-alerts { flex-basis: 100%; display: flex; gap: 6px; flex-wrap: wrap; }
+.tl-alert { padding: 3px 10px; border: 1px solid var(--line-chip); border-radius: var(--radius-pill); background: transparent; color: var(--gold);
+  font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.tl-alert:focus-visible, .tl-alert:active { background: var(--gold-fill); outline: none; }
+/* С клавиатуры одной заливки --gold-fill мало — она почти не видна на тёмном фоне */
+.tl-alert:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+@media (hover: hover) { .tl-alert:hover { background: var(--gold-fill); } }
+.tl-alert.bad { border-color: var(--danger-line); color: var(--danger); }
+.tl-alert.bad:active { background: var(--danger-fill); }
+@media (hover: hover) { .tl-alert.bad:hover { background: var(--danger-fill); } }
+/* Окно «Настройки перевода» — то же, что «Настройки» библиотеки; под заголовком — название игры */
+.tl-window-game { display: block; margin-top: 4px; font-size: var(--fs-sm); font-weight: 500; color: var(--text-dim); letter-spacing: 0; text-transform: none; }
+.tl-panel { font-size: var(--fs-sm); color: var(--text-dim); }
+.tl-panel .set-section { gap: 10px; }
+/* Раздел в окне виден один, но «Проверка в игре» смонтирована скрытой всегда — без этого над «Файлом перевода» вставала
+   черта-разделитель от .set-section + .set-section */
+.tl-panel .set-section + .set-section { padding-top: 0; border-top: 0; }
+/* Окно просторнее «Настроек»: в «Словах игры» список и выбранное слово стоят рядом, в 880×660 правой панели оставалось
+   около 240 px. На телефоне окно во весь экран (windows.css), там размер свой */
+@media (min-width: 701px) {
+  .stats-content.settings-content.tl-window { width: min(1120px, calc(94 * var(--vw))); height: min(820px, calc(88 * var(--vh))); }
+}
+
+/* Поиск данных вживую (LookupSteps): шаги по сайтам, последний — «ищем дальше…» */
+.lookup-live { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); color: var(--text-dim); }
+.lookup-live .lookup-step.found b { color: var(--gold); }
+/* Без курсива: курсивной Fira у нас нет, браузер наклонял буквы сам. «Идёт» видно по миганию и тусклому цвету */
+.lookup-live .lookup-step.pending { animation: lookup-pulse 1.4s ease-in-out infinite; }
+@keyframes lookup-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .lookup-live .lookup-step.pending { animation: none; } }
+.lookup-credits { font-size: var(--fs-xs); color: var(--text-dim); }
+
+/* Окно очереди поиска (LookupQueue) */
+.queue-content { max-width: 560px; }
+.queue-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; margin-bottom: 8px; }
+.queue-now { margin-bottom: 10px; }
+.queue-game { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.queue-list { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 340px; overflow-y: auto; }
+.queue-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.queue-list .queue-game { font-weight: 400; }
+/* «Ищется первой» — метка того же роста, что кнопка «Искать первой» в соседних строках: список не прыгает по высоте */
+.queue-first { display: inline-flex; align-items: center; flex-shrink: 0; min-height: var(--btn-h); cursor: default; }
+.queue-more { margin-top: 8px; }
+.queue-note { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--gold-fill); font-size: var(--fs-sm); }
+
+/* «Найти строки» в переводе: поиск, отметить, перевести заново */
+.tl-lines { display: flex; flex-direction: column; gap: 8px; }
+.tl-lines-search { display: flex; gap: 8px; }
+.tl-lines-search input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid var(--line-field); background: rgba(0,0,0,0.3); color: var(--text); font: inherit; }
+.tl-lines-search input:focus { outline: none; border-color: var(--gold); }
+.tl-lines-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tl-lines-all { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.tl-lines-item label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.tl-lines-item input { margin-top: 3px; }
+
+/* «Проверить в игре» и предупреждение об ошибках после перевода */
+.tl-gamecheck { display: flex; flex-direction: column; gap: 6px; }
+.tl-gamecheck-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.tl-gamecheck-run { display: flex; flex-direction: column; gap: 6px; }
+.tl-gamecheck-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px 12px; flex-wrap: wrap; font-size: var(--fs-xs); color: var(--text-dim); }
+.tl-gamecheck-steps li.ok { color: var(--gold); }
+.tl-gamecheck-steps li.bad { color: var(--danger); }
+.tl-gamecheck-frame { width: min(100%, 360px); aspect-ratio: 16 / 10; border: 1px solid var(--line-window); border-radius: var(--radius-sm); background: var(--bg-deep); pointer-events: none; }
+.tl-warn { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--danger-line); background: var(--danger-fill); color: var(--text); }
+.tl-warn .meta-status-btn { align-self: flex-start; }
+
+.continue-from-empty { font-size: var(--fs-xs); color: var(--text-dim); line-height: 1.5; padding: 4px 2px; }
+.continue-from-all { align-self: flex-start; margin: 4px 2px 0; padding: 0; border: 0; background: none; color: var(--gold); font: inherit;
+  font-size: var(--fs-2xs); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+@media (hover: hover) {
+  .continue-from-all:hover { color: var(--gold-light); text-decoration: underline; }
+}
+/* Строка сейва (полка «Сейвы игры»): снимок; место — главной строкой, крупнее, хоть в две строки, без многоточия; под ним —
+   «слот, когда» и факты, у каждого свой значок; справа золотой квадрат «играть». Подсветка — только под мышью: на телефоне
+   «наведение» залипало бы на строке после касания */
+.saves-shelf { display: flex; flex-direction: column; gap: 4px; max-width: 760px; }
+.save-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; grid-template-areas: "shot place go" "shot stamp go" "shot facts go";
+  column-gap: 14px; row-gap: 2px; align-items: start; width: 100%; padding: 8px; border: 1px solid transparent; border-bottom-color: var(--gold-fill); border-radius: var(--radius-sm);
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color var(--t-fast), background var(--t-fast); }
+@media (hover: hover) { .save-row:hover { border-color: var(--gold-line-strong); background: var(--gold-wash); } }
+.save-row:focus-visible { border-color: var(--gold-line-strong); background: var(--gold-wash); outline: none; }
+.save-row-shot { grid-area: shot; width: 112px; aspect-ratio: 4 / 3; border-radius: var(--radius-xs); object-fit: contain; background: var(--bg-deep); }
+.covers-hidden img.save-row-shot { filter: blur(12px) brightness(0.6); }
+.save-row-place { grid-area: place; font-size: var(--fs-md); font-weight: 600; line-height: 1.25; color: var(--text); overflow-wrap: anywhere; }
+.save-row-stamp { grid-area: stamp; font-size: var(--fs-xs); line-height: 1.3; color: var(--text-dim); }
+.save-row-slot { color: var(--gold-muted); }
+.save-row-facts { grid-area: facts; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: var(--fs-xs); line-height: 1.4; color: var(--text-dim); }
+.save-row-run::before { content: ''; flex: none; width: 6px; height: 6px; background: var(--gold-muted); transform: rotate(45deg); margin: 0 3px; }
+.save-row-fact { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.save-row-fact .glyph { flex: 0 0 auto; width: 13px; height: 13px; color: var(--gold-muted); }
+.save-row-level { color: var(--text-dim); }
+.save-row-go { grid-area: go; align-self: center; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--line-chip); background: transparent; color: var(--gold);
+  transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast); }
+/* Золотая заливка — только под рукой: пять заливных ▶ в ряд спорили с главной «Играть» */
+.save-row:focus-visible .save-row-go, .save-row:active .save-row-go { background: var(--gold); border-color: var(--gold); color: var(--bg-deep); }
+@media (hover: hover) { .save-row:hover .save-row-go { background: var(--gold); border-color: var(--gold); color: var(--bg-deep); } }
+.save-row-go svg { width: 18px; height: 18px; }
+
+/* Прохождения (GuidesPanel.jsx) — во вкладке: строка на статью, сайт — меткой слева, название — до двух строк,
+   «Сцены и концовки» — неброской кнопкой справа; под статьёй — её разделы переводом */
+/* «Описания» в конце «Подсказок» (AiTools): платные кнопки нейросети, что пишут карточку игры, — в строку; итог — тихой строкой на месте кнопки */
+.ai-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.ai-tools > .guides-title { flex: 1 0 100%; }
+.ai-tools > .about-make { align-self: center; margin-top: 0; }
+.ai-tools > .whois-tool { display: contents; }
+.guides-title { margin: 18px 0 6px; padding-top: 16px; border-top: 1px solid var(--gold-fill); font-size: var(--fs-md); color: var(--text); }
+.guides-hint { margin: 6px 0; font-size: var(--fs-sm); color: var(--text-dim); }
+/* Ссылка на статью — белая, со значком «открыть на сайте»; золото и подчёркивание под рукой */
+.guides-search { display: inline-block; margin-top: 12px; font-size: var(--fs-sm); color: var(--text-dim); }
+.guides-search:focus-visible { color: var(--gold); }
+@media (hover: hover) {
+  .guides-search:hover { color: var(--gold); }
+}
+
+/* Строка главного под названием: кто, когда, оценка, версия. Без разделителей; переносится целыми частями и ровно:
+   balance делит её на строки одной длины, и «Версия 2.4.0.17» не остаётся одна внизу */
+.modal-summary { display: block; margin: 10px 0 14px; line-height: 1.5; text-wrap: balance; font-size: var(--fs-md); color: var(--text-dim); }
+.modal-summary > * { display: inline-block; white-space: nowrap; margin-right: 16px; }
+.modal-summary > :last-child { margin-right: 0; }
+.modal-summary-dev { color: var(--text); font-weight: 600; }
+
+/* Вкладки окна игры: золотая черта под выбранной; на узком экране — строка с прокруткой. Как вкладки «Найти»: без боковых
+   отступов, промежутком — первая стоит вровень с названием и кнопками над ней (была на 16 px правее) */
+/* Листается только вбок. Черта вкладки выступает на 1px вниз (margin-bottom: -1px), а overflow-x: auto включает и
+   вертикальную прокрутку: на телефоне ленту утаскивало вверх-вниз и она пружинила. overflow-y: hidden — свайп
+   вверх-вниз по вкладкам листает само окно */
+.modal-tabs { display: flex; gap: 24px; margin: 6px 0 18px; border-bottom: 1px solid var(--hair); overflow-x: auto; overflow-y: hidden;
+  overscroll-behavior-x: contain; scrollbar-width: none; flex-shrink: 0; }
+.modal-tabs::-webkit-scrollbar { display: none; }
+/* Лента вкладок листается: затухает край, за которым ещё есть вкладки (отметка data-fade — GameModal, как у чипов статусов) */
+.modal-tabs[data-fade~="right"] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+.modal-tabs[data-fade~="left"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 40px);
+  mask-image: linear-gradient(to right, transparent, #000 40px);
+}
+.modal-tabs[data-fade~="left"][data-fade~="right"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+}
+/* Золотую черту рисует .tabs-ink (motion.css) — одна на ряд, она переезжает; у вкладки остаётся прозрачная кромка той же высоты, чтобы ряд не менял размер.
+   Цвет подписи меняется сразу, а не вслед за чертой */
+.modal-tabs { position: relative; }
+.modal-tabs > .tabs-ink { --ink-inset: 0px; }
+/* Обёртка ряда вкладок и «Без спойлеров» (один на игру, на вкладках, где он что-то прячет). На телефоне и лёжа её нет
+   (display: contents): лента и переключатель встают сами, переключатель — строкой под лентой; на компьютере — справа в ряду (ниже) */
+.modal-tabs-bar { display: contents; }
+.tabs-nospoil { gap: 10px; font-size: var(--fs-sm); color: var(--text-dim); }
+.tabs-nospoil .set-label { white-space: nowrap; }
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 701px) {
+  .modal-tabs-bar > .tabs-nospoil { order: -1; align-self: flex-end; margin: -6px 48px 8px 0; }
+}
+.modal-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 10px 0; margin-bottom: -1px; border: none; border-bottom: 2px solid transparent;
+  background: none; color: var(--text-dim); font: 600 var(--fs-sm) var(--font-ui); cursor: pointer; transition: none; }
+@media (hover: hover) { .modal-tab:hover { color: var(--text); } }
+.modal-tab:active { color: var(--text); }
+.modal-tab-hold { visibility: hidden; pointer-events: none; }
+.modal-tab.active { color: var(--gold); }
+.modal-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.modal-tab-count { padding: 0 6px; border-radius: var(--radius-pill); background: var(--gold-fill); color: var(--gold); font-size: var(--fs-2xs); }
+.modal-tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
+.modal-tab-panel { display: flex; flex-direction: column; flex-shrink: 0; min-height: 120px; }
+
+/* Ряд действий под строкой главного: «Играть» и три значка. Одна строка на любой ширине */
+.modal-actions-wrap { position: relative; margin: 0 0 16px; flex-shrink: 0; }
+.modal-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0; flex-shrink: 0; }
+
+/* «Играть» в ряду действий — одна золотая кнопка (с титула); отступ справа отделяет её от значков */
+.modal-actions #modal-play-btn:not(.shelf-play) { padding: 0 34px; margin-right: 8px; }
+
+/* Строка «Продолжить» под рядом (ContinueFrom): тише «Играть» — без заливки, снимок того места, куда попадёшь, с маленьким
+   треугольником; вся строка — одна кнопка. Справа — «Другое место…»: вкладка «Моменты» */
+.continue-line { display: flex; align-items: center; gap: 4px 14px; width: max-content; max-width: 100%; margin: -12px 0 20px; flex-shrink: 0; }
+.continue-line.ghost { visibility: hidden; }
+/* Снимок — вровень с левым краем «Играть»: поле кнопки уходит влево за край строки */
+.continue-line-go { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; margin-left: -4px; padding: 4px 10px 4px 4px;
+  background: none; border: 1px solid transparent; border-radius: var(--radius-sm); color: inherit; font: inherit; text-align: left; cursor: pointer;
+  transition: border-color var(--t-fast), background var(--t-fast); }
+@media (hover: hover) { .continue-line-go:not(:disabled):hover { background: var(--gold-wash); border-color: var(--gold-line); } }
+.continue-line-go:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+.continue-line-go:not(:disabled):active { background: var(--gold-wash); border-color: var(--gold-line-strong); }
+.continue-line-go:disabled { opacity: 0.7; cursor: progress; }
+.continue-line-shot { position: relative; flex: 0 0 72px; width: 72px; height: 40px; border-radius: var(--radius-xs); overflow: hidden;
+  background: var(--bg-deep); outline: 1px solid var(--line-window); }
+.continue-line-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* Снимка у сейва нет — затемнённая обложка игры вместо пустой плашки, которая походила на незагрузившуюся картинку */
+.continue-line-shot img.cover { filter: brightness(0.6); }
+.covers-hidden .continue-line-shot img, .covers-hidden .continue-line-shot img.cover { filter: blur(12px) brightness(0.6); }
+/* Треугольник на снимке: тёмная кайма — чтобы читался и на светлом кадре */
+.continue-line-shot .glyph { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; color: var(--gold-light);
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9)); }
+.continue-line-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.continue-line-what { font-size: var(--fs-sm); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.continue-line-what b { color: var(--gold-light); font-weight: 600; }
+.continue-line-sub { font-size: var(--fs-2xs); color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.continue-line-sub .meta-part { display: inline; }
+/* «Другое место…» — ссылка в нашем стиле: золото и пунктир под словом, как «+ В подборку»; поле нажатия выше слова */
+.continue-line-other { flex: 0 0 auto; min-height: 36px; padding: 0 6px; background: none; border: 0; border-radius: var(--radius-sm); color: var(--gold);
+  font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; transition: color var(--t-fast); }
+.continue-line-other span { border-bottom: 1px dotted var(--gold-dim); }
+@media (hover: hover) { .continue-line-other:hover { color: var(--gold-light); } }
+.continue-line-other:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+
+/* Значки ряда — ступень 4 (.btn4, controls.css), «Кадры» — ступень 2 (.btn2): слово значка — в подсказке (Tip.jsx), на телефоне — под значком */
+
+/* Подзаголовки вкладок («Теги», «Кадры») — обычными буквами: мелкий капс над каждым блоком шумел */
+.tag-n { margin-left: 6px; color: var(--gold); font-variant-numeric: tabular-nums; }
+.modal-section-label { margin: 28px 0 12px; font: 600 1.125rem/1.25 var(--font-sub); letter-spacing: 0; text-transform: none; color: var(--text); } /* как .sub-head (base.css): пиксельный — только названия окон, в нём «И» похожа на «Н» */
+.modal-tab-panel > .modal-section-label:first-child { margin-top: 4px; }
+
+/* Колонка под обложкой: «Моя игра» и источники — заголовок, под ним строки; блоки разделены чертой */
+.modal-side-title { margin: 0 0 10px; font: 600 1.125rem/1.25 var(--font-sub); letter-spacing: 0; text-transform: none; color: var(--text); }
+.modal-mine, .modal-friends, .modal-src { padding-top: 22px; border-top: 1px solid var(--hair); }
+/* «Сведения» — в конце «Обзора» (раньше своей вкладкой): отделены чертой, как источники под ними */
+.modal-facts-sec { margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--hair); }
+
+/* Своё — подпись над значением; статус — два на два: в узкой колонке четыре в ряд не помещаются */
+.modal-facts { display: flex; flex-direction: column; }
+/* Заметка к игре: одно поле без рамки вокруг блока, золотая черта — когда в нём печатают */
+.game-notes { display: flex; flex-direction: column; gap: 8px; }
+.game-notes-add { align-self: flex-start; }
+.game-notes textarea { width: 100%; min-height: 56px; padding: 10px 12px; resize: none; overflow: hidden; border: 1px solid var(--line-field); border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); line-height: 1.45; }
+.game-notes textarea:focus { outline: none; border-color: var(--gold); }
+/* Подборки игры: имя и крестик — одна плашка; «+» открывает список рядом */
+.game-lists { position: relative; }
+.game-lists .modal-fact-value { gap: 6px; }
+.game-list-chip { display: inline-flex; align-items: stretch; border: 1px solid var(--gold-dim); border-radius: var(--radius-sm); }
+.game-list-name, .game-list-off, .game-list-add, .game-notes-add { display: inline-flex; align-items: center; min-height: 30px; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.game-list-name { padding: 0 4px 0 8px; }
+.game-list-off { width: 26px; justify-content: center; color: var(--text-dim); }
+.game-list-off svg { width: 12px; height: 12px; }
+.game-list-add, .game-notes-add { gap: 4px; padding: 0 8px; border: 1px dashed var(--gold-dim); border-radius: var(--radius-sm); color: var(--text-dim); }
+.game-list-add svg, .game-notes-add svg { width: 14px; height: 14px; }
+@media (hover: hover) {
+  .game-list-name:hover,
+  .game-list-off:hover,
+  .game-list-add:hover,
+  .game-notes-add:hover { color: var(--gold-light); }
+}
+.game-list-panel { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; display: flex; flex-direction: column; gap: 8px; max-width: 320px; max-height: 300px; padding: 10px; overflow-y: auto; border: 1px solid var(--gold-dim); border-radius: var(--radius-sm); background: var(--bg-deep); }
+.game-list-row { display: flex; align-items: center; gap: 8px; min-height: 30px; cursor: pointer; font-size: var(--fs-sm); }
+.game-list-new { display: flex; gap: 6px; }
+.game-list-new input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--gold-dim); border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); }
+.modal-fact { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 6px 0; font-size: var(--fs-md); }
+.modal-fact-label { font-size: var(--fs-sm); color: var(--text-dim); }
+.modal-fact-value { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--text); min-width: 0; }
+.modal-mine .status-row { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+.modal-mine .status-row .chip:nth-child(3) { border-left: none; }
+.modal-mine .status-row .chip:nth-child(n+3) { border-top: 1px solid var(--hair); }
+
+/* Источники — строкой: значок, сайт, справа — что дал (не влезло — многоточие, целиком — в подсказке) */
+.src-row { display: flex; align-items: center; gap: 10px; min-height: 36px; border-top: 1px solid var(--hair); color: var(--text);
+  font-size: var(--fs-sm); text-decoration: none; }
+.modal-side-title + .src-row { border-top: none; }
+.src-row:focus-visible { color: var(--gold-light); }
+@media (hover: hover) {
+  .src-row:hover { color: var(--gold-light); }
+}
+.src-row:active { color: var(--gold-light); background: var(--gold-fill); }
+.src-row:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 2px; }
+.src-row-name { flex-shrink: 0; }
+.src-row-info { margin-left: auto; min-width: 0; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* «Сведения»: поля сеткой «подпись над значением», как «Dateiinfo» в RomM */
+.info-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px 28px; }
+.info-grid .meta-item { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.info-grid .meta-label { font-size: var(--fs-sm); color: var(--text-dim); }
+.info-grid .meta-value { font-size: var(--fs-md); color: var(--text); overflow-wrap: anywhere; }
+
+/* «Друзья в этой игре»: строка и раздел устроены как «Моя игра» (.mine-fold*): те же правила, а порядок — по месту рядом с ней.
+   У обоих порядок одинаковый (5 на телефоне, 7 лёжа), поэтому они идут в порядке разметки: «Моя игра», её содержимое, друзья, их
+   содержимое, вкладки. Порядок 6 поставил бы строку друзей между строкой «Моя игра» и её содержимым. Только линии, без карточек */
+.friends-names { overflow: hidden; text-overflow: ellipsis; }
+.friends-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(6em, max-content) minmax(0, 1fr); gap: 4px 16px; }
+.friends-row { display: contents; }
+.friends-name { color: var(--text); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.friends-facts { color: var(--text-dim); font-size: var(--fs-sm); }
+.friends-facts .meta-part { margin-right: 12px; }
+.friends-rating { display: inline-flex; align-items: center; gap: 4px; color: var(--gold); }
+.friends-rating svg { width: 12px; height: 12px; }
+.friends-status { color: var(--text-dim); }
+@media (max-width: 700px) {
+  .friends-rows { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .friends-row { display: block; padding: 6px 0; }
+  .friends-facts { display: block; }
+}
+
+/* Оценка и статус — сразу, строкой после «Продолжить» (.mine-quick); «Моя игра» в её конце раскрывает остальное своё на месте.
+   На телефоне строка в две: звёзды и «Моя игра», под ними статус во всю ширину (немецкие слова переносятся по слогам, а не вылезают) */
+.mine-quick { flex-shrink: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "stars fold" "status status";
+  align-items: center; gap: 6px 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--gold-fill); }
+.mine-quick > .modal-rating { grid-area: stars; }
+.mine-quick > .status-row { grid-area: status; }
+.mine-quick .status-row .chip { hyphens: auto; overflow-wrap: anywhere; }
+/* Узкий телефон: четверть ряда — около 85 px; мельче шрифт и поля, чтобы «Durchgespielt» встало целиком, а не рвалось */
+@media (max-width: 480px) {
+  .mine-quick .status-row .chip { padding: 4px 3px; font-size: var(--fs-2xs); }
+}
+.mine-quick > .mine-fold { grid-area: fold; justify-self: end; width: auto; max-width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; }
+@media (min-width: 701px) {
+  .mine-quick { grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "stars status fold"; gap: 8px 24px; }
+  .mine-quick > .status-row { grid-template-columns: repeat(4, auto); }
+  .mine-quick .status-row .chip { min-height: 34px; padding: 4px 12px; }
+}
+/* Строка «Моя игра» — только в одну колонку: на компьютере своё и так видно рядом с обложкой */
+.mine-fold { display: none; }
+/* Длинная немецкая подпись переносится, значок при этом не сжимается */
+.shelf-play svg { flex-shrink: 0; }
+
+/* Своё — одной строкой после действий и сообщений, перед вкладками (на компьютере и в одну колонку); нажатие раскрывает его целиком
+   вместе с подборками и заметкой. Подпись — слева, значение — справа: так своё вдвое ниже. Лёжа на телефоне (низкое широкое окно)
+   строки нет: «Моя игра» стоит в левой колонке, как раньше */
+.mine-fold { display: none; }
+@media (max-width: 700px), (min-width: 701px) and (min-height: 501px) {
+  .mine-fold {
+    flex-shrink: 0; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; margin-bottom: 16px; padding: 8px 0;
+    background: none; border: 0; border-block: 1px solid var(--gold-fill); color: var(--text-dim); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
+  }
+  .mine-fold-title { flex-shrink: 0; color: var(--text); font-weight: 600; }
+  .mine-fold-facts { display: flex; gap: 12px; min-width: 0; margin-left: auto; overflow: hidden; white-space: nowrap; }
+  .mine-fold-note { display: inline-flex; align-items: center; flex-shrink: 0; color: var(--gold); }
+  .mine-fold-note svg { width: 14px; height: 14px; }
+  .mine-fold-stats { flex-shrink: 0; color: var(--text-dim); }
+  /* ⌄ — раскрыть на месте (не «›»: он ведёт куда-то), открытая — перевёрнута */
+  .mine-fold-caret { display: inline-flex; flex-shrink: 0; color: var(--gold-muted); transition: transform var(--t-fast); }
+  .mine-fold-caret svg { width: 16px; height: 16px; }
+  .mine-fold[aria-expanded="true"] .mine-fold-caret { transform: rotate(180deg); }
+  .mine-fold:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .modal-mine, .modal-friends { margin-bottom: 16px; padding-top: 0; border-top: 0; }
+  /* Заголовок повторил бы строку над ним; для читалок остаётся, он называет раздел */
+  #modal-mine-title, #modal-friends-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width: 700px) {
+  .mine-quick, .mine-fold, .modal-mine-reveal, .modal-friends-reveal { order: 5; }
+  .modal-tabs-bar > .modal-tabs, .modal-tabs-bar > .tabs-nospoil, .modal-info > .modal-tab-panel { order: 6; }
+  /* Лента вкладок липкая: вплотную под верхней полосой (окно прокручивается уже под ней; -15 — поле шапки), прокрутка не уносит её из виду. Нажатие на вкладку
+     ставит её наверх (GameModal) */
+  /* Вкладка короче экрана не даёт прокрутить ленту к верху окна — панель не ниже экрана за вычетом полосы и ленты */
+  .modal-info > .modal-tab-panel { min-height: calc(100 * var(--vh) - 120px - var(--safe-top)); }
+  .modal-tabs-bar > .modal-tabs { position: sticky; top: -15px; z-index: 5; margin-top: 0; padding-top: 6px; background: var(--bg-deep); }
+  /* «Без спойлеров» — строкой под лентой, справа: в самой ленте он отнял бы место у вкладок */
+  .modal-tabs-bar > .tabs-nospoil { align-self: flex-end; min-height: 44px; margin: -14px 0 4px; }
+  /* Вкладка — цель под палец: высота 44 */
+  .modal-tab { min-height: 44px; box-sizing: border-box; }
+}
+
+/* Телефон лёжа: лента вкладок — отдельной строкой над обеими колонками, на всех вкладках в одном месте. Раньше она шла под названием
+   в правой колонке, и когда «Кто есть кто» прятала левую (whois.css), лента прыгала вбок (x 315 → 55) и вверх. Лента — первая в правой
+   колонке (order), влево выступает на ширину левой колонки с промежутком, а та опущена на высоту ленты. Лента липкая: «Кто есть кто»
+   прокручивает окно к своей панели (GameModal), и вкладки остаются на виду. Уже 701 px — одна колонка с липкой лентой (выше) */
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 701px) {
+  /* Ширина левой колонки — из ширины окна, не процентом: проценты у колонки и у выступа ленты считались от разных мест и расходились на пару точек */
+  .modal-content { --side-w: clamp(200px, calc((92 * var(--vw) - 50px) / 4), 300px); }
+  /* Липкая лента (50 + 12 px) закрывает верх окна: поле в фокусе (правка, поиск, «Спросить игру») не уходит под неё */
+  .modal-header { padding: 0 24px 20px; gap: 28px; scroll-padding-top: 62px; }
+  .modal-side { width: var(--side-w); margin-top: 62px; }
+  .modal-tabs-bar > .modal-tabs {
+    order: -1; position: sticky; top: 0; z-index: 5;
+    box-sizing: border-box; height: 50px; padding-top: 6px; margin: 0 48px 12px calc(-1 * (var(--side-w) + 28px));
+    background: var(--bg-card);
+  }
+}
+
+/* Статус на планшете — снова четыре в ряд. На телефоне остаётся два на два: немецкое «Durchgespielt» одним словом
+   в четверть экрана не влезает и заходит на соседнюю подпись */
+@media (min-width: 481px) and (max-width: 700px) {
+  .modal-mine .status-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .modal-mine .status-row .chip:nth-child(3) { border-left: 1px solid var(--hair); }
+  .modal-mine .status-row .chip:nth-child(n+3) { border-top: none; }
+}
+
+@media (max-width: 700px) {
+  .info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+}
+
+/* Языки текста — буквами через пробел, главный светлее; перевод (.tl) — золотом, у перевода Mimikin ещё и пиксельный мимик */
+.lang-set { display: inline-flex; align-items: center; gap: 6px; }
+.lang-set > .modal-lang { color: var(--text-dim); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.lang-set > .modal-lang.main { color: var(--text); font-weight: 600; }
+.modal-lang.tl { display: inline-flex; align-items: center; color: var(--gold-light); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.modal-lang .brand-mark { width: 16px; height: 16px; margin-right: 6px; color: var(--gold); flex-shrink: 0; }
+
+/* Название — по верху обложки: над заглавными в строке остаётся воздух, поднимаем на него */
+.modal-title-block { margin-bottom: 0; gap: 4px; }
+#modal-title { margin-top: -0.2em; text-wrap: balance; }
+
+/* Телефон: обложка во всю ширину сверху, под ней название, факты двумя ровными строками, коды и языки, ряд кнопок.
+   Отступы задают сами части, а не общий gap колонки: он добавлялся к их полям — отсюда была дыра под названием */
+@media (max-width: 700px) {
+  /* balance из строки выше (вне media) оставлял справа пустоту у длинных названий; здесь, после него, — pretty */
+  #modal-title { margin-top: 0; text-wrap: pretty; }
+  .modal-summary { margin: 8px 0 12px; }
+  .modal-mine { margin-top: 4px; }
+  .modal-actions #modal-play-btn:not(.shelf-play) { flex: 1 1 auto; min-width: 0; margin-right: 2px; padding: 0 10px; gap: 6px; }
+  /* «Продолжить» — во всю ширину колонки, в одну строку: снимок меньше, «Другое место…» отдельной строкой под ней, поле нажатия 44 px, мелкая
+     строка — два факта: третий в узкой строке всё равно ушёл бы в многоточие */
+  .continue-line { width: 100%; gap: 0 10px; margin: 0 0 8px; }
+  .continue-line-shot { flex-basis: 60px; width: 60px; height: 34px; }
+  .continue-line-go { gap: 10px; padding-right: 4px; }
+  .continue-line-sub .meta-part:nth-of-type(n + 3) { display: none; }
+  .continue-line { flex-wrap: wrap; }
+  .continue-line-other { flex: 1 0 100%; min-height: 44px; text-align: left; padding-left: 4px; }
+  .continue-line-other span { display: inline-block; line-height: 1.3; }
+}
+/* Узкое окно с двумя колонками (701–780): справа ~320 px, а «Spielen» с полями 34 и три значка — 350; ужимаем поля «Играть» */
+@media (min-width: 701px) and (max-width: 780px) {
+  .modal-actions #modal-play-btn:not(.shelf-play) { margin-right: 2px; padding: 0 20px; }
+  /* «Кадры» со словом ещё и не влезла бы — значок, слово в aria-label и подсказке */
+  .modal-actions .act-gallery .act-word { display: none; }
+  .modal-actions .act-gallery { padding: 0 12px; }
+}
+/* Совсем узкий экран (320–360): под значками слов уже нет места — «Играть» со стрелкой важнее, слово остаётся в aria-label */
+@media (max-width: 360px) {
+  .modal-actions { gap: 4px; }
+  .modal-actions .btn4 { min-width: 42px; padding: 0 4px; }
+  .modal-actions .btn4-word, .modal-actions .act-gallery .act-word { display: none; }
+  .modal-actions .act-gallery { padding: 0 12px; }
+  /* «Моя игра»: подпись над значением — пять звёзд оценки не помещаются рядом с подписью в 150px */
+  .modal-fact { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+
+/* Телефон: строка сейва — снимок меньше, золотой квадрат справа остаётся 44 px */
+@media (max-width: 600px) {
+  .save-row { grid-template-columns: 84px minmax(0, 1fr) auto; column-gap: 12px; }
+  .save-row-shot { width: 84px; }
+  .save-row-place { font-size: var(--fs-sm); }
+}
+
+/* «Серия» в окне игры */
+.series-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.series-part { display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px; background: none; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--text); font: var(--fs-xs) var(--font-ui); text-align: left; }
+button.series-part { cursor: pointer; }
+@media (hover: hover) {
+  button.series-part:hover { border-color: var(--line-chip); }
+}
+button.series-part:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.series-part.current { border-color: var(--gold-dim); color: var(--gold-light); }
+.series-thumb { flex: none; width: 64px; height: 40px; overflow: hidden; border-radius: var(--radius-xs); background: var(--bg-cover); }
+.series-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.series-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.series-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.game-series .req-pick { margin-top: 12px; }
+.covers-hidden .series-thumb img, .covers-hidden .game-series .games-cover-pic img { filter: blur(12px) brightness(0.55) saturate(0.7); }
+
+/* Вопрос о найденных сейвах (FoundSaves) — раскрытое сообщение (GameNotice). Текстовая кнопка .found-btn осталась в ревизии
+   («Привязать к игре…») и в «Привязать сейвы» */
+.found-text { display: block; font-size: var(--fs-sm); color: var(--text-dim); }
+.found-btn { min-height: 28px; padding: 0 6px; background: none; border: none; border-radius: var(--radius-sm); color: var(--gold-light); font: 500 var(--fs-xs) var(--font-ui); cursor: pointer; }
+.found-btn.dim { color: var(--text-dim); }
+.found-btn:disabled { opacity: 0.5; cursor: default; }
+.found-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+@media (hover: hover) { .found-btn:not(:disabled):hover { color: var(--gold); text-decoration: underline; } }
+@media (pointer: coarse) { .found-btn { min-height: 44px; } }
+.attach-list { max-height: calc(40 * var(--vh)); overflow-y: auto; }
+
+/* Музыка игры в окне (titleTheme.js): кнопка с подписью в углу обложки. Выключена — зачёркнутая нота на тёмном, светлая
+   подпись; включена — золотая заливка и целая нота: разница видна и без aria-pressed, и на светлой обложке */
+.theme-toggle {
+  position: absolute; right: 8px; bottom: 8px;
+  display: inline-flex; align-items: center; gap: 7px;
+  min-height: 34px; padding: 0 12px 0 9px;
+  font: 600 var(--fs-xs) var(--font-ui); color: var(--text);
+  background: rgba(8,7,6,0.88);
+  border: 1px solid rgba(232, 223, 200, 0.4);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.theme-toggle svg { width: 18px; height: 18px; flex-shrink: 0; }
+.theme-toggle:focus-visible { color: var(--gold-light); border-color: var(--gold); }
+@media (hover: hover) {
+  .theme-toggle:hover { color: var(--gold-light); border-color: var(--gold); }
+}
+.theme-toggle:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.theme-toggle.on, .theme-toggle.on:focus-visible { color: var(--bg-deep); border-color: var(--gold); background: var(--gold); }
+@media (hover: hover) {
+  .theme-toggle.on:hover { color: var(--bg-deep); border-color: var(--gold); background: var(--gold); }
+}
+@media (pointer: coarse) { .theme-toggle { min-height: 44px; } }
+
+/* Состояние героини (StatLine.jsx): «название число» с золотым числом; сдвиг с первого сейва — мельче. Названия длинные
+   и из разных языков, поэтому строка переносится, а не обрезается */
+.stat-line { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; }
+.stat-pair { white-space: nowrap; }
+.stat-pair b { color: var(--gold); font-weight: 600; }
+.stat-delta { margin-left: 4px; color: var(--gold-muted); font-size: 0.85em; }
+/* Под кадром момента (ShotsPanel): своя строка, длинные названия переносятся */
+.shots-stats { margin-top: 5px; font-size: var(--fs-xs); color: var(--text-dim); line-height: 1.35; }
+.shots-stats .stat-line { display: flex; gap: 1px 12px; }
+
+/* «Слова игры» в окне перевода (WordsPanel.jsx): слева слова по видам, справа выбранное слово целиком */
+/* «Слова игры», вариант Б: слева — список по видам (имена, места, предметы…), справа — выбранное слово целиком:
+   как его перевели сейчас, поле, пол, «Для всех игр», «Сохранить» и что это стоит. Список только читается,
+   правка — в одном месте, поэтому строки списка тихие и короткие */
+.tl-wb-tools { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.tl-wb-tools .search-box { flex: 1 1 180px; min-width: 0; }
+.tl-wb-tools .search-box input { padding: 8px 10px 8px 32px; font-size: var(--fs-sm); }
+.tl-wb-tools .search-icon { left: 6px; width: 16px; height: 16px; }
+.tl-wb-tools .filter-chips { gap: 6px; }
+.tl-wb-tools .chip { padding: 4px 11px; }
+.tl-wb-tools .chip-count { margin-left: 5px; }
+
+.tl-wb { display: grid; grid-template-columns: minmax(0, 1fr) 262px; gap: 0 18px; align-items: start; }
+.tl-wb-list { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.tl-wb-group { display: flex; flex-direction: column; }
+/* Заголовок группы — светлым золотом обычным регистром и числом рядом; черта под ним держит группу вместе */
+.tl-wb-group-head { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 0 4px 10px; border-bottom: 1px solid var(--gold-fill); }
+/* Заголовок группы — кремовым, как все заголовки разделов: золото — только у действий и выбранного */
+.tl-wb-group-name { color: var(--text); font-weight: 600; }
+.tl-wb-group-n { color: var(--text-dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+/* Обращения касаются только имён — переключатель живёт в заголовке «Имена», а не над всем списком */
+.tl-wb-group-head .catalog-check { margin-left: auto; font-size: var(--fs-xs); }
+.tl-wb-group-head .catalog-check input { width: 36px; height: 20px; }
+.tl-wb-group-head .catalog-check input::after { width: 14px; height: 14px; }
+.tl-wb-group-head .catalog-check input:checked::after { transform: translateX(16px); }
+
+.tl-wb-item {
+  display: grid; grid-template-columns: 88px minmax(0, 1fr) 36px; gap: 10px; align-items: baseline; width: 100%;
+  padding: 7px 8px 7px 10px; background: none; border: 0; border-left: 2px solid transparent; border-bottom: 1px solid var(--hair);
+  font: inherit; color: var(--text); text-align: left; cursor: pointer;
+}
+.tl-wb-item.active { border-left-color: var(--gold); background: var(--gold-fill); }
+@media (hover: hover) { .tl-wb-item:not(.active):hover { background: var(--gold-wash); } }
+.tl-wb-ja { color: var(--text-dim); overflow-wrap: anywhere; }
+.tl-wb-tr { min-width: 0; overflow-wrap: anywhere; }
+.tl-wb-tr.own { color: var(--gold-light); }
+/* Строка «Кто есть кто» без перевода — окно показывает её как в игре: тихо, это не слово перевода */
+.tl-wb-tr.none { color: var(--text-dim); }
+/* Другие написания — прямо под словом: видно, что именно разошлось, ещё до того как откроешь слово */
+.tl-wb-tr small { display: block; margin-top: 1px; font-size: var(--fs-2xs); color: var(--gold-muted); }
+.tl-wb-n { font-size: var(--fs-xs); color: var(--text-dim); text-align: right; font-variant-numeric: tabular-nums; }
+
+.tl-wb-group.pack > summary { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 0 0 6px; border-bottom: 1px solid var(--gold-fill); cursor: pointer; }
+.tl-wb-pack-note { margin-left: auto; font-size: var(--fs-xs); color: var(--text-dim); }
+
+/* Панель слова: тонкая линия слева вместо рамки-карточки; прилипает, пока листается список */
+.tl-wb-pane { position: sticky; top: 0; max-height: calc(100 * var(--vh) - 300px); overflow-y: auto; display: flex; flex-direction: column; gap: 11px; padding-left: 18px; border-left: 1px solid var(--gold-fill); min-width: 0; }
+.tl-wb-pane.inline { display: none; }
+.tl-wb-head { display: flex; flex-direction: column; gap: 2px; }
+.tl-wb-word { font-size: var(--fs-lg); font-weight: 600; color: var(--text); }
+.tl-wb-kind { font-size: var(--fs-xs); }
+.tl-wb-label { display: block; margin-bottom: 4px; font-size: var(--fs-xs); color: var(--text-dim); }
+/* Как переведено сейчас: вариант, сколько строк, черта длиной по доле. Нажать вариант — взять его в поле */
+.tl-wb-vars { display: flex; flex-direction: column; gap: 2px; }
+.tl-wb-var { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 3px; padding: 4px 0; background: none; border: 0; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.tl-wb-var .n { font-size: var(--fs-xs); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.tl-wb-var .bar { grid-column: 1 / -1; height: 3px; background: var(--veil); }
+.tl-wb-var .bar i { display: block; height: 100%; width: var(--w); background: var(--gold-dim); }
+.tl-wb-var.cur .bar i { background: var(--gold); }
+/* «без имени» ведёт в «Строки» с этими строками — там видно, что служба сделала с именем */
+.tl-wb-var.none { color: var(--text-dim); }
+.tl-wb-var.none .tl-wb-link { font-size: inherit; color: var(--text-dim); text-decoration-color: rgba(232,223,200,0.35); }
+.tl-wb-var.none .bar i { background: var(--danger-line); }
+.tl-wb-field { display: flex; align-items: center; gap: 10px; }
+.tl-wb-input {
+  flex: 1; min-width: 0; padding: 6px 0; font: inherit; font-size: var(--fs-md); color: var(--text); border: 0; border-bottom: 1px solid var(--line-field); border-radius: 0;
+  background: transparent linear-gradient(var(--gold-light), var(--gold-light)) no-repeat left bottom / 0 2px;
+}
+.tl-wb-input:focus { outline: none; border-bottom-color: var(--gold); background-size: 28px 2px; }
+/* Пол — три сегмента, как статусы игры; подпись под ним объясняет, зачем он: 様 и 殿 станут Lady или Lord */
+.tl-wb-gender { display: inline-grid; grid-template-columns: repeat(3, 28px); flex-shrink: 0; border: 1px solid var(--hair); border-radius: var(--radius-sm); overflow: hidden; }
+.tl-wb-gender button { height: 28px; padding: 0; border: 0; border-left: 1px solid var(--hair); background: none; color: var(--text-dim); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.tl-wb-gender button:first-child { border-left: 0; }
+.tl-wb-gender button.active { background: var(--gold-fill); color: var(--gold-light); }
+.tl-wb-note { margin-top: 4px; font-size: var(--fs-xs); }
+.tl-wb-pane .catalog-check { font-size: var(--fs-sm); }
+.tl-wb-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.tl-wb-actions .save-btn, .tl-wb-actions .meta-status-btn { flex: none; min-height: 34px; padding: 0 14px; font-size: var(--fs-xs); }
+.tl-wb-result { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--gold-fill); }
+.tl-wb-result p { margin: 0; color: var(--text); line-height: 1.45; }
+.tl-wb-result p span { display: block; color: var(--text-dim); }
+.tl-wb-result .meta-status-btn { align-self: flex-start; min-height: 34px; padding: 0 14px; font-size: var(--fs-xs); border-color: var(--line-chip); color: var(--gold-light); background: transparent; }
+.tl-wb-link { align-self: flex-start; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-xs); color: var(--gold); cursor: pointer; text-decoration: underline dotted var(--gold-line-strong); text-underline-offset: 3px; }
+
+/* Телефон: панели справа нет места — выбранное слово раскрывается прямо под своей строкой */
+@media (max-width: 700px) {
+  .tl-wb-tools .search-box { flex-basis: 100%; }
+  .tl-wb { grid-template-columns: minmax(0, 1fr); }
+  .tl-wb > .tl-wb-pane { display: none; }
+  .tl-wb-pane.inline { display: flex; position: static; max-height: none; overflow: visible; padding: 4px 4px 16px 14px; border-left: 2px solid var(--gold); }
+  /* Слово уже видно в строке над панелью — второй раз крупно его не пишем */
+  .tl-wb-pane.inline .tl-wb-word { display: none; }
+  .tl-wb-item { grid-template-columns: 92px minmax(0, 1fr) 36px; padding-top: 10px; padding-bottom: 10px; }
+  .tl-wb-item.active { border-bottom-color: transparent; }
+  .tl-wb-gender { grid-template-columns: repeat(3, 40px); }
+  .tl-wb-gender button { height: 34px; }
+  .tl-wb-actions .save-btn { flex: 1 1 auto; min-height: var(--btn-h); }
+  .tl-wb-actions .meta-status-btn { min-height: var(--btn-h); }
+  .tl-wb-result .meta-status-btn { align-self: stretch; min-height: var(--btn-h); }
+  .tl-wb-group-head .catalog-check input { width: 44px; height: 24px; }
+  .tl-wb-group-head .catalog-check input::after { width: 18px; height: 18px; }
+  .tl-wb-group-head .catalog-check input:checked::after { transform: translateX(20px); }
+}
+
+/* Строки: правка строки на месте — поле, «Сохранить»/«Отмена»; коды не совпали — красная подсказка под полем */
+.tl-line-meta { display: flex; align-items: center; gap: 12px; }
+.tl-line-edit { display: flex; flex-direction: column; gap: 8px; }
+.tl-line-edit textarea { width: 100%; padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid var(--line-field); background: rgba(0,0,0,0.3); color: var(--text); font: inherit; resize: vertical; }
+.tl-line-edit textarea:focus { outline: none; border-color: var(--gold); }
+.tl-line-edit .save-btn, .tl-line-edit .meta-status-btn { flex: none; min-height: 32px; padding: 0 14px; font-size: var(--fs-xs); }
+
+/* Обёртка колонок: вне раскладки компьютера её нет (display: contents) — колонки остаются детьми .modal-header */
+.modal-body { display: contents; }
+
+/* ── Окно игры: перестановка на компьютере ───────────────────────────────────────────────────────────────────────────────
+   Сверху полоса решения: обложка слева, справа название, факты, действия, сообщения, «Продолжить» и строка «Моя игра» (раскрывается
+   на месте во всю ширину). Левой колонки под обложкой нет: вкладки и их содержимое — во всю ширину окна. Колонки растворены
+   (display: contents), как на телефоне, и части встают в сетку по order. Обложка занимает столько строк, сколько нужно: последняя
+   строка гибкая и забирает лишнюю высоту, если обложка выше правой части (иначе между частями справа возникли бы щели). Сетка —
+   в обёртке .modal-body с высотой по содержимому: у самого .modal-header высота задана, и гибкая строка растягивалась бы на всё
+   окно, когда вкладка короткая.
+   Низкое широкое окно (телефон лёжа) остаётся с двумя колонками — свои правила выше */
+@media (min-width: 701px) and (min-height: 501px) {
+  .modal-header { display: block; }
+  .modal-body { display: grid; grid-template-columns: clamp(200px, 25%, 300px) minmax(0, 1fr); grid-template-rows: repeat(12, auto) 1fr;
+    column-gap: 40px; row-gap: 0; align-content: start; align-items: start; }
+  .modal-side, .modal-info { display: contents; }
+  .modal-cover-wrapper { grid-column: 1; grid-row: 1 / 14; align-self: start; }
+  .modal-info > * { grid-column: 2; min-width: 0; }
+  .modal-info > .modal-title-block { order: 1; }
+  .modal-info > .modal-summary { order: 2; }
+  .modal-info > .modal-actions-wrap { order: 3; }
+  .modal-info > .game-notices { order: 4; }
+  .modal-info > .continue-line { order: 5; }
+  .modal-info > .mine-quick, .modal-info > .mine-fold { order: 6; grid-column: 2; margin: 4px 0 0; }
+  .modal-info > .modal-mine-reveal, .modal-info > .modal-friends-reveal { order: 7; grid-column: 2; }
+  .modal-info .modal-mine, .modal-info .modal-friends { margin: 16px 0 0; padding: 0; }
+  /* Ряд вкладок и «Без спойлеров» справа в нём: общая черта снизу — у обёртки, у самих вкладок её нет */
+  .modal-info > .modal-tabs-bar { order: 8; grid-column: 1 / -1; display: flex; align-items: stretch; gap: 24px; margin: 32px 0 18px; border-bottom: 1px solid var(--hair); }
+  .modal-tabs-bar > .modal-tabs { flex: 1 1 auto; min-width: 0; margin: 0; border-bottom: 0; }
+  .modal-tabs-bar > .tabs-nospoil { flex: none; }
+  .modal-info > .modal-tab-panel { order: 9; grid-column: 1 / -1; }
+  .continue-line { margin: 0 0 16px; }
+  /* «Моя игра» раскрыта — одной полосой: подписи над значениями, статус в ряд, подборки и заметка ниже */
+  .modal-info .modal-mine .modal-facts { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 16px 40px; }
+  .modal-info .modal-mine .status-row { grid-template-columns: repeat(4, auto); width: auto; }
+  .modal-info .modal-mine .status-row .chip:nth-child(n+3) { border-top: 0; }
+  .modal-info .modal-mine .status-row .chip:nth-child(3) { border-left: 1px solid var(--hair); }
+  /* Кадры — по четыре в ряд: окно теперь во всю ширину */
+  .game-screens { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .game-screens.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Вкладки теперь во всю ширину окна (~1240 px): абзацы не длиннее 76 знаков в строке, как описание на «Обзоре» */
+  .modal-tab-panel p { max-width: 76ch; }
+}
+.modal-facts { display: flex; flex-direction: column; }
+.mine-adds { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; margin-top: 8px; }
+.mine-adds .game-lists { padding: 0; }
+.mine-adds .game-notes.open { flex: 1 1 100%; }
+
+/* Название вкладки уже в ряду над ней — внутри оно только для читалок */
+.modal-section-label.sr-only { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* «Источники» и «Файлы» — разделы «Сведений» под сеткой сведений */
+.modal-tab-panel .modal-src, .modal-tab-panel .modal-files { margin-top: 32px; padding-top: 0; border-top: 0; }
+.modal-tab-panel .modal-src .modal-section-label, .modal-tab-panel .modal-files .modal-section-label { margin-top: 0; }
+.modal-tab-panel .modal-src { max-width: 640px; }
+
+/* Ряд действий: все второстепенные — один значок .btn4 высотой 48, как «Играть». «Кадры» на компьютере со словом в строку; на телефоне
+   (ниже) слово под значком, как у «Изменить» и «Ещё»; на очень узком экране слово уходит в aria-label */
+.modal-actions .act-gallery { flex: 0 0 auto; }
+@media (min-width: 781px) {
+  .modal-actions .act-gallery { flex-direction: row; gap: 8px; padding: 0 16px; font-size: var(--fs-sm); }
+  .modal-actions .act-gallery .act-word { display: block; }
+}
+.modal-actions .modal-more-btn, .modal-actions .act-edit { position: relative; }
+.modal-more-btn .more-dot, .act-edit .more-dot { position: absolute; top: 6px; right: 6px; }
+/* «Вместе…» — вторая страница меню: стрелка справа ведёт туда, «‹ Вместе» сверху — обратно */
+.modal-more-item .more-next { display: inline-flex; margin-left: auto; padding-left: 12px; }
+.modal-more-item.more-back, .modal-more-item.more-back svg { color: var(--text-dim); }
+.modal-more-item .modal-tab-dot { margin-left: auto; flex-shrink: 0; }
+.modal-more-item:disabled { opacity: 0.45; cursor: default; }
+/* Телефон: «⋯» — лист снизу, а не узкий список под кнопкой: 11–14 пунктов уходили за край экрана и ехали вместе с окном. Пункты по 48 px,
+   «Удалить игру» последним и особняком (его место — отдельный отступ, чтобы палец не промахнулся). Закрывает и затемнение, и жест вниз (sheet.js) */
+.more-scrim { display: none; }
+@media (max-width: 700px) {
+  .more-scrim { display: block; position: fixed; inset: 0; z-index: 29; background: var(--scrim-sheet); }
+  /* Лист открыт — шапка окна (в ней меню) встаёт над верхней полосой с крестиком (у полосы z-index 10, у шапки 1): иначе полоса лежала
+     поверх затемнения яркой, а нажатие по затемнению у верха попадало в неё, и лист не закрывался */
+  .modal-content > .modal-header:has(.modal-more > .more-scrim) { z-index: 11; }
+  .modal-more-list { position: fixed; background: var(--bg-card); top: auto; left: 0; right: 0; bottom: 0; width: auto; min-width: 0; max-width: none; max-height: calc(80 * var(--dvh)); overflow-y: auto; overscroll-behavior: contain;
+    padding: 0 8px calc(8px + var(--safe-bottom)); border-width: 1px 0 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-sizing: border-box; }
+  .modal-more-item { min-height: 48px; padding: 0 14px; font-size: var(--fs-sm); }
+  .modal-more-item svg { width: 20px; height: 20px; }
+  .modal-more-item.modal-more-sub { min-height: 0; padding: 2px 14px 10px 44px; }
+  .modal-more-item.danger { margin-top: 12px; }
+  .modal-more-list > .sheet-handle { position: sticky; top: 0; z-index: 1; margin: 0 -8px; background: var(--bg-card); }
+}
+/* Телефон: «Играть» и три значка равной ширины — слово под значком, ряд не прыгает от длины слов */
+@media (max-width: 700px) {
+  .modal-actions .act-gallery { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 4px; padding: 0; font-size: var(--fs-2xs); }
+  .modal-actions .act-gallery .act-word { display: none; }
+  .modal-actions #modal-play-btn:not(.shelf-play) { flex: 1.6 1 0; margin-right: 0; }
+  .modal-actions .act-edit, .modal-actions .modal-more { flex: 1 1 0; min-width: 0; }
+  .modal-actions .act-edit { padding: 0; }
+  /* Базис кнопок — их граница (2 px); без него обёртка «Ещё» вышла бы на 2 px уже */
+  .modal-actions .modal-more { flex-basis: 2px; }
+  .modal-actions .modal-more .btn4 { width: 100%; min-width: 0; padding: 0; }
+}
+@media (min-width: 361px) and (max-width: 700px) and (pointer: coarse) {
+  .modal-actions .act-gallery .act-word { display: block; line-height: 1; }
+}
+
+/* Значок музыки на обложке — только значок, слово в подсказке; на телефоне — сообщение с «Отменить» (HelpLine) */
+.theme-toggle { justify-content: center; width: 40px; min-height: 40px; padding: 0; gap: 0; }
+@media (pointer: coarse) { .theme-toggle { width: 44px; min-height: 44px; } }
+
+/* Временная вкладка «Перевод ×» в конце ряда: крестик рядом, не внутри (кнопка в кнопке недопустима) */
+.modal-tab-temp { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; }
+.modal-tab-close { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-bottom: -1px; padding: 0;
+  background: none; border: 0; border-radius: var(--radius-sm); color: var(--text-dim); cursor: pointer; }
+.modal-tab-close svg { width: 14px; height: 14px; }
+.modal-tab-close::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+.modal-tab-close:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+@media (hover: hover) { .modal-tab-close:hover { color: var(--gold-light); } }
+
+/* «Пересказать» — тихая золотая, цена серым рядом */
+.about-make.btn3 { align-self: flex-start; margin-top: 8px; padding: 0; }
+.about-price { color: var(--text-dim); font-weight: 400; font-size: var(--fs-xs); }
+
+/* ── Сообщения окна игры (GameNotice): строки под рядом «Играть» ─────────────────────────────────────────────────────────── */
+.game-notices { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; flex-shrink: 0; }
+.game-notices:empty { display: none; }
+/* Видно не больше трёх (SHOWN в GameNotice.jsx), остальные — за «Ещё N» */
+.game-notices:not(.all) > .game-notice:nth-child(n+4) { display: none; }
+.game-notices-more { align-self: flex-start; }
+.game-notice { padding-left: 12px; border-left: 2px solid var(--gold-dim); }
+.game-notice.trouble { border-left-color: var(--danger); }
+.game-notice-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--btn-h); }
+.game-notice-icon { display: inline-flex; flex-shrink: 0; color: var(--gold); }
+.game-notice-icon svg { width: 16px; height: 16px; }
+.game-notice.trouble .game-notice-icon { color: var(--danger); }
+.game-notice-text { flex: 1 1 200px; min-width: 0; font-size: var(--fs-sm); color: var(--text); line-height: 1.4; }
+.game-notice-acts { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.game-notice-acts .btn2 { min-height: 36px; }
+.notice-caret { display: inline-flex; flex-shrink: 0; transition: transform var(--t-fast); }
+.notice-caret svg { width: 16px; height: 16px; }
+.game-notice.open .game-notice-more .notice-caret { transform: rotate(180deg); }
+@media (min-width: 701px) { .game-notice-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+/* Телефон: сообщение — одна строка 44 px сеткой «значок | текст | кнопка | ⌄». Кнопки одной ширины — левый и правый края ровные; ⌄ того же
+   размера и на том же правом краю, что у «Моя игра»; кнопка видимо 36 px, касание 44 px (невидимая зона ::before) */
+@media (max-width: 700px) {
+  .game-notice-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto 16px; column-gap: 12px; align-items: center; min-height: 44px; }
+  .game-notice-text { flex: none; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .game-notice-acts { display: contents; }
+  .game-notice-acts > .btn2 { grid-column: 3; position: relative; min-width: 84px; min-height: 36px; padding: 0 8px; margin-left: -4px; }
+  /* inset считается от внутренней границы: рамка 1 px срезает зону, поэтому -5px -1px даёт 44 на 36+рамка */
+  .game-notice-acts > .btn2::before { content: ''; position: absolute; inset: -5px -1px; }
+  /* de: слова разной длины («Übernehmen», «Einschalten») — левые края кнопок расходились */
+  html[lang="de"] .game-notice-acts > .btn2 { min-width: 104px; }
+  /* Подпись «Подробнее» прячем (font-size 0), остаётся шеврон: он же у «Моя игра». Слово читалка экрана по-прежнему читает */
+  .game-notice-row .game-notice-more.btn3 { grid-column: 4; position: relative; width: 16px; min-height: 44px; padding: 0; font-size: 0; color: var(--gold-muted); justify-content: flex-end; }
+  .game-notice-row .game-notice-more::before { content: ''; position: absolute; inset: 0 -14px; }
+  .game-notice-row .game-notice-more .notice-caret { display: inline-flex; }
+}
+/* Раскрытое — прежний блок сообщения без собственной рамки и подложки: рамка у строки уже есть */
+.game-notice-body { padding: 4px 0 12px 28px; }
+.game-notice-body .meta-status { margin: 0; padding: 0; border: 0; background: none; }
+.game-notice-body .meta-status.error { background: none; }
+.game-notice-body .catalog-update-actions { gap: 8px; margin-top: 8px; }
+.game-notice-body .catalog-update-actions .meta-status-btn, .game-notice-body .cat-link-form .meta-status-btn { background: var(--surface-btn); border-color: var(--line-chip); color: var(--text); min-height: var(--btn-h); padding: 0 16px; }
+.game-notice-body .catalog-update-actions .meta-status-btn.subtle { background: none; border-color: transparent; color: var(--text-dim); padding: 0 8px; }
+/* Строка ссылки на файл — во всю ширину блока: в ряду с кнопками её поле сжималось до 190 px и подсказка в нём обрезалась */
+.game-notice-body .meta-status > .cat-link-form, .game-notice-body .meta-status > .cat-code-note { flex: 1 1 100%; }
+.game-notice-body .cat-link-form input { max-width: 520px; }
+/* Телефон: кнопки блока — сеткой по две равной ширины, а не столбиком разной */
+@media (max-width: 700px) {
+  .game-notice-body .catalog-update-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .game-notice-body .catalog-update-actions .meta-status-btn { width: 100%; justify-content: center; white-space: normal; text-align: center; }
+}
+/* Золото в окне одно («Играть»): «Открыть тему» и «Отправить» из блока обновления — обычные кнопки */
+.game-notice-body .meta-status-btn.catalog-primary { width: auto; background: var(--surface-btn); border-color: var(--line-chip); color: var(--text); font-weight: 600; }
+.found-saves { margin: 0; }
+.found-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.found-actions .btn3 { padding: 0 8px; }
+/* Телефон: зона касания не меньше 44 px. Видимый размер прежний — зону добирает невидимый ::after, как у .tap44; на компьютере правил нет */
+@media (pointer: coarse) {
+  .continue-from-all { min-height: 44px; padding: 0 4px; }
+  .src-row { min-height: 44px; }
+  .modal-desc-more { display: inline-flex; align-items: center; min-height: 44px; padding: 0; }
+  /* Теги вытянуты в ряды по 32 px: зазор между рядами 12, зона каждого — 44, и они не наезжают друг на друга */
+  .modal-tags { row-gap: 12px; }
+  .modal-tags .tag-link, .modal-tags .tag-more { position: relative; }
+  .modal-tags .tag-link::after, .modal-tags .tag-more::after { content: ''; position: absolute; inset: -7px -3px; }
+}

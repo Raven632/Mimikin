@@ -1,0 +1,26 @@
+https://raw.githubusercontent.com/WebAssembly/wasi-libc/ec0effd769df/LICENSE -> wasi-libc.LICENSE.txt 910
+https://raw.githubusercontent.com/WebAssembly/wasi-sdk/wasi-sdk-30/LICENSE -> wasi-sdk.LICENSE.txt 12243
+https://raw.githubusercontent.com/WebAssembly/wasi-libc/ec0effd769df/libc-top-half/musl/COPYRIGHT -> wasi-libc.musl.COPYRIGHT.txt 6204
+emscripten.LICENSE.txt, emscripten.musl.COPYRIGHT.txt, emsdk.LICENSE.txt: from docker image emscripten/emsdk:4.0.8 (/emsdk/upstream/emscripten/LICENSE, .../system/lib/libc/musl/COPYRIGHT, /emsdk/LICENSE)
+https://raw.githubusercontent.com/WebAssembly/wasi-libc/ec0effd769df/LICENSE-MIT -> wasi-libc.LICENSE-MIT.txt 1023
+https://raw.githubusercontent.com/WebAssembly/wasi-libc/ec0effd769df/LICENSE-APACHE-LLVM -> wasi-libc.LICENSE-APACHE-LLVM.txt 12243
+https://raw.githubusercontent.com/WebAssembly/wasi-libc/ec0effd769df/libc-bottom-half/cloudlibc/LICENSE -> wasi-libc.libc-bottom-half.cloudlibc.LICENSE.txt 1292
+Added after build 2 (taken from the pinned sources of the build; git blob ids are of the pinned commits):
+https://github.com/freetype/freetype 526ec5c47b9ebccc4754c85ac0c0cdf7c85a5e9b:LICENSE.TXT (blob 0f9df2177a47) -> freetype.LICENSE.TXT 2149
+https://github.com/freetype/freetype 526ec5c47b9ebccc4754c85ac0c0cdf7c85a5e9b:docs/FTL.TXT (blob b9e8cbd66fff) -> freetype.FTL.TXT 6743
+https://github.com/madler/zlib 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf:contrib/dotzlib/LICENSE_1_0.txt (blob 30aac2cf4793) -> boost.LICENSE_1_0.txt 1359 (the Boost Software License 1.0 that every Boost header refers to; the boost_* repositories carry no copy)
+https://github.com/libretro/libretro-common 7caf0cd9448d5d745924c7e64e7365fb61ecda55:include/libretro.h (blob c7668146057d), license statement -> libretro-common.LICENSE.txt
+https://github.com/ruby/ruby 343ea050023cfc0374fdea6fdf625b2f57b716a4:lib/rdoc/generator/template/darkfish/css/fonts.css (blob 57302b518371), OFL 1.1 text -> liberation-fonts.OFL.txt
+Added by hand, as for build 2 of 2026-12-06, because kit/licenses does not have them yet (the C++ runtime and compiler builtins that Emscripten links in, and the GL headers;
+from the pinned image emscripten/emsdk@sha256:92c97951b9a6835cb5da9592e9d95226f67e09ecd01a541d817a5b4801f235a4 and the pinned commits):
+emsdk image /emsdk/upstream/emscripten/system/lib/libcxx/LICENSE.TXT (sha256 539dd7aed86e) -> emscripten.libcxx.LICENSE.TXT 16703
+emsdk image /emsdk/upstream/emscripten/system/lib/libcxxabi/LICENSE.TXT (sha256 e2b35be49f72) -> emscripten.libcxxabi.LICENSE.TXT 16706
+emsdk image /emsdk/upstream/emscripten/system/lib/compiler-rt/LICENSE.TXT (sha256 1a8f1058753f) -> emscripten.compiler-rt.LICENSE.TXT 16708
+https://github.com/KhronosGroup/OpenGL-Registry d38ff693f3e99ac5a61e3858de76c6c02976fa67:api/GLES3/gl3.h, gl3platform.h and https://github.com/KhronosGroup/EGL-Registry 3ae2b7c48690d2ce13cc6db3db02dfc0572be65e:api/KHR/khrplatform.h, their notices -> khronos-registry.NOTICE.txt
+Added for the open release on 2026-12-17: notices of code compiled into both builds that were missing above (libFLAC, the PFFFT
+code in OpenAL Soft, the ALAC and GSM 6.10 codecs in libsndfile), taken unchanged from the source archive of each build
+(src/subprojects/, at the pinned commits in VERSIONS.txt):
+https://github.com/xiph/flac 1507800de4b70e21be71f38caa0d9079d0bc6e45:COPYING.Xiph (the license of libFLAC) -> flac.COPYING.Xiph 1509
+https://github.com/kcat/openal-soft dc7d7054a5b4f3bec1dc23a42fd616a0847af948:LICENSE-pffft -> openal-soft.LICENSE-pffft 1669
+https://github.com/libsndfile/libsndfile 72f6af15e8f85157bd622ed45b979025828b7001:src/ALAC/LICENSE -> libsndfile.ALAC.LICENSE 9112
+https://github.com/libsndfile/libsndfile 72f6af15e8f85157bd622ed45b979025828b7001:src/GSM610/COPYRIGHT -> libsndfile.GSM610.COPYRIGHT 690
