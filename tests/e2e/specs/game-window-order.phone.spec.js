@@ -1,4 +1,4 @@
-import { test, expect, openLibrary, openGame, openTab } from '../fixtures.js';
+import { test, expect, openLibrary, openGame, openTab, settled } from '../fixtures.js';
 
 // Окно игры после «порядка» 12.12.2026 (телефон 390): оценка и статус сразу, статус в один ряд и по-немецки; «Ещё» целиком на экране;
 // записка «Без спойлеров» не ложится на лица «Кто есть кто»
@@ -31,6 +31,7 @@ test.describe('окно игры: телефон, порядок', () => {
     await page.locator('.modal-actions .modal-more-btn').tap();
     const list = page.locator('.modal-more-list');
     await expect(list.locator('.modal-more-item.danger')).toHaveText('Удалить игру');
+    await settled(list);
     const box = await list.boundingBox();
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize().height + 1);
