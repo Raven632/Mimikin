@@ -56,6 +56,9 @@ export const blurOf = (loc) => loc.evaluate((el) => {
 });
 // Ждать, пока картинка размыта (любым способом)
 export const expectBlurred = (loc) => expect.poll(() => blurOf(loc)).not.toBe('none');
+// Листы снизу въезжают анимацией sheet-in (motion.css). При «Меньше движения» она длится 1 мс, но пока браузер не нарисовал кадр,
+// лист стоит в её начале — ниже экрана на свою высоту (translateY(100%)). Мерить лист — когда его анимации закончились
+export const settled = (loc) => loc.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => null))));
 
 // Главная: «Продолжить» и полки
 export async function openHome(page) {
@@ -172,7 +175,12 @@ export async function openMine(page) {
 // Пункт меню «⋯»
 export async function menu(page, item) {
   // «Галерея» — вкладка шапки, а не пункт меню (с 2026-11-27): тот же вход, одно нажатие вместо двух
-  if (item === 'Галерея') { await page.locator('.nav-tab', { hasText: 'Галерея' }).click(); return; }
+  if (item === 'Галерея') {
+    await page.locator('.nav-tab', { hasText: 'Галерея' }).click();
+    // Первый вход ждёт ответ сервера (до 0,3 с, startGallery в App.jsx): до того поле в шапке — ещё Библиотеки, и набранное ушло бы в него
+    await expect(page.locator('.nav-tab.active')).toContainText('Галерея');
+    return;
+  }
   await page.locator('.header-menu-btn').click();
   await page.locator('.header-menu-item', { hasText: item }).click();
 }

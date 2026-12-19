@@ -236,20 +236,22 @@ const WordsPanel = ({ base, whoBase = '', whoLang = '', whoNamed = false, t, not
               ];
               return v.none
                 ? <div key="none" className="tl-wb-var none">{inner}</div>
-                : <button key={v.text} type="button" className={`tl-wb-var${v.cur ? ' cur' : ''}`} onClick={() => setDraft(v.text)}>{inner}</button>;
+                : <button key={v.text} type="button" className={`tl-wb-var${v.cur ? ' cur' : ''}`} disabled={!!busy} onClick={() => setDraft(v.text)}>{inner}</button>;
             })}
           </div>
         )}
         <div>
           <label className="tl-wb-label" htmlFor="tl-wb-field">{W.field}</label>
           <div className="tl-wb-field">
-            <input id="tl-wb-field" className="tl-wb-input" value={draft} maxLength={200} disabled={mine} onChange={(e) => setDraft(e.target.value)}
+            {/* Пока правка уходит, поле, написания, пол и «Для всех игр» заперты: после ответа слово читается заново (settle) и затёрло бы
+                набранное за это время. readOnly, а не disabled, — фокус остаётся в поле после Enter */}
+            <input id="tl-wb-field" className="tl-wb-input" value={draft} maxLength={200} disabled={mine} readOnly={!!busy} onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && (textChanged || genderChanged) && !busy) save(); }} />
             {person && !mine && (
               <span className="tl-wb-gender" role="radiogroup" aria-label={W.gender_label}>
                 {['f', 'm', ''].map((g) => (
                   <button key={g || 'none'} type="button" role="radio" aria-checked={gender === g} aria-label={W.gender_names[g]} data-tip={W.gender_names[g]}
-                    className={gender === g ? 'active' : ''} onClick={() => setGender(g)}>{W.gender[g]}</button>
+                    className={gender === g ? 'active' : ''} disabled={!!busy} onClick={() => setGender(g)}>{W.gender[g]}</button>
                 ))}
               </span>
             )}
@@ -258,7 +260,7 @@ const WordsPanel = ({ base, whoBase = '', whoLang = '', whoNamed = false, t, not
           {person && !mine && <p className="tl-wb-note">{W.gender_note}</p>}
         </div>
         <label className="catalog-check">
-          <input type="checkbox" role="switch" checked={all} onChange={(e) => setAll(e.target.checked)} />
+          <input type="checkbox" role="switch" checked={all} disabled={!!busy} onChange={(e) => setAll(e.target.checked)} />
           <span>{W.all_games}</span>
         </label>
         {all && item.from === 'game' && <p className="tl-wb-note">{W.all_replaces}</p>}
