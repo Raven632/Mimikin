@@ -43,6 +43,8 @@ const SPACE_MARGIN = 1024 ** 3;                // гигабайт про зап
 const IDLE_UPLOAD_MS = 60 * 60 * 1000;
 // Сколько архив ждёт ответа «заменить версию или отдельной игрой», прежде чем встать отдельной
 const MATCH_WAIT_MS = 30 * 60 * 1000;
+// Срок вышел, а человек как раз отвечает: через сколько таймер смотрит снова. Ответ держит замок миллисекунды
+const MATCH_RETRY_MS = 5 * 1000;
 // Сколько займёт распакованная игра на каждый байт архива — до начала загрузки, пока списка файлов ещё нет.
 // Замер на играх библиотеки (46 игр): медиана 1,14, p90 1,44 — 1,5 покрывает около 95% игр.
 // Ошибиться можно в обе стороны: точная проверка — при распаковке (checkArchive), оценка лишь не даёт начать безнадёжное
@@ -271,6 +273,8 @@ class UploadService {
         this.libraryRows = async () => [];
         this.matchTimers = new Map();
         this.matchWaitMs = MATCH_WAIT_MS;
+        // Архивы, на чей вопрос сейчас идёт ответ (answerMatch): таймер и кнопка не отвечают разом
+        this.answering = new Set();
     }
 
     setDependencies({ dir, gamesDir, oldDir, inboxDir, addGameToDB, refreshGame, findGameFolder, afterAdd, tools, inFlight, isShelved, oldFromShelf, grant, findSame, keepSame, libraryRows }) {
@@ -499,35 +503,41 @@ class UploadService {
         return id;
     }
 
-    // Вопрос «Похоже на новую версию X — заменить?» без ответа: через MATCH_WAIT_MS игра встаёт отдельной
-    holdMatch(id) {
+    // Вопрос «Похоже на новую версию X — заменить?» без ответа: через MATCH_WAIT_MS игра встаёт отдельной.
+    // Срок вышел, а человек как раз отвечает — таймер не уходит с 409, а смотрит снова через MATCH_RETRY_MS: ответ не
+    // прошёл (игру убрали) — архив встаёт отдельной, прошёл — снимет и этот таймер. Полный срок заново не даём: он уже вышел
+    holdMatch(id, wait = this.matchWaitMs) {
         clearTimeout(this.matchTimers.get(id));
-        this.matchTimers.set(id, setTimeout(() => this.answerMatch(id, false).catch(() => {}), this.matchWaitMs).unref());
+        this.matchTimers.set(id, setTimeout(() => {
+            if (this.answering.has(id)) this.holdMatch(id, Math.min(this.matchWaitMs, MATCH_RETRY_MS));
+            else this.answerMatch(id, false).catch(() => {});
+        }, wait).unref());
     }
 
     // Ответ на вопрос: replace — новая версия той игры (сохранения остаются), иначе — отдельная игра
     async answerMatch(id, replace) {
         this.checkId(id);
-        const meta = await this.readMeta(id);
-        if (!meta) throw gone();
-        if (meta.state !== 'match') throw fail(409, 'Архив сейчас ничего не спрашивает', { state: meta.state });
-        // Таймер и кнопка отвечают одновременно — второй получает 409, а не затирает ответ первого
-        if (!this.answering) this.answering = new Set();
-        if (this.answering.has(id)) throw fail(409, 'Архив уже получает ответ', { state: meta.state });
+        // Таймер и кнопка отвечают одновременно — второй получает 409, а не затирает ответ первого. Замок — до первого
+        // await: иначе описание успевали прочитать оба, и замок брал тот, чьё чтение диск вернул раньше, — а не первый
+        if (this.answering.has(id)) throw fail(409, 'Архив уже получает ответ');
         this.answering.add(id);
         try {
+            const meta = await this.readMeta(id);
+            if (!meta) throw gone();
+            if (meta.state !== 'match') throw fail(409, 'Архив сейчас ничего не спрашивает', { state: meta.state });
             if (replace) {
-                // Игру успели убрать или заменить ссылкой только для чтения — отказ, архив ждёт дальше (таймер
-                // снимаем только после проверки: иначе без него архив зависнет до перезапуска сервера)
+                // Игру успели убрать или заменить ссылкой только для чтения — отказ, архив ждёт дальше
                 await this.checkTarget(meta.match.id);
                 meta.target = meta.match.id;
                 delete meta.link;
             }
-            clearTimeout(this.matchTimers.get(id));
-            this.matchTimers.delete(id);
             delete meta.match;
             meta.state = 'processing';
             await this.writeMeta(meta);
+            // Таймер снимаем, только когда ответ записан: не прошла проверка или запись — без таймера архив завис бы до
+            // перезапуска сервера. Заодно уходит и тот, что таймер перезапустил, пока шёл этот ответ (holdMatch)
+            clearTimeout(this.matchTimers.get(id));
+            this.matchTimers.delete(id);
         } finally { this.answering.delete(id); }
         this.finalize(id);
         return this.status(id);
