@@ -63,7 +63,9 @@ export async function gameServerReady(data, signal, gameId = '') {
   // получает ответ сразу, а «Открыть всё равно» остаётся хозяину библиотеки
   if (!isOwner()) {
     if (gameId) reportTrouble(gameId, { kind: 'unreachable', origin });
-    return confirmDialog({ single: true, title: t.game_server.person_title, text: t.game_server.person_text, confirmLabel: t.close });
+    // Единственная кнопка — «Закрыть», не «Открыть всё равно»: её ответ true рамку открывать не должен
+    await confirmDialog({ single: true, title: t.game_server.person_title, text: t.game_server.person_text, confirmLabel: t.close });
+    return false;
   }
   let hint = t.game_server.port(data.port);
   // Подсказка — про тот адрес, что пробовали: с домашнего адреса по http это порт игр, даже если GAME_ORIGIN задан

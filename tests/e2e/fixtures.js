@@ -56,6 +56,17 @@ export const blurOf = (loc) => loc.evaluate((el) => {
 });
 // Ждать, пока картинка размыта (любым способом)
 export const expectBlurred = (loc) => expect.poll(() => blurOf(loc)).not.toBe('none');
+// Листы снизу въезжают анимацией sheet-in, списки — pop-in (motion.css). При «Меньше движения» она длится 1 мс, но пока браузер не
+// нарисовал кадр, элемент стоит в её начале: лист — ниже экрана на свою высоту (translateY(100%)), список — на 2% меньше (scale(.98)).
+// Мерить — когда кончились анимации самого элемента, его предков (их сдвиг двигает и его) и детей. Бесконечные и на паузе не кончатся
+export const settled = (loc) => loc.evaluate((el) => {
+  const anims = el.getAnimations({ subtree: true });
+  for (let p = el.parentElement; p; p = p.parentElement) anims.push(...p.getAnimations());
+  return Promise.all(anims.filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => null)));
+});
+// Нажатая кнопка утоплена на 2–3 px, пока держится :active (press.css). После касания Chromium держит его ещё до 150 мс, если палец
+// «задержался» (на занятой машине CI так бывает), — мерить кнопки после нажатия, когда :active сошёл с них
+export const released = (loc) => expect.poll(() => loc.evaluate((el) => el.matches(':active') || !!el.querySelector(':active'))).toBe(false);
 
 // Главная: «Продолжить» и полки
 export async function openHome(page) {
@@ -88,7 +99,10 @@ export async function openFilters(page) {
   // Как в «Найти»: на компьютере окошко под кнопкой (.find-fpop), на телефоне шторка снизу (.find-fsheet)
   const btn = page.locator('.controls-zone .filters-toggle, .lib-actions .filters-toggle').first();
   if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click();
-  await expect(page.locator('.find-fpop, .find-fsheet')).toBeVisible();
+  const pop = page.locator('.find-fpop, .find-fsheet');
+  await expect(pop).toBeVisible();
+  // Тесты сразу меряют окошко и тянут шторку за ручку — после того, как она въехала
+  await settled(pop);
 }
 // Закрыть «Фильтры» библиотеки: шторка телефона применяет выбранное кнопкой «Показать», окошко компьютера уже применило — закрываем Escape
 export async function closeFilters(page) {
@@ -172,7 +186,12 @@ export async function openMine(page) {
 // Пункт меню «⋯»
 export async function menu(page, item) {
   // «Галерея» — вкладка шапки, а не пункт меню (с 2026-11-27): тот же вход, одно нажатие вместо двух
-  if (item === 'Галерея') { await page.locator('.nav-tab', { hasText: 'Галерея' }).click(); return; }
+  if (item === 'Галерея') {
+    await page.locator('.nav-tab', { hasText: 'Галерея' }).click();
+    // Первый вход ждёт ответ сервера (до 0,3 с, startGallery в App.jsx): до того поле в шапке — ещё Библиотеки, и набранное ушло бы в него
+    await expect(page.locator('.nav-tab.active')).toContainText('Галерея');
+    return;
+  }
   await page.locator('.header-menu-btn').click();
   await page.locator('.header-menu-item', { hasText: item }).click();
 }

@@ -1,4 +1,4 @@
-import { test, expect, openLibrary, pageSearch } from '../fixtures.js';
+import { test, expect, openLibrary, pageSearch, released } from '../fixtures.js';
 import { mockGallery } from '../galleryMock.js';
 import { mockScene } from '../scene.js';
 
@@ -22,13 +22,16 @@ test.describe('Галерея на телефоне: панель просмот
     const btns = page.locator('.gallery-view .bar-btns');
     await expect(btns).toBeVisible();
     const play = btns.locator('.gallery-play').first();
-    await expect(play).toContainText('Пауза');
+    // В кнопке всегда оба слова (bar-swap): лишнее спрятано классом off — смотрим видимое
+    const word = play.locator('.bar-swap > :not(.off)');
+    await expect(word).toHaveText('Пауза');
     const boxes = async () => btns.locator(':scope > .gallery-play, :scope > .viewer-more > .gallery-play').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width)]; }));
     const before = await boxes();
     // Все кнопки — в одной строке
     expect(new Set(before.map((b) => b[1])).size).toBe(1);
     await play.tap();
-    await expect(play).toContainText('Проиграть');
+    await expect(word).toHaveText('Проиграть');
+    await released(play);
     const after = await boxes();
     // Первая кнопка не сменила ни ширину, ни место; остальные не уехали
     expect(after[0]).toEqual(before[0]);

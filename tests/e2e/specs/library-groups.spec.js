@@ -26,6 +26,8 @@ const pickGroup = async (page, name) => {
   await expect(page.locator('.g-group .look-opt', { hasText: name })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   await expect(page.locator('.look-row')).toHaveCount(0);
+  // Закрыли с клавиатуры — фокус возвращается на значок (LibraryLook closePop); ждём, чтобы он не пришёл после нашего focus()
+  await expect(page.locator('.look-btn')).toBeFocused();
 };
 const heads = (page) => page.locator('.library > .lib-group .lib-group-name').allInnerTexts();
 const head = (page, name) => page.locator('.library > .lib-group button', { hasText: name });

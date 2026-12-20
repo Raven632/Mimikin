@@ -1,4 +1,4 @@
-import { test, expect, openLibrary } from '../fixtures.js';
+import { test, expect, openLibrary, settled } from '../fixtures.js';
 import { GAME, mockMail, pic, rec } from '../friendMailMock.js';
 
 // Советы и картинки друзьям на телефоне (390 × 844) и боком (844 × 390): карточка «От друзей» умещается, ряд ответов переносится без
@@ -79,9 +79,10 @@ test.describe('телефон: советы и картинки друзьям',
     await page.locator('.modal-content .act-recommend').tap();
     const sheet = page.locator('[data-friend-send="recommend"]');
     await expect(sheet).toBeVisible();
+    await settled(sheet);
     const s = await box(sheet);
     expect(s.width).toBeGreaterThanOrEqual(388);
-    expect(s.y + s.height).toBeLessThanOrEqual(844 + 1);
+    expect(s.y + s.height).toBeLessThanOrEqual(page.viewportSize().height + 1);
     const row = sheet.locator('.fs-row', { hasText: ANNA });
     expect((await box(row)).height).toBeGreaterThanOrEqual(44);
     await row.locator('.fs-pick').tap();

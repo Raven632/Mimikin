@@ -1,4 +1,4 @@
-import { test, expect } from '../fixtures.js';
+import { test, expect, settled } from '../fixtures.js';
 import { mockGallery, openTrio, watchLayers, layers } from '../galleryMock.js';
 import { touch } from '../scene.js';
 import { openGame, openLibrary } from '../fixtures.js';
@@ -129,6 +129,7 @@ test.describe('телефон: галерея за пальцем', () => {
     await page.locator('.gallery-tools .gallery-play[aria-haspopup="dialog"]').click({ timeout: 20_000 });
     const panel = page.locator('.tag-panel');
     await expect(panel.locator('.tag-row')).toHaveCount(2);
+    await settled(panel);
     const box = await panel.boundingBox();
     const size = page.viewportSize();
     expect(box.x).toBe(0);

@@ -1,4 +1,4 @@
-import { test, expect, openLibrary, openGame, openFilters } from '../fixtures.js';
+import { test, expect, openLibrary, openGame, openFilters, settled } from '../fixtures.js';
 import { touch } from '../scene.js';
 
 // Листы снизу на телефоне: меню «⋯» окна игры помещается на экран, у листов есть ручка, вниз за неё лист закрывается
@@ -24,6 +24,7 @@ test.describe('листы снизу: телефон', () => {
     await page.locator('.modal-actions .modal-more-btn').tap();
     const list = page.locator('.modal-more-list');
     await expect(list).toBeVisible();
+    await settled(list);
     const vh = await page.evaluate(() => window.innerHeight);
     const box = await list.boundingBox();
     expect(box.y + box.height).toBeLessThanOrEqual(vh + 1);
@@ -70,6 +71,8 @@ test.describe('листы снизу: телефон', () => {
     await page.locator('.modal-actions .modal-more-btn').tap();
     const list = page.locator('.modal-more-list');
     await expect(list).toBeVisible();
+    // Тянуть — когда лист въехал: drag() берёт рамку пункта один раз, а до конца въезда она ниже на высоту листа
+    await settled(list);
     await drag(page, list.locator('.modal-more-item').nth(1), 170);
     await expect(page.locator('.modal-more-list')).toHaveCount(0);
     await expect(page.locator('.modal-content')).toBeVisible();

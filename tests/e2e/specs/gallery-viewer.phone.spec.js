@@ -1,4 +1,4 @@
-import { test, expect, openLibrary } from '../fixtures.js';
+import { test, expect, openLibrary, released } from '../fixtures.js';
 import { mockGallery, openTrio } from '../galleryMock.js';
 import { touch } from '../scene.js';
 
@@ -155,6 +155,7 @@ test.describe('телефон: панель просмотра — одна ст
     await openTrio(page);
     await page.locator('.gallery-view .gallery-bar').getByRole('button', { name: 'Показ' }).tap();
     await expect(page.locator('.gallery-view .fav-step')).toHaveCount(1);
+    await released(page.locator('.gallery-view .bar-btns'));
     const b = await boxesOf(page);
     expect(b.length).toBeLessThanOrEqual(5);
     expect(new Set(b.map((x) => Math.round(x.y))).size).toBe(1);
