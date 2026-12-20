@@ -79,12 +79,13 @@ test.describe('телефон: поиск в шапке', () => {
     const tabs = page.locator('.lib-tabs:visible').first();
     await expect(tabs).toBeVisible();
     const gap = async () => tabs.evaluate((el) => Math.round(el.getBoundingClientRect().top - document.querySelector('header').getBoundingClientRect().bottom));
+    // Отступ галереи — --header-stuck из ResizeObserver шапки (Toolbar.jsx): он ставится в ближайшем кадре, до отрисовки — меряем, когда лёг
+    await expect.poll(gap).toBeGreaterThanOrEqual(0);
     const closedGap = await gap();
-    expect(closedGap).toBeGreaterThanOrEqual(0);
     expect(closedGap).toBeLessThan(40);
     await findBtn(page).tap();
     await expect(field(page)).toBeVisible();
-    expect(await gap()).toBe(closedGap);
+    await expect.poll(gap).toBe(closedGap);
   });
 
   test('Библиотека: «Фильтры» в ряду над играми работают', async ({ page }) => {

@@ -1,4 +1,4 @@
-import { test, expect, openGame, apiGames, openTogether } from '../fixtures.js';
+import { test, expect, openGame, apiGames, openTogether, settled } from '../fixtures.js';
 import { installStubEngine } from '../ghostEngine.js';
 
 // «Сейчас здесь» и приглашения на телефоне (390 × 844): число на знаке не лежит на значке очереди и точке новостей, окно «Вместе» —
@@ -74,6 +74,7 @@ test.describe('телефон: сейчас здесь и приглашения
 
       const sheet = page.locator('[data-invite-sheet]');
       await expect(sheet).toBeVisible();
+      await settled(sheet);
       const s = await box(sheet);
       expect(s.width).toBeGreaterThanOrEqual(388);
       expect(s.y + s.height).toBeLessThanOrEqual(844 + 1);

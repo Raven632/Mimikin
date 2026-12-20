@@ -1,4 +1,4 @@
-import { test, expect, openHome, openLibrary, noHot, pageSearch } from '../fixtures.js';
+import { test, expect, openHome, openLibrary, noHot, pageSearch, settled } from '../fixtures.js';
 import { stubLibraryGenres } from './tag-groups.helpers.js';
 
 test.describe('телефон', () => {
@@ -151,6 +151,7 @@ test.describe('телефон', () => {
     await btn.tap();
     const sheet = page.locator('.find-fsheet.lib-vsheet');
     await expect(sheet).toBeVisible();
+    await settled(sheet);
     const row = sheet.locator('.look-row');
     await expect(row.getByRole('button', { name: 'Выбрать игры', exact: true })).toBeVisible();
     const left = (q) => sheet.locator(q).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));

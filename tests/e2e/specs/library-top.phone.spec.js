@@ -1,4 +1,4 @@
-import { test, expect, openLibrary } from '../fixtures.js';
+import { test, expect, openLibrary, settled } from '../fixtures.js';
 import { stubLibraryGenres } from './tag-groups.helpers.js';
 
 // Верх Библиотеки на телефоне, вариант «б»: «N игр» и три значка (Фильтры, Порядок, Вид), под
@@ -68,6 +68,7 @@ test.describe('верх Библиотеки, телефон', () => {
     await btn.tap();
     const list = page.locator('.sort-order [role="listbox"]');
     await expect(list).toBeVisible();
+    await settled(list);
     for (const o of await list.locator('[role="option"]').all()) expect((await o.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await page.keyboard.press('Escape');
     await expect(list).toHaveCount(0);

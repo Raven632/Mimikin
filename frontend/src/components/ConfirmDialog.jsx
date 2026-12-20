@@ -17,7 +17,9 @@ const ConfirmDialog = ({ request, t }) => {
   // Ответ уходит, когда окно доиграло исчезновение (motion.css): ответ — первым аргументом
   const [closing, , reply] = useClosing(answer);
   const cancel = () => reply(false);
-  useLayer(ref, cancel, { focus: request.single ? '.confirm-ok' : '.confirm-cancel' });
+  // Ответили — окно ещё доигрывает исчезновение, но слой уже не его: Escape, Tab и «назад» сразу после ответа
+  // достаются окну под ним (нажатия сквозь уходящее окно и так проходят — pointer-events: none у .closing)
+  useLayer(ref, cancel, { active: !closing, focus: request.single ? '.confirm-ok' : '.confirm-cancel' });
   // Раскрытые подробности могут уйти ниже края окна (на телефоне — почти всегда): подводим к ним
   useEffect(() => { if (more) moreRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [more]);
   const price = request.more != null;

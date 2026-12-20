@@ -85,7 +85,9 @@ export const LookSwitch = ({ look, t, select, group }) => {
   const closePop = () => {
     const inside = !!document.activeElement?.closest?.('.lib-vpop');
     setOpen(false);
-    if (inside) requestAnimationFrame(() => btnRef.current?.focus());
+    // Через кадр фокус могли уже поставить дальше (стрелка, Tab, щелчок по карточке) — его не отнимаем. Кадр может прийти и раньше,
+    // чем React уберёт окошко: тогда фокус ещё в нём, и его тоже переносим на значок
+    if (inside) requestAnimationFrame(() => { const a = document.activeElement; if (!a || a === document.body || a.closest('.lib-vpop')) btnRef.current?.focus(); });
   };
   const body = (leave) => (
     <div className="look-row lib-vmenu">
