@@ -367,6 +367,8 @@ test('S2: оглавление до версий файлов (без filesAt и
     const k0 = await r.svc.workKeys('G');
     assert.deepStrictEqual([k0.v, k0.wv], [String(OLD), String(OLD)], 'ключи браузера — прежние');
     assert.deepStrictEqual(await r.svc.builtAtOf('G'), { builtAt: OLD }, 'ответ builtAtOf прежнего вида');
+    // Новая сборка — в другую миллисекунду: на быстрой машине (CI GitHub) всё выше укладывается в одну, и builtAt совпадал с OLD
+    await sleep(5);
     await r.svc.runBuild('G', JOB());
     const k1 = await r.svc.workKeys('G');
     assert.notStrictEqual(k1.v, String(OLD));

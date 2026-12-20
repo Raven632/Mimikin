@@ -96,6 +96,8 @@ with `!override`, add that port there too. Galleries are rebuilt once in the bac
 - Closing the "View" pop-up of the library with the keyboard no longer pulls the focus back to its icon after you moved on.
 - "Close" on the message that games do not open on this device no longer opens a broken game window for a person;
   the owner still gets "Open anyway".
+- An archive from the inbox no longer waits on "Replace or separate?" until a restart when its time ran out just as
+  Replace failed; it becomes a separate game a few seconds later. Of two answers at once, the first one wins.
 
 ## [7.1] — 2026-11-04
 

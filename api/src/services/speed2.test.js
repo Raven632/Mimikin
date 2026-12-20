@@ -370,9 +370,15 @@ test('V4: копия заранее — ffmpeg с nice 15; копия по за�
     const root = await tmp(t, 'speed2-v4-');
     const pics = path.join(root, 'G', 'img', 'pictures');
     await fsp.mkdir(pics, { recursive: true });
-    for (const [n, seed] of [['a', 3], ['b', 5]]) spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `gradients=s=320x240:seed=${seed}:d=1`, '-vf', 'noise=alls=25:allf=t', '-frames:v', '1', path.join(pics, `${n}.png`)]);
+    // Цвета и концы градиента — свои: случайные (seed gradients их не держит) давали PNG 320×240 то больше, то меньше порога копии
+    // в 256 КБ. 400×300 — ~415 КБ, всегда один и тот же; seed — у шума
+    for (const [n, seed] of [['a', 3], ['b', 5]]) spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'gradients=s=400x300:c0=0x2050a0:c1=0xd09040:x0=0:y0=0:x1=399:y1=299:nb_colors=2:d=1', '-vf', `noise=alls=25:allf=t:all_seed=${seed}`, '-frames:v', '1', path.join(pics, `${n}.png`)]);
+    // Меньше порога копии не было бы вовсе, и проверки ниже прошли бы впустую
+    assert.ok(fs.statSync(path.join(pics, 'a.png')).size > 256 * 1024, 'картинка крупнее порога копии');
     const svc = new GalleryService();
     svc.setDependencies({ gamesDir: root, mediaDir: path.join(root, '_media') });
+    // Запас диска (5 ГБ) не в счёт: временная папка CI бывает в памяти, и свободного места в ней бывает меньше — копий не было бы вовсе
+    svc.viewMinFree = 0;
     svc.resolve = async (id, rel) => ({ root: path.join(root, id), file: path.join(root, id, rel) });
     const nice = t.mock.method(os, 'setPriority', () => {});
     // Человек: оригинал сейчас, копия фоном — с обычным приоритетом

@@ -1992,7 +1992,9 @@ test('Seedbox: ключ, который ssh2 сама не читает (быв�
   const { newKey } = require('./src/services/seedbox.js');
   const real = utils.generateKeyPairSync;
   let calls = 0;
-  utils.generateKeyPairSync = (...args) => (++calls === 1 ? { private: 'broken', public: 'broken' } : real(...args));
+  // Второй ключ — заведомо читаемый: настоящий генератор сам даёт нечитаемый 4 раза из 1000, и тогда вызовов было бы три
+  const readable = (...args) => { for (;;) { const p = real(...args); if (!(utils.parseKey(p.private) instanceof Error)) return p; } };
+  utils.generateKeyPairSync = (...args) => (++calls === 1 ? { private: 'broken', public: 'broken' } : readable(...args));
   try {
     const pair = newKey('mimikin-test');
     assert.strictEqual(calls, 2);
@@ -2279,8 +2281,13 @@ test('Ключи в базе: при старте старые открытые 
   assert.ok((await db.get("SELECT value FROM settings WHERE key = 'deepl_api_key'")).value.startsWith('enc1:AAAA'));
   // Файл ключа: заводится целиком (второй процесс читает готовый), испорченный — понятная ошибка, а не «ключ» нулевой длины
   const keyFile = path.join(dir, 'k', '.secrets.key');
+  // Окружение возвращаем в тот же process.env, а не подменяем его копией: в Node 24.24 spawn без своего env берёт окружение
+  // процесса напрямую, мимо подменённого объекта, — и PATH, который ставят тесты ниже (подставной и «пропавший» ffmpeg), до него не доходил
   const env = { ...process.env };
-  t.after(() => { process.env = env; });
+  t.after(() => {
+    for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
+    Object.assign(process.env, env);
+  });
   const fresh = () => { delete require.cache[require.resolve('./src/utils/secrets.js')]; return require('./src/utils/secrets.js'); };
   // Потом — прежний модуль: остальные модули держат его, и ключи из «Настроек» тесты кладут в него же
   const original = require.cache[require.resolve('./src/utils/secrets.js')];
@@ -6243,6 +6250,11 @@ test('галерея: общее событие, которое не откры�
   // Ветка без скобок идёт, только если условия до неё ложны
   assert.deepStrictEqual(pics(runList([c(121, [4, 4, 1]), c(122, [9, 9, 0, 0, 2]), ...jsl('if ($gameSwitches.value(4)) {', '$gameVariables.setValue(3, "pic_a");', '} else if ($gameVariables.value(9) == 2) $gameVariables.setValue(3, "pic_b");'), show(1, '$gameVariables.value(3)'), ...msg('…'), c(0)], [], ctx)), ['pic_b'], 'else if без скобок: условие ложно, else-if истинно');
 });
+// Аргументы ffmpeg: шумная картинка 400×300 (~415 КБ) — крупнее порога лёгкой копии в 256 КБ и всегда одна и та же. Цвета и концы
+// градиента задаём сами: без них gradients берёт случайные цвета и прозрачность при каждом запуске (seed их не держит), и PNG 320×240
+// выходил 255–301 КБ — около 1 % меньше порога, view() отвечал null раньше проверок. seed — шум: разные кадры анимации
+const noisyPng = (file, seed = 0) => ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'gradients=s=400x300:c0=0x2050a0:c1=0xd09040:x0=0:y0=0:x1=399:y1=299:nb_colors=2:d=1',
+  '-vf', `noise=alls=25:allf=t:all_seed=${seed}`, '-frames:v', '1', file];
 test('галерея: лёгкая копия для просмотра — анимация держит повтор и задержку последнего кадра, мало места — оригинал, forget стирает view/', async (t) => {
   const { GalleryService, apngInfo } = require('./src/services/gallery.js');
   const { spawnSync } = require('child_process');
@@ -6254,7 +6266,7 @@ test('галерея: лёгкая копия для просмотра — ан
   // Три шумных кадра покрупнее порога в 256 КБ; задержки разные, последняя — своя
   const work = path.join(root, 'work');
   await fsp.mkdir(work);
-  for (let i = 1; i <= 3; i++) spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `gradients=s=320x240:seed=${i}:d=1`, '-vf', 'noise=alls=25:allf=t', '-frames:v', '1', path.join(work, `f${i}.png`)]);
+  for (let i = 1; i <= 3; i++) spawnSync('ffmpeg', noisyPng(path.join(work, `f${i}.png`), i));
   await fsp.writeFile(path.join(work, 'l.txt'), 'file f1.png\nduration 0.1\nfile f2.png\nduration 0.1\nfile f3.png\nduration 0.5\nfile f3.png\n');
   spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-i', path.join(work, 'l.txt'), '-plays', '3', '-f', 'apng', path.join(pics, 'anim.png')]);
   await fsp.copyFile(path.join(work, 'f1.png'), path.join(pics, 'still.png'));
@@ -6263,6 +6275,8 @@ test('галерея: лёгкая копия для просмотра — ан
   svc.setDependencies({ gamesDir: root, mediaDir: path.join(root, '_media') });
   // Копию здесь ждём до конца (по умолчанию человек её не ждёт вовсе): так первый же ответ — копия. Как бывает без ожидания — ниже
   svc.viewWaitMs = 60 * 1000;
+  // Запас диска (5 ГБ) не в счёт: временная папка CI бывает в памяти, и свободного места в ней бывает меньше — копий не было бы вовсе. «Мало места» — ниже
+  svc.viewMinFree = 0;
   await svc.runBuild('G', { done: 0, total: 0 });
 
   const orig = await fsp.readFile(path.join(pics, 'anim.png'));
@@ -6330,11 +6344,15 @@ test('галерея: лёгкая копия — временный сбой ff
   t.after(() => fsp.rm(root, { recursive: true, force: true }));
   const pics = path.join(root, 'G', 'img', 'pictures');
   await fsp.mkdir(pics, { recursive: true });
-  for (const n of ['a', 'b']) spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'gradients=s=320x240:seed=3:d=1', '-vf', 'noise=alls=25:allf=t', '-frames:v', '1', path.join(pics, `${n}.png`)]);
+  for (const n of ['a', 'b']) spawnSync('ffmpeg', noisyPng(path.join(pics, `${n}.png`)));
+  // Меньше порога view() вернул бы null сразу, и шаг «ffmpeg не запустился» прошёл бы впустую
+  assert.ok(fs.statSync(path.join(pics, 'a.png')).size > 256 * 1024, 'картинка крупнее порога копии');
   await fsp.writeFile(path.join(pics, 'tiny.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
   const svc = new GalleryService();
   svc.setDependencies({ gamesDir: root, mediaDir: path.join(root, '_media') });
   svc.viewWaitMs = 60 * 1000;
+  // Запас диска (5 ГБ) не в счёт, как в тесте выше: иначе копия не выходит и после сбоя
+  svc.viewMinFree = 0;
   await svc.runBuild('G', { done: 0, total: 0 });
   const viewDir = path.join(root, '_media', 'G', 'view');
 
@@ -43161,11 +43179,49 @@ test('«Входящие»: «Заменить» на убранную игру 
   await assert.rejects(rig.svc.answerMatch(id, true));
   assert.strictEqual((await rig.svc.status(id)).state, 'match', 'архив ждёт дальше');
   assert.ok(rig.svc.matchTimers.has(id), 'срок не потерян: без ответа архив встанет отдельной игрой');
-  // Два ответа сразу: один проходит, второй — 409, итог не перепутан
+  // Два ответа сразу: один проходит, второй — 409, итог не перепутан. Замок берёт первый, а не тот, чьё чтение с
+  // диска вернулось раньше: иначе «Заменить» на убранную игру брало замок и падало, а «Отдельной» уже получало 409
   const [a, b] = await Promise.allSettled([rig.svc.answerMatch(id, false), rig.svc.answerMatch(id, true)]);
   assert.strictEqual([a, b].filter((x) => x.status === 'fulfilled').length, 1);
   assert.strictEqual([a, b].find((x) => x.status === 'rejected').reason.status, 409);
+  assert.strictEqual(a.status, 'fulfilled', 'отвечает первый');
   await rig.until(async () => (await rig.svc.status(id))?.state === 'done', 'добавлена');
+  assert.deepStrictEqual([rig.added.length, rig.refreshed.length], [1, 0], 'отдельной, а не заменой');
+  assert.ok(!rig.svc.matchTimers.has(id), 'таймер снят');
+
+  // Срок выходит, пока «Заменить» держит замок: таймер не теряет свой ответ с 409 — замена не прошла (игру убрали),
+  // и архив встаёт отдельной; а прошла — заменена, лишнего таймера и второй игры нет
+  const real = rig.svc.checkTarget;
+  const wait = rig.svc.matchWaitMs;
+  for (const removed of [true, false]) {
+    await fsp.mkdir(path.join(rig.gamesDir, 'Lantern_Witch'), { recursive: true });
+    const idN = await rig.svc.importFile(await put(`Lantern_Witch-1.${removed ? 0 : 1}.zip`), { ask: true });
+    assert.strictEqual((await rig.svc.status(idN)).state, 'match');
+    if (removed) await fsp.rm(path.join(rig.gamesDir, 'Lantern_Witch'), { recursive: true });
+    rig.added.length = 0;
+    rig.refreshed.length = 0;
+    // Проверка игры внутри ответа: срок — прямо сейчас (matchWaitMs = 1, holdMatch), и таймер срабатывает
+    // раньше, чем ответ идёт дальше: таймеры Node идут по сроку, 1 мс истекает прежде 30
+    rig.svc.checkTarget = async (...args) => {
+      rig.svc.checkTarget = real;
+      rig.svc.matchWaitMs = 1;
+      rig.svc.holdMatch(idN);
+      await new Promise((r) => setTimeout(r, 30));
+      return real.apply(rig.svc, args);
+    };
+    const answer = rig.svc.answerMatch(idN, true);
+    try {
+      if (removed) await assert.rejects(answer, (e) => e.status === 404, 'замена не прошла');
+      else await answer;
+      await rig.until(async () => (await rig.svc.status(idN))?.state === 'done', removed ? 'по сроку — отдельной' : 'заменена');
+      assert.deepStrictEqual([rig.added.length, rig.refreshed.length], removed ? [1, 0] : [0, 1], removed ? 'отдельной' : 'заменой');
+      assert.ok(!rig.svc.matchTimers.has(idN), 'лишнего таймера нет');
+    } finally {
+      // Упавшая проверка не оставляет подмену и срок в 1 мс следующему проходу
+      rig.svc.checkTarget = real;
+      rig.svc.matchWaitMs = wait;
+    }
+  }
 });
 test('свой список запретов владельца: запись как тег, формат строк и запятых, теги по границе «_», латиница — целым словом, CJK — подстрокой', (t) => {
   const bans = require('./src/utils/blockedTags.js');
