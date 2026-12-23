@@ -14,7 +14,7 @@
 [![Release](https://img.shields.io/github/v/release/Raven632/Mimikin?style=flat-square&color=c9a84c)](https://github.com/Raven632/Mimikin/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/Raven632/Mimikin/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/Raven632/Mimikin/actions)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-c9a84c?style=flat-square)](LICENSE)
-![Tests](https://img.shields.io/badge/tests-2088_server%2C_1129_UI%2C_415_unit%2C_19_OCR-3fb950?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-2089_server%2C_1129_UI%2C_415_unit%2C_19_OCR-3fb950?style=flat-square)
 [![docker compose up](https://img.shields.io/badge/docker_compose-up-2496ED?style=flat-square&logo=docker&logoColor=white)](#быстрый-старт)
 [![Demo](https://img.shields.io/badge/demo-in_the_browser-c9a84c?style=flat-square)](https://raven632.github.io/Mimikin/demo/?lang=ru)
 
@@ -326,7 +326,7 @@ API перезапускается сам, когда меняется `api/src`
 <summary><b>Тесты</b></summary>
 
 ```bash
-(cd api && npm ci && npm test)                          # 2088 серверных и HTTP-тестов; нужен ffmpeg, для http.test.js — Redis, для тестов копий — 7-Zip
+(cd api && npm ci && npm test)                          # 2089 серверных и HTTP-тестов; нужен ffmpeg, для http.test.js — Redis, для тестов копий — 7-Zip
 (cd frontend && npm ci && npm run lint && npm test)     # ESLint и 415 юнит-тестов интерфейса
 tests/e2e/run.sh                                        # 1129 тестов Playwright в Docker, без сети, ширина десктопа и телефона
 (cd ocr && python -m unittest test_pipeline)            # 19 тестов OCR; нужны numpy, pillow, opencv-python-headless
@@ -614,7 +614,7 @@ SQLite в режиме WAL. Оповещения в Telegram: всё, кроме
 
 ## Состояние
 
-8.0 — текущий релиз. Mimikin делает один человек, и я сам запускаю его на домашнем сервере.
+8.0.1 — текущий релиз. Mimikin делает один человек, и я сам запускаю его на домашнем сервере.
 
 Известные ограничения:
 

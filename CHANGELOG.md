@@ -2,6 +2,38 @@
 
 All notable changes to this project are documented here.
 
+## [8.0.1] — 2026-12-23
+
+A security update. **Everyone should update; do it today if people outside your home network can open your library.**
+In 8.0.0 and every earlier version, one request could stop the server, without signing in. These holes stop the server;
+they do not open games, saves or passwords. Nothing to set up: `git pull && docker compose up -d --build`. The database
+does not change and galleries are not rebuilt. On 7.x or older a plain `git pull` does not work, because the repository
+started a new history with 8.0: the one-time commands are in the release notes of v8.0.0 on GitHub.
+
+### Security
+
+- **One request without signing in could stop the server.** A compressed request with a few extra bytes after it ended
+  the server process, on the library's port and on the games port (GHSA-27r3-jxmh-p828, body-parser 1.20.9). Docker
+  starts it again, but whatever it was doing breaks off, and the request can be repeated.
+- **A connection cut off at the right moment could stop it too.** Also without signing in: a WebSocket request to any
+  address other than live sync, dropped at once (GHSA-v775-f652-7rv6, engine.io 6.6.13).
+- **A signed-in person can no longer fill the server's memory through live sync**, or stop it that way:
+  GHSA-c8pq-854x-25q2 in engine.io; GHSA-37g9-w4hg-h9qr, GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr,
+  GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525 in ws 8.23.4.
+- **The limit on sign-in attempts counts correctly** when an attempt ends after its 15-minute window
+  (GHSA-j3cq-92fq-qg5f, express-rate-limit 8.7.5).
+- **More known holes closed in packages**, although we found no way to reach them through Mimikin: express-rate-limit
+  (GHSA-cppf-2hm6-mrvm), qs 6.16.2 (GHSA-6pq8-jhm2-2vcw, GHSA-w4cr-vjpx-p82q), ip-address 10.7.4 (GHSA-rxp7-6hxx-x8q5),
+  semver 7.8.6 (GHSA-rfgr-cjwv-66j6), tar 7.5.24 (GHSA-ph3c-p786-j4rp) and nine in undici 6.29.2.
+- `npm audit` still reports tar in the server's packages: the rest is fixed only in tar 8, which sqlite3 does not
+  accept yet. Mimikin uses tar only while the image is built, never for the archives you upload. In `frontend` it
+  reports cross-spawn, minimatch and semver, which only the build and the linter use; the finished site has none.
+
+### Fixed
+
+- **Tabs of "What's next" on a phone** use the whole width under the title. In 8.0.0 they stopped short under
+  "See all" and scrolled sooner than they had to.
+
 ## [8.0.0] — 2026-12-18
 
 **Upgrading from 7.1:** the database is upgraded on the first start; games, saves, settings, keys, people and

@@ -14,7 +14,7 @@ English | [Русский](README.ru.md) | [Deutsch](README.de.md)
 [![Release](https://img.shields.io/github/v/release/Raven632/Mimikin?style=flat-square&color=c9a84c)](https://github.com/Raven632/Mimikin/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/Raven632/Mimikin/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/Raven632/Mimikin/actions)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-c9a84c?style=flat-square)](LICENSE)
-![Tests](https://img.shields.io/badge/tests-2088_server%2C_1129_UI%2C_415_unit%2C_19_OCR-3fb950?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-2089_server%2C_1129_UI%2C_415_unit%2C_19_OCR-3fb950?style=flat-square)
 [![docker compose up](https://img.shields.io/badge/docker_compose-up-2496ED?style=flat-square&logo=docker&logoColor=white)](#quick-start)
 [![Demo](https://img.shields.io/badge/demo-in_the_browser-c9a84c?style=flat-square)](https://raven632.github.io/Mimikin/demo/)
 
@@ -326,7 +326,7 @@ The API restarts on its own when `api/src` changes (`node --watch`). Vite serves
 <summary><b>Tests</b></summary>
 
 ```bash
-(cd api && npm ci && npm test)                          # 2088 server and HTTP tests; needs ffmpeg, Redis for http.test.js, 7-Zip for the backup tests
+(cd api && npm ci && npm test)                          # 2089 server and HTTP tests; needs ffmpeg, Redis for http.test.js, 7-Zip for the backup tests
 (cd frontend && npm ci && npm run lint && npm test)     # ESLint and 415 unit tests of the interface
 tests/e2e/run.sh                                        # 1129 Playwright tests in Docker, offline, desktop and phone widths
 (cd ocr && python -m unittest test_pipeline)            # 19 OCR tests; needs numpy, pillow, opencv-python-headless
@@ -614,7 +614,7 @@ SQLite in WAL mode. Telegram alerts: everything but problems arrives without sou
 
 ## Status
 
-8.0 is the current release. Mimikin is a one-person project, and I run it on my own home server.
+8.0.1 is the current release. Mimikin is a one-person project, and I run it on my own home server.
 
 Known limits:
 

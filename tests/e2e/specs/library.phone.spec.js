@@ -63,6 +63,9 @@ test.describe('телефон', () => {
     const tabs = await shelf.locator('.shelf-tabs').boundingBox();
     expect(tabs.y).toBeGreaterThanOrEqual(title.y + title.height);
     expect(tabs.width).toBeGreaterThan(250);
+    // Именно во всю шапку: в 8.0.0 строке вкладок не хватало места под «Все», и с длинными подписями она раньше уходила в прокрутку
+    const head = await shelf.locator('.shelf-head').boundingBox();
+    expect(Math.abs(tabs.width - head.width)).toBeLessThanOrEqual(1);
     await expect(shelf.locator('.shelf-tab.active .shelf-tab-label')).toBeVisible();
     expect(await shelf.locator('.shelf-tabs').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     const [tabsNow, cover] = await Promise.all([shelf.locator('.shelf-tabs').boundingBox(), shelf.locator('.shelf-cover').first().boundingBox()]);
