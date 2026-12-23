@@ -1249,6 +1249,33 @@ test('обновление: вкладка игры, открытая до не�
     assert.strictEqual((await save(live, 'ended')).status, 403);
     assert.deepStrictEqual(saved.map((x) => x[2]), ['old tab', 'new tab', 'after window']);
 });
+test('тело: сжатый запрос с лишними байтами после него не роняет процесс (body-parser GHSA-27r3-jxmh-p828)', async () => {
+    // Один целый gzip-кадр, затем лишние байты отдельным куском. До 1.20.9 body-parser отвечал на запрос, а запоздавший
+    // кусок доходил до уже закрытого декодера без обработчика ошибки: uncaughtException — и процесса нет. Вход не нужен:
+    // тело разбирается до маршрутов. Запускатель тестов сам ловит такие ошибки, и процесс в тесте выживает даже со старой
+    // версией, — поэтому считаем их своим обработчиком, а не только спрашиваем, отвечает ли сервер
+    const zlib = require('zlib');
+    const net = require('net');
+    const frame = zlib.gzipSync(Buffer.from('{"username":"x","password":"y"}'));
+    const head = Buffer.concat([frame, Buffer.from([0x00])]);  // кадр + 1 байт: ответ успеет уйти
+    const tail = Buffer.alloc(32, 0xff);                       // мусор позже — он и ронял процесс
+    const crashes = [];
+    const onCrash = (e) => crashes.push(e.message);
+    process.on('uncaughtException', onCrash);
+    await new Promise((resolve, reject) => {
+        const s = net.connect(port, '127.0.0.1');
+        s.on('error', reject);
+        s.on('connect', () => {
+            s.write(`POST /api/login HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nContent-Length: ${head.length + tail.length}\r\n\r\n`);
+            s.write(head);
+            setTimeout(() => s.write(tail), 150);
+        });
+        s.on('data', () => {});
+        setTimeout(() => { s.destroy(); resolve(); }, 450);
+    }).finally(() => process.off('uncaughtException', onCrash));
+    assert.deepStrictEqual(crashes, [], 'необработанной ошибки нет: без запускателя тестов она остановила бы сервер');
+    assert.strictEqual((await call('GET', '/api/setup/status')).status, 200, 'сервер пережил сжатый запрос с хвостом');
+});
 test('сокет: вход кладёт соединение в комнаты входа, человека и owner; выход рвёт только свои вкладки', async (t) => {
     const WebSocket = require('ws');
     const sockets = ioServer.listen(0, '127.0.0.1');

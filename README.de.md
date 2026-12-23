@@ -14,7 +14,7 @@ Eine selbst gehostete Bibliothek für RPG-Maker-Spiele: MV und MZ, seit 8.0 auch
 [![Release](https://img.shields.io/github/v/release/Raven632/Mimikin?style=flat-square&color=c9a84c)](https://github.com/Raven632/Mimikin/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/Raven632/Mimikin/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/Raven632/Mimikin/actions)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-c9a84c?style=flat-square)](LICENSE)
-![Tests](https://img.shields.io/badge/tests-2088_server%2C_1129_UI%2C_415_unit%2C_19_OCR-3fb950?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-2089_server%2C_1129_UI%2C_415_unit%2C_19_OCR-3fb950?style=flat-square)
 [![docker compose up](https://img.shields.io/badge/docker_compose-up-2496ED?style=flat-square&logo=docker&logoColor=white)](#schnellstart)
 [![Demo](https://img.shields.io/badge/demo-in_the_browser-c9a84c?style=flat-square)](https://raven632.github.io/Mimikin/demo/?lang=de)
 
@@ -326,7 +326,7 @@ Die API startet von selbst neu, wenn sich `api/src` ändert (`node --watch`). Vi
 <summary><b>Tests</b></summary>
 
 ```bash
-(cd api && npm ci && npm test)                          # 2088 Server- und HTTP-Tests; braucht ffmpeg, für http.test.js Redis, für die Sicherungstests 7-Zip
+(cd api && npm ci && npm test)                          # 2089 Server- und HTTP-Tests; braucht ffmpeg, für http.test.js Redis, für die Sicherungstests 7-Zip
 (cd frontend && npm ci && npm run lint && npm test)     # ESLint und 415 Unit-Tests der Oberfläche
 tests/e2e/run.sh                                        # 1129 Playwright-Tests in Docker, offline, Desktop- und Handybreite
 (cd ocr && python -m unittest test_pipeline)            # 19 OCR-Tests; brauchen numpy, pillow, opencv-python-headless
@@ -614,7 +614,7 @@ SQLite im WAL-Modus. Telegram-Meldungen: alles außer Problemen kommt ohne Ton, 
 
 ## Stand
 
-8.0 ist der aktuelle Release. Mimikin ist ein Ein-Personen-Projekt, und ich betreibe es auf meinem eigenen Heimserver.
+8.0.1 ist der aktuelle Release. Mimikin ist ein Ein-Personen-Projekt, und ich betreibe es auf meinem eigenen Heimserver.
 
 Bekannte Grenzen:
 

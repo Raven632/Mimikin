@@ -1027,6 +1027,8 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
 .shelf-head[data-layout="compact"] .shelf-title { grid-row: 1; grid-column: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shelf-head[data-layout="stacked"] .shelf-tools,
 .shelf-head[data-layout="compact"] .shelf-tools { grid-row: 1; grid-column: 2; }
+.shelf-head[data-layout="stacked"] .shelf-tabs,
+.shelf-head[data-layout="compact"] .shelf-tabs { grid-row: 2; grid-column: 1 / -1; }
 .shelf-head[data-layout] .shelf-tabs[data-fade~="right"] {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
