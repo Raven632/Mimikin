@@ -99,11 +99,11 @@ export function pictureWord(lang, q) {
   const at = (PICTURE_NAMES[lang] || []).findIndex((n) => n.toLowerCase() === w);
   return at >= 0 ? PICTURE_WORDS[at] : null;
 }
-// Строки поиска (подсказка в поле): примеры — слова, на которые у демо есть ответ
+// Подсказка в поле поиска картинок: примеры — слова, на которые у демо есть ответ
 const PLACEHOLDERS = {
-  ru: { pictures: 'Что нарисовано: замок, море, снег…', lines: 'Найти по словам из реплик: lantern, soup, whale…' },
-  en: { pictures: 'What is drawn: castle, sea, snow…', lines: 'Find by words from lines: lantern, soup, whale…' },
-  de: { pictures: 'Was zu sehen ist: Burg, Meer, Schnee…', lines: 'Über Wörter aus dem Dialog finden: lantern, soup, whale…' },
+  ru: 'Что нарисовано: замок, море, снег…',
+  en: 'What is drawn: castle, sea, snow…',
+  de: 'Was zu sehen ist: Burg, Meer, Schnee…',
 };
 const HINTS = {
   ru: {
@@ -143,9 +143,7 @@ export function extendLocale(lang, t) {
     find_offline_empty: d.find_offline_empty,
     // Эти два текста приложение показывает, когда запрос не удался: в демо так отвечает слово, которого нет в записи
     lines_failed: wordsHint(lang, 'lines'),
-    lines_placeholder: PLACEHOLDERS[lang]?.lines || PLACEHOLDERS.en.lines,
-    pics_placeholder: PLACEHOLDERS[lang]?.pictures || PLACEHOLDERS.en.pictures,
-    pics_hint: wordsHint(lang, 'pictures'),
+    pics_placeholder: PLACEHOLDERS[lang] || PLACEHOLDERS.en,
     pics_image_bad: noteText(lang, 'similar'),
     err_reason: { ...t.err_reason, 'demo-off': ({ what } = {}) => noteText(lang, what) },
     // Чтение этих частей в демо отвечает заметкой (handlers/serverOnly.js), и окно показало бы свою ошибку чтения. Здесь такая

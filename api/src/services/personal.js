@@ -116,6 +116,8 @@ async function carry(fromId, toId, { progress = false, db = dbService.get() } = 
     // Избранные картинки людей переезжают вслед за игрой: у владельца то же делает UPDATE gallery_favorites при слиянии. Без этого
     // JOIN games в GET /favorites прячет их, как только прежняя игра ушла в корзину
     await db.run('UPDATE OR IGNORE user_gallery_favorites SET game_id = ? WHERE game_id = ?', [toId, fromId]);
+    // Выбранный вид героини (services/lookPick.js) — тоже, и у владельца: своя запись у оставшейся игры главнее
+    await db.run('UPDATE OR IGNORE gallery_looks SET game_id = ? WHERE game_id = ?', [toId, fromId]);
     // Кому была открыта прежняя игра — открывается и эта: иначе человек, которому дали только копию, ушедшую в корзину, потерял
     // бы игру. Строка прежней остаётся: вернут копию из корзины — доступ при ней. У тех, кому открыта только эта, ничего не меняется
     await db.run('INSERT OR IGNORE INTO user_game_access (user_id, game_id, at) SELECT user_id, ?, ? FROM user_game_access WHERE game_id = ?', [toId, Date.now(), fromId]);

@@ -92,7 +92,7 @@ function Question({ q, t, onPlay, showNums, picks }) {
   return (
     <li className={`br-q${isDone(q) ? ' done' : ''}${showNow ? ' has-now' : ''}`}>
       <div className="br-qc">
-        <div className="br-qt">«{q.label || '…'}»</div>
+        <div className="br-qt">{t.quote(q.label || '…')}</div>
         {q.asked > 0 && <div className="br-qm">{t.choices_asked(q.asked)}</div>}
         {onPlay && (
           <button type="button" className="path-play br-play" disabled={!can} onClick={() => onPlay({ mark: q.point })}>

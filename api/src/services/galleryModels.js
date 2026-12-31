@@ -29,7 +29,7 @@ const memory = () => {
 const tooSmall = (bytes = memory()) => savedOption('picture_analysis') === undefined && option('picture_analysis') && bytes < MIN_MEMORY;
 // Идёт ли разбор: переключатель в «Настройках», не трогали — PICTURE_PASS (образ и docker-compose.yml)
 const analysisOn = (bytes = memory()) => savedOption('picture_analysis') ?? (option('picture_analysis') && !tooSmall(bytes));
-// Человек выключил сам. Просто PICTURE_PASS=0 (dev) галерею не меняет: она так и сверяет кадры уже скачанной моделью
+// Человек выключил сам. Просто PICTURE_PASS=0 галерею не меняет: она так и сверяет кадры уже скачанной моделью
 const turnedOff = () => savedOption('picture_analysis') === false;
 
 // Разметчику — одно ядро: так кадр стоит меньше всего работы процессора. Два — только если человек выбрал «Быстро», и не на
@@ -40,29 +40,46 @@ const tagThreads = (cores = os.availableParallelism(), speed = option('picture_s
 // на кадр уходит на 5 % больше. Байты на выходе те же (сверено побитно); ставится перед -i
 const FFMPEG_ONE = ['-threads', '1', '-filter_threads', '1', '-filter_complex_threads', '1'];
 
+const known = new Map();       // файл модели → размер: сколько всего нужно скачать (строка в «Настройках»)
+const active = new Map();      // файл модели → { done, total } байт, пока качается
+
+// Ждать работу job не дольше ms: её ответ, а вышел срок — ответ late(). Саму работу не обрываем (зависшее чтение диска оборвать нечем), её
+// больше не ждут. Пока качается модель, срок стоит: первое скачивание идёт внутри хода кадра, и это сотни мегабайт, а не зависание
+function within(job, ms, late) {
+    return new Promise((resolve, reject) => {
+        let left = 20;
+        const timer = setInterval(() => {
+            if (active.size || --left > 0) return;
+            clearInterval(timer);
+            resolve(late());
+        }, ms / 20);
+        timer.unref();
+        job.then(resolve, reject).finally(() => clearInterval(timer));
+    });
+}
+
 // Очередь на один кадр: кто раньше встал, тот раньше считает, поэтому векторы и теги в тихом режиме идут через кадр.
-// Упавший кадр место тоже отдаёт: иначе разбор встал бы навсегда
+// Упавший кадр место тоже отдаёт: иначе разбор встал бы навсегда. И зависший — через TURN_MAX_MS: у ffmpeg и моделей свои сроки короче
+const TURN_MAX_MS = 10 * 60 * 1000;
 class FrameTurns {
     constructor() {
         this.busy = false;
         this.waiting = [];
+        this.maxMs = TURN_MAX_MS;
     }
 
     async run(fn) {
         if (this.busy) await new Promise((resolve) => this.waiting.push(resolve));
         this.busy = true;
-        try {
-            return await fn();
-        } finally {
-            const next = this.waiting.shift();
-            if (next) next();
-            else this.busy = false;
-        }
+        const job = (async () => fn())();
+        await within(job, this.maxMs, () => console.warn(`[Галерея] кадр разбора занял очередь дольше ${Math.round(this.maxMs / 60000)} мин — пускаю следующий`)).catch(() => {});
+        const next = this.waiting.shift();
+        if (next) next();
+        else this.busy = false;
+        return job;
     }
 }
 
-const known = new Map();       // файл модели → размер: сколько всего нужно скачать (строка в «Настройках»)
-const active = new Map();      // файл модели → { done, total } байт, пока качается
 const checked = new Set();     // файлы, чью сумму уже сверили: сессия открывается заново после простоя, а 378 МБ считать долго
 let stop = new AbortController();
 let failed = 0;
@@ -206,6 +223,6 @@ class ModelHolder {
 }
 
 module.exports = {
-    ModelHolder, FrameTurns, registerModels, downloadModel, modelFile, modelsOnDisk, progressOf, modelFailed, modelsFailed, stopDownloads, clearFailure,
+    ModelHolder, FrameTurns, within, registerModels, downloadModel, modelFile, modelsOnDisk, progressOf, modelFailed, modelsFailed, stopDownloads, clearFailure,
     analysisOn, turnedOff, tooSmall, tagThreads, FFMPEG_ONE, setSessionDefaults,
 };

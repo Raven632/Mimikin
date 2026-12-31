@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures.js';
-import { mockScene, openScene } from '../scene.js';
+import { mockScene, openScene, sceneRow } from '../scene.js';
 
 // Крупная картинка в плеере сцены на компьютере: «+», «−» и «0», Ctrl + колесо (щипок тачпада), увеличенную тащат мышью —
 // нажатие после сдвига не листает; «Заполнить» нет — на широком экране кадр полей сверху и снизу не оставляет; F — во весь
@@ -18,7 +18,8 @@ test.describe('плеер сцены: крупная картинка на ко�
     const text = page.locator('.scene-text');
     await expect(text).toHaveText('Line 1');
     await page.waitForFunction(() => document.querySelector('.scene-pic')?.naturalWidth === 816);
-    await expect(page.locator('.scene-bar .gallery-play[aria-label="Заполнить"]')).toHaveCount(0);
+    await expect(await sceneRow(page, 'Заполнить')).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await page.keyboard.press('+');
     expect((await scale(page)).a).toBeCloseTo(1.25, 3);
     await page.keyboard.press('+');
@@ -65,7 +66,7 @@ test.describe('плеер сцены: крупная картинка на ко�
     for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, -100); await page.waitForTimeout(250); }
     // Ctrl ещё держат после колеса — пропуск так и не встаёт
     await page.waitForTimeout(600);
-    await expect(skipBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(skipBtn).toHaveCount(0);
     await page.keyboard.up('Control');
     expect((await scale(page)).a).toBeGreaterThan(1.5);
     await expect(text).toHaveText('Line 1');
@@ -75,7 +76,7 @@ test.describe('плеер сцены: крупная картинка на ко�
     await expect(skipBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(text).not.toHaveText('Line 1');
     await page.keyboard.up('Control');
-    await expect(skipBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(skipBtn).toHaveCount(0);
   });
 
   test('F — во весь экран: панель гаснет через 3 с, мышь её возвращает; F ещё раз — обычный экран', async ({ page }) => {

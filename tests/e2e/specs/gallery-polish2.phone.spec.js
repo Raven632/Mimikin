@@ -10,7 +10,7 @@ const scene = () => ({ files: ['pic0.png'], steps: [{ k: 'pic', i: 0 }] });
 test.describe('Галерея на телефоне: панель просмотра и плитки Поиска', () => {
   test('«Проиграть» и «Пауза» одной ширины, кнопки панели в одной строке и не сдвигаются от нажатия', async ({ page }) => {
     await mockGallery(page);
-    // Анимация из кадров: «Пауза» — в панели (у картинок «Проиграть кадры» — строкой «Ещё», владелец 12.12)
+    // Анимация из кадров: «Пауза» — в панели (у картинок «Проиграть кадры» — строкой «Ещё»)
     await page.route(/\/api\/gallery\/Starfall_Inn$/, (route) => route.fulfill({ json: {
       state: 'ready', v: 4, screen: { w: 816, h: 624 }, counts: { cg: 1 },
       albums: [{ key: 'img/pictures/loop', kind: 'cg', anim: true, fps: 4, w: 64, h: 48, files: ['p1.png', 'p2.png', 'p3.png'], cover: 'p1.png' }],

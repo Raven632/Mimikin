@@ -6,7 +6,7 @@ import de from '../../src/locales/de.js';
 import { SETTINGS_ALIAS, buildSettingsIndex, markRange, searchSettings, settingsOpening, tabName } from '../../src/settingsSearch.js';
 import { FRAME_PICKS } from '../../src/framePicks.js';
 
-// С 12.12.2026 разделов 13 в двух частях: «Моё» (5, их видит и человек) и «Сервер» (8). Шесть бывших разделов — части других
+// Разделов 13 в двух частях: «Моё» (5, их видит и человек) и «Сервер» (8). Шесть бывших разделов — части других
 const OWNER = new Set(['account', 'look', 'others', 'lock', 'shown', 'people', 'backup', 'sources', 'translate', 'llm', 'scan', 'downloads', 'jobs']);
 const PERSON = new Set(['account', 'look', 'others', 'lock', 'shown']);
 const name = (t) => (key) => tabName(t, key);
@@ -88,7 +88,7 @@ test('поиск настроек: подчёркивается первое н�
   assert.equal(markRange('Копии', 'ключ'), null);
 });
 
-// «Вкус ленты» живёт вместе с «По вкусу»: в этой версии строгого отбора кадров нет (framePicks.js), части в окне нет — и поиск к ней
+// «Вкус ленты» живёт вместе с «По вкусу»: строгий отбор кадров выключен (framePicks.js), части в окне нет — и поиск к ней
 // не ведёт. Включат отбор — этот тест напомнит вернуть проверку «запоминать» и «стереть журнал» ведут в «Вкус ленты»
 test('поиск настроек: «Вкуса ленты» нет — ни «запоминать», ни «стереть журнал», ни названия части; у человека и у владельца', () => {
   assert.equal(FRAME_PICKS, false);

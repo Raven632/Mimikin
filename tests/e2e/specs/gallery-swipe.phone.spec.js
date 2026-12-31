@@ -9,7 +9,7 @@ import { moreItem } from '../filmMock.js';
 const img = (page) => page.locator('.gallery-view > img:not(.gallery-layer)');
 const shift = (page) => img(page).evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41);
 
-// «Теги кадра» — переключатель в листе «Ещё» (владелец 12.12); лист закрываем затемнением — кадр под ним не листается
+// «Теги кадра» — переключатель в листе «Ещё»; лист закрываем затемнением — кадр под ним не листается
 async function tagsOn(page) {
   await moreItem(page, 'Теги кадра');
   await page.locator('.gallery-view .more-scrim').tap({ position: { x: 100, y: 80 } });

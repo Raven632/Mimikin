@@ -2,7 +2,7 @@ import { expect } from './fixtures.js';
 import { mockGallery } from './galleryMock.js';
 
 // Подмены для «Как кино» и «Дальше похожие»: три альбома по одному кадру (кино ходит по кадрам из /film, p2 — негодный), звук сцены у
-// альбома с сценарием, подставной Audio (пишет, что и когда играло), «Дальше похожие» из очереди ответов. В этой версии входов в них
+// альбома с сценарием, подставной Audio (пишет, что и когда играло), «Дальше похожие» из очереди ответов. Входов в них
 // нет (frontend/src/framePicks.js, frame-picks.spec); показ и меню «Ещё» отсюда берут и другие тесты
 export const FILM = { 'p1.png': [8, 8, 16, 16], 'p3.png': [] };
 
@@ -32,6 +32,8 @@ export async function mockFilm(page, { frames = FILM, drift = true, steps = null
       constructor(src) { super(); this.src = src; this.dataset = {}; this.paused = true; this.volume = 1; this.loop = false; this.playbackRate = 1; window.__audio.push(this); }
       play() { this.paused = false; return Promise.resolve(); }
       pause() { this.paused = true; }
+      load() {}
+      removeAttribute() {}
       getAttribute() { return this.src; }
     };
   });

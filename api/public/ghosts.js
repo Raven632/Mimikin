@@ -64,7 +64,6 @@
         try { console.warn('[Призраки]', e && e.message, e && e.stack ? String(e.stack).split('\n').slice(1, 3).join(' | ') : ''); } catch (x) { /* консоли нет */ }
         if (G.errors >= 3) shutdown(true);
     }
-    const guard = (fn) => function () { try { return fn.apply(this, arguments); } catch (e) { fail(e); } };
 
     function shutdown(broken) {
         G.on = false;
@@ -340,19 +339,36 @@
         return Game_Ghost;
     }
 
-    // Подпись над призраком; у занятого (бой, сцена, меню, «нет на месте») слева значок 16 px
+    // Подписи рисуются в точках игры, а картинка на телефоне вдвое меньше игры: 14 точек были 6–7 px экрана. Кегль — от того, во сколько
+    // раз картинка уменьшена: имя не мельче 11 px, фраза — 12 (игра 1280 точек на телефоне стоя — 36 и 40); на компьютере прежние 14 и 15. Масштаб меряем раз в полсекунды (nearUi):
+    // телефон повернули, открыли панель — имена рисуются заново (sync)
+    let fitK = 1;
+    function fitTick() {
+        const gr = typeof Graphics !== 'undefined' ? Graphics : {}, c = gr._canvas || document.querySelector('canvas');
+        const k = c ? c.getBoundingClientRect().width / (gr.width || c.width) : 0;
+        if (k > 0) fitK = k;
+    }
+    const nameSize = () => Math.round(Math.min(36, Math.max(14, 11 / fitK)));
+    const phraseSize = () => Math.round(Math.min(40, Math.max(15, 12 / fitK)));
+    // Подпись над призраком; у занятого (бой, сцена, меню, «нет на месте») слева значок. Всё вокруг букв растёт вместе с кеглем. Длинное
+    // имя — с многоточием: движок сжал бы его в рябую полоску (целиком оно есть в списке «Люди»)
     function labelBitmap(name, code) {
-        const size = 14, pad = 10, icon = ICON_GRID[code] ? 20 : 0;
+        const size = nameSize(), f = size / 14, pad = Math.round(10 * f), h = Math.round(24 * f);
+        const cell = Math.round(2 * f), icon = ICON_GRID[code] ? cell * 8 + 4 : 0;
         const probe = new Bitmap(8, 8);
         probe.fontSize = size;
-        const w = Math.min(200, Math.ceil(probe.measureTextWidth(name)) + pad * 2);
-        const bmp = new Bitmap(w + icon, size + 10);
+        const max = Math.min(440, 200 * f) - pad * 2;
+        const cut = [...name];
+        let text = name;
+        while (cut.length > 1 && probe.measureTextWidth(text) > max) { cut.pop(); text = cut.join('').trimEnd() + '…'; }
+        const w = Math.ceil(probe.measureTextWidth(text)) + pad * 2;
+        const bmp = new Bitmap(w + icon, h);
         bmp.fontSize = size;
         bmp.textColor = '#e8d28a';
         bmp.outlineColor = 'rgba(0, 0, 0, 0.85)';
-        bmp.outlineWidth = 4;
-        bmp.drawText(name, icon, 0, w, size + 10, 'center');
-        if (icon) paintIcon(bmp, code, 2, 4);
+        bmp.outlineWidth = 4 * f;
+        bmp.drawText(text, icon, 0, w, h, 'center');
+        if (icon) paintIcon(bmp, code, 2, Math.round((h - cell * 8) / 2), cell);
         return bmp;
     }
     // Подпись не бледнеет вместе с призраком. Ребёнок спрайта умножает свою прозрачность на родительскую, и у занятого призрака
@@ -384,7 +400,7 @@
         sprite.addChild(label);
         sprite.addChild(sil);
         ss._tilemap.addChild(sprite);
-        return { ghost, sprite, label, sil, name: peer.name, icon: iconCode(peer.a) };
+        return { ghost, sprite, label, sil, name: peer.name, icon: iconCode(peer.a), size: nameSize() };
     }
 
     function sync(ss) {
@@ -411,8 +427,9 @@
             // держал бы прежнюю запись, которой ходы больше не приходят, и призрак замер бы до смены карты
             g.ghost._peer = p;
             g.ghost.step(dt, now);
-            // Статус сменился — подпись рисуем заново (меняется редко); спрайт тот же, порядок детей не трогаем
-            if (g.icon !== iconCode(p.a)) { g.icon = iconCode(p.a); g.label.bitmap = labelBitmap(p.name || '?', g.icon); }
+            // Статус или кегль сменился — подпись рисуем заново (меняется редко); спрайт тот же, порядок детей не трогаем
+            const icon = iconCode(p.a), size = nameSize();
+            if (g.icon !== icon || g.size !== size) { g.icon = icon; g.size = size; g.label.bitmap = labelBitmap(p.name || '?', icon); }
             g.sil.visible = g.ghost._sheet === 'error';
             // Пока у спрайта нет картинки (лист ещё проверяется), patternHeight упал бы
             const h = g.sil.visible || !g.sprite.bitmap ? 48 : typeof g.sprite.patternHeight === 'function' ? g.sprite.patternHeight() : 48;
@@ -489,15 +506,15 @@
     }
     const clearPlates = () => { for (const who of [...plates.keys()]) removePlate(who); };
     function plateBitmap(text) {
-        const size = 15, pad = 8, h = 26;
+        const size = phraseSize(), f = size / 15, pad = Math.round(8 * f), h = Math.round(26 * f), b = Math.round(f);
         const probe = new Bitmap(8, 8);
         probe.fontSize = size;
-        const w = Math.min(260, Math.ceil(probe.measureTextWidth(text)) + pad * 2);
+        const w = Math.min(Math.round(260 * f), Math.ceil(probe.measureTextWidth(text)) + pad * 2);
         const bmp = new Bitmap(w, h);
-        // Рамка в 1 px четырьмя полосами: сплошная заливка под полупрозрачным фоном дала бы золотистый налёт
+        // Рамка четырьмя полосами: сплошная заливка под полупрозрачным фоном дала бы золотистый налёт
         const line = 'rgba(201, 168, 76, 0.6)';
         bmp.fillRect(0, 0, w, h, 'rgba(8, 7, 6, 0.86)');
-        bmp.fillRect(0, 0, w, 1, line); bmp.fillRect(0, h - 1, w, 1, line); bmp.fillRect(0, 0, 1, h, line); bmp.fillRect(w - 1, 0, 1, h, line);
+        bmp.fillRect(0, 0, w, b, line); bmp.fillRect(0, h - b, w, b, line); bmp.fillRect(0, 0, b, h, line); bmp.fillRect(w - b, 0, b, h, line);
         bmp.fontSize = size;
         bmp.textColor = '#f0e6cc';
         bmp.outlineColor = 'rgba(0, 0, 0, 0)';
@@ -583,13 +600,13 @@
         5: ['....####', '......#.', '.....#..', '....####', '###.....', '..#.....', '.#......', '###.....'],
     };
     const ICON_GOLD = '#c9a84c', ICON_LIGHT = '#f0d080';
-    // На подпись над призраком: клетка 2 px и тень в 1 px, чтобы читалось на любой карте
-    function paintIcon(bmp, code, x0, y0) {
+    // На подпись над призраком: клетка — 2 px при кегле 14 (cell), тень вполовину клетки, чтобы читалось на любой карте
+    function paintIcon(bmp, code, x0, y0, cell) {
         const grid = ICON_GRID[code];
-        for (const [dx, dy, col] of [[1, 1, 'rgba(0, 0, 0, 0.7)'], [0, 0, null]]) {
+        for (const [d, col] of [[Math.round(cell / 2), 'rgba(0, 0, 0, 0.7)'], [0, null]]) {
             grid.forEach((row, y) => [...row].forEach((c, x) => {
                 if (c !== '#' && c !== 'o') return;
-                bmp.fillRect(x0 + x * 2 + dx, y0 + y * 2 + dy, 2, 2, col || (c === 'o' ? ICON_LIGHT : ICON_GOLD));
+                bmp.fillRect(x0 + x * cell + d, y0 + y * cell + d, cell, cell, col || (c === 'o' ? ICON_LIGHT : ICON_GOLD));
             }));
         }
     }
@@ -648,12 +665,12 @@
     const JOIN_KEEP_MS = 60e3, JOIN_SHOW_MS = 4000;
     let joinHold = 0;
     // Тихая плашка «Аня тоже в этой игре» — один раз на человека за открытие игры. Не во время сцены, меню, боя и скрытия (H): картинка
-    // важнее; пока открыта панель «Рядом» — список уже на экране; открытое меню ⚙ (особенно на телефоне) плашка не закрывает —
-    // ждёт в очереди (она живёт минуту) и выходит, когда меню закрыли
+    // важнее; пока открыта панель «Рядом» — список уже на экране; открытое меню ⚙ (особенно на телефоне) плашка не закрывает и рядом
+    // с передачей предмета не толкается — ждёт в очереди (она живёт минуту) и выходит, когда меню закрыли, а на просьбу ответили
     function joinTick() {
         const now = performance.now();
         G.joinQ = G.joinQ.filter((e) => now - e.at < JOIN_KEEP_MS && G.roster.some((r) => r.k === e.k));
-        if (!G.joinQ.length || now < joinHold || !onMap() || sceneBusy() || near.open || document.querySelector('#_sys_panel._open')) return;
+        if (!G.joinQ.length || now < joinHold || !onMap() || sceneBusy() || near.open || tradeBusy() || document.querySelector('#_sys_panel._open')) return;
         if (window.__rpgPanic && window.__rpgPanic.isOn()) return;
         if (typeof window.__rpgNote !== 'function') return;
         // Больше двух имён в одну строку не лезут — остальные следующей плашкой
@@ -664,11 +681,12 @@
 
     // ---- Панель «Рядом» ----
     // Одна запись вместо двух строк меню ⚙ («Эмоция», «Передать»): на компьютере строка «Рядом» в ⚙, на телефоне — круглая кнопка рядом
-    // с ⚙. Панель — вкладки из реестра nearTab({ id, label, order, avail, render(box, fresh) }): fresh = true — box пуст, строим;
+    // с ⚙. Панель — вкладки из реестра nearTab({ id, label, order, side, avail, render(box, fresh) }): fresh = true — box пуст, строим;
     // иначе (раз в полсекунды и при новом списке людей) только обновляем, не сбрасывая то, что человек делает. Новые вкладки
-    // добавляют вызовом nearTab, панель не переписывается
+    // добавляют вызовом nearTab, панель не переписывается. side — вкладку читают, а не нажимают один раз: на телефоне лёжа она встаёт
+    // полосой справа, и картинка с репликой видны целиком; шары и фразы — низкой полосой поверх игры, чтобы картинка не прыгала
     const TXT = () => window.__rpgGhostsText || { emote: 'Emote', emote_names: [] };
-    const near = { el: null, tabs: null, body: null, open: false, tab: '', last: '', sig: '' };
+    const near = { el: null, tabs: null, slot: null, body: null, open: false, tab: '', last: '', sig: '', at: '', moved: -1e9 };
     const nearTabs = [];
     let btn = null, emoRow = null, rowReady = false;
     const coarse = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
@@ -685,15 +703,19 @@
         st.textContent = `
             #_near { position: fixed; top: calc(max(12px, env(safe-area-inset-top)) + 52px); right: max(12px, env(safe-area-inset-right)); z-index: 2147483621; display: none; flex-direction: column; width: 360px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 120px); box-sizing: border-box; border-radius: var(--mk-radius-lg, 12px); background: var(--mk-bg-raise, #1c1a17); border: 1px solid var(--mk-line-window, rgba(232,210,160,0.14)); box-shadow: 0 12px 32px rgba(0,0,0,0.55); touch-action: manipulation; font: 400 14px/1.4 var(--mk-font, system-ui, sans-serif); color: var(--mk-text, #e8dfc8); }
             #_near._open { display: flex; }
-            #_near ._n_tabs { flex: none; display: flex; border-bottom: 1px solid var(--mk-hair, rgba(232,210,160,0.10)); }
-            #_near ._n_tab { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 6px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--mk-text-dim, #b6aa8f); font: 500 14px/1 var(--mk-font, system-ui, sans-serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+            /* Шапка: вкладки и крестик в одну строку; в полосе справа — заголовок с крестиком, вкладки под ними */
+            #_near ._n_head { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid var(--mk-hair, rgba(232,210,160,0.10)); }
+            #_near ._n_title { display: none; color: var(--mk-gold-light, #e0bf66); font: 600 22px/1.1 var(--mk-font, system-ui, sans-serif); }
+            #_near ._mk_x { margin: 0 12px 0 4px; }
+            #_near ._n_tabs { display: flex; min-width: 0; }
+            #_near ._n_tab { flex: 1 1 auto; min-width: 0; min-height: 50px; padding: 0 4px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--mk-text-dim, #b6aa8f); font: 500 14px/1 var(--mk-font, system-ui, sans-serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
             #_near ._n_tab[aria-selected="true"] { color: var(--mk-gold-light, #e0bf66); border-bottom-color: var(--mk-gold, #c9a84c); }
-            #_near ._n_tab:focus-visible, #_near ._n_ph:focus-visible, #_near ._n_row button:focus-visible, #_near ._n_go:focus-visible { outline: 2px solid var(--mk-gold, #c9a84c); outline-offset: -2px; }
+            #_near ._mk_x:focus-visible, #_near ._n_tab:focus-visible, #_near ._n_ph:focus-visible, #_near ._n_row button:focus-visible, #_near ._n_go:focus-visible { outline: 2px solid var(--mk-gold, #c9a84c); outline-offset: -2px; }
             @media (hover: hover) { #_near ._n_tab:hover { color: var(--mk-gold-light, #e0bf66); } }
             /* Нажатие на телефоне (наведения там нет) — тот же отклик, что у меню ⚙ и во всей библиотеке: золотая заливка и рамка */
             #_near ._n_tab:active { color: var(--mk-gold-light, #e0bf66); background: var(--mk-gold-fill, rgba(201,168,76,0.08)); }
-            #_near ._n_bar button:not(._main):active, #_near ._n_chip:active, #_near ._n_nrow ._t_btn:not(._main):active { border-color: var(--mk-gold-line-strong, rgba(201,168,76,0.6)); background: var(--mk-gold-fill, rgba(201,168,76,0.08)); }
-            #_near ._n_bar button._main:active { background: var(--mk-gold-light, #e0bf66); border-color: var(--mk-gold-light, #e0bf66); }
+            #_near ._n_bar button:active, #_near ._n_chip:active, #_near ._n_nrow ._t_btn:not(._main):active { border-color: var(--mk-gold-line-strong, rgba(201,168,76,0.6)); background: var(--mk-gold-fill, rgba(201,168,76,0.08)); }
+            #_near ._n_bar button._stop:active { border-color: var(--mk-danger, #dc7a5c); background: rgba(220,122,92,0.12); }
             #_near ._n_row button:active, #_near ._n_toggle:active { background: var(--mk-gold-fill, rgba(201,168,76,0.08)); }
             #_near ._n_blk:active { color: var(--mk-gold-light, #e0bf66); }
             #_near_btn:active { border-color: var(--mk-gold-line-strong, rgba(201,168,76,0.6)); color: var(--mk-gold-light, #e0bf66); }
@@ -719,31 +741,49 @@
             #_near ._n_row:last-child { border-bottom: 0; }
             #_near ._n_ic { grid-row: 1 / span 2; display: flex; align-items: center; }
             #_near ._n_name { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            #_near ._n_where { grid-column: 2; color: var(--mk-text-dim, #b6aa8f); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            #_near ._n_where { grid-column: 2; color: var(--mk-text-dim, #b6aa8f); font-size: 13px; overflow-wrap: anywhere; }
             #_near ._n_where._err { color: #e0a090; }
-            #_near ._n_blk { grid-column: 3; grid-row: 1 / span 2; min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--mk-text-dim, #b6aa8f); font: 400 13px/1 var(--mk-font, system-ui, sans-serif); text-decoration: underline; text-decoration-color: rgba(201,168,76,0.4); text-underline-offset: 3px; cursor: pointer; }
+            #_near ._n_blk { grid-column: 3; grid-row: 1 / span 2; width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--mk-text-dim, #b6aa8f); cursor: pointer; }
+            #_near ._n_blk svg { width: 20px; height: 20px; fill: currentColor; }
+            @media (hover: hover) { #_near ._n_blk:hover { color: var(--mk-gold-light, #e0bf66); } }
+            #_near ._n_give { grid-column: 3; grid-row: 1; width: auto; margin: 4px 0; }
             #_near ._n_ask { grid-column: 2 / span 2; margin: 0; padding: 4px 0 6px; }
             #_near ._n_bar { grid-column: 2 / span 2; display: flex; gap: 8px; padding-bottom: 4px; }
             #_near ._n_bar button { flex: 1; min-height: 44px; border-radius: var(--mk-radius-sm, 6px); border: 1px solid var(--mk-gold-line, rgba(201,168,76,0.3)); background: none; color: inherit; font: 500 14px/1 var(--mk-font, system-ui, sans-serif); cursor: pointer; }
-            /* Главная — залита золотом, вторая — в золотой рамке: так и в «Моменте» и «Перемотке» */
-            #_near ._n_bar button._main { border-color: var(--mk-gold, #c9a84c); background: var(--mk-gold, #c9a84c); color: var(--mk-bg-deep, #080706); }
-            /* Телефон: шторка снизу на всю ширину, полоска сверху — как у шторок библиотеки */
-            #_near._sheet { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 50dvh; padding-top: 14px; border-radius: 12px 12px 0 0; border-width: 1px 0 0; }
-            #_near._sheet::before { content: ''; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--mk-text-faint, #958872); }
-            #_near ._n_grip { display: none; position: absolute; top: 0; left: 0; right: 0; height: 20px; z-index: 1; touch-action: none; cursor: grab; }
+            /* «Заблокировать» — цвет опасного действия, как «Закончить» в «Играть вместе»: золотом залито только то, к чему рука тянется не зря */
+            #_near ._n_bar button._stop { color: var(--mk-danger, #dc7a5c); border-color: rgba(220,122,92,0.45); }
+            /* Телефон: шторка снизу на всю ширину, золотая полоска сверху — как у всех шторок. Стоя — по самой высокой вкладке за это открытие
+               (--rpg-ph, место П): иначе ряд вкладок прыгал из-под пальца */
+            #_near._sheet { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; min-height: min(50dvh, var(--rpg-ph, 0px)); max-height: 50dvh; padding-top: 14px; border-radius: 12px 12px 0 0; border-width: 1px 0 0; background: var(--mk-bg-card, #171512); }
+            #_near._sheet::before { content: ''; position: absolute; top: 8px; left: 50%; width: 44px; height: 4px; margin-left: -22px; border-radius: 2px; background: var(--mk-gold-line-strong, rgba(201,168,76,0.6)); }
+            #_near ._n_grip { display: none; position: absolute; top: 0; left: 0; right: 0; height: 14px; z-index: 1; touch-action: none; cursor: grab; }
             #_near._sheet ._n_grip { display: block; }
-            #_near._sheet ._n_tabs { touch-action: none; }
-            #_near._sheet ._n_body { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
-            /* Телефон лёжа: низкая полоса не выше 45% экрана, игра остаётся видна; шары в одну строку, фразы в две, остальное — прокруткой внутри */
+            #_near._sheet ._n_head { touch-action: none; }
+            #_near._sheet ._mk_x { margin-right: max(12px, env(safe-area-inset-right)); }
+            #_near._sheet ._n_body { padding: 6px max(10px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+            /* Телефон лёжа: низкая полоса поверх игры — шары в одну строку, фразы в две */
             @media (max-height: 500px) and (orientation: landscape) {
                 #_near._sheet { max-height: 45dvh; padding-top: 0; }
                 #_near._sheet::before, #_near._sheet ._n_grip { display: none; }
-                #_near._sheet ._n_tab { min-height: 36px; }
-                #_near._sheet ._n_body { padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+                #_near._sheet ._mk_x { margin-left: 8px; }
+                #_near._sheet ._n_tab { min-height: 48px; }
+                #_near._sheet ._n_body { padding-top: 4px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
                 #_near._sheet #_emote_row { grid-template-columns: repeat(10, 44px); gap: 0 6px; }
                 #_near._sheet ._n_phr { grid-template-columns: repeat(5, 1fr); }
             }
-            #_near_btn { position: fixed; top: max(12px, env(safe-area-inset-top)); right: calc(max(12px, env(safe-area-inset-right)) + 104px); z-index: 2147483620; width: 44px; height: 44px; padding: 0; display: none; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--mk-line-pic, rgba(232,210,160,0.22)); background: rgba(8,7,6,0.7); color: var(--mk-text, #e8dfc8); opacity: 0.65; touch-action: manipulation; }
+            /* Лёжа, вкладка для чтения — полоса в месте П (rpg-fixes.js, ._rpg_place): та же ширина и та же шапка, что у «Кто есть кто» */
+            @media (orientation: landscape) {
+                #_near._sheet._side { top: 0; left: auto; width: calc(var(--rpg-pw, 320px) + env(safe-area-inset-right)); max-height: none; padding: 0 env(safe-area-inset-right) 0 0; border-radius: 0; border-width: 0 0 0 1px; box-shadow: none; }
+                #_near._side::before, #_near._side ._n_grip { display: none; }
+                #_near._side ._n_head { grid-template-rows: 64px auto; }
+                #_near._side ._n_title { display: block; padding-left: 20px; }
+                #_near._side ._mk_x { grid-area: 1 / 2; margin: 0 12px; }
+                #_near._side ._n_tabs { grid-area: 2 / 1 / auto / span 2; padding: 0 6px; }
+                #_near._side ._n_tab { min-height: 44px; padding: 0 3px; font-size: 13px; }
+                #_near._side ._n_body { padding: 8px 12px 12px; }
+            }
+            @media (max-height: 500px) and (orientation: landscape) { #_near._side ._n_head { grid-template-rows: 52px auto; } #_near._side ._n_title { padding-left: 16px; } }
+            #_near_btn { position: fixed; top: max(12px, env(safe-area-inset-top)); right: calc(max(12px, env(safe-area-inset-right)) + 104px); z-index: 2147483620; width: 44px; height: 44px; padding: 0; display: none; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--mk-line-pic, rgba(232,210,160,0.22)); background: rgba(8,7,6,0.6); color: var(--mk-text, #e8dfc8); opacity: 0.8; touch-action: manipulation; }
             #_near_btn._show { display: flex; }
             #_near_btn._open { opacity: 1; border-color: var(--mk-gold-line-strong, rgba(201,168,76,0.6)); color: var(--mk-gold-light, #e0bf66); }
             #_near_btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -853,11 +893,13 @@
         if (near.open) renderTab(false);
     }
     nearTab({
-        id: 'people', order: 30, label: () => (Tx('nearby_tabs') || [])[2] || '', avail: () => true,
+        id: 'people', order: 30, side: true, label: () => (Tx('nearby_tabs') || [])[2] || '', avail: () => true,
         render(box, fresh) {
             const rows = sortedRoster();
             // «где» и номер призрака — в подписи списка: строка с другим «где» должна перестроиться, а не доставаться устаревшей из _where
-            const sig = rows.map((r) => `${r.k}:${r.w}:${r.id}:${r.w === 'h' && G.peers.get(r.id) ? iconCode(G.peers.get(r.id).a) : 0}`).join(',') + `|${blk.ask}|${blk.err}`;
+            const canGive = (r) => r.w === 'h' && !trade.out && nearby().some((p) => p.id === r.id);
+            const giving = rows.some((r) => r.k === blk.ask && canGive(r));
+            const sig = rows.map((r) => `${r.k}:${r.w}:${r.id}:${r.w === 'h' && G.peers.get(r.id) ? iconCode(G.peers.get(r.id).a) : 0}`).join(',') + `|${blk.ask}|${giving}|${blk.err}`;
             if (fresh || box._sig !== sig) {
                 box.textContent = '';
                 box._sig = sig;
@@ -870,9 +912,16 @@
                     if (p && iconCode(p.a)) ic.appendChild(iconSvg(iconCode(p.a)));
                     row.append(ic, kid('span', '_n_name', r.name));
                     if (blk.ask === r.k) {
+                        // Тому, кто рядом, отсюда же и передают предмет: список людей — не список на блокировку
+                        if (giving) {
+                            const give = kid('button', '_n_go _n_give', Tx('trade'));
+                            give.type = 'button';
+                            give.addEventListener('click', (e) => { loud(e); closeNear(); tradeOpen(r.id); });
+                            row.appendChild(give);
+                        }
                         row.appendChild(kid('p', '_n_ask', Tx('nearby_block_ask', r.name)));
                         const bar = kid('div', '_n_bar');
-                        const yes = kid('button', '_main', Tx('nearby_block')), no = kid('button', '', Tx('nearby_cancel'));
+                        const yes = kid('button', '_stop', Tx('nearby_block')), no = kid('button', '', Tx('nearby_cancel'));
                         yes.type = no.type = 'button';
                         yes.addEventListener('click', (e) => { loud(e); blk.ask = ''; blk.err = ''; send({ what: 'block', k: r.k }); renderTab(false); });
                         no.addEventListener('click', (e) => { loud(e); blk.ask = ''; renderTab(false); });
@@ -881,8 +930,11 @@
                     } else {
                         const where = kid('span', '_n_where' + (blk.err === r.k ? ' _err' : ''), blk.err === r.k ? Tx('trade_err') : whereOf(r));
                         box._where.set(r.k, [where, r]);
-                        const b = kid('button', '_n_blk', Tx('nearby_block'));
+                        // «⋯», а не слово «Заблокировать» у каждого: само действие и вопрос — в раскрытой строке
+                        const b = kid('button', '_n_blk');
                         b.type = 'button';
+                        b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg>';
+                        b.setAttribute('aria-label', `${Tx('nearby_block')}, ${r.name}`);
                         b.addEventListener('click', (e) => { loud(e); blk.ask = r.k; renderTab(false); });
                         row.append(where, b);
                     }
@@ -895,7 +947,7 @@
         },
     });
     nearTab({
-        id: 'give', order: 40, label: () => (Tx('nearby_tabs') || [])[3] || '', avail: () => true,
+        id: 'give', order: 40, side: true, label: () => (Tx('nearby_tabs') || [])[3] || '', avail: () => true,
         render(box, fresh) {
             const list = nearby();
             const sig = (trade.out ? 'w' + trade.out.name : '') + '|' + list.map((p) => p.id).join(',');
@@ -917,11 +969,35 @@
         if (!t || !near.el) return;
         if (fresh) { near.body.textContent = ''; near.body.dataset.tab = t.id; near.body.id = '_n_panel_' + t.id; }
         try { t.render(near.body, !!fresh); } catch (e) { fail(e); }
+        nearPlace();
+    }
+    // Как панель стоит: 'win' — окошко под ⚙ (мышь), 'side' — полоса справа, 'low' — снизу. Стили решают то же самое классами и @media,
+    // поэтому при повороте вид меняется сам, а отсюда об этом узнаёт место П
+    function nearAt() {
+        const c = near.el.classList;
+        return !c.contains('_sheet') ? 'win' : c.contains('_side') && !window.__rpgPanel.sheet() ? 'side' : 'low';
+    }
+    // Высота нужна шторке стоя. Лёжа — 1: высота полосы осталась бы за шторкой после поворота, и картинка стояла бы меньше, чем может
+    const nearHigh = () => (window.__rpgPanel.sheet() ? near.el.offsetHeight : 1);
+    // Место П — по нынешнему виду: сменили вкладку, повернули телефон, вырос список. Плашка после P идёт за панелью: в полосе справа она
+    // первой строкой под вкладками, иначе легла бы на крестик
+    function nearPlace() {
+        const l = window.__rpgPanel;
+        if (!l || !near.open || !near.el.offsetHeight) return;
+        l.size('near', nearHigh());
+        const at = nearAt();
+        if (at !== near.at && near.at) {
+            near.moved = performance.now();
+            if (window.__rpgToastFollow) window.__rpgToastFollow();
+        }
+        near.at = at;
     }
     function drawTabs() {
         const list = tabsNow();
-        const sig = list.map((t) => t.id).join(',') + '|' + near.tab;
-        if (sig === near.sig) return;
+        const sig = list.map((t) => t.id).join(',');
+        const mark = () => { for (const b of near.tabs.children) b.setAttribute('aria-selected', String(b.dataset.tab === near.tab)); };
+        // Выбрали другую — те же кнопки: построенные заново уронили бы фокус клавиатуры
+        if (sig === near.sig) { mark(); return; }
         near.sig = sig;
         near.tabs.textContent = '';
         for (const t of list) {
@@ -930,14 +1006,15 @@
             b.id = '_n_tab_' + t.id;
             b.dataset.tab = t.id;
             b.setAttribute('role', 'tab');
-            b.setAttribute('aria-selected', String(t.id === near.tab));
             b.addEventListener('click', (e) => { loud(e); selectTab(t.id); });
             near.tabs.appendChild(b);
         }
+        mark();
     }
     function selectTab(id) {
         near.tab = id;
         near.last = id;
+        near.el.classList.toggle('_side', near.el.classList.contains('_sheet') && !!nearTabs.find((t) => t.id === id).side);
         drawTabs();
         renderTab(true);
     }
@@ -952,15 +1029,26 @@
         near.tabs.setAttribute('role', 'tablist');
         near.body = kid('div', '_n_body');
         near.body.setAttribute('role', 'tabpanel');
-        const grip = kid('div', '_n_grip');
-        el.append(grip, near.tabs, near.body);
+        near.slot = kid('div', '_rpg_slot');
+        const grip = kid('div', '_n_grip'), head = kid('div', '_n_head');
+        head.append(kid('div', '_n_title', Tx('nearby')), near.tabs, crossBtn(closeNear));
+        el.append(grip, head, near.slot, near.body);
         near.el = el;
-        swipeDown(el, [grip, near.tabs], closeNear, () => el.classList.contains('_sheet'));
+        swipeDown(el, [grip, head], closeNear, () => nearAt() === 'low');
         // Касания и колесо — не игре (MV принял бы касание за ход героя); как у меню ⚙
         shield(el);
-        (document.getElementById('_sys_menu_container') || document.body).appendChild(el);
-        document.addEventListener('pointerdown', (e) => { if (near.open && !el.contains(e.target) && !(btn && btn.contains(e.target))) closeNear(); }, true);
-        window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && near.open) { e.preventDefault(); e.stopImmediatePropagation(); closeNear(); } }, true);
+        // Не внутрь #_sys_menu_container: его целиком прячут, когда сбоку открыта панель (html._rpg_pstrip). Нажатие мимо закрывает панель
+        // и до игры не доходит — rpg-fixes.js, setupNearOutside: слушатели отсюда стояли бы после перехватчика касаний
+        document.body.appendChild(el);
+        window.addEventListener('keydown', (e) => {
+            // Esc в поле подписи плашки после P (она в слоте панели) — отмена подписи, панель остаётся
+            if (e.key !== 'Escape' || !near.open || (e.target && e.target.closest && e.target.closest('#_shot'))) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            closeNear();
+        }, true);
+        // Повернули телефон — полоса стала шторкой или наоборот: новое место и высота в том же кадре
+        new ResizeObserver(nearPlace).observe(el);
     }
     // Смахивание шторки вниз: тянут за полоску сверху и за вкладки или заголовок; дальше порога — закрыть, иначе вернуть на место.
     // Нажатие без сдвига проходит как обычно, а клик сразу после смахивания гасим — иначе он попал бы во вкладку под пальцем
@@ -990,12 +1078,26 @@
             z.addEventListener('click', (e) => { if (swiped) { e.stopPropagation(); e.preventDefault(); } }, true);
         });
     }
-    function closeNear() {
+    // Панель и окно передачи записаны в месте П (rpg-fixes.js, __rpgPanel): «назад» телефона снимает их, а не уводит из игры, и при
+    // открытых читах или «Подсказках» они не встают друг на друга. over — лежит поверх игры, картинке двигаться незачем: на
+    // компьютере это окошко под ⚙, на телефоне лёжа — низкая полоса с шарами или фразами. Полоса справа и шторка стоя место берут:
+    // картинка сдвигается или уходит в пустоту над собой, и героя с запиской видно
+    function lockOpen(entry) {
+        const l = window.__rpgPanel;
+        if (l) l.open(entry);
+    }
+    function lockShut(owner, leave) {
+        const l = window.__rpgPanel;
+        if (l && l.top() === owner) l.back(); else leave();
+    }
+    function nearHide() {
         near.open = false;
+        near.at = '';
         blk.ask = '';
-        if (near.el) near.el.classList.remove('_open');
+        near.el.classList.remove('_open');
         if (btn) btn.classList.remove('_open');
     }
+    function closeNear() { if (near.open) lockShut('near', nearHide); }
     // Какая вкладка первой: названная, иначе последняя за эту игру, иначе «Шары» (нет листа шаров — «Фразы»)
     function openNear(tab) {
         if (!nearAvail()) return;
@@ -1004,10 +1106,14 @@
         near.el.classList.toggle('_sheet', coarse());
         near.sig = '';
         const id = [tab, near.last, 'b', 'p'].find((x) => x && list.some((t) => t.id === x));
+        const was = near.open;
         near.open = true;
         near.el.classList.add('_open');
         if (btn) btn.classList.add('_open');
         if (id) selectTab(id);
+        // Уже открыта, зовут другую вкладку — место за ней: второй раз занять значило бы закрыть саму себя
+        if (was) return;
+        lockOpen({ owner: 'near', leave: nearHide, h: nearHigh(), corner: () => (nearAt() === 'win' ? near.el.offsetWidth + 12 : 0), over: () => nearAt() === 'win' || (nearAt() === 'low' && !window.__rpgPanel.sheet()), slot: () => (nearAt() === 'low' ? null : near.slot) });
     }
     function nearToggle(tab) { if (near.open) closeNear(); else openNear(tab); }
     // Кнопка на телефоне — только пока «Рядом» доступно; панель и кнопка сами уходят, когда слой выключился или карта сменилась на не-карту
@@ -1024,6 +1130,7 @@
         (document.getElementById('_sys_menu_container') || document.body).appendChild(btn);
     }
     function nearUi() {
+        fitTick();
         // «Скрыть» (H): картинки закрыты, значит и панели с кнопкой нет — и плашка про нового человека ждёт
         const hid = !!(window.__rpgPanic && window.__rpgPanic.isOn());
         const avail = nearAvail() && !hid;
@@ -1035,6 +1142,8 @@
             const list = tabsNow();
             if (!list.some((t) => t.id === near.tab)) { if (list[0]) selectTab(list[0].id); } else { drawTabs(); renderTab(false); }
         }
+        // Телефон повернули или сбоку открыли панель — столбик с просьбой встаёт заново
+        if (document.getElementById('_trade_card')) noteStack();
         joinTick();
         statusTick();
     }
@@ -1193,14 +1302,24 @@
     // ---- Окна передачи: карточка сверху (просьба, ожидание, итог) и выбор человека и предмета ----
     const kid = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
     const tbtn = (text, fn, main) => { const b = kid('button', '_t_btn' + (main ? ' _main' : ''), text); b.type = 'button'; b.addEventListener('click', (e) => { e.stopPropagation(); fn(); }); return b; };
-    // Касания и колесо — не игре; как у ряда эмоций и меню ⚙
-    const shield = (el) => ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'wheel', 'contextmenu'].forEach((t) => el.addEventListener(t, (e) => { e.stopPropagation(); if (t === 'mousedown' || t === 'contextmenu') e.preventDefault(); }, { passive: !(t === 'mousedown' || t === 'contextmenu') }));
+    // Крестик — общий для всех окон поверх игры (rpg-fixes.js, UI_LOOK)
+    const crossBtn = (fn) => {
+        const x = kid('button', '_mk_x');
+        x.type = 'button';
+        x.setAttribute('aria-label', Tx('close'));
+        x.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+        x.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+        return x;
+    };
+    // Касания и колесо — не игре; тот же список, что у меню ⚙ (rpg-fixes.js): наши окна стоят в body сами по себе
+    const shield = (el) => ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'mousedown', 'mousemove', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'touchcancel', 'wheel', 'click', 'contextmenu'].forEach((t) => el.addEventListener(t, (e) => { e.stopPropagation(); if (t === 'mousedown' || t === 'contextmenu') e.preventDefault(); }, { passive: !(t === 'mousedown' || t === 'contextmenu') }));
     function tradeCss() {
         if (document.getElementById('_trade_css')) return;
         const st = document.createElement('style');
         st.id = '_trade_css';
         st.textContent = `
-            #_trade_card { position: fixed; top: calc(max(12px, env(safe-area-inset-top)) + 56px); left: 50%; transform: translateX(-50%); z-index: 2147483622; width: min(380px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 6px; font: 400 14px/1.4 var(--mk-font, system-ui, sans-serif); color: var(--mk-text, #e8dfc8); }
+            /* Место по высоте даёт столбик сообщений (rpg-fixes.js, stackCol): под плашкой цели, а записка и короткие сообщения — под ней */
+            #_trade_card { position: fixed; top: 15px; left: var(--rpg-cx, 50%); transform: translateX(-50%); z-index: 2147483622; width: min(380px, calc(var(--rpg-aw, 100vw) - 24px)); display: flex; flex-direction: column; gap: 6px; font: 400 14px/1.4 var(--mk-font, system-ui, sans-serif); color: var(--mk-text, #e8dfc8); }
             #_trade_card ._t_pane { padding: 10px 12px; border-radius: var(--mk-radius-lg, 12px); background: var(--mk-bg-card, #171512); border: 1px solid var(--mk-line-window, rgba(232,210,160,0.14)); box-shadow: 0 12px 32px rgba(0,0,0,0.55); }
             #_trade_card ._t_bar { display: flex; gap: 8px; margin-top: 8px; }
             ._t_btn { flex: 1; min-height: 44px; padding: 0 14px; border-radius: var(--mk-radius-sm, 6px); border: 1px solid var(--mk-gold-line, rgba(201,168,76,0.3)); background: none; color: var(--mk-text, #e8dfc8); font: 500 14px/1 var(--mk-font, system-ui, sans-serif); cursor: pointer; touch-action: manipulation; }
@@ -1208,16 +1327,14 @@
             ._t_btn._main:not(:disabled):active { background: var(--mk-gold-light, #e0bf66); border-color: var(--mk-gold-light, #e0bf66); }
             @media (hover: hover) { ._t_btn._main:not(:disabled):hover { background: var(--mk-gold-light, #e0bf66); border-color: var(--mk-gold-light, #e0bf66); } }
             ._t_btn:not(._main):not(:disabled):active, #_trade ._t_row:active { border-color: var(--mk-gold-line-strong, rgba(201,168,76,0.6)); background: var(--mk-gold-fill, rgba(201,168,76,0.08)); }
-            #_trade ._t_x:active { color: var(--mk-gold-light, #e0bf66); background: var(--mk-gold-fill, rgba(201,168,76,0.08)); }
             ._t_btn:disabled { opacity: 0.4; cursor: default; }
-            ._t_btn:focus-visible, ._t_row:focus-visible, ._t_x:focus-visible { outline: 2px solid var(--mk-gold, #c9a84c); outline-offset: -2px; }
+            ._t_btn:focus-visible, ._t_row:focus-visible, #_trade ._mk_x:focus-visible { outline: 2px solid var(--mk-gold, #c9a84c); outline-offset: -2px; }
             @media (hover: hover) { ._t_btn:not(:disabled):hover, ._t_row:hover { border-color: var(--mk-gold-line-strong, rgba(201,168,76,0.6)); background: var(--mk-gold-fill, rgba(201,168,76,0.08)); } }
             #_trade { position: fixed; inset: 0; z-index: 2147483623; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.55); touch-action: manipulation; font: 400 14px/1.4 var(--mk-font, system-ui, sans-serif); color: var(--mk-text, #e8dfc8); }
             #_trade ._t_panel { width: min(400px, calc(100vw - 24px)); max-height: min(560px, calc(100dvh - 24px)); display: flex; flex-direction: column; box-sizing: border-box; border-radius: var(--mk-radius-lg, 12px); background: var(--mk-bg-card, #171512); border: 1px solid var(--mk-line-window, rgba(232,210,160,0.14)); box-shadow: 0 12px 32px rgba(0,0,0,0.55); }
-            #_trade ._t_head { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-bottom: 1px solid var(--mk-hair, rgba(232,210,160,0.10)); }
-            #_trade ._t_title { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            #_trade ._t_x { flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--mk-text-dim, #b6aa8f); cursor: pointer; }
-            #_trade ._t_x svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+            /* Шапка — как у «Подсказок»; длинное имя в заголовке — второй строкой, а не многоточием */
+            #_trade ._t_head { flex: none; display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-height: 64px; padding: 10px 12px 10px 20px; border-bottom: 1px solid var(--mk-hair, rgba(232,210,160,0.10)); }
+            #_trade ._t_title { flex: 1; min-width: 0; color: var(--mk-gold-light, #e0bf66); font: 600 22px/1.1 var(--mk-font, system-ui, sans-serif); overflow-wrap: anywhere; }
             #_trade ._t_body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
             #_trade ._t_h { padding: 10px 8px 4px; color: var(--mk-text-dim, #b6aa8f); font-size: 13px; }
             #_trade ._t_row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 10px; box-sizing: border-box; border: 1px solid transparent; border-radius: var(--mk-radius-sm, 6px); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
@@ -1232,19 +1349,20 @@
             #_trade ._t_qty ._t_btn { flex: none; width: 44px; padding: 0; }
             #_trade ._t_qn { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
             #_trade ._t_foot ._t_go { flex: 1; }
-            /* Телефон: шторка снизу, полоска сверху — как у ряда эмоций и шторок библиотеки */
+            /* Телефон: шторка снизу, золотая полоска сверху — как у «Рядом» */
             #_trade._sheet { align-items: flex-end; }
             #_trade._sheet ._t_panel { width: 100%; max-height: 80dvh; border-width: 1px 0 0; border-radius: 12px 12px 0 0; position: relative; padding-top: 14px; }
-            #_trade._sheet ._t_panel::before { content: ''; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--mk-text-faint, #958872); }
-            #_trade ._t_grip { display: none; position: absolute; top: 0; left: 0; right: 0; height: 22px; z-index: 1; touch-action: none; cursor: grab; }
+            #_trade._sheet ._t_panel::before { content: ''; position: absolute; top: 8px; left: 50%; width: 44px; height: 4px; margin-left: -22px; border-radius: 2px; background: var(--mk-gold-line-strong, rgba(201,168,76,0.6)); }
+            #_trade ._t_grip { display: none; position: absolute; top: 0; left: 0; right: 0; height: 14px; z-index: 1; touch-action: none; cursor: grab; }
             #_trade._sheet ._t_grip { display: block; }
-            #_trade._sheet ._t_head { touch-action: none; }
+            #_trade._sheet ._t_head { min-height: 52px; padding: 4px 12px 4px 16px; touch-action: none; }
             /* Телефон лёжа: высоты почти нет, шторка на весь экран не годится — окно по центру, своя прокрутка внутри; полоску сверху не рисуем */
             @media (max-height: 500px) and (orientation: landscape) {
                 #_trade._sheet { align-items: center; }
                 #_trade._sheet ._t_panel { width: min(440px, calc(100vw - max(24px, env(safe-area-inset-left)) - max(24px, env(safe-area-inset-right)))); max-height: calc(100dvh - 16px); border-width: 1px; border-radius: var(--mk-radius-lg, 12px); padding-top: 0; }
                 #_trade._sheet ._t_panel::before, #_trade._sheet ._t_grip { display: none; }
-                #_trade_card { top: max(8px, env(safe-area-inset-top)); max-height: calc(100dvh - 16px); overflow-y: auto; }
+                /* Не шире, чем помещается между краем и рядом «Рядом» ⌨ ⚙: на узком экране карточка иначе ушла бы под него, на картинку */
+                #_trade_card { width: min(380px, calc(var(--rpg-aw, 100vw) - 24px), calc(100vw - 348px)); max-height: calc(100dvh - 30px); overflow-y: auto; }
             }
         `;
         document.head.appendChild(st);
@@ -1255,17 +1373,19 @@
         if (text) trade.resT = setTimeout(() => { trade.res = ''; tradeCard(); }, 5000);
         tradeCard();
     }
+    // Просьба ждёт ответа или открыт выбор предмета: карточка записки и плашка о новом человеке рядом не встают (noteCard, joinTick)
+    const tradeBusy = () => !!(trade.in || trade.out || document.getElementById('_trade'));
     function tradeCard() {
         let card = document.getElementById('_trade_card');
         const i = trade.in, o = trade.out;
-        if (!i && !o && !trade.res) { if (card) card.remove(); return; }
+        if (!i && !o && !trade.res) { if (card) { card.remove(); noteStack(); } return; }
         tradeCss();
         if (!card) {
             card = kid('div');
             card.id = '_trade_card';
             card.setAttribute('role', 'status');
             shield(card);
-            (document.getElementById('_sys_menu_container') || document.body).appendChild(card);
+            document.body.appendChild(card);
         }
         card.textContent = '';
         const pane = (text, buttons) => {
@@ -1277,18 +1397,20 @@
         if (i) pane(Tx('trade_ask', i.name, labelOf(i.k, i.id, i.n)), i.accepted ? [] : [tbtn(Tx('trade_take'), () => tradeAnswer(true), true), tbtn(Tx('trade_no'), () => tradeAnswer(false))]);
         if (o) pane(Tx('trade_wait', o.name), o.taken ? [] : [tbtn(Tx('trade_withdraw'), tradeWithdraw)]);
         if (trade.res) pane(trade.res, []);
+        noteStack();
     }
     const tradeKeys = (e) => {
         if (e.type === 'keydown' && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); tradeClose(); return; }
         // Пока окно открыто, клавиши не идут игре (иначе стрелки уводят героя); Tab остаётся для кнопок
         if (e.key !== 'Tab') e.stopImmediatePropagation();
     };
-    function tradeClose() {
+    function tradeHide() {
         const ov = document.getElementById('_trade');
         if (ov) ov.remove();
         window.removeEventListener('keydown', tradeKeys, true);
         window.removeEventListener('keyup', tradeKeys, true);
     }
+    const tradeClose = () => lockShut('trade', tradeHide);
     // id — человек, выбранный на вкладке «Передать»: сразу к выбору предмета
     function tradeOpen(id) {
         if (!tradeAvail()) return;
@@ -1302,12 +1424,7 @@
         const head = kid('div', '_t_head'), title = kid('div', '_t_title');
         panel.setAttribute('aria-labelledby', '_trade_title');
         title.id = '_trade_title';
-        const x = kid('button', '_t_x');
-        x.type = 'button';
-        x.setAttribute('aria-label', Tx('close'));
-        x.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-        x.addEventListener('click', (e) => { e.stopPropagation(); tradeClose(); });
-        head.append(title, x);
+        head.append(title, crossBtn(tradeClose));
         const grip = kid('div', '_t_grip');
         panel.appendChild(grip);
         swipeDown(panel, [grip, head], tradeClose, () => ov.classList.contains('_sheet'));
@@ -1317,9 +1434,12 @@
         ov.appendChild(panel);
         shield(ov);
         ov.addEventListener('click', (e) => { if (e.target === ov) tradeClose(); });
-        (document.getElementById('_sys_menu_container') || document.body).appendChild(ov);
+        document.body.appendChild(ov);
         window.addEventListener('keydown', tradeKeys, true);
         window.addEventListener('keyup', tradeKeys, true);
+        // Телефон лёжа: окно накрывает и кнопки угла, поэтому «Играть вместе» рамки — в самый угол (corner), а не левее них: там оно лежало
+        // на краю окна
+        lockOpen({ owner: 'trade', leave: tradeHide, over: () => true, corner: () => (window.innerHeight < 500 ? 1 : 0) });
 
         const pickWho = (list) => {
             title.textContent = Tx('trade_to');
@@ -1541,13 +1661,14 @@
         const st = document.createElement('style');
         st.id = '_note_css';
         st.textContent = `
-            #_map_note { display: none; position: fixed; top: 15px; left: var(--rpg-cx, 50%); transform: translateX(-50%); width: max-content; max-width: min(calc(var(--rpg-aw, 100vw) - 24px), 420px); z-index: 2147483630; align-items: center; gap: 12px; font: 400 14px/1.35 var(--mk-font, system-ui, sans-serif); color: var(--mk-text, #e8dfc8); }
+            /* Слоем ниже меню ⚙ и панелей: на телефоне карточка записки ложилась на «Момент» и «Перемотку» открытого меню */
+            #_map_note { display: none; position: fixed; top: 15px; left: var(--rpg-cx, 50%); transform: translateX(-50%); width: max-content; max-width: min(calc(var(--rpg-aw, 100vw) - 24px), 420px); z-index: 2147483609; align-items: center; gap: 12px; font: 400 14px/1.35 var(--mk-font, system-ui, sans-serif); color: var(--mk-text, #e8dfc8); }
             #_map_note ._m_txt { flex: 1; min-width: 0; }
             #_map_note ._m_l1 { color: var(--mk-text, #e8dfc8); font-weight: 500; overflow-wrap: anywhere; }
             #_map_note ._m_l2 { display: flex; justify-content: space-between; gap: 12px; color: var(--mk-text-dim, #b6aa8f); font-size: 13px; }
             #_map_note ._m_l2 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
             #_map_note ._t_btn { flex: none; min-width: 104px; }
-            #_near ._n_nrow { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; margin: -8px -8px 8px; padding: 8px; background: var(--mk-bg-raise, #1c1a17); border-bottom: 1px solid var(--mk-hair, rgba(232,210,160,0.10)); }
+            #_near ._n_nrow { position: sticky; top: -8px; z-index: 1; display: flex; align-items: center; gap: 8px; margin: -8px -8px 8px; padding: 8px; background: var(--mk-bg-raise, #1c1a17); border-bottom: 1px solid var(--mk-hair, rgba(232,210,160,0.10)); }
             #_near ._n_pv { flex: 1; min-width: 0; color: var(--mk-text, #e8dfc8); font-weight: 500; overflow-wrap: anywhere; }
             #_near ._n_nrow ._t_btn { flex: none; min-width: 120px; }
             #_near ._n_lab { margin: 8px 0 4px; color: var(--mk-text-dim, #b6aa8f); font-size: 13px; }
@@ -1563,7 +1684,8 @@
             #_near ._n_toggle[aria-checked="true"] ._n_sw { background: var(--mk-gold-dim, rgba(201,168,76,0.25)); border-color: var(--mk-gold, #c9a84c); }
             #_near ._n_toggle[aria-checked="true"] ._n_sw::after { transform: translateX(20px); background: var(--mk-gold-light, #e0bf66); }
             #_near ._n_sub { margin: 0 0 4px; color: var(--mk-text-dim, #b6aa8f); font-size: 13px; }
-            @media (max-height: 500px) and (orientation: landscape) { #_near._sheet ._n_nrow { margin-top: -6px; } }
+            #_near._sheet ._n_nrow { margin-top: -6px; background: var(--mk-bg-card, #171512); }
+            @media (orientation: landscape) { #_near._side ._n_nrow { margin: -8px -12px 8px; padding: 8px 12px; } }
         `;
         document.head.appendChild(st);
     }
@@ -1589,7 +1711,7 @@
         const live = noteLive();
         if (N.res && performance.now() >= N.res.until) N.res = null;
         const res = live ? N.res : null;
-        const n = live && !res && noteWalking() ? nearestNote() : null;
+        const n = live && !res && noteWalking() && !tradeBusy() ? nearestNote() : null;
         let el = document.getElementById('_map_note');
         if (!res && !n) {
             if (el && el.style.display !== 'none') { el.style.display = 'none'; el._sig = ''; noteStack(); }
@@ -1602,7 +1724,7 @@
             el.setAttribute('role', 'status');
             // Касания — не игре: иначе тап по «Помогло» повёл бы героя
             shield(el);
-            (document.getElementById('_sys_menu_container') || document.body).appendChild(el);
+            document.body.appendChild(el);
         }
         const sig = res ? 'r:' + res.text : [n.id, n.n, n.me, n.mine, N.pend === n.id].join();
         const changed = el._sig !== sig || el.style.display === 'none';
@@ -1735,7 +1857,7 @@
         box._tg.setAttribute('aria-checked', String(namedGet()));
     }
     nearTab({
-        id: 'note', order: 50, label: () => Tx('note_tab'), avail: () => notesAvail(),
+        id: 'note', order: 50, side: true, label: () => Tx('note_tab'), avail: () => notesAvail(),
         render(box, fresh) {
             if (fresh) noteTabBuild(box);
             noteTabPaint(box);
@@ -1778,6 +1900,7 @@
             };
         }
         balloonCheck();
+        fitTick();
         setInterval(() => { try { nearUi(); } catch (e) { fail(e); } }, 500);
         // Карточка записки: вне карты (меню, бой) Scene_Map.update не идёт, а карточка должна уйти
         setInterval(() => { try { noteCard(); } catch (e) { fail(e); } }, 200);
@@ -1798,7 +1921,7 @@
     });
     // emoteToggle — прежнее имя (проверки и старые вызовы): открывает панель на «Шарах»
     window.__rpgGhostsApi = {
-        emote, emoteAvail, emoteToggle: () => nearToggle('b'), phrase, nearAvail, nearButton: coarse, nearToggle, nearOpen: openNear, nearClose: closeNear,
+        emote, emoteAvail, emoteToggle: () => nearToggle('b'), phrase, nearAvail, nearButton: coarse, nearToggle, nearOpen: openNear, nearClose: closeNear, nearShown: () => near.open, nearMoved: () => performance.now() - near.moved < 350,
         tradeAvail, tradeOpen, peers: G.peers, roster: () => G.roster.slice(),
         plates: () => [...plates].filter(([, x]) => performance.now() <= x.until).map(([who, x]) => ({ who, text: x.text })),
         statusOf, sheetState, probeQueued: () => probeQueue.length, notesAvail, notes: N,

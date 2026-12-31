@@ -12,7 +12,7 @@ spec.loader.exec_module(ledger)
 LOG = """2026-11-13T10:30:01.1Z ℹ tests 5
 2026-11-13T10:30:01.2Z ✖ failing tests:
 2026-11-13T10:30:01.3Z
-2026-11-13T10:30:01.4Z test at server.test.js:100:1
+2026-11-13T10:30:01.4Z test at tests/server.translate.test.js:100:1
 2026-11-13T10:30:01.5Z ✖ перевод игры: включили (123.55ms)
 2026-11-13T10:30:01.6Z   AssertionError: x
 2026-11-13T10:30:01.7Z       ✖ вложенное с отступом (1ms)
@@ -28,13 +28,21 @@ class Ledger(unittest.TestCase):
         ledger.LEDGER = Path(self.dir.name) / 'l.tsv'
 
     def test_block_parsing(self):
-        self.assertEqual(ledger.blocks(LOG), [[('server.test.js', 'перевод игры: включили'), ('http.test.js', 'галерея: лёгкая копия')]])
+        self.assertEqual(ledger.blocks(LOG), [[('tests/server.translate.test.js', 'перевод игры: включили'), ('http.test.js', 'галерея: лёгкая копия')]])
 
     def test_header_is_not_a_test_and_no_block_is_empty(self):
         self.assertEqual(ledger.blocks('ℹ pass 5\n'), [])
         gh = 'API tests, run 3\tUNKNOWN STEP\t2026-11-13T10:23:39.3848738Z ✖ failing tests:\nAPI tests, run 3\tUNKNOWN STEP\t2026-11-13T10:23:39.38Z test at http.test.js:2200:1\nAPI tests, run 3\tUNKNOWN STEP\t2026-11-13T10:23:39.38Z ✖ имя (5ms)\n'
         self.assertEqual(ledger.blocks(gh), [[('http.test.js', 'имя')]], 'формат журнала Actions с именем задания')
         self.assertNotIn('failing tests:', [t for b in ledger.blocks(LOG) for _, t in b])
+
+    def test_two_sets_of_one_npm_test_are_one_run(self):
+        # npm test: сначала server.* разом, потом остальные. Второй набор печатает «✖ имя» и по ходу — это не ещё одно падение
+        fail = '✖ failing tests:\ntest at {}:1:1\n✖ {} (5ms)\n'
+        run = '> rpg-library-api@7.0.0 test\n> npm run -s test:server\n' + fail.format('tests/server.game.test.js', 'а') + '✖ б (5ms)\nℹ tests 9\n' + fail.format('http.test.js', 'б')
+        self.assertEqual(ledger.blocks(run), [[('tests/server.game.test.js', 'а'), ('http.test.js', 'б')]])
+        self.assertEqual(ledger.blocks(run + '> rpg-library-api@7.0.0 test\n' + fail.format('http.test.js', 'б')),
+                         [[('tests/server.game.test.js', 'а'), ('http.test.js', 'б')], [('http.test.js', 'б')]], 'второй npm test — второй прогон')
 
     def test_rules(self):
         a, b = ('f', 'a'), ('f', 'b')

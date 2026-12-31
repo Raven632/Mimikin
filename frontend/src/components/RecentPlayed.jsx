@@ -43,14 +43,11 @@ const RecentPlayed = ({ games, t, lang, onOpen, onPlay, onShowAll, title, note, 
 
 // «Недавно играли» на Главной — ряд обложек под сценой, той же карточкой, что «Что дальше» (Shelf). Колонка строк рядом со
 // сценой отнимала у неё ширину, а на телефоне лента плашек обрезалась на полуслове. Под обложкой — сколько наиграно, а не
-// наигравшим — когда запускали; mark — тихая отметка вместо этого (новый пост кружка)
-export const RecentShelf = ({ games, t, lang, onOpen, onPlay, onShowAll, mark }) => (
+// наигравшим — когда запускали
+export const RecentShelf = ({ games, t, lang, onOpen, onPlay, onShowAll }) => (
   <div className="shelves recent-shelf">
     <Shelf title={t.tab_played} items={games} t={t} onOpen={onOpen} onPlay={onPlay} onShowAll={onShowAll}
-      note={(game) => {
-        const news = mark?.(game);
-        return news ? <span className="recent-new">{news}</span> : formatPlaytime(game.playtime, t) || timeAgo(game.lastPlayed, lang);
-      }} />
+      note={(game) => formatPlaytime(game.playtime, t) || timeAgo(game.lastPlayed, lang)} />
   </div>
 );
 

@@ -18,8 +18,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const quiet = (t) => { t.mock.method(console, 'log', () => {}); t.mock.method(console, 'warn', () => {}); };
 // Отметка мягкой пересборки сцен — как в gallery.js: её поднимают, когда меняется разбор сцен
 const SCENES = Number(fs.readFileSync(path.join(__dirname, 'gallery.js'), 'utf8').match(/const SCENES_BUILD = (\d+)/)[1]);
-// Отметка альбомов спрайтов у игр без сцен (SHEETS_BUILD) отстаёт от SCENES_BUILD, когда поднимают только разбор сцен
-const SHEETS = Number(fs.readFileSync(path.join(__dirname, 'gallery.js'), 'utf8').match(/const SHEETS_BUILD = (\d+)/)[1]);
+// Общая отметка правил: её поднимают для всех галерей, со сценами и без
+const RULES = Number(fs.readFileSync(path.join(__dirname, 'gallery.js'), 'utf8').match(/const RULES_BUILD = (\d+)/)[1]);
 
 async function world(t, ids = ['G']) {
     const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'gallery-proc-'));
@@ -52,7 +52,7 @@ function host(root, { env = {}, media = path.join(root, '_media'), ...opts } = {
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const leftovers = async (dir) => (await fsp.readdir(dir, { recursive: true }).catch(() => [])).filter((f) => /\.next$/.test(f));
 
-test('Т1: пока строится оглавление, главный поток свободен (< 100 мс), а считает другой процесс', async (t) => {
+test('пока строится оглавление, главный поток свободен (< 100 мс), а считает другой процесс', async (t) => {
     quiet(t);
     const root = await world(t);
     const pidFile = path.join(root, 'pids');
@@ -71,10 +71,10 @@ test('Т1: пока строится оглавление, главный пот
     assert.ok(fs.existsSync(svc.indexPath('G')));
     const index = await svc.cached('G');
     assert.ok(index && index.albums.length > 0);
-    assert.strictEqual(index.scenesBuild, SCENES, 'оглавление несёт отметку мягкой пересборки');
+    assert.deepStrictEqual([index.scenesBuild, index.rulesBuild], [SCENES, RULES], 'оглавление несёт отметки мягкой пересборки');
 });
 
-test('Т2: через процесс — то же, что в процессе API: оглавление и склейки равны, `.next` не остаётся', async (t) => {
+test('через процесс — то же, что в процессе API: оглавление и склейки равны, `.next` не остаётся', async (t) => {
     quiet(t);
     const root = await world(t);
     const mediaA = path.join(root, '_a');
@@ -101,7 +101,7 @@ test('Т2: через процесс — то же, что в процессе A
     // Вторая сборка через процесс читает пометку — версия файлов прежняя
     assert.deepStrictEqual([a.filesAt, b.filesAt], [a.builtAt, b.builtAt]);
     const mark = (dir) => read(dir, 'gallery-files.json');
-    assert.deepStrictEqual(await mark(mediaB), { at: b.builtAt, print: (await mark(mediaA)).print });
+    assert.deepStrictEqual(await mark(mediaB), { ...(await mark(mediaA)), at: b.builtAt });
     await sleep(5);
     await svc.build('G').promise;
     const again = await read(mediaB, 'gallery.json');
@@ -109,7 +109,7 @@ test('Т2: через процесс — то же, что в процессе A
     assert.strictEqual(again.filesAt, b.builtAt);
 });
 
-test('Т3: сборка упала (abort) — null, сервер жив, пауза: новый опрос не запускает процесс; после паузы и по «Повторить» — строит снова', async (t) => {
+test('сборка упала (abort) — null, сервер жив, пауза: новый опрос не запускает процесс; после паузы и по «Повторить» — строит снова', async (t) => {
     quiet(t);
     const root = await world(t);
     const svc = host(root, { env: { MIMIKIN_TEST_ANALYZE: 'abort' } });
@@ -143,7 +143,7 @@ test('Т3: сборка упала (abort) — null, сервер жив, пау
     assert.strictEqual(svc.buildFails.has('G'), false, 'удача сбрасывает паузу');
 });
 
-test('Т4: процесс молчит дольше quietMs — убит (kind timeout), место свободно: следующая сборка проходит', async (t) => {
+test('процесс молчит дольше quietMs — убит (kind timeout), место свободно: следующая сборка проходит', async (t) => {
     quiet(t);
     const root = await world(t, ['G', 'H']);
     const pidFile = path.join(root, 'pids');
@@ -157,7 +157,15 @@ test('Т4: процесс молчит дольше quietMs — убит (kind t
     assert.ok(await svc.build('H').promise);
 });
 
-test('Т5: stopBuilds убивает процесс за секунду без паузы; под --watch процесс не шлёт watch:require', async (t) => {
+test('новых картинок нет, а этапы идут (job.step) — процесс говорит, что жив, о каждом: срок молчания начинается заново', async (t) => {
+    quiet(t);
+    const root = await world(t);
+    const svc = host(root, { env: { MIMIKIN_TEST_ANALYZE: 'steps:3' } });
+    t.after(() => svc.stopBuilds());
+    assert.ok(await svc.build('G').promise, svc.buildFails.get('G')?.message);
+});
+
+test('stopBuilds убивает процесс за секунду без паузы; под --watch процесс не шлёт watch:require', async (t) => {
     quiet(t);
     const root = await world(t);
     const pidFile = path.join(root, 'pids');
@@ -185,7 +193,7 @@ test('Т5: stopBuilds убивает процесс за секунду без �
     assert.ok(heard > 0, 'в этом окружении watch:require действительно приходит, если env не вычистить');
 });
 
-test('Т6: build и сразу forget — null, оглавления и `.next` нет, процесс отменён', async (t) => {
+test('build и сразу forget — null, оглавления и `.next` нет, процесс отменён', async (t) => {
     quiet(t);
     const root = await world(t);
     const svc = host(root, { env: { MIMIKIN_TEST_ANALYZE: 'spin:800' } });
@@ -200,7 +208,7 @@ test('Т6: build и сразу forget — null, оглавления и `.next` 
     assert.strictEqual(svc.buildFails.size, 0);
 });
 
-test('Т8: одна сборка — один процесс (второй рождается после выхода первого); у всех нитей nice 10', async (t) => {
+test('одна сборка — один процесс (второй рождается после выхода первого); у всех нитей nice 10', async (t) => {
     quiet(t);
     const root = await world(t, ['A', 'B']);
     const svc = host(root, { env: { MIMIKIN_TEST_ANALYZE: 'spin:1200' } });
@@ -263,36 +271,22 @@ test('Вытеснение: фон не вытесняет фон, челове�
     assert.strictEqual(bg1.failed, undefined);
 });
 
-test('Мягкая пересборка: оглавление со сценами без отметки устарело, только когда включена сборка в процессе', async (t) => {
+test('Мягкая пересборка: оглавление без отметки устарело, только когда включена сборка в процессе', async (t) => {
     const root = await world(t);
     const svc = new GalleryService();
     svc.setDependencies({ gamesDir: root, mediaDir: path.join(root, '_media') });
-    const old = { v: 42, builtAt: 1, clipCuts: 1, scripts: 'scripts-1', albums: [] };
+    const now = { v: 42, builtAt: 1, clipCuts: 1, scripts: 'scripts-1', scenesBuild: SCENES, rulesBuild: RULES, albums: [] };
+    const { rulesBuild, ...older } = now;
     // В процессе API (откат GALLERY_BUILD_CHILD=0) такая пересборка держала бы сервер десятки секунд — отметки нет
-    assert.strictEqual(await svc.kindStale('G', old), false);
+    assert.strictEqual(await svc.kindStale('G', older), false);
     svc.buildHost = {};
-    assert.strictEqual(await svc.kindStale('G', old), true);
-    assert.strictEqual(await svc.kindStale('G', { ...old, scenesBuild: SCENES }), false);
-    assert.strictEqual(await svc.kindStale('G', { ...old, scenesBuild: SCENES - 1 }), true, 'собрано до прошлой правки разбора сцен');
-    assert.strictEqual(await svc.kindStale('G', { ...old, scripts: undefined }), false, 'без сцен пересобирать нечего');
-    // Без сцен, но с плагином кадров листа: альбомы спрайтов на его листах появились с отметкой SHEETS_BUILD — раз заново
-    const pj = path.join(root, 'G', 'js', 'plugins.js');
-    await fsp.writeFile(pj, 'var $plugins = [{"name":"MoreCharacterFrames","status":true,"description":"","parameters":{}}];\n');
-    await fsp.utimes(pj, 1e6, 1e6);
-    assert.strictEqual(await svc.kindStale('G', { ...old, scripts: undefined }), true, 'плагин кадров, собрано до альбомов на его листах');
-    assert.strictEqual(await svc.kindStale('G', { ...old, scripts: undefined, scenesBuild: SHEETS - 1 }), true, 'собрано с прошлой отметкой');
-    assert.strictEqual(await svc.kindStale('G', { ...old, scripts: undefined, scenesBuild: SHEETS }), false);
-    assert.strictEqual(await svc.kindStale('G', { ...old, scripts: undefined, scenesBuild: SCENES }), false, 'новая отметка разбора сцен игре без сцен не нужна');
-    // Ответ о плагине — из памяти, пока plugins.js тот же по времени и размеру: игра без плагина отметку не получает, и её файл
-    // иначе разбирался бы при каждом чтении оглавления
-    await fsp.writeFile(pj, (await fsp.readFile(pj, 'utf8')).replace('MoreCharacterFrames', 'MoreCharacterFramez'));
-    await fsp.utimes(pj, 1e6, 1e6);
-    assert.strictEqual(await svc.kindStale('G', { ...old, scripts: undefined }), true, 'тот же plugins.js второй раз не читается');
-    await fsp.writeFile(pj, 'var $plugins = [{"name":"MoreCharacterFrames","status":false,"description":"","parameters":{}}];\n');
-    assert.strictEqual(await svc.kindStale('G', { ...old, scripts: undefined }), false, 'выключенный плагин — не в счёт (файл сменился — прочитан заново)');
-    svc.buildHost = null;
-    await fsp.writeFile(path.join(root, 'G', 'js', 'plugins.js'), 'var $plugins = [{"name":"GALV_CharacterFrames","status":true,"description":"","parameters":{}}];\n');
-    assert.strictEqual(await svc.kindStale('G', { ...old, scripts: undefined }), false, 'в процессе API — без мягкой пересборки');
+    assert.strictEqual(await svc.kindStale('G', now), false);
+    assert.strictEqual(await svc.kindStale('G', { ...now, scenesBuild: SCENES - 1 }), true, 'собрано до прошлой правки разбора сцен');
+    assert.strictEqual(await svc.kindStale('G', { ...now, scripts: undefined, scenesBuild: SCENES - 1 }), false, 'отметка разбора сцен игре без сцен не нужна');
+    // Общая отметка — для всех: порядок, обложки и разделы меняются и у игры без сцен
+    assert.strictEqual(await svc.kindStale('G', older), true, 'собрано до общей отметки');
+    assert.strictEqual(await svc.kindStale('G', { ...older, scripts: undefined }), true, 'без сцен — тоже');
+    assert.strictEqual(await svc.kindStale('G', { ...now, scripts: undefined, rulesBuild: RULES - 1 }), true);
 });
 
 test('Отметка сцен поднята: прежние оглавление и склейки отдаются сразу, пересборка — по одной, в своём процессе и только в тишине', async (t) => {

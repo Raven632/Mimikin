@@ -421,7 +421,8 @@ function start(options = {}) {
         if (result) lease.results.push(result);
         if (lease.finished >= lease.total) {
             // Аренда, где остались только кадры без чисел, закрыта загрузкой кадра: пустая последняя часть получила бы 410
-            if (lease.results.length) send(lease); else close(lease, false);
+            // Часть ещё в пути — закроет она сама (send): не дойдёт — её ответы вернутся в results, а закрытая аренда их бы выбросила
+            if (lease.results.length) send(lease); else if (!lease.sending) close(lease, false);
         } else if (lease.results.length >= timing.partMax) send(lease);
         else if (lease.results.length && !lease.partTimer) lease.partTimer = setTimeout(() => send(lease), timing.partMs);
     }
@@ -550,6 +551,7 @@ function start(options = {}) {
             // Сервер просил не частить (429): ждём срока, ответы копятся
             if (!final && now() < lease.retryAt) { lease.partTimer = setTimeout(() => send(lease), lease.retryAt - now()); return; }
             const results = lease.results.splice(0);
+            lease.sending = true;
             const took = lease.took;
             lease.took = 0;
             try {
@@ -582,6 +584,7 @@ function start(options = {}) {
                 lease.took += took;
                 if (!stopping && now() >= lease.retryAt) log(`ответы не дошли: ${brief(e)}`);
             } finally {
+                lease.sending = false;
                 if (!lease.dead && lease.finished >= lease.total && !lease.results.length) close(lease, false);
             }
         });

@@ -4,7 +4,7 @@ const write = (k, v) => { try { localStorage.setItem(k, v); } catch { /* без 
 export const readOne = () => read('rpg_feed_one') === '1';
 export const writeOne = (on) => write('rpg_feed_one', on ? '1' : '0');
 
-// Телефон боком: строк нет, справа полоса (вариант 4-B)
+// Телефон боком: строк нет, справа полоса
 export const LAND_Q = '(orientation: landscape) and (max-height: 500px)';
 
 // Слайды: кадры игр подряд, в конце — слайд «весь круг». pos/of — место кадра в главе («2 из 5»)

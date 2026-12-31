@@ -23,6 +23,39 @@ test.describe('пусто, загрузка, ошибка', () => {
     await expect(page.locator('.state-error')).toHaveCount(0);
   });
 
+  test('Библиотека грузится, не пришла или пуста: кнопок «Фильтры» и «Порядок» нет, сообщение не липнет к шапке; игры пришли — кнопки в ряду над ними', async ({ page }) => {
+    await openLibrary(page);
+    let answer = 'fail';
+    let release;
+    const held = new Promise((done) => { release = done; });
+    await page.route(/\/api\/games(\?.*)?$/, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      if (answer === 'wait') await held;
+      if (answer === 'fail') return route.fulfill({ status: 500, json: { error: 'x' } });
+      return answer === 'none' ? route.fulfill({ json: [] }) : route.continue();
+    });
+    const buttons = page.locator('.filters-toggle, .sort-order');
+    const gap = (sel) => page.evaluate((q) => document.querySelector(q).getBoundingClientRect().top - document.querySelector('header').getBoundingClientRect().bottom, sel);
+    // Страница помнит вкладку: после перезагрузки снова «Библиотека»
+    await page.reload();
+    await expect(page.locator('.library > .state-error')).toBeVisible();
+    await expect(buttons).toHaveCount(0);
+    expect(await gap('.library > .state-error')).toBeGreaterThanOrEqual(16);
+    answer = 'none';
+    await page.reload();
+    await expect(page.locator('.library .welcome')).toBeVisible();
+    await expect(buttons).toHaveCount(0);
+    expect(await gap('.library .welcome')).toBeGreaterThanOrEqual(16);
+    answer = 'wait';
+    await page.reload();
+    await expect(page.locator('.library-wait')).toBeVisible();
+    await expect(buttons).toHaveCount(0);
+    answer = 'games';
+    release();
+    await expect(page.locator('.lib-top .filters-toggle')).toBeVisible();
+    await expect(page.locator('.lib-top .sort-order')).toBeVisible();
+  });
+
   test('ревизия не собралась — ошибка с «Ещё раз», повтор её собирает', async ({ page }) => {
     let fail = true;
     await page.route('**/api/games/audit', (route) => (fail ? route.fulfill({ status: 500, json: { error: 'x' } }) : route.continue()));

@@ -1,6 +1,6 @@
 import { expect, openLibrary } from './fixtures.js';
 
-// Подмены для тестов Ленты и «По одному» (feed-one, frame-picks — «По вкусу» в этой версии нет): ответы сервера и цветные кадры.
+// Подмены для тестов Ленты и «По одному» (feed-one, frame-picks — «По вкусу» выключено): ответы сервера и цветные кадры.
 // В демо-библиотеке нет разобранных игр, поэтому ленту, журнал и картинки отвечаем сами
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 export const status = (page) => page.route(/\/api\/pictures\/status(\?peek=1(&tagged=1)?)?$/, (route) => route.fulfill({ json: { state: 'ready', analysis: { on: true, state: 'done' }, tagged: true, faved: false } }));
@@ -44,7 +44,7 @@ export async function mockFeed(page, { ids, feed = (url) => tasteFeed(ids), plai
   return seen;
 }
 
-// Окно «Галерея» с лентой: вкладка шапки (с 2026-11-27, раньше — пункт меню); компьютер — щелчком, телефон — тапом
+// Окно «Галерея» с лентой: вкладка шапки (раньше — пункт меню); компьютер — щелчком, телефон — тапом
 // again — страница уже открыта (после перезагрузки приложение само встаёт на «Библиотеку»): в библиотеку заново не заходим
 export async function openFeed(page, { phone = false, wait = true, again = false } = {}) {
   if (again) await expect(page.locator('.library > .game-card').first()).toBeVisible();

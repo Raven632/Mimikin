@@ -55,14 +55,17 @@ export function nextFilmItem(list, at, ok) {
   return null;
 }
 
-// Какая сцена у кадра альбома: { key, n, title } для ролика-сцены игры. У альбома со сценами-гостями — та, где есть этот кадр (как
-// «Смотреть сцену»), иначе первая; без сцены — null
+// Какая сцена у кадра альбома: { key, ev?, n, title } для ролика-сцены игры (ev — событие альбома: по нему помнится место, где сцену
+// остановили). У альбома со сценами-гостями — та, где есть этот кадр (как «Смотреть сцену»), иначе первая; без сцены — null
 export function sceneOfFrame(album, index) {
   if (!album?.script) return null;
   const list = album.scenes;
-  if (!list?.length) return { key: album.key, n: 0, title: '' };
-  const n = Math.max(0, list.findIndex((s) => s.f?.includes(index)));
-  return { key: album.key, n, title: list[n]?.t || '' };
+  const own = { key: album.key, ...(album.ev ? { ev: album.ev } : {}) };
+  if (!list?.length) return { ...own, n: 0, title: '' };
+  // Номера кадров у сцен — по всему альбому: часть кадров убрал отбор (all) — номер кадра на экране у него другой
+  const at = album.all ? album.all.indexOf(album.files[index]) : index;
+  const n = Math.max(0, list.findIndex((s) => s.f?.includes(at)));
+  return { ...own, n, title: list[n]?.t || '' };
 }
 
 // Звук кадра сцены: что должно играть, пока кадр на экране. Маршрут — по ветке, где кадр виден; шаги до первой реплики после

@@ -6,7 +6,7 @@ const PENDING = [
   { id: 'Tidecaller_v2.zip', name: 'Tidecaller_v2.zip', state: 'uploading', received: 812 * 1048576, size: 2140 * 1048576, busy: false },
 ];
 const JOBS = [
-  { key: 'link:1', title: 'Summer Memories and the Very Long Name of a Game That Does Not Fit', stage: 'download', loaded: 640 * 1048576, total: 1500 * 1048576, speed: 9.5 * 1048576, eta: 90 },
+  { key: 'link:1', title: 'Harbor Memories and the Very Long Name of a Game That Does Not Fit', stage: 'download', loaded: 640 * 1048576, total: 1500 * 1048576, speed: 9.5 * 1048576, eta: 90 },
   { key: 'link:2', title: 'Stuck Game', stage: 'error', error: 'empty', retry: true },
 ];
 
@@ -62,7 +62,7 @@ test.describe('телефон: плашка загрузок', () => {
     await page.route(/\/api\/downloads$/, (route) => route.fulfill({ json: JOBS }));
     await openLibrary(page);
     const bar = page.locator('.tb');
-    await expect(bar.locator('.tb-name')).toContainText('Summer Memories');
+    await expect(bar.locator('.tb-name')).toContainText('Harbor Memories');
     await bar.locator('.tb-row').tap();
     const panel = page.locator('.tb.open');
     const items = panel.locator('.tb-jd');

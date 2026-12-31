@@ -9,7 +9,6 @@ import { galleryUrl } from '../apiUrl';
 // «Очередь разбора» в «Настройках → Разбор» (api/src/services/pictureQueue.js, маршрут GET /api/pictures/queue — только владелец):
 // лента кадров под строкой состояния, по нажатию — окно с сеткой по играм. Миниатюры сервер не создаёт: у кадра флаг thumb,
 // нет её — плитка пустая. Скрытое «Не показывать» приходит уже размеченным: veil 'gone' — значок вместо кадра, 'blur' — размыто
-const thumb = (game, file) => galleryUrl(game, 'thumb', file);
 const KIND_ORDER = ['tags', 'embeds', 'faces', 'scenes', 'prep'];
 
 const kindsText = (Q, kinds = []) => {
@@ -23,7 +22,7 @@ const Tile = ({ f, state, big = false, server = false, Q }) => {
   const badge = server ? <span className="pq-on" title={Q.on_server}><IconServer /></span> : null;
   if (f?.veil === 'gone') return <span className={`${cls} gone`}><IconEyeOff />{badge}</span>;
   if (!f?.thumb) return <span className={`${cls} blank`}>{badge}</span>;
-  return <span className={`${cls}${f.veil ? ' veil' : ''}`}><img src={thumb(f.game, f.file)} alt="" decoding="async" />{badge}</span>;
+  return <span className={`${cls}${f.veil ? ' veil' : ''}`}><img src={galleryUrl(f.game, 'thumb', f.file)} alt="" decoding="async" />{badge}</span>;
 };
 
 const Bar = ({ done, total }) => <span className="pq-bar"><i style={{ width: `${total ? Math.min(100, (100 * done) / total) : 0}%` }} /></span>;

@@ -18,7 +18,8 @@ export function onTwoFingerTap(root, onTap) {
   // не касание (сдвинули, щипок, третий палец, долго)
   let g = null;
   const begin = (e) => {
-    const now = performance.now();
+    // Время самого касания, а не разбора: пока страница занята (картинка «Вместе»), события ждут, и быстрое касание сошло бы за долгое
+    const now = e.timeStamp;
     if (!g || e.touches.length === 1) g = { first: now, second: 0, at: new Map(), d0: 0, dead: false, target: e.target };
     if (e.touches.length > 2) g.dead = true;
     for (const p of e.changedTouches) g.at.set(p.identifier, { x: p.clientX, y: p.clientY });
@@ -40,7 +41,7 @@ export function onTwoFingerTap(root, onTap) {
     if (!g) return;
     if (e.type === 'touchcancel') g.dead = true;
     if (e.touches.length) return;
-    const tap = !g.dead && g.second > 0 && g.at.size === 2 && performance.now() - g.second <= TAP_MS;
+    const tap = !g.dead && g.second > 0 && g.at.size === 2 && e.timeStamp - g.second <= TAP_MS;
     const { target } = g;
     g = null;
     if (!tap || !onTap(target)) return;

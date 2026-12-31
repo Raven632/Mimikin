@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { confirmDialog } from './confirm';
+import { hideToastNow } from './components/toastStore';
 
 // Сразу не больше четырёх запросов: на сотне выбранных игр иначе сервер получал бы сотню разом
 const META_AT_ONCE = 4;
@@ -56,10 +57,13 @@ export function useLibrarySelect({ shown, order, active, setGames, refresh, show
     anchor.current = game.id;
   };
 
-  // Сбой одной игры не останавливает остальные. Не вышедшие остаются выбранными; их и подсчитает один общий тост
-  const run = async (items, atOnce, job) => {
+  // Сбой одной игры не останавливает остальные. Не вышедшие остаются выбранными; их и подсчитает один общий тост.
+  // actionOf(не вышедшие) — кнопка в этом тосте: { label, onClick }. undoing — это «Отменить»: отмеченное не трогаем, и сказано, что отменено
+  const run = async (items, atOnce, job, { actionOf, undoing } = {}) => {
     running.current = true;
     setBusy(true);
+    // Прошлое «Отменить» — про прошлое действие: пока идёт новое, нажать его нельзя
+    hideToastNow();
     const failed = [];
     let next = 0;
     const worker = async () => {
@@ -70,33 +74,51 @@ export function useLibrarySelect({ shown, order, active, setGames, refresh, show
     };
     await Promise.all(Array.from({ length: Math.min(atOnce, items.length) }, worker));
     if (failed.length < items.length) await refresh();
-    setPicked(new Set(failed));
-    anchor.current = null;
+    if (!undoing) {
+      setPicked(new Set(failed));
+      anchor.current = null;
+    }
     running.current = false;
     setBusy(false);
     const done = items.length - failed.length;
-    if (failed.length) showToast(t.select_partial(done, failed.length), 'error');
-    else showToast(t.select_done(done), 'success');
+    const action = actionOf?.(failed);
+    if (failed.length) showToast(t.select_partial(done, failed.length), 'error', action);
+    else showToast((undoing ? t.select_undone : t.select_done)(done), 'success', action);
   };
 
-  // Как patchGame в App: сначала на экране, потом на сервере. Не вышло — вернём только эти поля этой игры: остальное могло измениться
-  const changeMeta = (patchOf) => {
-    if (running.current || !chosen.length) return;
-    const patches = new Map(chosen.map((g) => [g.id, patchOf(g)]));
-    setGames((prev) => prev.map((g) => (patches.get(g.id) ? { ...g, ...patches.get(g.id) } : g)));
-    run(chosen, META_AT_ONCE, async (game) => {
-      const patch = patches.get(game.id);
-      if (!patch) return;
+  // Как patchGame в App: сначала на экране, потом на сервере. Не вышло — вернём только эти поля этой игры: остальное могло измениться.
+  // rows — { id, to, was }: что записать и что было; to — null: менять нечего. «Отменить» пишет теми же запросами was каждой игре:
+  // шесть касаний меняли статус или оценку у всей библиотеки, и прежнее пропадало насовсем. Не вышла отмена — «Ещё раз» для оставшихся
+  const writeMeta = (rows, undoing = false) => {
+    if (running.current || !rows.length) return;
+    const next = new Map(rows.map((r) => [r.id, r.to]));
+    setGames((prev) => prev.map((g) => (next.get(g.id) ? { ...g, ...next.get(g.id) } : g)));
+    run(rows, META_AT_ONCE, async (row) => {
+      if (!row.to) return;
       try {
-        const res = await fetch(`/api/games/${encodeURIComponent(game.id)}/meta`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
-        if (!res.ok) throw new Error(String(res.status));
+        const res = await fetch(`/api/games/${encodeURIComponent(row.id)}/meta`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(row.to) });
+        // Игру тем временем удалили — возвращать нечего, и «Ещё раз» не поможет
+        if (!res.ok && !(undoing && res.status === 404)) throw new Error(String(res.status));
       } catch (e) {
-        const before = Object.fromEntries(Object.keys(patch).map((key) => [key, game[key]]));
-        setGames((prev) => prev.map((g) => (g.id === game.id ? { ...g, ...before } : g)));
+        setGames((prev) => prev.map((g) => (g.id === row.id ? { ...g, ...row.was } : g)));
         throw e;
       }
+    }, {
+      undoing,
+      actionOf: (failed) => {
+        const left = rows.filter((r) => r.to && failed.includes(r.id) === undoing);
+        if (!left.length) return null;
+        return undoing ? { label: t.retry, onClick: () => writeMeta(left, true) }
+          : { label: t.undo, onClick: () => writeMeta(left.map((r) => ({ id: r.id, to: r.was, was: r.to })), true) };
+      },
     });
   };
+  // Пустое прежнее пишем явно: поле, которого у игры не было, из запроса пропало бы, и сервер оставил бы новое
+  const NOTHING = { status: '', rating: 0, lists: [] };
+  const changeMeta = (patchOf) => writeMeta(chosen.map((g) => {
+    const to = patchOf(g);
+    return { id: g.id, to, was: to && Object.fromEntries(Object.keys(to).map((key) => [key, g[key] || NOTHING[key]])) };
+  }));
   const setStatus = (status) => changeMeta(() => ({ status }));
   const setRating = (rating) => changeMeta(() => ({ rating }));
   // Подборка добавляется к тем, что уже есть у игры: запрос заменяет список целиком

@@ -23,6 +23,10 @@ function cellFilter(n, dir) {
     if (String(dir).startsWith('g')) return null;
     return dir === 'h' ? `crop=trunc(iw/${n})*${n}:ih:0:0,untile=${n}x1` : `crop=iw:trunc(ih/${n})*${n}:0:0,untile=1x${n}`;
 }
+// Режим наложения слоя (b, команда «Показать картинку»): 1 — сложение, 2 — умножение, 3 — экран, числом. Остальное — обычный слой:
+// в данных игр встречаются 30 и 60, движок рисует их обычными. Здесь и фильтр ffmpeg (blend) для каждого режима
+const BLEND = { 1: 'addition', 2: 'multiply', 3: 'screen' };
+const blendOf = (p) => (Number.isInteger(p?.b) && BLEND[p.b] ? p.b : 0);
 const num = (v, d, lo, hi) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : d);
 
 // Числа слоя из данных игры чистим: не число или чужой размах — слой по умолчанию. Масштаб 5–1000 % (минус — зеркало в MV —
@@ -31,14 +35,63 @@ function clean(p) {
     const zx = num(Math.abs(Number(p.zx ?? 100)), 100, 5, 1000), zy = num(Math.abs(Number(p.zy ?? 100)), 100, 5, 1000);
     const op = num(p.op, 255, 0, 255) / 255;
     const x = Math.round(num(p.x, 0, -20000, 20000)), y = Math.round(num(p.y, 0, -20000, 20000));
-    return { zx, zy, op, x, y };
+    return { zx, zy, op, x, y, b: blendOf(p) };
 }
 
-// Слой для провода (рецепт кадра помощнику): числа очищены так же, как в graph (clean), op прежней шкалы 0…255, o — 0 или 1. graph
-// очищает числа ещё раз у получателя, и результат тот же: clean идемпотентна
+// Слой для провода (рецепт кадра помощнику): числа очищены так же, как в graph (clean), op прежней шкалы 0…255, o — 0 или 1, b —
+// только у слоя с режимом наложения; размер источника (iw, ih) дописывает frameSources. graph очищает числа ещё раз у получателя,
+// и результат тот же: clean идемпотентна
 function wireLayer(p) {
-    const { zx, zy, x, y } = clean(p);
-    return { x, y, zx, zy, op: num(p.op, 255, 0, 255), o: p.o === 1 ? 1 : 0 };
+    const { zx, zy, x, y, b } = clean(p);
+    return { x, y, zx, zy, op: num(p.op, 255, 0, 255), o: p.o === 1 ? 1 : 0, ...(b ? { b } : {}) };
+}
+// Слой с провода → слой для graph: источник назван хешем (s), прочее — как есть. Один разбор у помощника и у сверки сервера (renderOwn)
+const unwire = ({ s, ...l }) => ({ rel: s, ...l });
+
+// Стороны слоя iw×ih после масштаба — как их посчитает ffmpeg по выражению в graph: чётные, не меньше двух
+const scaled = ({ iw, ih }, { zx, zy }) => ({ w: Math.max(2, Math.trunc(iw * zx / 200) * 2), h: Math.max(2, Math.trunc(ih * zy / 200) * 2) });
+
+// Огромный слой, от которого на экране видна малая часть (игра водит камерой по картинке 8988×4872 в 200 %): вырезаем её до
+// масштаба — тянуть 175 млн точек ради восьми на медленном процессоре это 20 с и гигабайт памяти. Точки обязаны выйти теми же, поэтому режем не
+// где попало: swscale идёт по исходнику шагом from/to в долях 1/65536 и с округлением. Кусок, кратный дроби u:v (несократимая from:to,
+// удвоенная), сохраняет шаг; начало сдвигаем, только если шаг выражается точно (100, 200, 400, 50 %), иначе сбилась бы фаза — тогда
+// режем лишь конец. Стороны куска — чётные, а нечётный исходник не режем: у цвета swscale бывает половинный размер. pad — запас под фильтр.
+// Ось: from — исходник, to — после масштаба, at — место на экране, size — экран → [начало, конец] после масштаба и доля v/u
+function cutAxis(from, to, at, size) {
+    let g = from;
+    for (let r = to; r;) [g, r] = [r, g % r];
+    const u = 2 * to / g, v = 2 * from / g;
+    const pad = 4 + Math.ceil(4 * to / from);
+    const lo = 65536 % (to / g) ? 0 : Math.max(0, Math.floor(Math.min(to - 1, -at - pad) / u) * u);
+    const hi = Math.min(to, Math.max(lo + u, Math.ceil((size - at + pad) / u) * u));
+    return from & 1 ? { lo: 0, hi: to, k: from / to } : { lo, hi, k: v / u };
+}
+const CUT_MIN = 8e6;   // меньше сберегаемых точек — слой целиком, строкой, что и раньше: выигрыш незаметен
+// Вырезка слоя p (с размером источника iw×ih) или null — слой целиком: { crop: [w, h, x, y] в исходнике, w, h, x, y — после масштаба }
+function cutOf(p, screen) {
+    if (!(p.iw > 0 && p.ih > 0) || cellOf(p)) return null;
+    const l = clean(p), { w, h } = scaled(p, l);
+    const x = l.x - (p.o === 1 ? w / 2 : 0), y = l.y - (p.o === 1 ? h / 2 : 0);
+    if (w * h < CUT_MIN) return null;
+    const a = cutAxis(p.iw, w, x, screen.w), b = cutAxis(p.ih, h, y, screen.h);
+    if (w * h - (a.hi - a.lo) * (b.hi - b.lo) < CUT_MIN) return null;
+    const px = (v, k) => Math.round(v * k);
+    return { crop: [px(a.hi, a.k) - px(a.lo, a.k), px(b.hi, b.k) - px(b.lo, b.k), px(a.lo, a.k), px(b.lo, b.k)], w: a.hi - a.lo, h: b.hi - b.lo, x: x + a.lo, y: y + b.lo };
+}
+
+// Сколько точек пройдёт ffmpeg на пачку кадров: каждый источник — раз, каждый слой — после масштаба. От этого предел времени
+function pointsOf(jobs, screen) {
+    const seen = new Set();
+    let n = 0;
+    for (const b of jobs) {
+        for (const p of b.layers) {
+            if (!(p.iw > 0 && p.ih > 0)) continue;
+            if (!seen.has(srcKey(p))) { seen.add(srcKey(p)); n += p.iw * p.ih; }
+            const { w, h } = cutOf(p, screen) || scaled(p, clean(p));
+            n += w * h;
+        }
+    }
+    return n;
 }
 
 // Врезка — по её окну (рамка посчитана при сборке): чётные размеры, в пределах экрана. null — кадр целиком
@@ -91,11 +144,21 @@ function graph(jobs, screen, inputOf = null) {
         for (const p of b.layers) {
             if (!used(p)) continue;
             const src = taps.get(srcKey(p)).shift();
-            const { zx, zy, op, x, y } = clean(p);
+            const { zx, zy, op, x, y, b: mode } = clean(p);
             // Начало отсчёта: 0 — левый верхний угол, 1 — центр. Размер после масштаба — w, h наложения
             const cx = p.o === 1 ? 'w/2' : '0', cy = p.o === 1 ? 'h/2' : '0';
-            filters.push(`[${src}]format=rgba,scale=max(2\\,trunc(iw*${zx}/200)*2):max(2\\,trunc(ih*${zy}/200)*2),colorchannelmixer=aa=${op.toFixed(3)}[f${j}l${n}]`);
-            filters.push(`[f${j}b${n}][f${j}l${n}]overlay=x=${x}-${cx}:y=${y}-${cy}:format=auto[f${j}b${n + 1}]`);
+            const cut = cutOf(p, screen);
+            const size = cut ? `crop=${cut.crop.join(':')}:exact=1,scale=${cut.w}:${cut.h}` : `scale=max(2\\,trunc(iw*${zx}/200)*2):max(2\\,trunc(ih*${zy}/200)*2)`;
+            filters.push(`[${src}]format=rgba,${size},colorchannelmixer=aa=${op.toFixed(3)}[f${j}l${n}]`);
+            const at = cut ? `overlay=x=${cut.x}:y=${cut.y}:format=auto` : `overlay=x=${x}-${cx}:y=${y}-${cy}:format=auto`;
+            if (!mode) filters.push(`[f${j}b${n}][f${j}l${n}]${at}[f${j}b${n + 1}]`);
+            else {
+                // blend кладёт кадр на кадр того же размера и прозрачности не знает: слой сначала ложится на свой экран — белый у
+                // умножения, чёрный у остальных. Цвет экрана в этих режимах фон не меняет, и прозрачное остаётся прозрачным. Каналы —
+                // порознь (gbrp), дальше кадр снова bgra, как у обычных слоёв
+                filters.push(`color=c=${mode === 2 ? 'white' : 'black'}:s=${screen.w}x${screen.h}:d=1[f${j}c${n}]`, `[f${j}c${n}][f${j}l${n}]${at},format=gbrp[f${j}m${n}]`);
+                filters.push(`[f${j}b${n}]format=gbrp[f${j}d${n}]`, `[f${j}d${n}][f${j}m${n}]blend=all_mode=${BLEND[mode]},format=bgra[f${j}b${n + 1}]`);
+            }
             n++;
         }
         const c = cropOf(b.layers, screen);
@@ -142,7 +205,8 @@ function checkWebp(buf, { w, h, max = Infinity } = {}) {
 }
 
 // Набор рецептов, по которым считается подпись кода. Каждый берёт свою ветку склейки: лист, обрезка, непрозрачность,
-// центр, зеркало, одна картинка в трёх слоях (split), слой, который не прочитался, общий фон под кадрами листа, числа за пределами
+// центр, зеркало, одна картинка в трёх слоях (split), слой, который не прочитался, общий фон под кадрами листа, числа за пределами,
+// огромный слой, режимы наложения
 const L = (rel, extra = {}) => ({ rel, ...extra });
 const SCREEN = { w: 816, h: 624 };
 const SAMPLES = [
@@ -161,6 +225,13 @@ const SAMPLES = [
         { thumb: false, layers: [L('img/pictures/a.png', { crop: [0, 0, 15, 100] }), L('img/pictures/b.png', { zx: 4, zy: 1001, op: -5, y: -20001 })] },
         { thumb: false, layers: [L('img/pictures/a.png', { crop: [0, 0, 20, 100] })] },
     ] },
+    // Огромный слой: вырезка видимой части с обеих сторон (200 %), только с конца (80 %) и слой мельче порога — целиком
+    { screen: SCREEN, jobs: [
+        { thumb: true, layers: [L('img/pictures/a.png', { iw: 4000, ih: 3000, zx: 200, zy: 200, x: -3001, y: -2000 }), L('img/pictures/b.png', { iw: 816, ih: 624, zx: 300, zy: 300 })] },
+        { thumb: false, layers: [L('img/pictures/c.png', { iw: 9000, ih: 4800, zx: 80, zy: 80, o: 1, x: 3000, y: 1000, op: 90 })] },
+    ] },
+    // Режимы наложения: каждый свой, непрозрачность и центр у слоя с режимом, обычный слой после него; чужое число — обычный слой
+    { screen: SCREEN, jobs: [{ thumb: true, layers: [L('img/pictures/a.png'), L('img/pictures/b.png', { b: 1, x: 5, op: 200 }), L('img/pictures/c.png', { b: 2, o: 1, x: 408, y: 312, zx: 150 }), L('img/pictures/b.png', { b: 3 }), L('img/pictures/c.png', { b: 30 })] }] },
 ];
 
 // Подпись кода склейки — по поведению: sha256 строк, которые он даёт на SAMPLES. Правка комментария или имени переменной её
@@ -175,4 +246,4 @@ function codeOf() {
 }
 const CODE = codeOf();
 
-module.exports = { THUMB_WIDTH, FRAME_OUT, THUMB_OUT, cellOf, srcKey, cellFilter, clean, wireLayer, frameSize, thumbSize, graph, argv, checkWebp, SAMPLES, CODE, codeOf };
+module.exports = { THUMB_WIDTH, FRAME_OUT, THUMB_OUT, cellOf, srcKey, cellFilter, blendOf, clean, wireLayer, unwire, cutOf, pointsOf, frameSize, thumbSize, graph, argv, checkWebp, SAMPLES, CODE, codeOf };

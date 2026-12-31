@@ -4,6 +4,9 @@ import { stubLibraryGenres } from './tag-groups.helpers.js';
 const cards = (page) => page.locator('.library > .game-card');
 const titles = (page) => cards(page).locator('.card-title').allTextContents();
 const titleOf = (g) => g.displayTitle || g.title;
+// То же правило, что в gameStatus.js (playedForReal): 10 минут, с сейвом — три. Соседние спеки запускают игры по-разному, «просто последняя» не годится
+const playedReal = (g) => (g.playtime || 0) >= (g.progress ? 180 : 600);
+const SAVE = { level: 1, gold: 0, map: 'Hall', savedAt: 1 };
 
 // Кто во что играл: сцена и список зависят от времени запуска, а другие тесты запускают игры. ids — от последней запущенной,
 // остальные не запускались. patch — поля отдельных игр (id → поля); читается на каждый запрос, его можно менять между загрузками
@@ -24,10 +27,9 @@ test.describe('главная', () => {
     const games = await apiGames(page);
     const name = titleOf;
     await openHome(page);
-    // То же правило, что у «Продолжить» (App.jsx, gameStatus.js): последняя игра с сейвом или 10 минутами игры, иначе
-    // последняя запущенная. Соседние спеки запускают игры по-разному, так что «просто последняя» здесь не годится
+    // Последняя, в которую играли по-настоящему и которую не прошли и не бросили; такой нет — последняя запущенная
     const launched = [...games].filter((g) => g.lastPlayed && !g.shelf).sort((a, b) => b.lastPlayed - a.lastPlayed);
-    const last = launched.find((g) => !!g.progress || (g.playtime || 0) >= 600) || launched[0];
+    const last = launched.find((g) => playedReal(g) && !['done', 'dropped'].includes(g.status)) || launched.find(playedReal) || launched[0];
     await expect(page.locator('.continue-strip .continue-title')).toHaveText(name(last));
     // Полка с переключателем — одна; подборки без игр (обновлений в демо нет) не показываются. Вкладки — словами, без чисел:
     // число бывает только у «Обновлений» и «От друзей»
@@ -59,14 +61,84 @@ test.describe('главная', () => {
   test('«Продолжить» — игра, в которую играли: короткие запуски не попадают ни в сцену, ни в «Недавно играли»; строки «Недавно открытые» нет', async ({ page }) => {
     const games = await apiGames(page);
     const [a, b, c, d] = games;
-    // b и c открывали на минуту позже, чем a; d — наиграно 30 минут раньше всех
-    await playedOrder(page, [b.id, c.id, a.id, d.id], { [b.id]: { playtime: 40, progress: null }, [c.id]: { playtime: 70, progress: null } });
+    // b и c открывали на минуту позже, чем a, у b игра успела записать автосейв; d — наиграно 30 минут раньше всех. Остальные пройдены
+    const patch = Object.fromEntries(games.slice(4).map((g) => [g.id, { status: 'done' }]));
+    await playedOrder(page, [b.id, c.id, a.id, d.id], { ...patch, [b.id]: { status: '', playtime: 40, progress: SAVE }, [c.id]: { status: '', playtime: 70, progress: null }, [a.id]: { status: '' } });
     await openHome(page);
     await expect(page.locator('.continue-title')).toHaveText(titleOf(a));
     await expect(page.locator('.recent-shelf .shelf-name')).toHaveText([titleOf(d)]);
+    // С Главной они не пропали: ещё не начаты. А «Путь» и «Моменты» в окне игры есть — её же запускали
+    const next = page.locator('section.shelf[aria-label="Что дальше"]');
+    await next.locator('.shelf-tab', { hasText: 'Не начато' }).click();
+    // Открытая последней — первой, и видно, сколько в ней пробыли
+    await expect(next.locator('.shelf-name')).toHaveText([titleOf(b), titleOf(c)]);
+    await expect(next.locator('.shelf-card', { hasText: titleOf(c) })).toContainText('1 мин');
+    await next.locator('.shelf-card', { hasText: titleOf(c) }).click();
+    await expect(page.locator('.modal-content [role="tab"]', { hasText: 'Путь' })).toBeVisible();
+    await expect(page.locator('.modal-content [role="tab"]', { hasText: 'Моменты' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.modal-content')).toHaveCount(0);
+    // И в «Статистике» числа сходятся: запускали четыре, две из них не начаты
+    await page.locator('.header-menu-btn').click();
+    await page.locator('.header-menu-item', { hasText: 'Статистика' }).click();
+    await expect(page.locator('.stats-legend')).toContainText('Не начато 2');
+    await expect(page.locator('.stats-after').first()).toHaveText(`Запускали 4 из ${games.length}, 2 из них — только посмотреть.`);
+    await page.keyboard.press('Escape');
     // Третий список недавних убран: такие игры есть во «Добавленных» и в поиске
     await expect(page.locator('.home-glance')).toHaveCount(0);
     await expect(page.locator('.content')).not.toContainText('Недавно открытые');
+  });
+
+  test('пройденную и брошенную сцена продолжить не зовёт: там следующая, а пройденная — первой в «Недавно играли»; других нет — остаётся; игра со сцены в «Не начато» не повторяется', async ({ page }) => {
+    const [a, b, c, d] = await apiGames(page);
+    const patch = { [a.id]: { status: 'done' }, [b.id]: { status: 'dropped' }, [c.id]: { status: '' }, [d.id]: { status: 'playing' } };
+    await playedOrder(page, [a.id, b.id, c.id, d.id], patch);
+    await openHome(page);
+    await expect(page.locator('.continue-title')).toHaveText(titleOf(c));
+    await expect(page.locator('.recent-shelf .shelf-name')).toHaveText([a, b, d].map(titleOf));
+    patch[c.id] = { status: 'done' };
+    patch[d.id] = { status: 'done' };
+    await page.reload();
+    await expect(page.locator('.continue-title')).toHaveText(titleOf(a));
+    // Ни во что не играли, одну открыли посмотреть: она на сцене, и второй раз под ней её нет
+    for (const g of [a, b, c, d]) patch[g.id] = { status: '', playtime: g === c ? 60 : 0, lastPlayed: g === c ? Date.now() : 0 };
+    await page.reload();
+    await expect(page.locator('.continue-title')).toHaveText(titleOf(c));
+    const shelf = page.locator('section.shelf[aria-label="Что дальше"]');
+    await expect(shelf.locator('.shelf-tab.active')).toHaveText('Не начато');
+    await expect(shelf.locator('.shelf-card')).toHaveCount(6);
+    await expect(shelf.locator(`.shelf-card[data-id="${c.id}"]`)).toHaveCount(0);
+  });
+
+  test('вписал «Играю» сам — игра на Главной, хоть и наиграна минута; пройденная где-то ещё — «начато», а не «только посмотреть»', async ({ page }) => {
+    const games = await apiGames(page);
+    const [a, b, c] = games;
+    await playedOrder(page, [a.id, b.id, c.id], { [a.id]: { status: 'playing', playtime: 60 }, [b.id]: { status: 'playing', playtime: 90 }, [c.id]: { status: 'done', playtime: 60 } });
+    await openHome(page);
+    await expect(page.locator('.continue-title')).toHaveText(titleOf(a));
+    await expect(page.locator('.recent-shelf .shelf-name')).toHaveText([titleOf(b)]);
+    await page.locator('.header-menu-btn').click();
+    await page.locator('.header-menu-item', { hasText: 'Статистика' }).click();
+    await expect(page.locator('.stats-after').first()).toHaveText(`Запускали 3 из ${games.length}.`);
+    await page.keyboard.press('Escape');
+    await page.locator('.nav-tab', { hasText: 'Библиотека' }).click();
+    await expect(page.locator('.lib-mast-stats')).toContainText(/ 3 начат/);
+    await expect(page.locator('.status-chips .chip', { hasText: 'Не начато' })).toContainText(String(games.length - 3));
+  });
+
+  test('оценка под обложкой — своя, и на сцене, и в рядах; не поставлена — места не занимает', async ({ page }) => {
+    const [a, b, c] = await apiGames(page);
+    await playedOrder(page, [a.id, b.id, c.id], { [a.id]: { rating: 4, status: '' }, [b.id]: { rating: 5 }, [c.id]: { rating: 0 } });
+    await openHome(page);
+    await expect(page.locator('.continue-facts .card-score')).toHaveText('4');
+    await expect(page.locator('.continue-facts .card-score')).toHaveAttribute('data-tip', 'Моя оценка: 4 из 5');
+    // В строке «наиграно…», а не своей: на телефоне лишняя строка выталкивала «Что дальше» с первого экрана
+    const top = (sel) => page.locator(sel).evaluate((el) => Math.round(el.getBoundingClientRect().y));
+    expect(await top('.continue-facts')).toBe(await top('.continue-meta'));
+    const scores = page.locator('.recent-shelf .card-score');
+    await expect(scores).toHaveText(['5']);
+    await expect(scores).toHaveClass(/mine/);
+    await expect(page.locator(`.recent-shelf .shelf-card[data-id="${c.id}"] .card-score`)).toHaveCount(0);
   });
 
   test('«Недавно играли» — ряд обложек под сценой: до шести без игры на сцене, та же карточка, что «Что дальше»; карточка — окно игры, «Все» — библиотека, «Играть» — запуск', async ({ page }) => {
@@ -112,14 +184,21 @@ test.describe('главная', () => {
     // «Играть» на обложке — сразу в игру, окно игры не открывается; с титула, как везде (продолжает только карточка «Продолжить»)
     await tiles.nth(1).hover();
     await expect(tiles.nth(1).locator('.card-play')).toHaveAttribute('data-tip', 'Играть');
-    const launch = page.waitForRequest((req) => req.method() === 'POST' && req.url().includes('/api/play/'));
-    await tiles.nth(1).locator('.card-play').click();
-    expect((await launch).url()).toContain(encodeURIComponent(order[2].id));
+    const launch = () => page.waitForRequest((req) => req.method() === 'POST' && req.url().includes('/api/play/'));
+    const [byMouse] = await Promise.all([launch(), tiles.nth(1).locator('.card-play').click()]);
+    expect(byMouse.url()).toContain(encodeURIComponent(order[2].id));
+    await expect(page.locator('.game-frame iframe')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.modal-content')).toHaveCount(0);
+    // С клавиатуры — Shift+Enter, как в Библиотеке
+    await page.reload();
+    await tiles.nth(1).focus();
+    const [byKeys] = await Promise.all([launch(), page.keyboard.press('Shift+Enter')]);
+    expect(byKeys.url()).toContain(encodeURIComponent(order[2].id));
     await expect(page.locator('.game-frame iframe')).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('.modal-content')).toHaveCount(0);
   });
 
-  test('сыграна одна игра: ряда «Недавно играли» нет; сцена во всю ширину, кадр крупнее прежнего, но не выше 420', async ({ page }) => {
+  test('сыграна одна игра: ряда «Недавно играли» нет; сцена во всю ширину, на большом окне обложка 4:3 целиком и не выше 420, на ноутбуке 16:10', async ({ page }) => {
     const games = await apiGames(page);
     await playedOrder(page, [games[0].id]);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -128,9 +207,90 @@ test.describe('главная', () => {
     await expect(page.locator('.recent-shelf')).toHaveCount(0);
     const [stage, cover, shelf] = await Promise.all(['.continue-strip', '.continue-cover', 'section.shelf[aria-label="Что дальше"]'].map((sel) => page.locator(sel).boundingBox()));
     expect(Math.abs(stage.width - shelf.width)).toBeLessThanOrEqual(1);
-    expect(cover.width).toBeGreaterThan(600);
-    expect(cover.width).toBeLessThanOrEqual(673);
+    expect(cover.width).toBeGreaterThan(540);
+    expect(cover.width / cover.height).toBeCloseTo(4 / 3, 2);
     expect(cover.height).toBeLessThanOrEqual(421);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const low = await page.locator('.continue-cover').boundingBox();
+    expect(low.width / low.height).toBeCloseTo(1.6, 1);
+  });
+
+  test('сцена со всем сразу (название 151 знак, место, оценка, заметка): обложка вровень с плитой, на большом окне целиком; кнопки на месте; лёжа — низкая, без скриншотов', async ({ page }) => {
+    const long = 'Хроники смотрителя маяка на краю карты: наследство старого картографа, семь писем с севера и последний паром в город, которого больше нет на картах';
+    await playedOrder(page, (await apiGames(page)).slice(0, 5).map((g) => g.id), { [(await apiGames(page))[0].id]: {
+      displayTitle: long, notes: 'застрял в пещере, нужен ключ от нижней двери', rating: 4,
+      progress: { map: 'Обсерватория, второй этаж', level: 16, savedAt: Date.now() },
+    } });
+    for (const [width, height, ratio] of [[1440, 900, 4 / 3], [1920, 1080, 4 / 3], [1280, 720, 0], [820, 1180, 0], [844, 390, 0]]) {
+      await page.setViewportSize({ width, height });
+      await openHome(page);
+      await expect(page.locator('.continue-facts .card-score')).toBeVisible();
+      await expect(page.locator('.continue-note')).toBeVisible();
+      const [stage, cover, play] = await Promise.all(['.continue-strip', '.continue-cover', '.continue-btn'].map((sel) => page.locator(sel).boundingBox()));
+      const at = `${width}×${height}`;
+      expect(Math.abs(cover.y - stage.y) + Math.abs(cover.y + cover.height - stage.y - stage.height), `${at}: полосы у обложки`).toBeLessThanOrEqual(1);
+      // Скриншоты уступили место тексту: сцена не растёт, и обложка 4:3 видна вся
+      if (ratio) expect(Math.abs(cover.width / cover.height - ratio), at).toBeLessThanOrEqual(0.02);
+      expect(play.y + play.height, `${at}: кнопка внутри плиты`).toBeLessThanOrEqual(stage.y + stage.height - 11);
+      const shots = page.locator('.continue-shot');
+      if (height < 500) {
+        await expect(shots.first()).toBeHidden();
+        // Телефон лёжа: на первом экране видны и обложки ряда под сценой
+        expect((await page.locator('.shelf-cover').first().boundingBox()).y).toBeLessThan(height);
+      } else {
+        const shot = await shots.first().boundingBox();
+        expect(shot.width, at).toBeGreaterThanOrEqual(80);
+        expect(shot.width / shot.height, at).toBeCloseTo(4 / 3, 1);
+        expect(shot.y + shot.height, `${at}: скриншоты не под кнопками`).toBeLessThanOrEqual(play.y);
+      }
+    }
+  });
+
+  test('скриншоты на сцене занимают место рядом с обложкой: ноутбук, широкое невысокое окно и большой экран, с длинным названием тоже; маленький телефон лёжа — «Продолжить» на первом экране', async ({ page }) => {
+    const id = (await apiGames(page))[0].id;
+    const patch = {};
+    await playedOrder(page, [id], patch);
+    for (const [title, sizes] of [
+      ["The Cartographer's Winter", [[1280, 720, 200], [1536, 730, 225], [1920, 1080, 270]]],
+      ["I Inherited My Grandfather's Lighthouse and Now the Sea Keeps Sending Me Customers", [[1280, 720, 180], [1536, 730, 185], [1920, 1080, 225]]],
+    ]) {
+      patch[id] = { displayTitle: title };
+      await openHome(page);
+      for (const [width, height, min] of sizes) {
+        await page.setViewportSize({ width, height });
+        const [shot, stage] = await Promise.all([page.locator('.continue-shot').first().boundingBox(), page.locator('.continue-strip').boundingBox()]);
+        expect(shot.width, `${width}×${height} ${title}`).toBeGreaterThanOrEqual(min);
+        expect(stage.height, `${width}×${height}: сцена не выросла`).toBeLessThanOrEqual(421);
+      }
+    }
+    await page.setViewportSize({ width: 667, height: 375 });
+    const play = await page.locator('.continue-btn').boundingBox();
+    expect(play.y + play.height).toBeLessThanOrEqual(375);
+  });
+
+  test('планшет: название в 25 знаков на сцене видно целиком', async ({ page }) => {
+    const id = (await apiGames(page))[0].id;
+    await playedOrder(page, [id], { [id]: { displayTitle: "The Cartographer's Winter" } });
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await openHome(page);
+    expect(await page.locator('.continue-title').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  });
+
+  test('первый вход: пока подбор думает, на месте сцены — плита её роста, и полки потом не прыгают', async ({ page }) => {
+    await playedOrder(page, []);
+    let answer, gate;
+    await page.route(/\/api\/recommend\/library\?/, async (route) => { await gate; await route.continue(); });
+    const shelf = page.locator('section.shelf[aria-label="Что дальше"]');
+    for (const [width, height] of [[390, 844], [360, 740], [844, 390], [820, 1180], [1280, 720], [1440, 900]]) {
+      gate = new Promise((r) => { answer = r; });
+      await page.setViewportSize({ width, height });
+      await openHome(page);
+      await expect(page.locator('.pick-scene[aria-hidden]')).toHaveCount(1);
+      const was = (await shelf.boundingBox()).y;
+      answer();
+      await expect(page.locator('.pick-scene .continue-btn')).toBeVisible();
+      expect(Math.abs((await shelf.boundingBox()).y - was), `${width}×${height}`).toBeLessThanOrEqual(16);
+    }
   });
 
   test('ни во что не играли: на месте сцены — выбор «Во что поиграть?», «Другую» и ещё четыре; у полки первой «Добавленные» (issue #17)', async ({ page }) => {
@@ -235,12 +395,12 @@ test.describe('главная', () => {
     await page.route(/tall-cover\.svg/, (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="500"><rect width="300" height="500" fill="#c9a84c"/></svg>' }));
     await openHome(page);
     const art = page.locator('.continue-cover');
-    // Обычная обложка — на весь кадр, без пикселизации: это картинка игры, а не пиксель-арт
+    // Обычная обложка — на весь кадр (1440×900 — 4:3), без пикселизации: это картинка игры, а не пиксель-арт
     await expect(art.locator('img')).toHaveCSS('object-fit', 'cover');
     await expect(art.locator('img')).toHaveCSS('image-rendering', 'auto');
     await expect(page.locator('.continue-shot')).toHaveCount(3);
     const box = await art.boundingBox();
-    expect(box.width / box.height).toBeGreaterThan(1.5);
+    expect(box.width / box.height).toBeCloseTo(4 / 3, 2);
 
     patch.Starfall_Inn = { cover: 'tall-cover.svg' };
     await page.reload();
@@ -281,7 +441,7 @@ test.describe('главная', () => {
     expect((await stage.boundingBox()).height).toBeLessThanOrEqual(before + 26);
   });
 
-  test('сцена с полными данными: кадр ровно 16:10, баннер целиком, длинное слово с многоточием, уровень виден, два скриншота — как три', async ({ page }) => {
+  test('сцена с полными данными: кадр вровень с плитой, баннер целиком, длинное слово с многоточием, уровень виден, два скриншота — как три', async ({ page }) => {
     const banner = /wide-banner\.svg/;
     await page.route(banner, (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="768" height="256"><rect width="768" height="256" fill="#c9a84c"/></svg>' }));
     const patch = {};
@@ -290,11 +450,9 @@ test.describe('главная', () => {
     await openHome(page);
     const shots = page.locator('.continue-shot');
     await expect(shots).toHaveCount(3);
-    const three = (await shots.first().boundingBox()).width;
     const { screens } = (await apiGames(page)).find((g) => g.id === 'Starfall_Inn');
     patch.Starfall_Inn = {
       cover: 'wide-banner.svg',
-      screens: screens.slice(0, 2),
       displayTitle: 'Очень_длинное_имя_файла_без_пробелов_'.repeat(6),
       notes: 'заметка',
       progress: { map: 'Крыша старого трактира, кухня и задний двор у самой реки', level: 12 },
@@ -302,8 +460,11 @@ test.describe('главная', () => {
     await page.reload();
     const art = page.locator('.continue-cover');
     await expect(art.locator('img')).toHaveCSS('object-fit', 'contain');
-    const box = await art.boundingBox();
-    expect(Math.abs(box.width / box.height - 1.6)).toBeLessThanOrEqual(0.02);
+    const [box, stage] = await Promise.all([art.boundingBox(), page.locator('.continue-strip').boundingBox()]);
+    expect(Math.abs(box.y - stage.y) + Math.abs(box.height - stage.height)).toBeLessThanOrEqual(1);
+    const three = (await shots.first().boundingBox()).width;
+    patch.Starfall_Inn.screens = screens.slice(0, 2);
+    await page.reload();
     await expect(shots).toHaveCount(2);
     expect(Math.abs((await shots.first().boundingBox()).width - three)).toBeLessThanOrEqual(1);
     const fits = (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1;
@@ -432,9 +593,106 @@ test.describe('главная', () => {
     await expect(cards(page)).toHaveCount(games.length);
   });
 
-  test('«Не начато»: только не запускавшиеся, «Все» — библиотека с этим статусом', async ({ page }) => {
+  test('с Главной ушли от полки внизу: «Назад» — туда же, и из Библиотеки, и из «Найти»; вкладкой — в начало', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 620 });
+    await playedOrder(page, (await apiGames(page)).slice(0, 5).map((g) => g.id));
+    await openHome(page);
+    const y = () => page.evaluate(() => Math.round(scrollY));
+    const away = async (go) => {
+      await expect.poll(() => page.evaluate(() => { scrollTo({ top: 300, behavior: 'instant' }); return Math.round(scrollY); })).toBeGreaterThan(200);
+      const was = await y();
+      await go();
+      await page.goBack();
+      await expect(page.locator('.nav-tab.active')).toContainText('Главная');
+      await page.waitForTimeout(300);
+      expect(Math.abs(await y() - was)).toBeLessThanOrEqual(2);
+    };
+    await away(async () => { await page.locator('.switch-shelf .shelf-all').last().click(); await expect(cards(page).first()).toBeVisible(); });
+    await away(async () => { await page.locator('.nav-tab', { hasText: 'Найти' }).click(); await expect(page.locator('.catalog-page')).toBeVisible(); });
+    await page.locator('.nav-tab', { hasText: 'Библиотека' }).click();
+    await expect(cards(page).first()).toBeVisible();
+    await page.locator('.nav-tab', { hasText: 'Главная' }).click();
+    await expect(page.locator('.switch-shelf')).toBeVisible();
+    expect(await y()).toBe(0);
+  });
+
+  test('посреди захода в «Фильтрах» выбрали только жанр: свой язык, которого не трогали, после Главной на месте', async ({ page }) => {
+    await openLibrary(page);
+    const chip = page.locator('.lib-chips .all-chip');
+    await pickLibChip(page, 'Япон');
+    await expect(chip).toHaveText(['Язык: Японский']);
+    const tab = (name) => page.locator('.nav-tab', { hasText: name }).click();
+    await tab('Главная');
+    await page.locator('section.shelf[aria-label="Недавно играли"] .shelf-all').click();
+    await expect(chip).toHaveCount(0);
+    await pickLibGenre(page, 'puzzle');
+    await expect(chip).toHaveCount(1);
+    await tab('Главная');
+    await tab('Библиотека');
+    await expect(chip).toHaveText([/^Жанр: /, 'Язык: Японский']);
+  });
+
+  test('«Все» и тег — разовый заход: свои порядок и статус не затираются и возвращаются, «Назад» из «Найти» ведёт в тот же заход; выбранное в нём руками — своё', async ({ page }) => {
     const games = await apiGames(page);
-    const fresh = games.filter((g) => !g.status && !g.lastPlayed && !g.playtime);
+    const patch = { [games[1].id]: { lists: ['Вечер'] } };
+    await playedOrder(page, games.slice(0, 4).map((g) => g.id), patch);
+    await openLibrary(page);
+    const order = page.locator('.picker.sort-order .picker-btn');
+    const chip = page.locator('.status-chips .chip.active');
+    const tab = (name) => page.locator('.nav-tab', { hasText: name }).click();
+    const own = async () => { await expect(order).toHaveAttribute('aria-label', /По алфавиту/); await expect(chip).toContainText('Не начато'); };
+    await order.click();
+    await page.locator('.picker-opt', { hasText: 'По алфавиту' }).click();
+    await page.locator('.status-chips .chip', { hasText: 'Не начато' }).click();
+    // Два захода подряд; между ними — «Найти» и «Назад»
+    await tab('Главная');
+    await page.locator('section.shelf[aria-label="Недавно играли"] .shelf-all').click();
+    await expect(order).toHaveAttribute('aria-label', /Недавно играли/);
+    await expect(cards(page)).toHaveCount(games.length);
+    await tab('Найти');
+    await page.goBack();
+    await expect(order).toHaveAttribute('aria-label', /Недавно играли/);
+    await tab('Главная');
+    const next = page.locator('section.shelf[aria-label="Что дальше"]');
+    await next.locator('.shelf-tab', { hasText: 'Вечер' }).click();
+    await next.locator('.shelf-all', { hasText: 'Все' }).click();
+    await expect(cards(page)).toHaveCount(1);
+    // Перезагрузка, «Найти» и вкладка, Главная и вкладка — своё
+    await page.reload();
+    await own();
+    await tab('Главная');
+    await next.locator('.shelf-all', { hasText: 'Все' }).click();
+    await expect(cards(page)).toHaveCount(1);
+    await tab('Найти');
+    await tab('Библиотека');
+    await own();
+    // Тег из окна игры: статус в это время — «Все», и выбранный тут же порядок остаётся
+    await cards(page).first().locator('.card-title').click();
+    await page.locator('.tag-link').first().click();
+    await expect(chip).toContainText('Все');
+    await order.click();
+    await page.locator('.picker-opt', { hasText: 'По моей оценке' }).click();
+    // Тег сняли — заход кончился, своё возвращается сразу, а не после Главной
+    await page.locator('.lib-chips .all-chip').click();
+    await expect(chip).toContainText('Не начато');
+    await tab('Главная');
+    await tab('Библиотека');
+    await expect(order).toHaveAttribute('aria-label', /По моей оценке/);
+    await expect(chip).toContainText('Не начато');
+    await expect(page.locator('.lib-chips .all-chip')).toHaveCount(0);
+    // Подборки больше нет: запомненная, она пустой Библиотеки не оставляет
+    await page.locator('.status-chips .chip', { hasText: 'Все' }).click();
+    await pickLibChip(page, 'Вечер');
+    await expect(cards(page)).toHaveCount(1);
+    delete patch[games[1].id];
+    await page.reload();
+    await expect(cards(page)).toHaveCount(games.length);
+    await expect(chip).toContainText('Все');
+  });
+
+  test('«Не начато»: только те, в которые ещё не играли, «Все» — библиотека с этим статусом', async ({ page }) => {
+    const games = await apiGames(page);
+    const fresh = games.filter((g) => !g.status && !playedReal(g));
     await openHome(page);
     const shelf = page.locator('section.shelf[aria-label="Что дальше"]');
     await shelf.locator('.shelf-tab', { hasText: 'Не начато' }).click();
@@ -529,8 +787,8 @@ test.describe('главная', () => {
 
   test('знак Mimikin — на главную; «Продолжить» — окно игры', async ({ page }) => {
     const games = await apiGames(page);
-    // Сцена — последняя игра, в которую играли по-настоящему (сейв или 10 минут), а не просто последний запуск
-    const last = [...games].sort((a, b) => b.lastPlayed - a.lastPlayed).find((g) => g.progress || g.playtime >= 600);
+    // Сцена — последняя игра, в которую играли по-настоящему и ещё не прошли, а не просто последний запуск
+    const last = [...games].sort((a, b) => b.lastPlayed - a.lastPlayed).find((g) => playedReal(g) && !['done', 'dropped'].includes(g.status));
     await openLibrary(page);
     await page.locator('.brand').click();
     await expect(page.locator('.nav-tab.active')).toContainText('Главная');
@@ -795,7 +1053,7 @@ test.describe('заметки и подборки', () => {
     await expect(next.locator('.shelf-card')).toHaveCount(2);
     await next.locator('.shelf-all', { hasText: 'Все' }).click();
     await expect(page.locator('.list-bar strong')).toHaveText('На вечер');
-    // Переименовать: фильтр идёт за новым именем, и после перезагрузки тоже
+    // Переименовать: фильтр идёт за новым именем
     await page.locator('.list-bar .tag-reset', { hasText: 'Переименовать' }).click();
     await page.locator('.list-bar input').fill('Выходные');
     // Экран меняется сразу, запись идёт следом: перезагрузка раньше неё оборвала бы переименование
@@ -804,8 +1062,11 @@ test.describe('заметки и подборки', () => {
     await expect(page.locator('.list-bar strong')).toHaveText('Выходные');
     await expect(cards(page)).toHaveCount(2);
     await renamed;
+    // «Все» с Главной — разовый заход: после перезагрузки Библиотека такая, какой её оставил человек. Выбранная в «Фильтрах» — помнится
     await page.reload();
-    await page.locator('.nav-tab', { hasText: 'Библиотека' }).click();
+    await expect(cards(page)).toHaveCount(total);
+    await pickLibChip(page, 'Выходные');
+    await page.reload();
     await expect(page.locator('.list-bar strong')).toHaveText('Выходные');
     // Убрать игру крестиком
     await cards(page).first().locator('.card-title').click();
@@ -1054,6 +1315,12 @@ test.describe('списки панели', () => {
     expect(row[0]).toBeGreaterThanOrEqual(actions[1] - 1);
     await expect(page.locator('.sort-order')).toHaveCount(1);
     await expect(pop.locator('.picker')).toHaveCount(0);
+    // Нажатие мимо только закрывает окошко: игра, оказавшаяся под курсором, не открывается
+    const under = await page.locator('.library > .game-card').first().boundingBox();
+    await page.mouse.click(under.x + 20, under.y + 40);
+    await expect(pop).toHaveCount(0);
+    await expect(page.locator('#modal-title')).toHaveCount(0);
+    await toggle.click();
     await pop.locator('.find-fchips .chip', { hasText: 'Моя' }).click();
     await expect(page.locator('.library > .game-card')).toHaveCount(2);
     await expect(toggle.locator('.filters-count')).toHaveText('1');

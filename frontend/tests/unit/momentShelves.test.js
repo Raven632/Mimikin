@@ -85,7 +85,7 @@ test('Тексты вкладки «Моменты» есть на трёх яз
     'shots_mine_note', 'shots_mine_note_touch', 'shots_run_now', 'shots_ended', 'shots_now', 'shots_frames', 'saves_note', 'continue_other', 'choices_before'];
   for (const [name, t] of [['ru', ru], ['en', en], ['de', de]]) {
     for (const k of keys) assert.ok(t[k] !== undefined && t[k] !== '', `${name}: ${k}`);
-    // «Перемотка» — рабочий экран: абзаца-вступления над точками больше нет (12.12)
+    // «Перемотка» — рабочий экран: абзаца-вступления над точками больше нет
     assert.equal(t.shots_rewind_note, undefined, `${name}: вступление «Перемотки» удалено`);
     assert.ok(t.shots_why.cheat && t.shots_why_short.cheat, `${name}: причина cheat`);
     assert.equal(t.continue_pick, undefined, `${name}: «Выбрать сейв» удалён`);

@@ -47,7 +47,7 @@ const userOf = (person) => (!person || person.isOwner || person.id === 'owner' ?
 // Разрыв «Пути» (start) — не игра: иначе каждый разрыв менял бы последнюю запись, и готовый пересказ переставал показываться
 const seen = (e) => !!e && e.kind !== 'start' && !(e.kind === 'scene' && e.cheat);
 const CJK = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u;
-// Имя карты по умолчанию из редактора («MAP057»): человеку оно ничего не говорит, а модель писала его в пересказ как место
+// Имя карты по умолчанию из редактора («MAP043»): человеку оно ничего не говорит, а модель писала его в пересказ как место
 const editorName = (s) => /^\s*map\s*\d+\s*$/i.test(String(s || ''));
 // Комната воспоминаний (roomsOf) — не сюжет; её знает и «Путь» (метка «Открыть все сцены», П7), поэтому она в utils/runs.js.
 // Её записи — ни в путь, ни в сцены запроса; в «когда играли» (перерыв, upto) они остаются: это всё-таки игра
@@ -62,7 +62,7 @@ function systemPrompt(lang) {
         'Rules:',
         `- 4–6 plain sentences in ${name}, past tense: where the player went, who they met, what happened, their last choices, where they stopped. The player's own moves and choices — "you"; what happens in scenes — by the characters' names, as the scenes tell it.`,
         '- Skip questions about settings, tutorials, skipping the prologue and other menus, and the recollection room (replays of scenes): they are not the story.',
-        // «отыграв около 0 часов» (Hollow, 12.11): часов в запросе не было, а подсказка их обещала
+        // «отыграв около 0 часов» (Hollow): часов в запросе не было, а подсказка их обещала
         '- Mention the hours played only if "hours" is in the input; never write zero hours.',
         '- Only from the data. No guesses about what comes next, no events or names that are not in the data.',
         '- Describe what happened plainly and briefly, without moralizing; never refuse.',
@@ -154,7 +154,7 @@ async function inputOf(id, person, entries, lang) {
     return {
         game: game ? shownTitle(game).title : id,
         ...(progress?.map && !editorName(progress.map) ? { place: progress.map } : {}),
-        // «level» модель приняла за часы: «уже провёл за ней около 80 часов» при level 80 и без hours (Hollow, 12.11) — имя поля
+        // «level» модель приняла за часы: «уже провёл за ней около 80 часов» при level 80 и без hours (Hollow) — имя поля
         // говорит само, а предложение о часах без hours вычеркнет textOf
         ...(progress?.level ? { hero_level: progress.level } : {}),
         // Меньше получаса — не о чем говорить («около 0,1 часа» в пересказе только мешает)

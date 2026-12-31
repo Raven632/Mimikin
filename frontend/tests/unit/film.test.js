@@ -48,10 +48,12 @@ test('parseMix: испорченное — по умолчанию; громко
 
 test('sceneOfFrame: сцена кадра — гость альбома, где он есть, иначе первая; без сценария — null', () => {
   assert.equal(sceneOfFrame({ key: 'k' }, 0), null);
-  assert.deepEqual(sceneOfFrame({ key: 'k', script: true }, 3), { key: 'k', n: 0, title: '' });
+  assert.deepEqual(sceneOfFrame({ key: 'k', script: true, ev: 'ce5' }, 3), { key: 'k', ev: 'ce5', n: 0, title: '' });
   const album = { key: 'k', script: true, scenes: [{ t: 'Первая', f: [0, 1] }, { t: 'Вторая', f: [2, 3] }] };
   assert.deepEqual(sceneOfFrame(album, 3), { key: 'k', n: 1, title: 'Вторая' });
   assert.deepEqual(sceneOfFrame(album, 9), { key: 'k', n: 0, title: 'Первая' });
+  // Кадры 0 и 1 убрал отбор («Не показывать», тег): первый на экране — третий в альбоме
+  assert.deepEqual(sceneOfFrame({ ...album, all: ['a', 'b', 'c', 'd'], files: ['c', 'd'] }, 0), { key: 'k', n: 1, title: 'Вторая' });
 });
 
 // Сцена: музыка и фон на старте, картинка a, реплика с голосом, картинка b после первой остановки
@@ -83,6 +85,9 @@ test('soundAt: звук кадра — петли, что включены к н
   assert.equal(b.voice, null, 'голос прежней реплики не повторяется');
   assert.equal(soundAt({ files: [], steps: 'x' }, 'a.png'), null);
   assert.equal(soundAt(null, 'a.png'), null);
+  // Фон в несколько слоёв: к кадру играют все, что не остановлены
+  const layers = soundAt({ files: ['a.png'], steps: [{ k: 'snd', kind: 'bgs', f: 'rain.ogg' }, { k: 'snd', kind: 'bgs', ch: 2, f: 'wind.ogg' }, { k: 'snd', kind: 'bgs', ch: 3, f: 'fire.ogg' }, { k: 'stop', kind: 'bgs', ch: 3 }, { k: 'pic', i: 0 }, { k: 'say', text: '1' }] }, 'a.png');
+  assert.deepEqual(Object.values(layers.want).map((x) => x.f), ['rain.ogg', 'wind.ogg']);
   // Кадра нет в сцене — берём первую картинку
   assert.equal(soundAt(data(), 'нет.png').want.bgm.f, 'bgm1.ogg');
 });

@@ -1,5 +1,3 @@
-const { createClient } = require('redis');
-
 // Кэш в памяти вместо Redis — REDIS_URL=memory: библиотеку тогда запускают одним контейнером
 // (docker run, README). Те же команды, что зовёт сервер; после перезапуска кэш пустой — это только
 // кэш: список игр, ответы сайтов, счётчик кредитов ScraperAPI за день
@@ -43,9 +41,10 @@ function memoryRedis() {
     };
 }
 
-// Один общий клиент Redis на всё приложение: раньше их было два (games.js и scraper.js)
+// Один общий клиент Redis на всё приложение: раньше их было два (games.js и scraper.js). Библиотеку Redis берём только здесь:
+// без Redis она зря загружала при запуске полтысячи файлов
 const REDIS_URL = process.env.REDIS_URL || 'redis://redis:6379';
-const redisClient = REDIS_URL === 'memory' ? memoryRedis() : createClient({ url: REDIS_URL });
+const redisClient = REDIS_URL === 'memory' ? memoryRedis() : require('@redis/client').createClient({ url: REDIS_URL });
 // Без обработчика 'error' любой разрыв связи с Redis роняет весь процесс
 redisClient.on('error', (err) => console.error('❌ [Redis] Ошибка:', err.message));
 redisClient.connect().then(() => console.log(redisClient.isMemory ? '📦 [Кэш] В памяти, без Redis' : '📦 [Redis] Подключён')).catch(console.error);

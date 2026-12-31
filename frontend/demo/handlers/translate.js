@@ -4,7 +4,6 @@ import { fail } from '../router.js';
 
 export default function register(r) {
   r.rec('GET', '/api/games/translation/terms');
-  r.rec('GET', '/api/games/translation/usage');
   r.rec('GET', '/api/games/:id/translation');
   // Проверка перевода записана только у переведённой игры; у остальных сервер отвечает 409 «Перевод не включён» —
   // здесь так же, без записи (сверка с сервером — tests/demo/contract.test.mjs)

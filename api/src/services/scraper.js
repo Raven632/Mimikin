@@ -26,7 +26,7 @@ const sitePace = require('../utils/sitePace.js');
 const jobs = require('./jobs.js');
 const { SCREENS_MAX } = require('../utils/screens.js');
 const { isTitleCover, TITLE_FILE } = require('../utils/titleCover.js');
-const { lookupRun, newRun, noteFailed, noteUnreachable, noteStep, noteNear, noteCredits, failuresSoFar, journalOf } = require('../utils/lookuprun.js');
+const { lookupRun, newRun, noteFailed, noteStep, noteNear, noteCredits, failuresSoFar, journalOf } = require('../utils/lookuprun.js');
 
 async function sourceFetch(url, options, pace) {
     let host = 'источник';
@@ -178,8 +178,8 @@ class ScraperService {
             // («v1.03») точка между цифрами — её не трогаем
             .replace(/(\p{L})\.(?=\p{L})/gu, '$1 ')
             .replace(/\s(?:v(?:er)?\.?\s?\d+(?:\.\d+)*|\d+(?:\.\d+)+)\b.*$/i, '')
-            // Дата сборки вместо версии («Clockwork_Vale_2-2026-12-16», «Game.20261216») — так же, вместе со всем, что за ней.
-            // Без этого в запросе к сайтам оставалось «Clockwork Vale 2 2026 12 16», а сайты ищут по всем словам сразу
+            // Дата сборки вместо версии («Clockwork_Vale_3-2026-04-08», «Game.20260408») — так же, вместе со всем, что за ней.
+            // Без этого в запросе к сайтам оставалось «Clockwork Vale 3 2026 04 08», а сайты ищут по всем словам сразу
             .replace(FOLDER_DATE, '')
             .replace(/\s+/g, ' ')
             .trim());
@@ -268,7 +268,7 @@ class ScraperService {
     // Человек убрал ссылки (meta_rebuild = 1, ставит routes/games.js) — данные собираются заново,
     // только с оставшихся страниц; чего они не дали, стирается: это было с убранной (чужой) игры.
     // Сделать это можно, только когда ответили все сайты, — до тех пор отметка держится
-    // Правила записи (их проверяют «Сценарии» в server.test.js):
+    // Правила записи (их проверяют «Сценарии» в tests/server.sources.test.js):
     //   • нашлось хоть что-то — записываем всё найденное, даже одну ссылку;
     //   • не нашлось ничего — ничего и не стираем;
     //   • какой-то сайт не ответил — записанное раньше не заменяем, только заполняем пустое;
@@ -629,7 +629,7 @@ class ScraperService {
     }
 
     // Картинки складываем в отдельную папку _media, а не внутрь игры: папки игр
-    // мы не трогаем принципиально, да и на проде они бывают только для чтения.
+    // мы не трогаем принципиально, да и бывают они только для чтения.
     // Имена картинок — по содержимому («cover-3f2a9c1b7e.jpg», «2-9d0e4b77aa.jpg»). Раньше
     // обложка всегда была cover.jpg, а кадры — 1.jpg…6.jpg: после нового поиска адреса не
     // менялись, и браузер показывал старые картинки из своего кэша, пока страницу не
@@ -836,8 +836,8 @@ class ScraperService {
                 const detailRes = await sourceFetch(`https://store.steampowered.com/api/appdetails?appids=${id}&cc=US&l=english`, { headers: STEAM_HEADERS });
                 const detailData = await detailRes.json();
                 // Переизданную игру магазин отдаёт под номером новой страницы: на запрос
-                // 3938710 ответ приходит с ключом 5257330. Спрашивали один номер — берём
-                // единственный ответ, как бы он ни был подписан
+                // одного номера ответ приходит с ключом другого. Спрашивали один номер —
+                // берём единственный ответ, как бы он ни был подписан
                 const detail = detailData?.[id] || Object.values(detailData || {})[0];
                 return detail?.success ? detail.data : null;
             };

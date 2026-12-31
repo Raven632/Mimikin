@@ -45,6 +45,7 @@ const nodes = new WeakMap(); // элемент → { src, gain }
 const spent = new WeakSet();  // подключить не вышло или уже отключён — больше не пробуем
 const asked = new WeakMap(); // элемент → громкость, которую просили последней
 const ramps = new WeakMap(); // элемент → идущее затухание узла { from, to, t0, t1 } (время контекста)
+const fades = new WeakMap(); // элемент → «стоп» идущего затухания, на узле и по таймеру
 
 const ownSource = (el) => {
   if (el.srcObject) return false;
@@ -99,9 +100,10 @@ export function levelOf(el) {
 }
 
 // Плавно к to за ms; done — когда дошли (всегда позже вызова, не внутри него). Возвращает «стоп»: громкость остаётся, где
-// застала. В Web Audio — линейный ход узла; иначе — шаги volume по таймеру: таймер, в отличие от requestAnimationFrame,
+// застала. Новое затухание прежнее на том же элементе прерывает: два разом тянули бы громкость каждое к своему. В Web Audio — линейный ход узла; иначе — шаги volume по таймеру: таймер, в отличие от requestAnimationFrame,
 // идёт и в свёрнутой вкладке, затухание доходит до конца и pause()
 export function fadeLevel(el, to, ms, done) {
+  fades.get(el)?.();
   const end = clamp(to);
   const from = levelOf(el);
   let over = false;
@@ -116,13 +118,15 @@ export function fadeLevel(el, to, ms, done) {
     ramps.set(el, r);
     asked.set(el, end);
     const timer = setTimeout(() => { over = true; if (ramps.get(el) === r) ramps.delete(el); done?.(); }, ms);
-    return () => {
+    const stop = () => {
       if (over) return;
       over = true;
       clearTimeout(timer);
       if (ramps.get(el) !== r) return;
       setLevel(el, levelOf(el));
     };
+    fades.set(el, stop);
+    return stop;
   }
   const t0 = performance.now();
   const tick = () => {
@@ -131,7 +135,9 @@ export function fadeLevel(el, to, ms, done) {
     if (k >= 1) { over = true; clearInterval(timer); done?.(); }
   };
   const timer = setInterval(tick, ms > 0 ? STEP_MS : 0);
-  return () => { if (!over) { over = true; clearInterval(timer); } };
+  const stop = () => { if (!over) { over = true; clearInterval(timer); } };
+  fades.set(el, stop);
+  return stop;
 }
 
 // Элемент больше не нужен (сцену закрыли, реплика кончилась): узлы отключаем, иначе граф держит его в памяти
@@ -143,6 +149,6 @@ export function release(el) {
   spent.add(el);
 }
 
-// Баланса «Голос / Музыка» больше нет (решение владельца 12.12.2026): звук играет, как в игре. Сохранённый баланс стираем один
+// Баланса «Голос / Музыка» больше нет: звук играет, как в игре. Сохранённый баланс стираем один
 // раз — ползунок, застрявший у края, держал музыку или голос на нуле во всех сценах
 if (typeof window !== 'undefined') { try { localStorage.removeItem('rpg_sound_mix'); } catch { /* без хранилища */ } }

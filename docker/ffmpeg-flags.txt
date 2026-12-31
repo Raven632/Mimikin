@@ -1,0 +1,12 @@
+--prefix=/opt/ffmpeg --toolchain=hardened --enable-rpath
+--enable-shared --disable-static --disable-doc --disable-debug --disable-ffplay --disable-postproc
+--disable-network --disable-autodetect --disable-everything
+--enable-zlib --enable-libwebp --enable-libvpx --enable-libdav1d
+--enable-protocol=file,pipe
+--enable-indev=lavfi
+--enable-demuxer=image2,image2pipe,image_png_pipe,image_jpeg_pipe,image_webp_pipe,image_bmp_pipe,image_gif_pipe,image_tiff_pipe,apng,gif,mov,matroska,ogg,avi,mp3,aac,flac,wav,w64,rawvideo
+--enable-decoder=png,apng,mjpeg,webp,gif,bmp,tiff,vp8,vp9,libvpx_vp8,libvpx_vp9,libdav1d,h264,hevc,mpeg4,msmpeg4v3,theora,rawvideo,vorbis,opus,flac,mp3float,mp3,aac,alac,pcm_u8,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s32le,pcm_f32le,pcm_f64le,pcm_alaw,pcm_mulaw,adpcm_ms,adpcm_ima_wav
+--enable-parser=png,mjpeg,webp,bmp,gif,vp8,vp9,av1,h264,hevc,mpeg4video,vorbis,opus,flac,mpegaudio,aac
+--enable-encoder=png,mjpeg,libwebp,libwebp_anim,rawvideo,aac
+--enable-muxer=webp,image2,image2pipe,mjpeg,rawvideo,ipod,mp4
+--enable-filter=scale,format,crop,color,overlay,colorchannelmixer,blend,split,untile,premultiply,null,anull,aresample,aformat,trim,atrim,setpts,fps,transpose,hflip,vflip,rotate

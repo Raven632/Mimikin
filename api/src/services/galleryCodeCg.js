@@ -1261,8 +1261,6 @@ function walk(node, ids, calls) {
     for (const k of Object.keys(node)) if (node[k] && typeof node[k] === 'object') walk(node[k], ids, calls);
 }
 
-const esc = (s) => s.replace(/[$\\^.*+?()[\]{}|]/g, '\\$&');
-
 // Позиция «function Имя(» как отдельного слова
 function findFunction(code, name) {
     const needle = `function ${name}(`;

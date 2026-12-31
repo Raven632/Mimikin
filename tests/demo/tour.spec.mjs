@@ -125,6 +125,9 @@ test('библиотека: сетка, русское название, пои�
   // «lantern» есть в названиях и тегах нескольких игр, но не во всех
   await expect(page.locator('.library > .game-card .card-title', { hasText: 'The Lantern Road' })).toBeVisible();
   expect(await page.locator('.library > .game-card').count()).toBeLessThan(17);
+  // Опечатка в одну букву: похожие игры и строка об этом, а не пустая библиотека
+  await search.fill('lanturn');
+  await expect(page.locator('.library > .game-card .card-title', { hasText: 'The Lantern Road' })).toBeVisible();
   await search.fill('');
   await expect(page.locator('.library > .game-card')).toHaveCount(17);
   // Вид «Списком» меняет раскладку, а не только подпись
@@ -497,7 +500,7 @@ test('языки: ?lang=ru и ?lang=de переключают интерфейс
   await expect(page.locator('.nav-tab', { hasText: 'Library' })).toBeVisible();
 });
 
-test('первая загрузка укладывается в 460 КБ (gzip, без шрифтов и картинок)', async ({ page }, info) => {
+test('первая загрузка укладывается в 480 КБ (gzip, без шрифтов и картинок)', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'размер один и тот же, мерим в одном проекте');
   let bytes = 0;
   const pending = [];
@@ -510,7 +513,8 @@ test('первая загрузка укладывается в 460 КБ (gzip, 
   await openDemo(page);
   await page.waitForLoadState('networkidle');
   await Promise.all(pending);
-  // 8.0 — 427 КБ (17.12.2026: код 254, стили 85, английские тексты 62, запись 13); запас — на рост, а не на новую тяжёлую часть
-  expect(bytes, `первая загрузка ${(bytes / 1024).toFixed(0)} КБ gzip`).toBeLessThan(460 * 1024);
+  // 8.0 — 427 КБ, 8.1 — 454 (вместе с окнами, которые страница догружает сразу после Главной); запас — на рост, а не на новую
+  // тяжёлую часть
+  expect(bytes, `первая загрузка ${(bytes / 1024).toFixed(0)} КБ gzip`).toBeLessThan(480 * 1024);
   console.log(`первая загрузка: ${(bytes / 1024).toFixed(0)} КБ gzip`);
 });

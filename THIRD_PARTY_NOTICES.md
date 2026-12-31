@@ -9,8 +9,8 @@ were changed, unless said otherwise.
 | What | Where | License | Source |
 |---|---|---|---|
 | M PLUS Rounded 1c font (Latin and Cyrillic subsets, weight 500) | `api/public/fonts/` | SIL Open Font License 1.1 — text in `api/public/fonts/OFL-M-PLUS-Rounded-1c.txt` | [Google Fonts](https://fonts.google.com/specimen/M+PLUS+Rounded+1c), © The M+ Project Authors |
-| Fira Sans font (Latin and Cyrillic subsets, weights 400–800) | `frontend/public/ui-fonts/` | SIL Open Font License 1.1 — text in `frontend/public/ui-fonts/OFL-FiraSans.txt` | [Google Fonts](https://fonts.google.com/specimen/Fira+Sans), © The Mozilla Foundation and Telefonica S.A. |
-| Tiny5 font (Latin and Cyrillic subsets, weight 400), used for headings | `frontend/public/ui-fonts/` | SIL Open Font License 1.1 — text in `frontend/public/ui-fonts/OFL-Tiny5.txt` | [Google Fonts](https://fonts.google.com/specimen/Tiny5), © The Tiny5 Project Authors |
+| Fira Sans font (Latin and Cyrillic subsets, weights 400–700) | `frontend/public/ui-fonts/` | SIL Open Font License 1.1 — text in `frontend/public/ui-fonts/OFL-FiraSans.txt` | [Google Fonts](https://fonts.google.com/specimen/Fira+Sans), © The Mozilla Foundation and Telefonica S.A. |
+| Tiny5 font (Latin subset, weight 400), used for the MIMIKIN name in the header | `frontend/public/ui-fonts/` | SIL Open Font License 1.1 — text in `frontend/public/ui-fonts/OFL-Tiny5.txt` | [Google Fonts](https://fonts.google.com/specimen/Tiny5), © The Tiny5 Project Authors |
 | Logos of the sites the library links to (Steam, VNDB, itch.io) | `frontend/public/*-logo.*` | Trademarks of their owners, **not** covered by this project's license | Used only to mark links to those sites |
 
 The cheat menu (`api/public/cheats.js`) is this project's own code. Version 6.0 shipped a third-party
@@ -55,7 +55,7 @@ Server (`api/package.json`):
 | Package | License |
 |---|---|
 | express, compression, cookie-parser, multer, express-rate-limit, helmet | MIT |
-| socket.io, redis (node-redis), sqlite, lz-string, bcrypt | MIT |
+| socket.io, @redis/client (node-redis), sqlite, lz-string, bcrypt | MIT |
 | sqlite3 | BSD-3-Clause |
 | dotenv | BSD-2-Clause |
 | onnxruntime-node, ssh2 | MIT |
@@ -99,10 +99,11 @@ The library never runs them on its own address.
 
 | What | License | Source |
 |---|---|---|
-| Node.js 22 (`node:22-slim`, Debian) | MIT; Debian packages — their own licenses | [nodejs.org](https://nodejs.org/), [debian.org](https://www.debian.org/) |
-| FFmpeg (Debian package `ffmpeg`), run as a separate program | LGPL-2.1+ / GPL-2.0+ | [ffmpeg.org](https://ffmpeg.org/), sources in Debian |
+| Node.js 22 (`node:22-slim`, Debian 12) | MIT; Debian packages — their own licenses | [nodejs.org](https://nodejs.org/), [debian.org](https://www.debian.org/) |
+| FFmpeg 5.1, built from the unmodified Debian source package `ffmpeg` (Debian 12, with Debian's patches) with only the parts Mimikin uses; run as a separate program | LGPL-2.1+ (built without the GPL and nonfree parts); license texts in `/opt/ffmpeg/doc/` in the image | [ffmpeg.org](https://ffmpeg.org/); source: `apt-get source ffmpeg` on Debian 12 or [snapshot.debian.org](https://snapshot.debian.org/package/ffmpeg/), the exact version — `ffmpeg -version` in the image; build options: `docker/ffmpeg-flags.txt`, build steps: `Dockerfile` |
+| libwebp, libvpx, dav1d (Debian packages `libwebp7`, `libwebpmux3`, `libvpx7`, `libdav1d6`), used by FFmpeg | BSD-3-Clause; dav1d — BSD-2-Clause | sources in Debian, `/usr/share/doc/<package>/copyright` in the image |
 | 7-Zip `7zz` 26.00, run as a separate program | GNU LGPL-2.1+ with the unRAR license restriction; some parts BSD-3-Clause | [7-zip.org](https://www.7-zip.org/), [github.com/ip7z/7zip](https://github.com/ip7z/7zip) |
-| DejaVu Sans Mono font (Debian package `fonts-dejavu-core`, comes with FFmpeg); sent to the browser in place of Courier New in RPG Maker XP / VX / VX Ace games | Bitstream Vera Fonts license, DejaVu changes in the public domain | [dejavu-fonts.github.io](https://dejavu-fonts.github.io/), `/usr/share/doc/fonts-dejavu-core/copyright` in the image |
+| DejaVu Sans Mono font (Debian package `fonts-dejavu-core`); sent to the browser in place of Courier New in RPG Maker XP / VX / VX Ace games | Bitstream Vera Fonts license, DejaVu changes in the public domain | [dejavu-fonts.github.io](https://dejavu-fonts.github.io/), `/usr/share/doc/fonts-dejavu-core/copyright` in the image |
 
 ## Services in `docker-compose.yml`
 
@@ -120,7 +121,7 @@ Models, downloaded and checked by SHA-256 when the image is built (`ocr/fetch_mo
 
 | Model | License | Source |
 |---|---|---|
-| PaddleOCR PP-OCRv6 small, text detection and recognition (ONNX) | Apache-2.0 | [PaddlePaddle/PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), ONNX files from [RapidAI/RapidOCR](https://github.com/RapidAI/RapidOCR) |
+| PaddleOCR PP-OCRv6 small, text detection and recognition, and PP-OCRv5 server, recognition (ONNX); when the image is built, vanishingly small weights are set to zero and the weights of both recognition models are stored in half precision (float16) | Apache-2.0 | [PaddlePaddle/PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), ONNX files from [RapidAI/RapidOCR](https://github.com/RapidAI/RapidOCR) |
 | manga-ocr (`kha-white/manga-ocr-base`) | Apache-2.0 | [kha-white/manga-ocr](https://github.com/kha-white/manga-ocr) |
 | manga-ocr in ONNX (`mayocream/manga-ocr-onnx`); quantized to int8 when the image is built | Apache-2.0 | [huggingface.co/mayocream/manga-ocr-onnx](https://huggingface.co/mayocream/manga-ocr-onnx) |
 
@@ -135,9 +136,10 @@ Python packages (`ocr/requirements.txt`):
 | pillow | MIT-CMU |
 | tqdm | MPL-2.0 and MIT |
 | certifi | MPL-2.0 |
-| onnx (build stage only, to quantize the model; not in the final image) | Apache-2.0 |
+| onnx (build stage only, to quantize and lighten the models; not in the final image) | Apache-2.0 |
 
-These packages bring their own dependencies (installed by pip; licenses in `site-packages`). The
+These packages bring their own dependencies (installed by pip; licenses in `site-packages`). Parts the service never loads
+(tests, model-preparation tools, a second copy of the onnxruntime library, protobuf, flatbuffers) are removed from the image. The
 opencv-python-headless wheel includes FFmpeg libraries under LGPL-2.1+.
 
 ## Models downloaded while the library runs

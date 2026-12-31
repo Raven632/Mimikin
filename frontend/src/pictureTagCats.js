@@ -6,7 +6,7 @@
 // Разделы pose, face, items, frame — только у картинок (у игр таких тегов нет): иначе в «Прочее» оседали бы позы, выражения лица и
 // предметы. В списке игр пустой раздел не рисуется, порядок там не меняется.
 
-export const TAG_CAT_IDS = ['scene', 'character', 'body', 'clothes', 'pose', 'face', 'items', 'place', 'story', 'frame', 'game', 'other'];
+export { TAG_CAT_IDS } from './tagCatIds.js';
 
 const words = (s) => s.split(/\s+/).filter(Boolean);
 

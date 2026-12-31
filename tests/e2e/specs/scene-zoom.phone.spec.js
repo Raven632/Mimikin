@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures.js';
-import { mockScene, openScene } from '../scene.js';
+import { mockScene, openScene, sceneRow, pressRow } from '../scene.js';
 
 // Крупная картинка в плеере сцены на телефоне стоя: «Заполнить» — кадр во всю высоту лицом посередине и держится на следующих
 // репликах; панель гаснет через 3 с, касание её места возвращает её и ничего не нажимает; щипок двумя пальцами увеличивает
@@ -31,14 +31,14 @@ test.describe('плеер сцены на телефоне: крупная ка�
     await openScene(page);
     const text = page.locator('.scene-text');
     await expect(text).toHaveText('One');
-    const fill = page.locator('.scene-bar .gallery-play[aria-label="Заполнить"]');
-    await expect(fill).toHaveAttribute('aria-pressed', 'false');
-    // Значок «Заполнить» помещается в первый ряд: панель телефона — в два ряда; «Во весь экран» на телефоне нет
-    expect((await page.locator('.scene-bar').boundingBox()).height).toBeLessThanOrEqual(104);
-    await expect(page.locator('.scene-bar .scene-full')).toBeHidden();
     await page.waitForFunction(() => document.querySelector('.scene-pic')?.naturalWidth === 816);
-    await fill.tap();
-    await expect(fill).toHaveAttribute('aria-pressed', 'true');
+    // «Заполнить» — строкой «⋯»: панель телефона в один ряд; «Во весь экран» у телефона стоя нет и там
+    expect((await page.locator('.scene-bar').boundingBox()).height).toBeLessThanOrEqual(60);
+    await expect(await sceneRow(page, 'Заполнить')).toHaveAttribute('aria-checked', 'false');
+    await expect(await sceneRow(page, 'Во весь экран')).toHaveCount(0);
+    await pressRow(page, 'Заполнить');
+    await expect(await sceneRow(page, 'Заполнить')).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
     const z = await stage(page);
     const ch = (z.w * 459) / 816;
     expect(z.s).toBeCloseTo(z.h / ch, 2);
@@ -66,8 +66,8 @@ test.describe('плеер сцены на телефоне: крупная ка�
     await expect(page.locator('.scene')).toBeVisible();
     await expect(text).toHaveText('Three');
     // Ещё раз «Заполнить» — снова целиком
-    await fill.tap();
-    await expect(fill).toHaveAttribute('aria-pressed', 'false');
+    await pressRow(page, 'Заполнить');
+    await expect(await sceneRow(page, 'Заполнить')).toHaveAttribute('aria-checked', 'false');
     expect((await stage(page)).s).toBe(1);
   });
 
@@ -104,10 +104,9 @@ test.describe('плеер сцены на телефоне: крупная ка�
     expect(z.s).toBeGreaterThan(1.8);
     expect(z.s).toBeLessThan(2.5);
     await expect(text).toHaveText('One');
-    // Увеличено щипком — та же кнопка возвращает целиком
-    const fill = page.locator('.scene-bar .gallery-play[aria-label="Заполнить"]');
-    await expect(fill).toHaveAttribute('aria-pressed', 'true');
-    await fill.tap();
+    // Увеличено щипком — та же строка возвращает целиком
+    await expect(await sceneRow(page, 'Заполнить')).toHaveAttribute('aria-checked', 'true');
+    await pressRow(page, 'Заполнить');
     expect((await stage(page)).s).toBe(1);
 
     // Сцену закрыли — ролика больше нет

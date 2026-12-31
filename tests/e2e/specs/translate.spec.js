@@ -220,8 +220,8 @@ test('проверка перевода: слово осталось латин�
   const state = { lang: 'ru', state: 'done', done: 300, total: 300, failed: 0, engine: '', error: '', engines: ['deepl'] };
   const issues = [
     { kind: 'code', file: 'Map001', src: '一人娘\\C[5]マーベル', text: 'единственная\\C[5]дочь', fix: 'единственная \\C[5]дочь' },
-    { kind: 'latin', file: '', src: '４の陣がルミナスコアの時', text: 'При «Формации 4» с Luminous Core', found: 'Luminous, Core' },
-    { kind: 'latin', file: '', src: 'シンプルひよこを手に入れた！', text: 'Я приобрел «Simple Hiyoko»!', found: 'Simple, Hiyoko' },
+    { kind: 'latin', file: '', src: '４の屋台がルミナスコアの時', text: 'При «Лавке 4» с Luminous Core', found: 'Luminous, Core' },
+    { kind: 'latin', file: '', src: 'シンプルかかしを手に入れた！', text: 'Я приобрел «Simple Kakashi»!', found: 'Simple, Kakashi' },
   ];
   const asked = [];
   const posted = [];
@@ -254,7 +254,7 @@ test('проверка перевода: слово осталось латин�
   await again.click();
   await page.locator('.confirm-ok').click();
   await expect(page.locator('.toast.show')).toContainText('со следующего запуска');
-  const lines = ['４の陣がルミナスコアの時', 'シンプルひよこを手に入れた！'];
+  const lines = ['４の屋台がルミナスコアの時', 'シンプルかかしを手に入れた！'];
   expect(posted).toEqual([{ lines }]);
   expect(asked).toEqual([{ lines }, { lines }]);
   // Строки ушли в перевод — прежний итог проверки устарел
@@ -308,7 +308,7 @@ test('перевод: «Найти строки» — отметить и пер
 test('перевод: итог проверки в игре; игра присылала ошибки после перевода — предупреждение и «Выключить перевод»', async ({ page }) => {
   let state = {
     lang: 'en', state: 'done', done: 300, total: 300, failed: 0, engine: '', error: '', engines: ['deepl'],
-    check: { at: Date.now() - 600e3, lang: 'en', ok: false, steps: [{ name: 'title', ok: true }, { name: 'play', ok: false }], errors: [{ kind: 'load', message: 'Failed to load', source: 'audio/se/Click Sound 1.ogg' }] },
+    check: { at: Date.now() - 600e3, lang: 'en', ok: false, steps: [{ name: 'title', ok: true }, { name: 'play', ok: false }], errors: [{ kind: 'load', message: 'Failed to load', source: 'audio/se/Click Sound 7.ogg' }] },
     gameErrors: [{ kind: 'load', message: 'Failed to load', source: 'audio/se/Click Sound 2.ogg', at: Date.now(), count: 1 }],
   };
   const posted = [];
@@ -337,7 +337,7 @@ test('перевод: итог проверки в игре; игра присы
   await expect(bar.locator('.settings-tab.active')).toHaveText('Проверка в игре');
   await expect(bar.locator('.tl-gamecheck')).toContainText('нашла ошибки');
   await expect(bar.locator('.tl-gamecheck')).toContainText('не загрузился файл');
-  await expect(bar.locator('.tl-gamecheck')).toContainText('Click Sound 1.ogg');
+  await expect(bar.locator('.tl-gamecheck')).toContainText('Click Sound 7.ogg');
   await expect(bar.locator('button', { hasText: 'Проверить в игре' })).toBeVisible();
   await bar.locator('.settings-tab', { hasText: 'Язык и ход' }).click();
   const warn = bar.locator('.tl-warn');
@@ -541,7 +541,7 @@ test('перевод: «Слова игры» у игры без перевод�
   const saved = [];
   let items = [
     { src: '宿屋', kind: 'place', also: '宿屋1F', text: '', from: '' },
-    { src: '④－シュンが毒を喰らい中', kind: 'flag', text: 'Шун отравлен', from: 'machine' },
+    { src: '⑦－シュンが道に迷い中', kind: 'flag', text: 'Шун отравлен', from: 'machine' },
   ];
   const langs = [];
   await page.route(/\/api\/people\/Starfall_Inn\/words(\?.*)?$/, (route) => {

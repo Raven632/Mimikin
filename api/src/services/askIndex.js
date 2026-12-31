@@ -19,6 +19,7 @@ const { endingPlaces } = require('../utils/endings.js');
 const { readGameJson } = require('../utils/gameData.js');
 const { placeName } = require('../utils/saveprogress.js');
 const parseCache = require('../utils/parseCache.js');
+const { compact, WAL_LIMIT } = require('../utils/sqliteCompact.js');
 
 // Другая схема — файл стирается и строится заново; другие правила кусков — игры пересобираются по одной.
 // 3 — говорящий по общему правилу подписи (utils/speaker.js, словарь игры)
@@ -132,7 +133,8 @@ class AskIndex {
             try {
                 await fsp.mkdir(path.dirname(file), { recursive: true });
                 db = await open({ filename: file, driver: sqlite3.Database });
-                await db.exec('PRAGMA busy_timeout = 5000');
+                // Без предела журнал WAL после сборки игры так и лежит на десятки МБ
+                await db.exec(`PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = ${WAL_LIMIT}`);
                 const v = (await db.get('PRAGMA user_version')).user_version;
                 if (v !== SCHEMA) {
                     if (v !== 0 || (await db.get('SELECT count(*) c FROM sqlite_master')).c) throw new Error(`схема ${v}`);
@@ -151,6 +153,8 @@ class AskIndex {
                     CREATE INDEX IF NOT EXISTS call_game ON call(game);`);
                 this.db = db;
                 this.dbFile = file;
+                // Журнал и пустое место, оставшиеся от прошлого раза. Не ждём: поиск при этом работает
+                this.shrink(file);
                 return db;
             } catch (e) {
                 console.warn(`[Спросить игру] индекс не открылся (${e.message}) — строю заново`);
@@ -174,6 +178,9 @@ class AskIndex {
         this.chain = run.catch(() => {});
         return run;
     }
+
+    // Свести журнал в файл и сжать его, если пустого много: в очереди записи — на это время она стоит, поиск — нет
+    shrink(file) { return this.serial(() => compact(file, '[Спросить игру]')); }
 
     // Отпечаток: данные игры (data/*.json — путь, размер, время, inode), тексты статей и правила кусков — data; язык перевода и
     // сколько его готово — tl. null — данных игры нет
@@ -209,7 +216,7 @@ class AskIndex {
 
     build(id, st) {
         if (!this.jobs.has(id)) {
-            this.jobs.set(id, this.serial(() => this.write(id, st)).then((ok) => { this.failed.delete(id); return ok; }, (e) => {
+            this.jobs.set(id, this.serial(() => this.write(id, st)).then((ok) => { this.failed.delete(id); this.shrink(this.file()); return ok; }, (e) => {
                 if (this.failed.size > 500) this.failed.clear();
                 this.failed.set(id, Date.now());
                 console.warn(`[Спросить игру] ${id}: текст игры не собрался — ${e.message}`);
@@ -400,7 +407,7 @@ function orMatch(terms, max = 24) {
 }
 
 // Имена целиком → запрос FTS: каждое — фразой («Training Grounds» — эти слова подряд). «Что делать дальше?» ищет, кто говорил о
-// месте или человеке: слова имени по отдельности («room», «area», «hq») находят сотни кусков, и поиск шёл секунды (Hollow, 13.11)
+// месте или человеке: слова имени по отдельности («room», «area», «hq») находят сотни кусков, и поиск шёл секунды (Hollow)
 function phraseMatch(names, max = 8) {
     const out = new Set();
     for (const t of asArray(names)) {

@@ -131,8 +131,7 @@ async function rig(t) {
 
     const app = express();
     app.use(express.json());
-    const webPictures = { isWeb: (f) => typeof f === 'string' && f.startsWith('@web/'), servable: async () => false };
-    app.use('/api/gallery', createGalleryFilesRouter({ gallery: svc, webPictures, webGallery: {}, isGameId: (x) => /^[A-Za-z0-9_]+$/.test(x) }));
+    app.use('/api/gallery', createGalleryFilesRouter({ gallery: svc, isGameId: (x) => /^[A-Za-z0-9_]+$/.test(x) }));
     const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
     t.after(() => new Promise((r) => server.close(r)));
     const call = (method, url, { headers = {}, json } = {}) => new Promise((resolve, reject) => {
@@ -313,9 +312,9 @@ test('прогрев: только миниатюры обложек — ни н
     assert.strictEqual(svc.prewarm('P', index), null, 'второй раз за запуск — ничего');
 });
 
-// --- Кэш устройства переживает пересборку (speed 2g, B4): версия «<файлы>~<склейки>» вместо builtAt ---
+// --- Кэш устройства переживает пересборку: версия «<файлы>~<склейки>» вместо builtAt ---
 
-test('S1: пересборка без смены файлов — версия файлов прежняя, /raw и миниатюра по ней — на год; файл сменили или forget — новая', async (t) => {
+test('пересборка без смены файлов — версия файлов прежняя, /raw и миниатюра по ней — на год; файл сменили или forget — новая', async (t) => {
     const r = await rig(t);
     const k1 = await r.svc.workKeys('G');
     await sleep(5);
@@ -331,7 +330,7 @@ test('S1: пересборка без смены файлов — версия �
     // Готовая миниатюра файла: thumb?ready=1 отдаёт то, что лежит, ffmpeg не нужен
     const thumb = r.svc.thumbPath('G', 'img/pictures/fig.png');
     await fsp.mkdir(path.dirname(thumb), { recursive: true });
-    await fsp.writeFile(thumb, 'RIFF0000WEBP');
+    await fsp.writeFile(thumb, Buffer.from('RIFF\x04\0\0\0WEBP', 'latin1'));
     const ready = (v) => r.call('GET', `/api/gallery/G/thumb?f=${r.q('img/pictures/fig.png')}&ready=1&v=${encodeURIComponent(v)}`);
     assert.strictEqual((await ready(k2.wv)).headers['cache-control'], IMMUTABLE);
     assert.strictEqual((await ready(`${filesPart(k2)}~0123456789ab`)).headers['cache-control'], 'private, max-age=604800', 'другие склейки — не на год');
@@ -352,7 +351,7 @@ test('S1: пересборка без смены файлов — версия �
     assert.strictEqual(filesPart(k4), k4.v, 'после forget версия файлов — эта сборка');
 });
 
-test('S2: оглавление до версий файлов (без filesAt и пометки) — версия устройства = builtAt; первая пересборка оставляет её файлам', async (t) => {
+test('оглавление до версий файлов (без filesAt и пометки) — версия устройства = builtAt; первая пересборка оставляет её файлам', async (t) => {
     const r = await rig(t);
     // Прежняя сборка — после того, как легли файлы игры (иначе по ctime они «новее» неё)
     await sleep(5);
@@ -387,7 +386,7 @@ test('S2: оглавление до версий файлов (без filesAt и
     assert.strictEqual(filesPart(await r.svc.workKeys('G')), String(OLD));
 });
 
-test('S2b: оглавление до версий файлов, файл заменили после той сборки руками (те же размер и время, без forget) — версия файлов новая', async (t) => {
+test('оглавление до версий файлов, файл заменили после той сборки руками (те же размер и время, без forget) — версия файлов новая', async (t) => {
     const r = await rig(t);
     await sleep(5);
     const OLD = Date.now();
@@ -411,7 +410,29 @@ test('S2b: оглавление до версий файлов, файл зам�
     assert.strictEqual(filesPart(k1), k1.v, 'версия файлов — эта сборка');
 });
 
-test('S3: правка событий меняет только версию склеек — файлы игры (data/ не в отпечатке) остаются', async (t) => {
+test('враги и лица — в версии файлов: заменили картинку руками — версия новая; а появились они в галерее — браузер ничего не качает заново', async (t) => {
+    const r = await rig(t);
+    const queen = (n) => fsp.writeFile(path.join(r.game, 'img/enemies/Queen.png'), pngOf(320, 400, (x, y) => [(x * y) % 256, (x + n) % 256, y % 256, 255]));
+    await fsp.mkdir(path.join(r.game, 'img/enemies'));
+    await queen(1);
+    const k1 = await r.svc.workKeys('G');
+    // Пометка прежнего кода: врагов он не показывал и в отпечаток не клал
+    const { at, print } = JSON.parse(await fsp.readFile(r.svc.filesPath('G'), 'utf8'));
+    await fsp.writeFile(r.svc.filesPath('G'), JSON.stringify({ at, print }));
+    for (const pass of ['первая сборка с врагами', 'вторая']) {
+        await sleep(5);
+        await r.svc.runBuild('G', JOB());
+        assert.strictEqual(filesPart(await r.svc.workKeys('G')), filesPart(k1), pass);
+        assert.strictEqual(await r.svc.knows('G', 'img/enemies/Queen.png'), true);
+    }
+    await queen(2);
+    await sleep(5);
+    await r.svc.runBuild('G', JOB());
+    const k2 = await r.svc.workKeys('G');
+    assert.strictEqual(filesPart(k2), k2.v, 'по прежнему адресу браузер показывал бы старую картинку до года');
+});
+
+test('правка событий меняет только версию склеек — файлы игры (data/ не в отпечатке) остаются', async (t) => {
     const r = await rig(t);
     const game = path.join(r.root, 'S', 'www');
     await fsp.mkdir(path.join(game, 'data'), { recursive: true });
@@ -443,7 +464,7 @@ test('S3: правка событий меняет только версию с�
     assert.strictEqual((await r.svc.workKeys('S')).wv, b.wv);
 });
 
-test('S4: пол из карты не нарисовался — рецепт с partial: true (браузер его не сохранит); нарисовался — без пометки', async (t) => {
+test('пол из карты не нарисовался — рецепт с partial: true (браузер его не сохранит); нарисовался — без пометки', async (t) => {
     const r = await rig(t);
     const [cg1, cg3] = [`@cg/${r.h1}`, `@cg/${r.h3}`];
     const ok = await r.svc.recipes('G', [cg1, cg3]);

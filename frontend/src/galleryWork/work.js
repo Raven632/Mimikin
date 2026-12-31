@@ -3,7 +3,7 @@
 // холстом. Страница получает готовое: байты картинки (still, tile) или ImageBitmap кадра (frame) — без перекодирования
 // каждого кадра анимации
 import { decrypt, plainColor, sniffType } from './decrypt.js';
-import { CG_PREFIX, cellRect, planOf, placeOf, thumbSize } from './compose.js';
+import { CG_PREFIX, COMPOSITE, DRAW_RULES, cellRect, planOf, placeOf, thumbSize } from './compose.js';
 import { openStore } from './store.js';
 
 const MB = 1024 * 1024;
@@ -22,7 +22,7 @@ const RECIPES_MEMO = 20000;
 // телефон убрали) — отпускаем через столько мс без работы: память телефона нужна другим
 const IDLE_MS = 10000;
 // Картинок целиком и плиток в склейке сразу. Склейка держит (pins) свои слои, пока ждёт остальные из сети; без предела сетка
-// склеивала все плитки разом, и на iPhone закреплённых слоёв набиралось 267 МБ при бюджете 64 (замер 10.12.2026)
+// склеивала все плитки разом, и на iPhone закреплённых слоёв набиралось 267 МБ при бюджете 64 (замер)
 export const COMPOSE_MAX = { phone: 2, desktop: 4 };
 // Склейка больше стольких точек в Chromium — PNG, а не BMP (bmpOf): там большой BMP раскрывается дольше, чем PNG кодируется и
 // раскрывается (2560×1440: 107 мс против 89, 3840×2160: 341 против 177; 1920×1080: 68 против 82). В WebKit BMP быстрее на любом
@@ -51,7 +51,7 @@ export function deviceOf(ua = '', touch = 0) {
 export function limitsOf(phone) {
   return phone
     ? { store: 300 * MB, sources: 64 * MB, player: 150 * MB, urls: 96 * MB }
-    : { store: 1024 * MB, sources: 256 * MB, player: 600 * MB, urls: 384 * MB };
+    : { store: 1024 * MB, sources: 256 * MB, player: 600 * MB, urls: 192 * MB };
 }
 
 export const abortError = () => new DOMException('Aborted', 'AbortError');
@@ -295,7 +295,7 @@ function pngSize(u8) {
 // Склейка целиком — BMP 24 бит без сжатия, строки снизу вверх: закодировать — переставить байты точек, раскрыть в <img> — почти
 // даром. В WebKit PNG кодировался 155 мс и раскрывался 22 (медианы), BMP — 20 и 18, точки те же; склейка до картинки на экране
 // стала 80 мс вместо 222. JPEG и WebP прореживают цвет и портят резкие края: из 342 кадров, что сходятся с сервером, JPEG 100 %
-// в WebKit не сошёлся у 128, WebP 95 % — у 156 (замер 10.12.2026, 355 кадров 14 игр). Основа склейки — непрозрачный чёрный, альфа
+// в WebKit не сошёлся у 128, WebP 95 % — у 156 (из 355 кадров). Основа склейки — непрозрачный чёрный, альфа
 // не нужна. Файл в 3–4 раза больше PNG: бюджеты хранилища и адресов считают байты
 export function bmpOf(rgba, w, h) {
   const row = (w * 3 + 3) & ~3;
@@ -328,6 +328,12 @@ const own = (u8) => (u8.byteOffset === 0 && u8.byteLength === u8.buffer.byteLeng
 
 const api = (game, what) => `/api/gallery/${encodeURIComponent(game)}/${what}`;
 
+// net — сбой связи, а не картинки: запрос не дошёл, оборвался или сервер ответил временной ошибкой. Такое повторяют (player.js), и
+// отметку «на устройстве не вышло» картинка не получает (galleryDevice.js)
+const netError = (message) => Object.assign(new Error(message), { net: true });
+const refused = (status) => (status >= 500 || status === 408 || status === 429 ? netError(`сервер ответил ${status}`) : new Error(`сервер ответил ${status}`));
+const online = (p) => p.catch((err) => { throw isAbort(err) ? err : netError(String(err?.message || err)); });
+
 // Версия игры v (wv сервера) — «<файлы>~<склейки>»; у старого сервера — builtAt без «~». Файл игры, его разобранный слой и
 // плитка зависят только от файлов: пересборка, не сменившая их, оставляет их в хранилище. Склейка и её плитка — от версии целиком
 export const filesOf = (v) => String(v).split('~')[0];
@@ -336,10 +342,11 @@ const drawnKey = (k) => k.startsWith('cg:') || k.includes(':@cg/');
 // прежней версии уходят, даже если файлы те же: их склеят заново из лежащих слоёв
 export const keepOf = (v) => (k, m) => m.v === v || (m.v === filesOf(v) && !drawnKey(k));
 
-// Задание со страницы → строки, как их ждут ключи хранилища и адреса
+// Задание со страницы → строки, как их ждут ключи хранилища и адреса. К версии — номер правил рисования (DRAW_RULES): он входит в
+// ключи склеек и их плиток, а у файлов — нет (filesOf берёт часть до первого «~»), и заново они не качаются
 const norm = (job) => ({
   game: String(job.game ?? ''),
-  v: job.v == null ? '' : String(job.v),
+  v: job.v == null || job.v === '' ? '' : `${job.v}~${DRAW_RULES}`,
   crypt: String(job.crypt || ''),
   rel: String(job.rel ?? ''),
   priority: job.priority === 'low' ? 'low' : 'high',
@@ -361,10 +368,10 @@ export function createWork({ phone = false, appleTouch = false, webkit = false, 
   let idle = 0;
 
   const recipes = new Recipes((game, files) => gate.run(async () => {
-    const res = await fetch(api(game, 'frames'), {
+    const res = await online(fetch(api(game, 'frames'), {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files }),
-    });
-    if (!res.ok) throw new Error(`рецепты кадров: сервер ответил ${res.status}`);
+    }));
+    if (!res.ok) throw refused(res.status);
     return (await res.json())?.frames || {};
   }));
 
@@ -400,16 +407,16 @@ export function createWork({ phone = false, appleTouch = false, webkit = false, 
         // «на этом устройстве» нет (galleryView.js readGalleryWork)
         // eslint-disable-next-line no-restricted-syntax
         const url = `${api(j.game, 'raw')}?f=${encodeURIComponent(j.rel)}${fv ? `&v=${encodeURIComponent(fv)}` : ''}`;
-        const res = await fetch(url, { signal: sig, credentials: 'same-origin', priority: j.priority });
+        const res = await online(fetch(url, { signal: sig, credentials: 'same-origin', priority: j.priority }));
         if (res.status === 404) {
           if (gone.size > 5000) gone.clear();
           gone.add(key);
           throw missing();
         }
-        if (!res.ok) throw new Error(`сервер ответил ${res.status}`);
+        if (!res.ok) throw refused(res.status);
         // Вход Cloudflare Access вместо файла (сессия кончилась) — страница, а не картинка
         if (/text\/html/i.test(res.headers.get('content-type') || '')) throw new Error('вместо файла пришла страница');
-        return new Uint8Array(await res.arrayBuffer());
+        return new Uint8Array(await online(res.arrayBuffer()));
       }, { priority: j.priority, signal: sig, key });
       const u8 = decrypt(raw, j.crypt);
       const type = sniffType(u8);
@@ -473,7 +480,7 @@ export function createWork({ phone = false, appleTouch = false, webkit = false, 
     return r;
   });
 
-  // Склейка кадра на холсте: чёрный экран, слои по порядку (масштаб, непрозрачность, центр), окно врезки. Слоя нет у сервера
+  // Склейка кадра на холсте: чёрный экран, слои по порядку (масштаб, непрозрачность, центр, режим), окно врезки. Слоя нет у сервера
   // (404) — пропускаем, как сервер; нет пола или кадра листа — кадр не склеиваем, как сервер. Ответ — { canvas, w, h }
   async function compose(j, recipe, signal) {
     const plan = planOf(recipe);
@@ -496,7 +503,7 @@ export function createWork({ phone = false, appleTouch = false, webkit = false, 
       if (plan.crop) ctx.translate(-plan.crop.x, -plan.crop.y);
       ctx.imageSmoothingEnabled = true;
       // medium = high по замеру, low хуже на сжатых слоях. Увеличенный слой всё равно чуть мягче бикуба
-      // ffmpeg (PSNR 37–41 у слоёв на 110–200 %, замер 10.12.2026); high этого не исправил, а в WebKit вышел хуже
+      // ffmpeg (PSNR 37–41 у слоёв на 110–200 %, замер); high этого не исправил, а в WebKit вышел хуже
       ctx.imageSmoothingQuality = 'medium';
       plan.layers.forEach((l, i) => {
         const e = drawn[i];
@@ -504,9 +511,11 @@ export function createWork({ phone = false, appleTouch = false, webkit = false, 
         const r = placeOf(l, e.w, e.h);
         if (!r.alpha) return;
         ctx.globalAlpha = r.alpha;
+        ctx.globalCompositeOperation = COMPOSITE[l.b] || 'source-over';
         ctx.drawImage(e.img, r.x, r.y, r.w, r.h);
       });
       ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       return { canvas: cv, w: plan.w, h: plan.h };
     } finally {

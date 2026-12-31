@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { readGalleryWork } from './galleryView';
-import { still, tile, player, supported, prepare, release } from './galleryWork/index.js';
+import { still, tile, player, supported, prepare, release, live } from './galleryWork/index.js';
 import { galleryUrl } from './apiUrl';
 
 // Режим «это устройство» для окон просмотра (GameGallery, «Избранное», плеер сцены, «Дальше похожие», лента): картинку целиком,
@@ -16,7 +16,7 @@ export const deviceOn = () => {
 };
 
 // Открытые окна в режиме «это устройство». Закрыли последнее — рабочий поток сразу отпускает разобранные слои (на компьютере
-// до 256 МБ, замер 10.12.2026), а не держит их до простоя. Через круг событий: сцену в подряд идущих сменяет новая того же
+// до 256 МБ, замер), а не держит их до простоя. Через круг событий: сцену в подряд идущих сменяет новая того же
 // окна (другой key) — её слои пригодятся
 let viewers = 0;
 export function useDeviceViewer(on) {
@@ -72,11 +72,15 @@ export const deviceFailed = (game, rel) => failed.has(fkey(game, rel));
 export const markFailed = (game, rel) => { failed.add(fkey(game, rel)); };
 const isAbort = (e) => e?.name === 'AbortError';
 
+// Запомненный адрес соседа, если он ещё жив (лента свайпа)
+export { live };
+
 // Картинка целиком: адрес blob:. Отказ — путь сервера (отмена — без отметки). priority 'low' — заранее, после того, что на экране
 export function makeStill(game, rel, { signal, priority } = {}) {
   if (deviceFailed(game, rel)) return Promise.reject(new Error('на устройстве уже не вышло'));
   return builtKeys(game).then((k) => still(game, rel, { ...k, signal, priority })).catch((err) => {
-    if (!isAbort(err) && !err?.notBuilt) markFailed(game, rel);
+    // Пропала сеть — картинка не виновата: в следующий раз снова пробуем здесь
+    if (!isAbort(err) && !err?.notBuilt && !err?.net) markFailed(game, rel);
     throw err;
   });
 }

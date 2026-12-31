@@ -7,7 +7,7 @@ const path = require('path');
 const { GalleryService } = require('./gallery.js');
 const { runList } = require('./galleryScenes.js');
 
-// Пачка «Скорость 2» (11.12.2026): отметка сборки по началу файла (2a), обход общих событий без повторов (2b)
+// Скорость: отметка сборки по началу файла, обход общих событий без повторов
 const V = Number(fs.readFileSync(path.join(__dirname, 'gallery.js'), 'utf8').match(/const INDEX_VERSION = (\d+)/)[1]);
 const tmp = async (t, prefix) => {
     const root = await fsp.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -115,7 +115,7 @@ async function smallGame(t, extra = []) {
 const lines = (tag, n) => Array.from({ length: n }, (_, i) => say(`${tag} ${i + 1}`)).flat();
 const names = async (dir) => (await fsp.readdir(dir).catch(() => [])).sort();
 
-test('T7: склейки и полы меняются вместе с оглавлением, а не в середине сборки', async (t) => {
+test('склейки и полы меняются вместе с оглавлением, а не в середине сборки', async (t) => {
     const { root, svc } = await smallGame(t);
     const media = path.join(root, '_media', 'G');
     await fsp.mkdir(path.join(media, 'maps'), { recursive: true });
@@ -183,7 +183,7 @@ test('2e: миниатюра, спрошенная между rename склее�
     assert.ok(!opened.includes(svc.scenesPath('G')), 'карту не перестраивали');
 });
 
-test('T6 (в процессе): forget() сразу за build() — оглавления и временных файлов нет', async (t) => {
+test('в процессе: forget() сразу за build() — оглавления и временных файлов нет', async (t) => {
     const { root, svc } = await smallGame(t);
     const media = path.join(root, '_media', 'G');
     const job = svc.build('G');
@@ -230,7 +230,7 @@ test('кэш замеров: запись оборвалась на полови
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const bigFile = (file) => fsp.mkdir(path.dirname(file), { recursive: true }).then(() => fsp.writeFile(file, Buffer.alloc(300 * 1024)));
 
-test('V1: кадр без копии — view() отвечает сразу пустой строкой (оригинал), копия делается фоном', async (t) => {
+test('кадр без копии — view() отвечает сразу пустой строкой (оригинал), копия делается фоном', async (t) => {
     const root = await tmp(t, 'speed2-v1-');
     const svc = new GalleryService();
     svc.setDependencies({ gamesDir: root, mediaDir: root });
@@ -250,7 +250,7 @@ test('V1: кадр без копии — view() отвечает сразу пу
     assert.equal(svc.viewJobs.size, 0);
 });
 
-test('V2: очередь копий ленты — по одной, заранее, новая пачка раньше остатка прежней, повторы один раз, не больше 2000', async () => {
+test('очередь копий ленты — по одной, заранее, новая пачка раньше остатка прежней, повторы один раз, не больше 2000', async () => {
     const svc = new GalleryService();
     const calls = [];
     let now = 0;
@@ -305,7 +305,7 @@ async function prepRig(t) {
     svc.makeView = async (id, rel, out, low) => {
         made.push([id, rel, low]);
         await fsp.mkdir(path.dirname(out), { recursive: true });
-        await fsp.writeFile(out, Buffer.alloc(1000));
+        await fsp.writeFile(out, Buffer.concat([Buffer.from('RIFF\x04\0\0\0WEBP', 'latin1'), Buffer.alloc(988)]));
         svc.viewBytes.set(id, (svc.viewBytes.get(id) || 0) + 1000);
         return true;
     };
@@ -318,7 +318,7 @@ async function prepRig(t) {
     return { root, svc, made, reads };
 }
 
-test('V3: prepViews — пока человек здесь, ни копий, ни чтения оглавлений; потом ровно обложки CG; игры с готовыми копиями — мимо', async (t) => {
+test('prepViews — пока человек здесь, ни копий, ни чтения оглавлений; потом ровно обложки CG; игры с готовыми копиями — мимо', async (t) => {
     const { svc, made, reads } = await prepRig(t);
     svc.noteHuman();
     const pass = svc.prepViews(['A', 'B', 'C']);
@@ -342,7 +342,7 @@ test('V3: prepViews — пока человек здесь, ни копий, н�
     assert.deepEqual(reads, ['A', 'B', 'C', 'B']);
 });
 
-test('V3: prepViews — предел места останавливает проход; занятая машина — ждёт', async (t) => {
+test('prepViews — предел места останавливает проход; занятая машина — ждёт', async (t) => {
     const { root, svc, made } = await prepRig(t);
     // Уже лежит 5000 байт копий: предел ниже — ни одной; предел на одну копию выше — одна, и проход встаёт
     await fsp.mkdir(path.join(root, '_media', 'B', 'view'), { recursive: true });
@@ -364,7 +364,7 @@ test('V3: prepViews — предел места останавливает пр�
     assert.deepEqual(made[1], ['B', 'img/pictures/b1.png', true]);
 });
 
-test('V4: копия заранее — ffmpeg с nice 15; копия по запросу человека — без него', async (t) => {
+test('копия заранее — ffmpeg с nice 15; копия по запросу человека — без него', async (t) => {
     const { spawnSync } = require('child_process');
     if (spawnSync('ffmpeg', ['-version']).status !== 0) return t.skip('нет ffmpeg');
     const root = await tmp(t, 'speed2-v4-');

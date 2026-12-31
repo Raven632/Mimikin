@@ -1,4 +1,4 @@
-import { test, expect, openLibrary, openGame } from '../fixtures.js';
+import { test, expect, openLibrary } from '../fixtures.js';
 
 // Телефон: на экранном пульте две кнопки Mimikin — «момент» и «перемотка» (rpg-fixes, setupTouchControls и setupSceneMarks).
 // Настоящая страница игры с сервера игр; точки перемотки и кадры отдаём сами, как в overlays.spec.js

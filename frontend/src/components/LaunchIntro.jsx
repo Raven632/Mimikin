@@ -13,7 +13,7 @@ const STEPS = [[140, 4, 1], [220, 8, 0.75], [300, 16, 0.5], [380, 32, 0.25], [46
 // Экран игры по умолчанию. Настоящий (System.json) сюда пока не доходит: игра в рамке подгоняется под окно
 const SCREEN = 816 / 624;
 // Чёрный экран ждёт игру дольше этого — показываем мимика и даём выйти (Escape или нажатие)
-const STUCK_MS = 3000;
+export const STUCK_MS = 3000;
 
 const LaunchIntro = ({ from, ready, onDone, onCancel }) => {
   const layer = useRef(null);

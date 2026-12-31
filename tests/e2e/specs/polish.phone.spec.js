@@ -162,6 +162,16 @@ test.describe('телефон: разгрузка', () => {
     await expect(chips.first()).toBeVisible();
     const ys = await chips.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     expect(new Set(ys).size, 'все фильтры в одной строке').toBe(1);
+    // Ряд листается вбок: край, за которым есть ещё, затухает, а не режет слово. Фильтр без записей бледный — видно, что он не нажимается
+    const row = page.locator('.path-chips');
+    await expect(row).toHaveAttribute('data-fade', 'right');
+    expect(await row.evaluate((el) => getComputedStyle(el).webkitMaskImage)).toContain('linear-gradient');
+    const empty = chips.filter({ hasText: 'Бои' });
+    await expect(empty).toBeDisabled();
+    await expect(empty).toHaveCSS('opacity', '0.45');
+    await expect(chips.filter({ hasText: 'Концовки' })).toHaveCSS('opacity', '1');
+    // Вопрос о концовке начинается на той же линии, что фильтры
+    expect(await page.evaluate(() => ['.path-ask span', '.path-chips'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().left)))).toEqual([15, 15]);
     const title = page.locator('.path-step.ending .path-txt b');
     await expect(title).toHaveAttribute('title', 'BAD END 3');
     expect(await title.evaluate((el) => el.getBoundingClientRect().height < 30)).toBe(true);

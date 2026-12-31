@@ -10,9 +10,9 @@ const { GalleryService } = require('./gallery.js');
 const { watchStalls } = require('../utils/stallLog.js');
 const { createGalleryFilesRouter } = require('../routes/galleryFiles.js');
 
-// Пачка «Скорость 1» (10.12.2026): отметка сборки оглавления без его разбора (A1), прогрев ленты сразу после старта (A3), миниатюры
-// кругов анимаций (A4), журнал остановок (A5), лента без соседних копий (A6), «старое оглавление, пока собирается новое» и одна очередь
-// сборок (B1). Игры синтетические, сборки подменены: проверяем порядок, а не ffmpeg
+// Скорость: отметка сборки оглавления без его разбора, прогрев ленты сразу после старта, миниатюры
+// кругов анимаций, журнал остановок, лента без соседних копий, «старое оглавление, пока собирается новое» и одна очередь
+// сборок. Игры синтетические, сборки подменены: проверяем порядок, а не ffmpeg
 const V = Number(fs.readFileSync(path.join(__dirname, 'gallery.js'), 'utf8').match(/const INDEX_VERSION = (\d+)/)[1]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms, what) => {
@@ -44,7 +44,7 @@ async function writeIndex(svc, id, index) {
     svc.memo.delete(id);
 }
 
-test('A1: отметка сборки по времени файла: повторный обход игр не читает gallery.json; пересобранное — новая отметка', async (t) => {
+test('отметка сборки по времени файла: повторный обход игр не читает gallery.json; пересобранное — новая отметка', async (t) => {
     const root = await tmp(t, 'speed-a1-');
     const svc = new GalleryService();
     svc.setDependencies({ gamesDir: root, mediaDir: root });
@@ -65,7 +65,7 @@ test('A1: отметка сборки по времени файла: повто
     assert.strictEqual(await svc.builtAtOf('нет-такой'), null);
 });
 
-test('A1b: builtAtOf читает только начало gallery.json и даёт тот же ответ, что полный разбор', async (t) => {
+test('builtAtOf читает только начало gallery.json и даёт тот же ответ, что полный разбор', async (t) => {
     const root = await tmp(t, 'speed-a1b-');
     const svc = new GalleryService();
     svc.setDependencies({ gamesDir: root, mediaDir: root });
@@ -92,7 +92,7 @@ test('A1b: builtAtOf читает только начало gallery.json и да
     assert.ok(reads.some((f) => /ODD.*gallery\.json$/.test(f)));
 });
 
-test('A3: прогрев ленты — отдельным таймером в начале, а не в хвосте «Кто есть кто»', () => {
+test('прогрев ленты — отдельным таймером в начале, а не в хвосте «Кто есть кто»', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
     const people = src.slice(src.indexOf('const warmPeople = async'), src.indexOf('const countTimers'));
     assert.ok(!/warmFeed/.test(people), 'внутри прогрева «Кто есть кто» ленты больше нет');
@@ -101,7 +101,7 @@ test('A3: прогрев ленты — отдельным таймером в �
     assert.ok(Number(m[1]) <= 15, `через ${m[1]} с после запуска`);
 });
 
-test('A4: прогрев просит миниатюру первого кадра каждого круга анимации — с учётом порядка показа seq', async () => {
+test('прогрев просит миниатюру первого кадра каждого круга анимации — с учётом порядка показа seq', async () => {
     const svc = new GalleryService();
     const thumbs = [];
     svc.thumb = async (id, rel) => { thumbs.push(rel); return null; };
@@ -119,7 +119,7 @@ test('A4: прогрев просит миниатюру первого кадр
     assert.deepStrictEqual(thumbs, ['@cg/f0', '@cg/a', '@cg/x', '@cg/f3', '@cg/f6', '@cg/c', '@cg/d']);
 });
 
-test('A5: цикл событий стоял дольше порога — строка «сервер стоял N мс, идёт: …»; пока всё спокойно — тишина', async () => {
+test('цикл событий стоял дольше порога — строка «сервер стоял N мс, идёт: …»; пока всё спокойно — тишина', async () => {
     const lines = [];
     const stop = watchStalls({ over: 60, every: 10, describe: () => ['сборка Hollowmere'], log: (s) => lines.push(s) });
     await sleep(80);
@@ -140,11 +140,11 @@ test('A5: цикл событий стоял дольше порога — ст�
     assert.deepStrictEqual(svc.busyNow(Date.now() + 1000), []);
 });
 
-test('A6: /image?near=0 (лента) не готовит соседей по альбому; без флага — как раньше', async (t) => {
+test('/image?near=0 (лента) не готовит соседей по альбому; без флага — как раньше', async (t) => {
     const calls = [];
     const gallery = { view: async (id, rel, ahead, opts) => { calls.push([rel, ahead, opts]); return null; }, image: async () => null };
     const app = express();
-    app.use('/api/gallery', createGalleryFilesRouter({ gallery, webPictures: { isWeb: () => false }, webGallery: {}, isGameId: () => true }));
+    app.use('/api/gallery', createGalleryFilesRouter({ gallery, isGameId: () => true }));
     const server = http.createServer(app);
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     t.after(() => server.close());
@@ -168,7 +168,7 @@ test('A6: /image?near=0 (лента) не готовит соседей по а�
     assert.strictEqual(ahead, 1);
 });
 
-// --- B1: старое, пока собирается новое ---
+// --- Старое, пока собирается новое ---
 async function staleGame(svc, id, extra = {}) {
     await fsp.mkdir(path.dirname(svc.indexPath(id)), { recursive: true });
     await fsp.writeFile(svc.indexPath(id), JSON.stringify({ v: V, builtAt: 1, screen: { w: 816, h: 624 }, counts: { cg: 1 }, albums: [{ key: 'k', kind: 'cg', w: 816, h: 624, files: ['img/a.png'] }], retryAt: Date.now() - 1, ...extra }));
@@ -188,7 +188,7 @@ function rig(t, root) {
     return { svc, log };
 }
 
-test('B1: мягко устаревшее оглавление отдаётся сразу, state() — «ready», пересборка — в очереди; без оглавления — «building»', async (t) => {
+test('мягко устаревшее оглавление отдаётся сразу, state() — «ready», пересборка — в очереди; без оглавления — «building»', async (t) => {
     const root = await tmp(t, 'speed-b1a-');
     const { svc, log } = rig(t, root);
     await staleGame(svc, 'Old');
@@ -208,7 +208,7 @@ test('B1: мягко устаревшее оглавление отдаётся 
     await until(() => log.start.includes('Fresh'), 500, 'сборка новой игры по открытию');
 });
 
-test('B1: пять устаревших игр — по одной за раз, и ни одной, пока люди спрашивают сервер', async (t) => {
+test('пять устаревших игр — по одной за раз, и ни одной, пока люди спрашивают сервер', async (t) => {
     const root = await tmp(t, 'speed-b1b-');
     const { svc, log } = rig(t, root);
     svc.humanQuietMs = 80;
@@ -226,7 +226,7 @@ test('B1: пять устаревших игр — по одной за раз, 
     assert.deepStrictEqual(log.start, ids);
 });
 
-test('B1: очередь сборок — одна за раз, человек впереди фона; фон ждёт тишины; запас ожидания ограничен', async (t) => {
+test('очередь сборок — одна за раз, человек впереди фона; фон ждёт тишины; запас ожидания ограничен', async (t) => {
     const root = await tmp(t, 'speed-b1c-');
     const { svc, log } = rig(t, root);
     let open;
@@ -250,7 +250,7 @@ test('B1: очередь сборок — одна за раз, человек �
     assert.ok(Date.now() - t0 < 500 && log.start.includes('Late'));
 });
 
-test('B1: подготовка после старта собирает только игры без оглавления; устаревшие — в фоновой очереди', async (t) => {
+test('подготовка после старта собирает только игры без оглавления; устаревшие — в фоновой очереди', async (t) => {
     const root = await tmp(t, 'speed-b1d-');
     const { svc, log } = rig(t, root);
     svc.contentRoot = async () => root;
@@ -262,7 +262,7 @@ test('B1: подготовка после старта собирает толь
     assert.deepStrictEqual(log.start, ['Fresh'], 'устаревшая не пересобрана подготовкой — только та, у которой оглавления нет');
 });
 
-test('B1: человек открыл игру, чья фоновая сборка уже ждёт в очереди, — она идёт следующей, раньше другого фона', async (t) => {
+test('человек открыл игру, чья фоновая сборка уже ждёт в очереди, — она идёт следующей, раньше другого фона', async (t) => {
     const root = await tmp(t, 'speed-b1e-');
     const { svc, log } = rig(t, root);
     let open;
@@ -278,7 +278,7 @@ test('B1: человек открыл игру, чья фоновая сборк
     assert.deepStrictEqual(log.start, ['Busy', 'C', 'B']);
 });
 
-test('B1: игра без изменений (свежее оглавление) — ни пересборки, ни очереди', async (t) => {
+test('игра без изменений (свежее оглавление) — ни пересборки, ни очереди', async (t) => {
     const root = await tmp(t, 'speed-b1f-');
     const { svc, log } = rig(t, root);
     await staleGame(svc, 'Fine', { retryAt: Date.now() + 3600e3 });
@@ -289,7 +289,7 @@ test('B1: игра без изменений (свежее оглавление)
     assert.deepStrictEqual(log.start, []);
 });
 
-test('B1: опросы окон и чужие без входа не отодвигают фон (humanAsk.isPoll)', () => {
+test('опросы окон и чужие без входа не отодвигают фон (humanAsk.isPoll)', () => {
     const { isPoll } = require('../utils/humanAsk.js');
     for (const u of ['/api/pictures/queue', '/api/handoff/now', '/api/settings/relay', '/api/settings/jobs?x=1', '/api/settings/journal', '/api/helper']) assert.strictEqual(isPoll('GET', u), true, u);
     for (const u of ['/api/games', '/api/gallery/G/state', '/api/settings']) assert.strictEqual(isPoll('GET', u), false, u);

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Палитра — почти чёрный и золото; синий и фиолетовый запрещены (брендбук, 30.11.2026). Старые сине-фиолетовые «чернильные» серые
+// Палитра — почти чёрный и золото; синий и фиолетовый запрещены (брендбук). Старые сине-фиолетовые «чернильные» серые
 // и сине-чёрный выбивались из золота; если в стили вернулся один из этих литералов — поверхность опять станет холодной.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STYLES = path.join(HERE, '../../src/styles');
@@ -73,7 +73,7 @@ test('пиксельный Tiny5 — только у надписи MIMIKIN (ш�
   assert.deepEqual(users, ['auth.css: .auth-brand-name', 'header.css: .brand-title']);
 });
 
-// Охват шире стилей: инлайновые стили в JSX, index.html и окна поверх игры. Пиксельные палитры (аватары, стена героинь) и значки-маскировки
+// Охват шире стилей: инлайновые стили в JSX, index.html и окна поверх игры. Пиксельные палитры (аватары) и значки-маскировки
 // privacy.js — картинки, а не интерфейс: их цвета нарочно чужие, поэтому не проверяются.
 const SRC = path.join(HERE, '../../src');
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
@@ -84,7 +84,7 @@ test('в JSX, index.html и окнах игры нет синих, фиолет�
   const bad = [];
   for (const f of SCAN_JS) {
     const lines = fs.readFileSync(f, 'utf8').split('\n');
-    // Намеренное исключение — «палитра-ок: почему» в той же или предыдущей строке (как в палитре server.test.js):
+    // Намеренное исключение — «палитра-ок: почему» в той же или предыдущей строке (как в палитре api/tests/server.game.test.js):
     // пиксельные аватары в окне игры (rpg-fixes.js) — картинка, а не интерфейс
     const src = lines.filter((l, i) => !/палитра-ок/.test(l) && !(i && /палитра-ок/.test(lines[i - 1]))).join('\n');
     for (const m of src.matchAll(/#([0-9a-f]{6})\b|rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/gi)) {

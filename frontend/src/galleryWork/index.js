@@ -1,4 +1,4 @@
-// Картинки галереи, приготовленные на этом устройстве (режим «это устройство», решение владельца 10.12.2026): сервер отдаёт
+// Картинки галереи, приготовленные на этом устройстве (режим «это устройство»): сервер отдаёт
 // файлы как есть (/raw) и рецепты склеек (/frames), а расшифровка, разбор, склейка кадров и миниатюры — здесь, в рабочем
 // потоке (worker.js + work.js, OffscreenCanvas; нет его — на странице). Хранилище — IndexedDB (store.js), второй заход в
 // игру не ходит в сеть за файлами.
@@ -23,13 +23,14 @@
 //     Покадровая анимация на холсте: окно кадров вперёд в пределах бюджета памяти (≈150 МБ телефон, ≈600 МБ компьютер;
 //     w·h·4 на кадр — из w, h или первого кадра), кадры позади закрываются. Темп — animTiming.js (seq, delays, иначе fps),
 //     speed делит задержки. seek(i) — номер кадра в files. onStall(true|false) — следующего кадра ещё нет / снова есть;
-//     onFrame(i, pos) — кадр нарисован; onError(err, i) — кадр не приготовился, плеер встал: покажите альбом путём сервера.
+//     onFrame(i, pos) — кадр нарисован; onError(err, i) — кадр не приготовился, плеер встал: покажите альбом путём сервера. Сбой
+//     сети (err.net) плеер сперва повторяет и пропавший кадр обходит: onError — когда пропало несколько подряд или кадр на паузе.
 //     Размер холста плеер ставит по кадру; вид — CSS (те же классы, что у <img>). destroy() картинку на холсте не стирает;
 //     убирая холст, обнулите его ширину и высоту.
 //
 //   supported() → boolean — может ли браузер вообще (createImageBitmap); нет — сразу путь сервера.
 //
-//   release() — закрыли последнее окно галереи: разобранные слои отпустить сейчас, не дожидаясь простоя.
+//   release() — закрыли последнее окно галереи: разобранные слои и готовые картинки отпустить сейчас, не дожидаясь простоя.
 //
 //   storedBytes() → Promise<number | null> — сколько байт картинок лежит в хранилище этого браузера (null — хранилища нет).
 //   clearStored() → Promise — хранилище пусто; открытые окна работают дальше, картинки снова придут с сервера.
@@ -91,11 +92,18 @@ function workerEngine(opts) {
     pending.delete(m.id);
     p.off();
     if (m.ok) p.resolve(m.out);
-    else p.reject(Object.assign(new Error(m.error?.message || 'ошибка рабочего потока'), { name: m.error?.name || 'Error', missing: !!m.error?.missing }));
+    else p.reject(Object.assign(new Error(m.error?.message || 'ошибка рабочего потока'), { name: m.error?.name || 'Error', missing: !!m.error?.missing, net: !!m.error?.net }));
   };
   w.onerror = (e) => { e.preventDefault?.(); toLocal(); };
   w.postMessage({ op: 'init', opts });
   return {
+    // Закрыть поток: true — закрыт. Кто-то ещё ждёт картинку или работает страница — нет
+    stop() {
+      if (local || pending.size) return false;
+      clearTimeout(timer);
+      w.terminate();
+      return true;
+    },
     up(args) { if (local) local.up(args); else w.postMessage({ op: 'up', args }); },
     call(op, args, signal) {
       if (local) return local.call(op, args, signal);
@@ -115,15 +123,21 @@ function workerEngine(opts) {
   };
 }
 
+// Окон галереи нет столько мс — рабочий поток закрываем: после сотен картинок он держит сотни мегабайт, и браузер их сам не
+// возвращает (замер: вкладка 427 → 238 МБ). Не сразу: сцену сменяет сцена, человек открывает соседнюю игру
+const STOP_MS = 10000;
+let stopping = 0;
 let engine = null;
 const getEngine = () => {
+  clearTimeout(stopping);
   if (!engine) engine = typeof Worker === 'function' && offscreen2d() ? workerEngine(device()) : localEngine(device());
   return engine;
 };
 
 // Сколько мс вытесненный адрес ещё живёт: его могли только что отдать окну (сосед для свайпа, картинка, которая вот-вот
-// откроется), и отозванный сразу он показал бы пустоту
-const HOLD_MS = 15000;
+// откроется), и отозванный сразу он показал бы пустоту. Больше не нужно: пока он живёт, живут и байты, и при быстром листании
+// 15 секунд набирали лишние сотни мегабайт (замер)
+const HOLD_MS = 5000;
 // Адрес на экране — у картинки страницы. Его не отзываем: WebKit может разобрать картинку заново по адресу (память, поворот), а
 // по отозванному там будет пусто
 const onScreen = (url) => typeof document !== 'undefined' && !!document.querySelector?.(`img[src="${url}"]`);
@@ -164,6 +178,20 @@ export class Urls {
     this.map.set(key, { url, size: blob.size });
     this.total += blob.size;
     return url;
+  }
+
+  // Адрес ещё наш, не вытеснен
+  alive(url) {
+    for (const e of this.map.values()) if (e.url === url) return true;
+    return false;
+  }
+
+  // Окна закрыты: все адреса — на выход, как вытесненные (уходящая картинка ещё гаснет на экране). Откроют снова — файлы в хранилище
+  clear() {
+    for (const e of this.map.values()) this.retired.push({ url: e.url, at: this.now() });
+    this.map.clear();
+    this.total = 0;
+    this.sweep();
   }
 
   // Отозвать вытесненные, которые отлежали своё и не на экране; остальные — проверим позже
@@ -214,11 +242,22 @@ function made(op, game, rel, { v, crypt, signal, priority } = {}) {
 }
 
 // Поднять рабочий поток и открыть хранилище заранее — когда открыли окно галереи, а не на первой картинке: иначе первая ждёт
-// запуска потока, открытия IndexedDB и чтения учёта (второй заход: 245 мс против 105 у сервера, замер 10.12.2026)
+// запуска потока, открытия IndexedDB и чтения учёта (второй заход: 245 мс против 105 у сервера, замер)
 export const prepare = () => { if (supported()) getEngine(); };
 
-// Окна галереи закрыты: рабочий поток (или страница) отпускает разобранные слои сейчас. Работы ещё не было — и отпускать нечего
-export const release = () => { engine?.call('trim', {}).catch(() => {}); };
+// Окна галереи закрыты: рабочий поток (или страница) отпускает разобранные слои сейчас, страница — готовые картинки под адресами
+// blob: (до 192 МБ), а чуть позже закрывается и сам поток. Работы ещё не было — и отпускать нечего
+export const release = () => {
+  engine?.call('trim', {}).catch(() => {});
+  urls?.clear();
+  clearTimeout(stopping);
+  // Кто-то ещё ждёт ответа — поток остаётся до следующего закрытия окна
+  stopping = setTimeout(() => { if (engine?.stop?.()) engine = null; }, STOP_MS);
+  stopping?.unref?.();
+};
+
+// Адрес, который окно запомнило раньше (сосед для ленты свайпа): вытеснен — '' (по нему там была бы пустота), окно покажет миниатюру
+export const live = (url) => (url && urls?.alive(url) ? url : '');
 
 export const still = (game, rel, opts) => made('still', game, rel, opts);
 export const tile = (game, rel, opts) => made('tile', game, rel, opts);

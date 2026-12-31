@@ -388,9 +388,11 @@ const PeoplePanel = ({ game, t, people, owner, picked = '', onPick, page = '', o
   const pickFrom = (id) => { setQuery(''); setFinding(false); setSeg('people'); onPick(id); };
   const railFace = (p) => <RailFace key={p.id} game={game} p={p} on={who?.id === p.id} lock={lock} t={t} dot={!!ready[p.id] && (!lock || !!p.met)} onPick={() => onPick(p.id)} />;
   const searching = current === 'people' && (finding || !!query);
+  // Одного-двух искать незачем: лупа стояла бы над ними своей строкой
+  const canFind = searching || (current === 'people' && data.people.length > 2);
   return (
     <div className="whois">
-      <div className={`whois-bar${searching ? ' finding' : ''}`}>
+      {(tabs.length > 1 || canFind) && <div className={`whois-bar${searching ? ' finding' : ''}`}>
         {tabs.length > 1 && (
           <div className="whois-tabs" role="tablist" aria-label={t.modal_tab.people}>
             {tabs.map((k) => (
@@ -400,7 +402,7 @@ const PeoplePanel = ({ game, t, people, owner, picked = '', onPick, page = '', o
             ))}
           </div>
         )}
-        {current === 'people' && data.people.length > 0 && (searching ? (
+        {canFind && (searching ? (
           <div className="wh-find">
             <SearchBox value={query} onChange={setQuery} placeholder={P.find} clearLabel={P.find_clear} maxLength={60} inputRef={findRef}
               inputProps={{ onBlur: (e) => { if (!e.currentTarget.value) setFinding(false); } }} />
@@ -408,7 +410,7 @@ const PeoplePanel = ({ game, t, people, owner, picked = '', onPick, page = '', o
         ) : (
           <button type="button" className="wh-find-btn" aria-label={P.find_open} data-tip={P.find_open} onClick={() => setFinding(true)}><IconSearch /></button>
         ))}
-      </div>
+      </div>}
       {data.auto && <p className="whois-note whois-auto" role="status">{P.auto_running}</p>}
       {current === 'people' && (
         <>
@@ -489,7 +491,7 @@ const PeoplePanel = ({ game, t, people, owner, picked = '', onPick, page = '', o
         // Вне галереи плеер размывает себя сам: H и сворачивание — класс на обёртке (whois.css)
         <div className={`wh-scene${covered ? ' covers-hidden' : ''}`} onClick={(e) => e.stopPropagation()}>
           <Suspense fallback={null}>
-            <SceneView key={`${scene.key}\n${scene.n}\n${scene.at}`} game={{ id: game.id }} t={t} album={{ key: scene.key }} n={scene.n} at0={scene.from || 0} fromLine={scene.line || ''} speed={readSpeed()} hidden={covered} onClose={() => setScene(null)} />
+            <SceneView key={`${scene.key}\n${scene.n}\n${scene.at}`} game={{ id: game.id }} t={t} album={{ key: scene.key, ev: scene.ev }} n={scene.n} at0={scene.from || 0} fromLine={scene.line || ''} speed={readSpeed()} hidden={covered} onClose={() => setScene(null)} />
           </Suspense>
         </div>,
         document.body,

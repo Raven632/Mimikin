@@ -16,6 +16,11 @@
 
 .modal-overlay.active { opacity: 1; pointer-events: all; }
 
+/* Нажали раньше, чем догрузился код окна, или пропала сеть (ChunkWait.jsx). Нажатие закрывает, как подложка окна, — но только с мимиком */
+.window-wait { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; }
+.window-wait:not(.on) { pointer-events: none; }
+.window-wait .mimic-wait { padding: 16px; background: var(--plate); border: 1px solid var(--line-window); border-radius: var(--radius-lg); }
+
 /* Окно игры: подложку и рамку ведёт windowFly.js (прозрачность и transform) — без своего transition. Свой слой у подложки и
    окна — всё время, а не только в полёте: на посадке слои снимались разом с тяжёлой перерисовкой окна, и Safari на планшете
    (большой экран, DPR 2) на секунду показывал под ними библиотеку. Слой окна — по opacity, не transform: transform сделал бы
@@ -33,6 +38,12 @@
   gap: 15px;
   z-index: 10;
 }
+/* У окон с заголовком крестик — на линии заголовка и по правому краю содержимого, а не в углу рамки. У «Статистики» на его линии
+   вкладки, они выше. Свои места «Во что поиграть» и «Настроек» — ниже по файлу */
+.stats-content > .modal-actions-top { top: 27px; right: 25px; }
+.library-content > .modal-actions-top { top: 21px; }
+@media (max-width: 700px) { .stats-content > .modal-actions-top { top: 21px; right: 2px; } }
+.tl-window > .modal-actions-top { margin-top: 4px; } /* окно перевода: заголовок крупнее (32 px), и середина его ниже */
 
 .modal-close:focus-visible, .gallery-close:focus-visible, .lightbox-close:focus-visible {
   outline: 2px solid var(--gold);
@@ -94,7 +105,7 @@
 /* Окно склейки копий (MergeCopies.jsx): выбор копии и что будет — по левому краю, это чтение, а не вопрос */
 .confirm-box.merge-box { width: min(560px, 100%); text-align: left; }
 .merge-choice { flex-direction: column; flex-wrap: nowrap; }
-.merge-choice .set-choice-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; text-align: left; border-radius: var(--radius-sm); }
+.merge-choice .set-choice-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; font-size: var(--fs-md); text-align: left; border-radius: var(--radius-sm); }
 .merge-copy-title { overflow-wrap: anywhere; }
 .merge-copy-facts { font-size: var(--fs-xs); color: var(--text-dim); overflow-wrap: anywhere; }
 .merge-plan { display: flex; flex-direction: column; gap: 8px; }
@@ -148,7 +159,7 @@
   box-shadow: 0 25px 60px rgba(0,0,0,0.9);
 }
 
-.stats-title { font-family: var(--font-ui); color: var(--gold-light); font-size: var(--fs-xl); margin-bottom: 24px; }
+.stats-title { font-family: var(--font-ui); color: var(--gold); font-size: var(--fs-xl); margin-bottom: 24px; }
 
 /* Вкладки окна «Статистика и ревизия» — вместо заголовка */
 /* Окно постоянной высоты: полоса с вкладками и крестиком стоит сверху, листается только содержимое. Раньше листалось всё окно,
@@ -219,7 +230,8 @@
 /* Шапка: заголовок и длина в одну строку */
 .play-pick .modal-actions-top { top: 10px; right: 14px; }
 .pick-head { display: flex; align-items: center; gap: 12px 28px; padding: 16px 72px 16px 32px; flex-wrap: wrap; }
-.pick-title { margin: 0; font: 600 32px/1 var(--font-ui); color: var(--text); }
+/* Как у остальных окон (.stats-title): крупнее всего в окне название игры */
+.pick-title { margin: 0; font: 600 24px/1.15 var(--font-ui); color: var(--text); }
 
 /* Сцена. Обложка не обрезается и не тянется: узкая встаёт по центру своего места на тёмном фоне */
 .pick-stage { position: relative; isolation: isolate; display: grid; grid-template-columns: var(--pick-cover) minmax(0, 1fr); min-height: 320px; overflow: hidden; background: var(--bg-deep); border-block: 1px solid var(--line-window); }
@@ -233,7 +245,7 @@
 .pick-cover img:not(.loaded), .pick-thumb img:not(.loaded), .pick-proof:not(.loaded) { opacity: 0; }
 
 .pick-focus { display: flex; flex-direction: column; min-width: 0; padding: 18px 32px 20px 64px; }
-.pick-name { margin: 0; font: 700 2rem/1.15 var(--font-ui); letter-spacing: -0.01em; color: var(--gold-light); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.pick-name { margin: 0; font: 700 2rem/1.15 var(--font-ui); letter-spacing: -0.01em; color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .pick-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 6px; color: rgba(232,223,200,0.82); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .pick-facts .lang-set { min-height: 24px; font-size: var(--fs-2xs); }
 .pick-loading { margin: auto 0; color: var(--text-dim); font-size: var(--fs-sm); }
@@ -242,13 +254,13 @@
 .pick-reasons { margin-top: 12px; }
 .pick-reason { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; padding: 7px 0; border-top: 1px solid var(--hair); font-size: var(--fs-sm); line-height: 1.35; color: var(--text); }
 .pick-reason p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.pick-reason b { font-weight: 600; color: var(--gold-light); }
+.pick-reason b { font-weight: 600; }
 /* Главная причина крупнее: сначала читается она, остальные — подтверждение */
 .pick-reason .pick-lead { font-size: var(--fs-md); line-height: 1.3; }
 /* Теги не ломаются посреди слова: не хватило места рядом с текстом — уходят под него */
 .pick-reason:has(> .pick-tags) { flex-wrap: wrap; gap: 6px 16px; }
 .pick-tags { flex: 0 1 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; min-width: 0; }
-.pick-tags span { max-width: 100%; padding: 2px 9px; font-size: var(--fs-xs); line-height: 1.5; color: var(--gold-light); background: var(--veil-2); border-radius: var(--radius-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick-tags span { max-width: 100%; padding: 2px 9px; font-size: var(--fs-xs); line-height: 1.5; color: var(--text-dim); background: var(--veil-2); border-radius: var(--radius-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pick-proof { flex: none; width: 72px; height: 45px; object-fit: contain; background: var(--bg-deep); border-radius: var(--radius-xs); }
 .pick-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 12px; }
 .pick-play.save-btn { flex: 0 0 auto; min-width: 120px; min-height: var(--btn-h-lg); font-size: var(--fs-md); }
@@ -314,6 +326,8 @@
   .stats-content.play-pick { width: 100%; max-height: none; height: 100%; border: 0; border-radius: 0; padding-top: var(--safe-top); padding-bottom: var(--safe-bottom); box-shadow: none; }
   .pick-head { padding: 10px 14px 12px; gap: 8px; }
   .pick-title { padding-right: 44px; line-height: 44px; }
+  /* Название игры здесь 24: заголовок окна и подписи лент мельче него */
+  .pick-title, .pick-label { font-size: var(--fs-lg); }
   .play-pick .modal-actions-top { top: calc(10px + var(--safe-top)); right: 6px; }
 
   .pick-stage { grid-template-columns: minmax(0, 1fr); min-height: 0; }
@@ -356,7 +370,7 @@
 .settings-body { display: grid; grid-template-columns: 190px 1fr; gap: 28px; align-items: start; }
 
 .settings-tabs { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 0; }
-/* Тихая подпись группы: вкладки важнее заголовка над ними */
+
 .settings-tab {
   text-align: left;
   padding: 10px 14px;
@@ -411,7 +425,7 @@
   position: sticky; top: -12px; z-index: 1; display: flex; align-items: center; gap: 12px; min-height: 42px; margin: 0; padding: 0 10px 0 12px;
   background: var(--bg-card); color: var(--text); font-family: var(--font-ui); font-size: var(--fs-md); font-weight: 600; line-height: 1.3;
 }
-.set-cat-ico { flex: 0 0 22px; display: grid; place-items: center; width: 22px; height: 22px; color: var(--gold); }
+.set-cat-ico { flex: 0 0 22px; display: grid; place-items: center; width: 22px; height: 22px; color: var(--text-dim); }
 .set-cat-ico > svg { width: 20px; height: 20px; }
 .set-cat-name { flex: 1; }
 .set-secs { position: relative; display: flex; flex-direction: column; margin: 0 0 8px; }
@@ -431,22 +445,22 @@
 .set-pane { position: relative; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 22px 40px 40px 34px; }
 .set-plain { display: contents; }
 .set-pane-head { display: flex; align-items: center; gap: 16px; padding-bottom: 24px; }
-.set-pane-ico { display: grid; place-items: center; flex: none; width: 44px; height: 44px; color: var(--gold); border: 1px solid var(--line-window); border-radius: var(--radius-sm); }
+.set-pane-ico { display: grid; place-items: center; flex: none; width: 44px; height: 44px; color: var(--text-dim); border: 1px solid var(--line-window); border-radius: var(--radius-sm); }
 .set-pane-ico > svg { width: 26px; height: 26px; }
-.set-pane-title { margin: 0; font-family: var(--font-ui); font-size: 32px; line-height: 1.1; font-weight: 700; letter-spacing: -0.01em; color: var(--gold); }
+/* Золотой заголовок в окне один — «Настройки»: название раздела рядом с ним мельче и светлое */
+.set-pane-title { margin: 0; font-family: var(--font-ui); font-size: var(--fs-xl); line-height: 1.15; font-weight: 600; letter-spacing: 0; color: var(--text); }
 .set-pane-state { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--text-dim); }
 .set-pane-state.bad { color: var(--danger); }
 .set-pane-state.new { color: var(--gold-light); }
 /* «Только на этом устройстве» — тихая метка под названием раздела («Вид и игра», «Замок»), вместо абзаца в начале страницы */
-.set-device { margin: 2px 0 0; font-size: var(--fs-xs); color: var(--gold-muted); }
+.set-device { margin: 2px 0 0; font-size: var(--fs-xs); color: var(--text-dim); }
 
 /* «Найти настройку»: одна нижняя черта, как у полей окна */
 .set-find { position: relative; display: flex; align-items: center; height: 40px; border-bottom: 1px solid var(--hair); }
 .set-find:focus-within { border-bottom-color: var(--gold); }
-.set-find-ico { display: grid; place-items: center; flex: none; width: 30px; color: var(--gold-muted); }
+.set-find-ico { display: grid; place-items: center; flex: none; width: 30px; color: var(--text-dim); }
 .set-find-ico svg { width: 18px; height: 18px; }
 .set-find-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; color: var(--text); font: inherit; font-size: var(--fs-md); -webkit-appearance: none; appearance: none; }
-.set-find-input::placeholder { color: var(--text-dim); opacity: 1; }
 .set-find-clear { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; background: none; color: var(--text-dim); cursor: pointer; }
 .set-find-clear svg { width: 16px; height: 16px; }
 .set-find-clear:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
@@ -463,7 +477,7 @@
   background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .set-hit.first { border-left-color: var(--gold); background: var(--gold-wash); }
-.set-hit-ico { flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--gold); }
+.set-hit-ico { flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--text-dim); }
 .set-hit-ico svg { width: 20px; height: 20px; }
 .set-hit-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .set-hit-name { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
@@ -487,11 +501,11 @@
 .set-hint > .help-mark { margin-right: 9px; }
 
 /* Часть раздела — бывший раздел в конце раздела-хозяина («Корзина» в «Копиях», «Журнал» в «Состоянии»): черта сверху и название
-   крупнее заголовков групп, чтобы было видно, где кончается одно и начинается другое. Снизу отступ меньше общего промежутка раздела:
+   того же вида, что у раздела, — крупнее заголовков групп: видно, где кончается одно и начинается другое. Снизу отступ меньше общего промежутка раздела:
    заголовок ближе к своей части, чем к концу прошлой. scroll-margin — запас, когда к части ведёт ссылка */
 .set-part {
-  margin: 10px 0 -14px; padding-top: 24px; border-top: 1px solid var(--gold-line); scroll-margin-top: 12px;
-  font-family: var(--font-ui); font-size: var(--fs-lg); font-weight: 700; line-height: 1.25; color: var(--gold-light);
+  margin: 10px 0 -14px; padding-top: 24px; border-top: 1px solid var(--hair); scroll-margin-top: 12px;
+  font-family: var(--font-ui); font-size: var(--fs-xl); font-weight: 600; line-height: 1.15; color: var(--text);
 }
 /* Журнал — часть «Состояния»: его заголовок «Журнал сервера» повторял бы заголовок части прямо над ним */
 .settings-panel .set-part + [data-section="journal"] > .set-title:first-child { display: none; }
@@ -523,19 +537,18 @@
   font-weight: 600;
 }
 
-.set-hint { margin: 0; font-size: var(--fs-md); color: var(--text-dim); line-height: 1.5; }
+/* Пояснение мельче подписи и заголовка раздела: первым читается то, что поясняют */
+.set-hint { margin: 0; font-size: var(--fs-sm); color: var(--text-dim); line-height: 1.45; }
 .set-hint a { color: var(--gold-muted); }
 @media (hover: hover) {
   .set-hint a:hover { color: var(--gold-light); }
 }
 .set-hint a:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 2px; }
 
-/* Внутри «Настроек»: заголовок группы — светлым золотом и обычным регистром, группы делит пустое место, а не линия;
-   пояснения мельче подписей, чтобы подпись читалась первой */
+/* Внутри «Настроек» группы делит пустое место, а не линия */
 .settings-main .settings-panel { gap: 30px; }
 .settings-main .settings-panel .set-section + .set-section { padding-top: 0; border-top: 0; }
 .settings-main .settings-panel .set-title { font: 600 1.125rem/1.25 var(--font-sub); letter-spacing: 0; text-transform: none; color: var(--text); } /* общее правило .sub-head (base.css): в Tiny5 «И» похожа на «H» */
-.settings-main .settings-panel .set-hint { font-size: var(--fs-sm); line-height: 1.45; }
 .set-terms { display: flex; flex-direction: column; gap: 10px; }
 .set-terms > summary { cursor: pointer; color: var(--text); font-weight: 600; }
 .set-terms[open] > summary { margin-bottom: 4px; }
@@ -614,17 +627,19 @@ ol.set-list > li::before, .tg-steps > li::before {
 
 .set-choice { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* Рост и буквы — как у .chip: выбор одного и выбор нескольких («Язык» и «Языки, которые я знаю») стоят рядом */
 .set-choice-btn {
-  padding: 9px 16px;
+  padding: 8px 16px;
   cursor: pointer;
   background: transparent;
   color: var(--text-dim);
   border: 1px solid var(--line-chip);
   border-radius: var(--radius-pill);
   font-family: var(--font-ui);
-  font-size: var(--fs-md);
+  font-size: var(--fs-xs);
   transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast);
 }
+@media (pointer: coarse) { .set-choice-btn { min-height: 40px; } }
 
 .set-choice-btn.active { border-color: var(--gold); color: var(--gold-light); background: var(--gold-fill); }
 
@@ -636,7 +651,7 @@ ol.set-list > li::before, .tg-steps > li::before {
 /* Длинные варианты на телефоне — столбцом строк, а не переносимыми овалами с одиноким последним: выбранный отмечен золотым квадратом */
 @media (max-width: 560px) {
   .set-choice.rows { flex-direction: column; flex-wrap: nowrap; gap: 6px; }
-  .set-choice.rows .set-choice-btn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; text-align: left; border-radius: var(--radius-sm); }
+  .set-choice.rows .set-choice-btn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; font-size: var(--fs-md); text-align: left; border-radius: var(--radius-sm); }
   .set-choice.rows .set-choice-btn::before { content: ''; flex: none; width: 8px; height: 8px; border: 1px solid var(--line-chip); }
   .set-choice.rows .set-choice-btn.active::before { background: var(--gold); border-color: var(--gold); }
 }
@@ -693,8 +708,8 @@ ol.set-list > li::before, .tg-steps > li::before {
   .set-toggle input, .catalog-check input, .set-toggle input::after, .catalog-check input::after { transition: none; }
 }
 
-/* «Для других» (OthersSettings.jsx): строки списков — тонкая золотая черта снизу, без карточек. «Что о вас видно» — строки с
-   золотой чертой слева. Выключатель в меню «⋯» окна игры — тот же, что .set-toggle, но ручка-пятно вместо input */
+/* «Для других» (OthersSettings.jsx): строки списков — тонкая золотая черта снизу, без карточек. «Что о вас видно» — такой же
+   список. Черта слева значит «выбрано», здесь её нет. Выключатель в меню «⋯» окна игры — тот же, что .set-toggle, но ручка-пятно вместо input */
 .others-list { margin-top: 14px; }
 ul.others-list, .others-list ul { list-style: none; margin: 0; padding: 0; }
 .others-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--gold-fill); }
@@ -702,8 +717,9 @@ ul.others-list, .others-list ul { list-style: none; margin: 0; padding: 0; }
 .others-who { min-width: 0; overflow-wrap: anywhere; color: var(--text); font-size: var(--fs-md); }
 .others-pick { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .others-seen { margin-top: 16px; }
-.others-seen ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.others-seen li { padding-left: 12px; border-left: 2px solid var(--gold-dim); color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.45; }
+.others-seen ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.others-seen li { padding: 8px 0; border-bottom: 1px solid var(--hair); color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.45; }
+.others-seen li:last-child { border-bottom: 0; }
 .people-shown { display: block; margin-top: 3px; color: var(--gold-muted); font-size: var(--fs-sm); line-height: 1.35; overflow-wrap: anywhere; }
 
 /* Переключатель в строке меню: подпись — сразу за значком, как у соседних пунктов, ползунок — у правого края. space-between ставил
@@ -844,7 +860,10 @@ input.sq-check:focus-visible { outline: 2px solid var(--gold); outline-offset: 2
 /* Окно «Клавиши» (ShortcutsHelp.jsx) */
 .stats-content.keys-content { width: min(520px, calc(92 * var(--vw))); }
 
+/* Группы по месту действия: заголовок говорит, где клавиша работает, и подписи этого не повторяют */
 .keys-list { margin: 0; display: flex; flex-direction: column; }
+.keys-content .sub-head { margin: 24px 0 8px; }
+.keys-content .stats-title { margin-bottom: 0; }
 
 .keys-row {
   display: grid;
@@ -1341,7 +1360,6 @@ input.sq-check:focus-visible { outline: 2px solid var(--gold); outline-offset: 2
 .games-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .games-search { flex: 1 1 180px; min-width: 0; height: 36px; padding: 0 2px; background: none; border: 0; border-bottom: 1px solid var(--line-field); border-radius: 0; color: var(--text); font: inherit; font-size: var(--fs-sm); }
 .games-search:focus { outline: none; border-bottom-color: var(--gold); }
-.games-search::placeholder { color: var(--text-dim); }
 .games-chip { height: 30px; padding: 0 12px; background: none; border: 1px solid var(--line-chip); border-radius: var(--radius-pill); color: var(--text-dim); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .games-chip[aria-pressed="true"] { border-color: var(--gold); color: var(--gold-light); }
 .games-chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
@@ -1421,24 +1439,26 @@ details[open] > summary .set-sum-chev { transform: rotate(90deg); }
    Без карточек и теней: строки делит тонкая черта, группы — тихая подпись. Нажатие — та же золотая черта слева, что у выбранной
    вкладки на компьютере, и заливка; сразу, без перехода — кадр нажатия должен совпасть с пальцем */
 .settings-nav { margin: 0 -16px; padding: 0 0 8px; }
-.settings-nav-title { margin: 0; padding: 22px 16px 8px; font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 400; line-height: 1.3; color: var(--gold-muted); }
+.settings-nav-title { margin: 0; padding: 22px 16px 8px; font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 400; line-height: 1.3; color: var(--text-dim); }
 .settings-nav-group:first-child .settings-nav-title { padding-top: 6px; }
-.settings-nav-title { display: flex; align-items: center; gap: 8px; }
+/* Одна колонка значков 26 px и промежуток 14: поиск, часть и раздел начинают текст с одного места — 56 px от края */
+.settings-nav-title { display: flex; align-items: center; gap: 14px; }
 /* «Моё» и «Сервер» прилипают под строкой с крестиком, пока листается их список: видно, в какой части ты сейчас. Лёжа список листается
    сам по себе — там к самому верху. Прилипшая строка невысокая: отступ между частями — у самой части, а не над названием */
 .settings-nav-title { position: sticky; top: calc(52px + var(--safe-top)); z-index: 2; padding-top: 12px; background: var(--bg-deep); }
 .settings-nav-group + .settings-nav-group { margin-top: 12px; }
 .settings-main.is-land .settings-nav-title { top: 0; }
-.settings-nav-ico { display: grid; place-items: center; color: var(--gold-muted); }
-.settings-nav-ico svg { width: 16px; height: 16px; }
+.settings-nav-ico { flex: 0 0 26px; display: grid; place-items: center; }
+.settings-nav-ico svg { width: 18px; height: 18px; }
+.settings-nav .set-find-ico { width: 26px; margin-right: 14px; }
 .settings-nav-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--gold-fill); border-bottom: 1px solid var(--gold-fill); }
 .settings-row {
-  position: relative; display: flex; align-items: center; gap: 14px; width: 100%; min-height: 58px; margin: 0; padding: 8px 10px 8px 16px;
+  position: relative; display: flex; align-items: center; gap: 14px; width: 100%; min-height: 58px; margin: 0; padding: 8px 14px 8px 16px;
   background: none; border: 0; border-radius: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer;
 }
 /* Черта между строками — от начала текста, а не от края: строки одной группы читаются вместе */
 .settings-nav-rows > li + li > .settings-row::before { content: ''; position: absolute; top: 0; left: 56px; right: 0; height: 1px; background: var(--veil); }
-.settings-row-ico { flex: 0 0 26px; display: grid; place-items: center; width: 26px; height: 26px; color: var(--gold); }
+.settings-row-ico { flex: 0 0 26px; display: grid; place-items: center; width: 26px; height: 26px; color: var(--text-dim); }
 .settings-row-ico > svg { width: 22px; height: 22px; }
 .settings-row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .settings-row-name { display: flex; align-items: center; gap: 7px; font-size: var(--fs-md); font-weight: 600; line-height: 20px; color: var(--text); }
@@ -1449,12 +1469,13 @@ details[open] > summary .set-sum-chev { transform: rotate(90deg); }
 .settings-row-chev { flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--gold-dim); }
 .settings-row-chev svg { width: 16px; height: 16px; }
 .settings-row:active { background: var(--gold-fill); box-shadow: inset 2px 0 0 var(--gold); }
-.settings-row:active .settings-row-name { color: var(--gold-light); }
+.settings-row:active .settings-row-name, .settings-row:active .settings-row-ico { color: var(--gold-light); }
 .settings-row:active .settings-row-chev { color: var(--gold-light); transform: translateX(3px); }
 .settings-row:active::before, .settings-nav-rows > li:has(> .settings-row:active) + li > .settings-row::before { opacity: 0; }
 @media (hover: hover) {
   .settings-row:not(.on):hover { background: var(--gold-wash); }
   .settings-row:hover .settings-row-chev { color: var(--gold); }
+  .settings-row:hover .settings-row-ico { color: var(--gold-light); }
 }
 .settings-row:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 /* Откуда вернулись: черта без заливки, и она гаснет — «я был здесь», а не «выбрано сейчас». При «уменьшить движение» черта
@@ -1532,7 +1553,7 @@ details[open] > summary .set-sum-chev { transform: rotate(90deg); }
 .settings-main.is-land .settings-nav { min-height: 0; margin: 0; padding: 4px 0 calc(20px + var(--safe-bottom)); overflow-y: auto; overscroll-behavior: contain; border-right: 1px solid var(--hair); }
 .settings-main.is-land .settings-row { min-height: 52px; padding: 6px 12px 6px 16px; }
 .settings-main.is-land .settings-row.on { background: var(--gold-fill); box-shadow: inset 2px 0 0 var(--gold); }
-.settings-main.is-land .settings-row.on .settings-row-name { color: var(--gold-light); }
+.settings-main.is-land .settings-row.on :is(.settings-row-name, .settings-row-ico) { color: var(--gold-light); }
 .settings-main.is-land .settings-panel { position: relative; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 24px calc(28px + var(--safe-bottom)); }
 
 @media (prefers-reduced-motion: reduce) {

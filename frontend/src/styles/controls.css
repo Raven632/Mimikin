@@ -198,12 +198,16 @@ a.meta-status-btn, a.save-btn, a.continue-btn, a.cancel-btn { text-decoration: n
 }
 
 .chip.active { background: var(--gold-fill); border-color: var(--gold); color: var(--gold-light); }
-/* «На полке»: значок полки — по высоте строки чипа, как стрелка у «Обновлений» */
+/* Недоступный — бледный, как выключенные кнопки. Бледнеет не сразу: у «Не показывать», тегов и языков чип выключен, пока идёт
+   сохранение, и при быстром ответе мигал бы */
+.chip:disabled { opacity: 0.45; cursor: default; transition: opacity 0s linear var(--t-win); }
+/* «На полке»: значок полки — по высоте строки чипа */
 .chip-shelf svg { width: 15px; height: 15px; vertical-align: -3px; }
 .chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 
 @media (hover: hover) {
-  .chip:hover { border-color: var(--line-chip-hover); background: var(--surface-btn-hover); color: var(--gold); }
+  /* :where — чтобы вес не вырос: наведение стирало бы свой цвет у «убранных» чипов (.tag-picked-chip.no) */
+  .chip:where(:not(:disabled)):hover { border-color: var(--line-chip-hover); background: var(--surface-btn-hover); color: var(--gold); }
 }
 
 @media (pointer: coarse) {
@@ -305,8 +309,12 @@ button.btn2, a.btn2 { border-color: var(--line-chip); }
   color: var(--text);
   transition: opacity var(--t-fast) ease-out;
   opacity: 0;
-  max-width: calc(90 * var(--vw));
-  text-align: center;
+  /* Ширина по тексту, но не больше 560 px и полей экрана. Без своей ширины left: 50% оставлял блоку только правую половину
+     экрана, и короткая фраза на телефоне ломалась на три-четыре строки */
+  width: max-content;
+  max-width: min(560px, calc(100 * var(--vw) - 32px));
+  text-align: left;
+  overflow-wrap: anywhere; /* имя файла без пробелов вылезало за рамку */
   box-shadow: 0 10px 30px rgba(0,0,0,0.8);
 }
 
@@ -316,10 +324,9 @@ button.btn2, a.btn2 { border-color: var(--line-chip); }
 .toast.error { border-left: 2px solid var(--danger); }
 
 /* Тост с кнопкой («Отменить»): текст слева, кнопка справа; спрятанный тост кнопкой не мешает */
-.toast.has-action { display: flex; align-items: center; gap: 18px; padding: 10px 12px 10px 22px; text-align: left; }
-/* Одна строка: текст и «Отменить» рядом. Ширина по содержимому, но не больше 560 px; перенос — только на очень узком
-   экране (до 340 px), тогда кнопка уходит вправо под текст; на телефоне длинный текст сам переносится рядом с кнопкой */
-.toast.has-action { width: max-content; max-width: min(560px, calc(90 * var(--vw))); flex-wrap: nowrap; }
+/* Одна строка: текст и «Отменить» рядом; длинный текст на телефоне переносится рядом с кнопкой, а сама кнопка уходит вправо под
+   текст только на очень узком экране (до 340 px) */
+.toast.has-action { display: flex; align-items: center; gap: 18px; padding: 10px 12px 10px 22px; flex-wrap: nowrap; }
 .toast.has-action > span { flex: 0 1 auto; min-width: 0; }
 @media (max-width: 340px) {
   .toast.has-action { flex-wrap: wrap; row-gap: 8px; }
@@ -328,6 +335,12 @@ button.btn2, a.btn2 { border-color: var(--line-chip); }
 /* Окно открыто: тост встаёт внутрь него, а не поперёк нижней рамки */
 @media (min-width: 701px) {
   .app-container:has(.modal-overlay.active:not(.game-overlay)) .toast { bottom: calc(6 * var(--vh) + 16px); }
+}
+/* Телефон, открыто меню «⋯»: тост сверху. Меню там — лист у нижнего края, и тост закрывал строку, которую только что нажали,
+   вместе с её новым состоянием. data-up (Toast.jsx) — появился при меню и остаётся наверху, когда меню уже закрыли. Ниже полосы окна
+   (52, game.css): на ней крестик, и тост поверх него не давал закрыть окно */
+@media (max-width: 700px) {
+  html:has(.modal-more-list:not(.leaving), .toast[data-up]) .toast { top: calc(56px + var(--safe-top)); bottom: auto; }
 }
 .toast:not(.show) { pointer-events: none; }
 .toast-action { flex-shrink: 0; }
@@ -485,6 +498,8 @@ button.btn2, a.btn2 { border-color: var(--line-chip); }
   background: none; border: none; border-radius: var(--radius-sm);
   color: var(--gold-light); font: 500 var(--fs-sm) var(--font-ui); white-space: nowrap; cursor: pointer;
 }
+/* Слово «Все» — по правому краю обложек под ним, а не его зона нажатия */
+.shelf-tools > .shelf-all:last-child { margin-right: -6px; }
 .shelf-all:focus-visible, .recent-all:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 .shelf-all:disabled { opacity: 0.55; cursor: default; }
 @media (hover: hover) {
@@ -492,6 +507,8 @@ button.btn2, a.btn2 { border-color: var(--line-chip); }
 }
 @media (pointer: coarse) {
   .shelf-all, .recent-all { min-height: 44px; }
+  /* Короткое «Все» — тоже во всю ширину пальца, слово остаётся у правого края */
+  .shelf-all { min-width: 44px; justify-content: flex-end; }
 }
 
 /* Телефон: зона касания не меньше 44 px. Видимый размер прежний — зону добирает невидимый ::after, как у .tap44; на компьютере правил нет */

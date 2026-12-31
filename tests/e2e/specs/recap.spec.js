@@ -256,6 +256,18 @@ test.describe('ранее в игре', () => {
     await expect(page.locator('.game-recap .game-recap-where')).toHaveText('Кухня на крыше ур. 12');
   });
 
+  test('кавычки у названий сцен и вопросов — на языке интерфейса', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('rpg_lang', 'de'));
+    await mockRecap(page, { quick: { away: 12, text: null, engine: null } });
+    await page.goto('/');
+    await page.locator('.nav-tab').nth(1).click();
+    await page.locator('.library > .game-card').filter({ hasText: 'Starfall Inn' }).first().locator('.card-title').click();
+    await page.locator('#modal-play-btn').click();
+    const steps = page.locator('.game-recap .game-recap-step');
+    await expect(steps.first()).toContainText('„Пирог для звездочёта“');
+    await expect(steps.nth(1)).toContainText('„Пустить гостя?“ — Да');
+  });
+
   test('с пересказом: текст нейросети с подписью встаёт на место записей, когда готов; Enter убирает', async ({ page }) => {
     const text = 'Вы открыли таверну на крыше и испекли пирог для звездочёта.\nВ обсерватории вы впервые увидели падающую звезду.';
     await mockRecap(page, { quick: { away: 4, text: null, engine: null }, made: { away: 4, text, engine: 'llm' } });
@@ -273,6 +285,33 @@ test.describe('ранее в игре', () => {
     await expect(plate).toHaveCount(0);
     await expect(page.locator('.game-frame')).toBeVisible();
     await expect(page.locator(FRAME)).toBeFocused();
+  });
+
+  test('комната «Играть вместе» открыта вместе с игрой: на телефоне её шторка ждёт под плашкой и «Играть» не закрывает; на «Заметку на следующий раз» не ложится', async ({ page }) => {
+    await page.clock.install();
+    await page.setViewportSize({ width: 390, height: 664 });
+    await mockRecap(page, { quick: { away: 12, text: null, engine: null, note: '' } });
+    await openLibrary(page);
+    await openGame(page, 'Starfall Inn');
+    await page.locator('#modal-play-btn').click();
+    const plate = page.locator('.game-recap'), room = page.locator('.tg-panel');
+    await expect(plate.locator('.game-recap-step')).toHaveCount(5);
+    await expect(page.frameLocator(FRAME).locator('#demo-game')).toContainText('Starfall Inn', { timeout: 15_000 });
+    const say = async (type) => (await (await page.locator(FRAME).elementHandle()).contentFrame()).evaluate((t) => window.parent.postMessage({ type: t }, '*'), type);
+    await say('rpg:tg-open');
+    await expect(room.locator('.tg-code')).toHaveCount(1, { timeout: 10_000 });
+    await expect(room).toBeHidden();
+    await plate.getByRole('button', { name: 'Играть' }).click();
+    await expect(plate).toHaveCount(0);
+    await expect(room).toBeVisible();
+    // Играли долго и вышли при открытой комнате: на экране одна заметка, и её кнопки нажимаются
+    await page.clock.fastForward('21:00');
+    await say('rpg:leave');
+    const note = page.locator('.exit-note');
+    await expect(note.locator('textarea')).toBeFocused();
+    await expect(room).toHaveCount(0);
+    await note.getByRole('button', { name: 'Выйти без заметки' }).click();
+    await expect(page.locator('.game-frame')).toHaveCount(0);
   });
 
   test('лента не ныряет: пока «Путь» не пришёл, тело плашки скрыто, потом сразу с пятью шагами; фон плашки сплошной', async ({ page }) => {

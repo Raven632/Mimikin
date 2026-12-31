@@ -1,4 +1,5 @@
 import { playable, isLocked } from '../sceneRoute';
+import { optionName } from '../sceneName';
 import { IconLock } from './icons';
 
 // Выбор в плеере сцены (SceneView) — варианты кнопками, как окно выбора в игре: нажал — играет ветка этого варианта.
@@ -9,8 +10,8 @@ import { IconLock } from './icons';
 // плеер не играет: вариант бледный и не нажимается, под подписью — почему. question — реплика перед выбором (тихой строкой);
 // faint — «Без текста»: кнопки остаются, иначе дальше не пройти, но бледнее, пока их не коснулись. «Без спойлеров»: вариант,
 // которого в игре не выбирали (step.lk), — с замком и подписью «Не выбирали в игре»; после первого нажатия (armed — его номер)
-// подпись зовёт нажать ещё раз, и только второе нажатие играет ветку
-const SceneChoice = ({ s, step, lang, question, lit, taken, ends, faint, count, armed = -1, onLit, onPick, onHold }) => {
+// подпись зовёт нажать ещё раз, и только второе нажатие играет ветку. loading — номер взятого варианта, чья ветка ещё грузится
+const SceneChoice = ({ s, step, lang, question, lit, taken, ends, faint, count, armed = -1, loading = -1, onLit, onPick, onHold }) => {
   const many = step.o.length >= 4;
   return (
     // Нажатие на меню не листает сцену (корень листает по нажатию)
@@ -23,7 +24,7 @@ const SceneChoice = ({ s, step, lang, question, lit, taken, ends, faint, count, 
         {step.o.map((label, k) => {
           const ok = playable(step, k);
           const shut = ok && isLocked(step, k, taken);
-          const why = shut ? (armed === k ? s.choice_again : s.choice_shut) : ok ? (ends[k] ? s.choice_end : '') : step.b?.[k] === 'copy' ? s.choice_copy : step.b?.[k] === 'big' ? s.choice_big : '';
+          const why = k === loading ? s.choice_load : shut ? (armed === k ? s.choice_again : s.choice_shut) : ok ? (ends[k] ? s.choice_end : '') : step.b?.[k] === 'copy' ? s.choice_copy : step.b?.[k] === 'big' ? s.choice_big : '';
           const counting = count > 0 && k === lit;
           return (
             <button key={k} type="button" className={`scene-choose-opt${k === lit ? ' lit' : ''}${ok ? '' : ' off'}${counting ? ' counting' : ''}${shut ? ' shut' : ''}${shut && armed === k ? ' armed' : ''}`}
@@ -32,7 +33,7 @@ const SceneChoice = ({ s, step, lang, question, lit, taken, ends, faint, count, 
               onClick={(e) => { e.currentTarget.blur(); if (ok) onPick(k); }}>
               <span className="scene-choose-key" aria-hidden="true">{k < 9 ? k + 1 : ''}{taken.has(k) && <i className="scene-choose-dot" />}</span>
               <span className="scene-choose-label">
-                {label}
+                {optionName(label, k, s)}
                 {why && <small>{why}</small>}
               </span>
               {shut && <span className="scene-choose-lock" aria-hidden="true"><IconLock /></span>}

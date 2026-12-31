@@ -11,7 +11,7 @@
 @font-face { font-family: 'MimikinUI'; font-weight: 600; font-display: swap; src: url('/ui-fonts/fira-sans-latin-600-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
 :root {
   --mk-font: 'MimikinUI', system-ui, -apple-system, 'Segoe UI', Roboto, 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans KR', sans-serif;
-  --mk-gold: #c9a84c; --mk-gold-light: #e0bf66; --mk-gold-dim: #826737; --mk-gold-press: #b5943f;
+  --mk-gold: #c9a84c; --mk-gold-light: #e0bf66; --mk-gold-dim: #826737; --mk-gold-muted: #aa8844; --mk-gold-press: #b5943f;
   --mk-gold-wash: rgba(201,168,76,0.045); --mk-gold-line: rgba(201,168,76,0.3); --mk-gold-line-strong: rgba(201,168,76,0.6);
   --mk-line-chip: rgba(201,168,76,0.3); --mk-line-chip-hover: rgba(201,168,76,0.6);
   --mk-line-window: rgba(232,210,160,0.14); --mk-line-pic: rgba(232,210,160,0.22);
@@ -48,11 +48,11 @@ html.below #screen { top: calc(max(8px, env(safe-area-inset-top)) + 52px); trans
 }
 
 /* «В библиотеку» — на месте ⚙ у игр MV (#_sys_btn): справа вверху, тот же круг, стекло и прозрачность. Меню у этих игр нет,
-   поэтому кнопка одна и сразу ведёт в библиотеку */
+   поэтому кнопка одна и ведёт в библиотеку; во время игры сначала спрашивает (.leave-ask) */
 .home {
   position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); z-index: 30;
   width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 1px solid var(--mk-line-pic); background: rgba(8,7,6,0.45);
-  color: rgba(255,255,255,0.9); display: flex; align-items: center; justify-content: center;
+  color: rgba(232,223,200,0.9); display: flex; align-items: center; justify-content: center;
   opacity: 0.65; transition: opacity .2s, background .2s; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
 .home svg { width: 20px; height: 20px; }
@@ -126,7 +126,7 @@ html.below #screen { top: calc(max(8px, env(safe-area-inset-top)) + 52px); trans
 
 /* Ядро ждёт файл с сервера (сборка 3, JSPI): та же плашка, но живая — с «Выйти». Полоса слева медленно дышит: страница не
    висит, она ждёт */
-.wait {
+.wait, .leave-ask {
   position: fixed; z-index: 26; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
   box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 120px);
   padding: 5px 5px 5px 14px; border: 1px solid var(--mk-line-window); border-left: 3px solid var(--mk-gold);
@@ -134,14 +134,16 @@ html.below #screen { top: calc(max(8px, env(safe-area-inset-top)) + 52px); trans
   animation: wait-breath 1.8s ease-in-out infinite;
 }
 .wait-text { min-width: 0; }
-.wait .btn { min-height: 32px; padding: 0 12px; font-size: 13px; box-shadow: none; }
-@media (pointer: coarse) { .wait .btn { min-height: 44px; } }
+.wait .btn, .leave-ask .btn { min-height: 32px; padding: 0 12px; font-size: 13px; box-shadow: none; }
+@media (pointer: coarse) { .wait .btn, .leave-ask .btn { min-height: 44px; } }
 @keyframes wait-breath { 0%, 100% { border-left-color: var(--mk-gold); } 50% { border-left-color: var(--mk-gold-dim); } }
 @media (prefers-reduced-motion: reduce) { .wait { animation: none; } }
+/* Вопрос перед выходом (дом во время игры): та же плашка, но не ждёт, а спрашивает — полоса не дышит. Поверх остальных */
+.leave-ask { z-index: 27; animation: none; color: var(--mk-text); }
 
 /* Игра остановилась, а рамки библиотеки нет (страницу открыли саму по себе): то же окно, что у рамки (GameCrash, frame.css) —
    мимик с закрытой крышкой, заголовок, текст ошибки и кнопка */
-.fail { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0,0,0,0.85); }
+.fail { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(8,7,6,0.94); }
 .fail-box {
   box-sizing: border-box; width: min(440px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
   padding: 26px 24px 18px; text-align: center; background: var(--mk-bg-card); border: 1px solid var(--mk-line-window);
@@ -154,22 +156,25 @@ html.below #screen { top: calc(max(8px, env(safe-area-inset-top)) + 52px); trans
 .fail-box .btn { min-height: 48px; margin-top: 8px; }
 
 /* «Скрыть» (H, замок библиотеки): тёмный экран поверх всего; касание — вернуть */
-.quiet { position: fixed; inset: 0; z-index: 50; background: #0d0d10; cursor: pointer; touch-action: none; }
+.quiet { position: fixed; inset: 0; z-index: 50; background: var(--mk-bg-deep); cursor: pointer; touch-action: none; }
+.quiet.gone { opacity: 0; } /* вернули: ещё миг держит второе касание (page.js, setQuiet) */
 .quiet-hint {
   position: absolute; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%);
-  color: rgba(255,255,255,0.25); font-size: 12px; font-weight: 500; white-space: nowrap;
+  color: rgba(232,223,200,0.4); font-size: 12px; font-weight: 500; white-space: nowrap; animation: quiet-hint 3.1s forwards;
 }
+@keyframes quiet-hint { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 
 /* ---------- экранные кнопки ---------- */
 /* A — как у MV-игр (rpg-fixes, #_mob_ctrl): слева джойстик, справа «да», «меню» и «бег» дугой под большим пальцем, стекло,
    без касаний гаснут. Единица --u — от короткой стороны экрана: на телефоне не закрывают полэкрана, на планшете не теряются */
+.pad, .btn-hide { --u: clamp(38px, 10.5vmin, 58px); }
 .pad {
-  --u: clamp(38px, 10.5vmin, 58px);
   position: fixed; left: 0; right: 0; bottom: 0; height: 0; z-index: 10; pointer-events: none; touch-action: none;
   opacity: 0.92; transition: opacity .4s;
 }
 .pad.idle { opacity: 0.38; }
-html.below .pad.idle { opacity: 0.7; }
+/* Кнопки мимо картинки (page.js, fit: телефон стоя, а у 4:3 и лёжа) — закрывать нечего, искать их глазами незачем */
+.pad.clear.idle { opacity: 0.7; }
 /* Джойстик встаёт под палец в любом месте левого нижнего угла: целиться в него не нужно */
 .stick-zone { position: fixed; left: 0; bottom: 0; width: min(45vw, 440px); height: min(60vh, calc(100vh - 70px)); pointer-events: auto; touch-action: none; }
 .stick {
@@ -178,19 +183,19 @@ html.below .pad.idle { opacity: 0.7; }
   transition: transform .18s ease-out;
 }
 .stick.float { transition: none; }
-.dir { position: absolute; width: 22%; height: 22%; color: rgba(255,255,255,0.4); transition: color .12s; }
+.dir { position: absolute; width: 22%; height: 22%; color: rgba(232,223,200,0.4); transition: color .12s; }
 .dir svg { display: block; width: 100%; height: 100%; }
 .dir[data-dir="up"] { top: 3%; left: 39%; }
 .dir[data-dir="down"] { bottom: 3%; left: 39%; transform: rotate(180deg); }
 .dir[data-dir="left"] { left: 3%; top: 39%; transform: rotate(-90deg); }
 .dir[data-dir="right"] { right: 3%; top: 39%; transform: rotate(90deg); }
-.dir.on { color: #fff; }
+.dir.on { color: var(--mk-text); }
 .knob {
   position: absolute; left: 29%; top: 29%; width: 42%; height: 42%; border-radius: 50%;
-  background: rgba(255,255,255,0.18); border: 1.5px solid rgba(255,255,255,0.5); box-shadow: 0 2px 10px rgba(0,0,0,0.35);
+  background: rgba(232,223,200,0.18); border: 1.5px solid rgba(232,223,200,0.5); box-shadow: 0 2px 10px rgba(0,0,0,0.35);
   transition: transform .14s ease-out, background .12s;
 }
-.stick.drag .knob { transition: background .12s; background: rgba(255,255,255,0.28); }
+.stick.drag .knob { transition: background .12s; background: rgba(232,223,200,0.28); }
 
 .buttons {
   position: fixed; right: calc(max(14px, env(safe-area-inset-right)) + 6px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6px);
@@ -202,16 +207,33 @@ html.below .pad.idle { opacity: 0.7; }
   position: absolute; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   font: 600 calc(var(--u) * 0.42) var(--mk-font); pointer-events: auto; touch-action: none; transition: transform .08s, background .08s;
 }
-.buttons button.on { transform: scale(0.93); background: rgba(255,255,255,0.3); }
+.buttons button.on { transform: scale(0.93); background: rgba(232,223,200,0.3); }
 /* «Да» — крупная, под большим пальцем; «меню» — ниже и левее; «бег» — выше и левее */
-.btn-ok { right: 0; bottom: calc(var(--u) * 0.55); width: calc(var(--u) * 1.25); height: calc(var(--u) * 1.25); border-color: rgba(255,255,255,0.42); }
+.btn-ok { right: 0; bottom: calc(var(--u) * 0.55); width: calc(var(--u) * 1.25); height: calc(var(--u) * 1.25); border-color: rgba(232,223,200,0.42); }
 .btn-cancel { right: calc(var(--u) * 1.375); bottom: calc(var(--u) * 0.05); width: calc(var(--u) * 1.05); height: calc(var(--u) * 1.05); font-size: calc(var(--u) * 0.36); }
 .btn-dash { right: calc(var(--u) * 1.305); bottom: calc(var(--u) * 1.52); width: calc(var(--u) * 0.95); height: calc(var(--u) * 0.95); font-size: calc(var(--u) * 0.34); }
 .btn-dash svg { width: 46%; height: 46%; }
+.btn-dash .cap { margin-left: -3px; } /* «Rennen» на экране 360 px упиралось в «да» */
 .cap {
-  position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; font-size: 10px; font-weight: 500;
+  position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; font-size: 12px; font-weight: 500;
   color: rgba(232,223,200,0.65); white-space: nowrap; pointer-events: none;
 }
+/* «Скрыть» (setQuiet) — кнопка самой Mimikin, поэтому золотая. Числа — как у #_btn_hide в rpg-fixes: стоя внизу посередине, вровень с
+   «меню»; лёжа слева над джойстиком; кнопки на картинке (.top) — под домом, без подписи и с фоном плотнее. На картинке не гаснет */
+.btn-hide {
+  position: fixed; z-index: 10; left: calc(50% - 22px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6px + var(--u) * 0.575 - 22px);
+  box-sizing: border-box; width: 44px; height: 44px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  border-color: var(--mk-gold-line-strong); color: var(--mk-gold-light); font: 600 14px var(--mk-font); touch-action: none; opacity: 0.92; transition: opacity .4s;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.pad.clear.idle + .btn-hide { opacity: 0.7; }
+.btn-hide svg { width: 46%; height: 46%; }
+.btn-hide .cap { color: var(--mk-gold-muted); }
+@media (orientation: landscape) {
+  .btn-hide { left: calc(max(14px, env(safe-area-inset-left)) + 6px + var(--u) * 1.175 - 22px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6px + var(--u) * 2.35 + 28px); }
+}
+.btn-hide.top { left: auto; bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 52px); right: max(12px, env(safe-area-inset-right)); background: rgba(8,7,6,0.65); }
+.btn-hide.top .cap { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .pad, .stick, .knob, .dir, .buttons button { transition: none; }
+  .pad, .btn-hide, .stick, .knob, .dir, .buttons button { transition: none; }
 }

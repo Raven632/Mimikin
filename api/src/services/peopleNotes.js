@@ -26,7 +26,6 @@ const PROFILE_MAX = 160;
 const OUT_PER = 150;
 const OUT_ROLE = 12;
 const MAX_TOKENS = 5000;
-const OUT_SHARE = 0.8;
 // Своя модель (Gemma на ноутбуке) 3–4 тыс. токенов за обычные 120 с не выдаст
 const SLOW_MS = 300 * 1000;
 const REDO_MS = 7 * 86400e3;

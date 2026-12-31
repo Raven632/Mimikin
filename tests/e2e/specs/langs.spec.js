@@ -15,7 +15,7 @@ test.describe('языки, которые я знаю', () => {
     await openLibrary(page);
     await menu(page, 'Настройки');
     await expect(page.locator('.settings-content')).toBeVisible();
-    // С 12.12.2026 — в «Вид и игра», сразу под языком сайта
+    // В «Вид и игра», сразу под языком сайта
     await openSettingsTab(page, 'Вид и игра');
 
     const section = page.locator('[data-section="known-langs"]');

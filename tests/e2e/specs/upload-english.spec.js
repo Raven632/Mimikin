@@ -67,3 +67,19 @@ test('English interface: a refused upload stays in the bar with its reason until
   await page.locator('.tb.open .tb-text-btn').click();
   await expect(page.locator('.tb')).toHaveCount(0);
 });
+
+// Архив «Входящих» не перенести в _inbox/_failed (их диск полон): строка остаётся, и об этом сказано — иначе «Скрыть» выглядит сломанным
+test('English interface: hiding a refused inbox archive that cannot be moved says why it stays', async ({ page }) => {
+  const item = { id: 'a'.repeat(32), name: 'Stuck.zip', size: 9, received: 9, target: '', mode: '', busy: false, queued: false, updatedAt: 1, state: 'error', error: 'Архив повреждён', reason: 'archive-bad' };
+  await page.route(/\/api\/games\/upload\/list/, (route) => route.fulfill({ json: [item] }));
+  await page.route(/\/api\/games\/upload\/trace/, (route) => route.fulfill({ json: [] }));
+  await page.route(/\/api\/games\/upload\/cancel/, (route) => { item.reason = 'inbox-move'; return route.fulfill({ json: { cancelled: false, reason: 'inbox-move' } }); });
+  await openHome(page);
+
+  const bar = page.locator('.tb');
+  await expect(bar.locator('.tb-sub')).toContainText('does not open as an archive');
+  await bar.locator('.tb-row').click();
+  await page.locator('.tb.open .tb-text-btn').click();
+  await expect(page.locator('.toast.show')).toContainText('The archive stayed on the server');
+  await expect(bar).toContainText('The archive stayed on the server');
+});

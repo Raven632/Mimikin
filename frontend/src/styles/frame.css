@@ -9,6 +9,7 @@
   /* Игра — в настоящий размер экрана: под масштабом широкого экрана (base.css) она была бы мутной */
   zoom: calc(1 / var(--zoom));
   background: #000;
+  outline: none;
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
 }
 
@@ -25,15 +26,31 @@
    1/--zoom (игра в настоящий размер), мимику возвращаем масштаб страницы, по которому crispSize.js считает клетку */
 .game-frame-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; zoom: var(--zoom); }
 
-/* Вышла новая версия, пока играют (chunkReload.js): тихая строка у нижнего края, кнопка — только по просьбе. Масштаб страницы, как у .game-frame-wait.
+/* Слой рамки над игрой («Вместе», приглашение, новая версия). Спрятан вместе с игрой, но не убран: прокрутка и состояние панели целы.
+   Прозрачность — кроме visibility: у ожидания (.mimic-wait.show) видимость своя */
+.frame-layer.off { visibility: hidden; opacity: 0; }
+
+/* Вышла новая версия, пока играют (chunkReload.js): тихая плашка под ⚙, на месте приглашения (.inv-dock), кнопка — только по просьбе.
    Вид — общая плашка поверх игры (_mk_plate в rpg-fixes.js): тёплая подложка, край цвета кости, скругление; кнопка — обычная малая (.meta-status-btn.sm) */
-.game-stale { position: absolute; left: 10px; bottom: 10px; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 12px; background: var(--plate); border: 1px solid var(--line-window); border-radius: var(--radius-sm); font-family: var(--font-ui); font-size: var(--fs-xs); color: var(--text); zoom: var(--zoom); }
+.game-stale { max-width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 12px; background: var(--plate); border: 1px solid var(--line-window); border-radius: var(--radius-sm); font-family: var(--font-ui); font-size: var(--fs-xs); color: var(--text); }
+.game-stale .tg-x { margin-left: -6px; }
 
 /* «Играть»: обложка растёт в экран игры и уходит в чёрное (LaunchIntro). Над рамкой игры; масштаб тот же, 1/--zoom:
    точки слоя — точки экрана, клетки мозаики целые */
 .frame-intro { position: fixed; inset: 0; z-index: 3100; zoom: calc(1 / var(--zoom)); }
 .frame-intro-back { position: absolute; inset: 0; background: #000; }
 .frame-intro-cv { position: absolute; display: block; transform-origin: 0 0; will-change: transform; }
+
+/* Ожидание затянулось (GameFrame, SLOW_MS): под мимиком — что происходит и выход. Отдельным слоем: мимик от строки не сдвигается.
+   Верхняя половина экрана и сам мимик — распоркой ::before */
+.game-frame-slow { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 0 20px; pointer-events: none; zoom: var(--zoom); }
+.game-frame-slow::before { content: ""; flex: 0 0 calc(50% + 36px); }
+.game-frame-slow p { margin: 0; color: var(--text-dim); font-size: var(--fs-md); text-align: center; }
+.game-frame-slow button { pointer-events: auto; }
+/* «Играть вместе» открывает комнату вместе с игрой: ожидание — в той части экрана, что осталась над шторкой (она не выше половины) или
+   левее полосы. Под панелью не было видно ни строки, ни «В библиотеку» */
+.game-frame:has(.tg-panel.sheet) :is(.game-frame-wait, .game-frame-slow) { bottom: 50%; }
+.game-frame:has(.tg-panel.strip) :is(.game-frame-wait, .game-frame-slow) { right: calc(320px + env(safe-area-inset-right, 0px)); }
 
 /* Игра после перехода проявляется за 200 мс там, где легла обложка; без перехода рамка как была */
 .game-frame.intro iframe { opacity: 0; }
@@ -72,10 +89,10 @@
   border-radius: var(--radius-lg);
   box-shadow: 0 25px 60px rgba(0, 0, 0, 0.9);
 }
-.game-crash-mark { align-self: center; color: var(--gold); }
+.game-crash-mark { flex: none; align-self: center; color: var(--gold); }
 .game-crash-why { margin: 0; color: var(--text); font-size: var(--fs-md); overflow-wrap: anywhere; }
 .game-crash-actions { flex-direction: column; margin-top: 8px; }
-.game-crash-actions button { min-height: var(--btn-h-lg); }
+.game-crash-actions button { min-height: var(--btn-h-lg); min-width: 0; white-space: normal; line-height: 1.25; } /* «Продолжить: <место>» — место любой длины */
 /* Строка «Скопировано» появляется только после нажатия: пустая она давала лишний зазор над «В библиотеку» */
 .game-crash-note { margin: 0; color: var(--text-dim); font-size: var(--fs-sm); }
 /* Заголовок — пиксельным шрифтом, как названия окон (.modal-section-label) */
@@ -94,6 +111,15 @@
 }
 @media (hover: hover) { .game-crash-leave:hover { color: var(--gold-light); } }
 .game-crash-leave:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (pointer: coarse) { .game-crash-leave { min-height: 44px; } }
+/* Телефон лёжа: окно шире и без мимика, вторые кнопки — парами. Одна под другой они уводили «В библиотеку» за нижний край */
+@media (max-height: 500px) {
+  .game-crash { padding: 12px 20px; }
+  .game-crash-box { width: min(560px, 100%); gap: 8px; padding: 16px 20px 8px; }
+  .game-crash-mark { display: none; }
+  .game-crash-actions { display: grid; grid-template-columns: 1fr 1fr; margin-top: 4px; }
+  .game-crash-actions .confirm-ok, .game-crash-actions button:last-child:nth-child(even) { grid-column: 1 / -1; }
+}
 
 /* «Ранее в игре» (RecapPlate): вернулись после перерыва — над загружающейся игрой несколько строк о том, что уже было. Не окно
    посередине, а лист внизу чёрного экрана, как вступление к новой серии: заголовок пиксельным шрифтом, текст с золотой чертой
@@ -176,16 +202,24 @@
 .game-recap-face:focus-visible .whois-face { outline: 2px solid var(--gold); outline-offset: 2px; }
 .covers-hidden .game-recap-face .whois-face { filter: blur(8px); }
 /* «Продолжить» и рядом тусклая клавиша Enter: на компьютере понятно, что кнопку можно не искать мышью */
-.game-recap-act { display: flex; align-items: center; gap: 14px; align-self: flex-start; }
+/* Лист длиннее экрана — «Играть» прилипает к низу: лист открыт с заголовка, а кнопка всё равно под рукой. 3 px снизу — её кромка */
+.game-recap-act { display: flex; align-items: center; gap: 14px; align-self: flex-start; position: sticky; bottom: 0; z-index: 1; padding: 12px 0 3px; background: var(--bg-deep); }
 .game-recap-act .game-recap-go { align-self: auto; flex: none; }
 .game-recap-enter { color: var(--text-dim); }
 @media (pointer: coarse) { .game-recap-enter { display: none; } }
+/* Телефон лёжа: каждая строка на счету — короткий лист помещается целиком. Поля по бокам — не уже выреза */
+@media (max-height: 500px) {
+  .game-recap:not(.exit-note) { padding: 14px max(24px, env(safe-area-inset-right, 0px)) calc(11px + var(--safe-bottom)) max(24px, env(safe-area-inset-left, 0px)); }
+  .game-recap:not(.exit-note) .game-recap-box { gap: 10px 32px; }
+  .game-recap:not(.exit-note) .game-recap-title { font-size: 24px; }
+  .game-recap:not(.exit-note) .game-recap-sign { margin-top: -8px; }
+  .game-recap-step .path-ic { width: 32px; height: 32px; }
+}
 /* «Заметка на следующий раз» (ExitNote) — тот же лист внизу, что у «Ранее в игре» */
 .exit-note-hint { margin: -4px 0 0; color: var(--text-dim); font-size: var(--fs-sm); }
 .exit-note-text { width: 100%; min-height: 96px; max-height: 40vh; padding: 10px 12px; resize: vertical; border: 1px solid var(--line-field); border-radius: var(--radius-sm);
   background: rgba(0, 0, 0, 0.3); color: var(--text); font: inherit; font-size: var(--fs-md); line-height: 1.5; }
 .exit-note-text:focus { outline: none; border-color: var(--gold); }
-.exit-note-text::placeholder { color: var(--text-dim); }
 .exit-note-error { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
 .exit-note-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
 .exit-note-row .game-recap-go { align-self: auto; }

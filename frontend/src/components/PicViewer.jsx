@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLayer } from '../layers';
+import { useKeydown } from '../useKeydown';
 import { useClosing } from '../useClosing';
 import { useCoversHidden } from '../coversHidden';
 import { useGalleryImage, useZoom } from '../galleryView';
@@ -51,16 +52,12 @@ const PicViewer = ({ pics, at, title, t, onClose: onClosed }) => {
   const zoom = useZoom(pics[i], viewRef, { wheel: 'ctrl' });
 
   useLayer(viewRef, onClose, { focus: 'self' });
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === 'ArrowRight') go(1);
-      else if (e.key === 'ArrowLeft') go(-1);
-      else return;
-      e.preventDefault();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+  useKeydown((e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'ArrowRight') go(1);
+    else if (e.key === 'ArrowLeft') go(-1);
+    else return;
+    e.preventDefault();
   });
 
   // Полоска картинок внизу (только на компьютере, game.css): открытая — посередине полоски

@@ -4,12 +4,17 @@ import { COPIES, makeItems, mockBackup } from '../backupMock.js';
 // Телефон: стойка с обложками по четыре в ряд, 300 игр без листания во время показа
 test.use({ reducedMotion: 'no-preference' });
 
+// Раздел открылся под пальцем: второе нажатие в ту же точку настройки 0,4 с пропускают (secondTap в SettingsModal.jsx),
+// а строка копии встаёт как раз туда, где была строка раздела
+const settle = (page) => page.waitForTimeout(450);
+
 test('телефон: 300 игр — стойка стоит на месте, потом листается', async ({ page }) => {
   await mockBackup(page, { items: makeItems(300) });
   await openLibrary(page);
   await menu(page, 'Настройки');
   await page.locator('.settings-row[data-key="backup"]').tap();
   await expect(page.locator('.bk-row').first()).toBeVisible();
+  await settle(page);
   // На телефоне строка нажимается целиком и раскрывает «Восстановить» и «Скачать» под собой, по одной за раз
   const rows = page.locator('.bk-row');
   await expect(rows.first().getByRole('button', { name: 'Восстановить' })).toHaveCount(0);
@@ -42,6 +47,7 @@ test('телефон: список копий — строка раскрыва�
   await page.locator('.settings-row[data-key="backup"]').tap();
   const rows = page.locator('.bk-row');
   await expect(rows).toHaveCount(2);
+  await settle(page);
   await expect(page.locator('.bk-where')).toHaveCount(0);
   const tap = (n) => rows.nth(n).locator('.bk-row-tap');
   expect((await tap(0).boundingBox()).height).toBeGreaterThanOrEqual(44);

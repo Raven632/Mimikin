@@ -42,7 +42,7 @@ async function diskFiles(root) {
             else if (st?.isDirectory() && depth < 12) await walk(full, name, depth + 1);
         }
     };
-    // В dev игры — ссылки на папки прода: идём по настоящему пути, пишем туда нигде и никогда
+    // Папка игры бывает ссылкой: идём по настоящему пути, пишем туда нигде и никогда
     await walk(await fsp.realpath(root).catch(() => root), '', 0);
     return out;
 }

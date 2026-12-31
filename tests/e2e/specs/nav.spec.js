@@ -77,8 +77,8 @@ test.describe('«Галерея» — вкладка шапки', () => {
     await expect(page.locator('.lib-tabs:visible [role="tab"]').first()).toBeVisible();
     // Окно начинается под шапкой: она на месте и не закрыта
     const head = await page.locator('header').boundingBox();
-    const win = await page.locator('.gallery:visible').first().boundingBox();
-    expect(win.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
+    // Повторяем замер: заставка вкладки как раз сменяется самой галереей, и окна на миг нет
+    await expect.poll(async () => (await page.locator('.gallery:visible').first().boundingBox())?.y ?? -1).toBeGreaterThanOrEqual(head.y + head.height - 1);
     await page.goBack();
     await expect(page.locator('.gallery')).toHaveCount(0);
     await expect(current(page)).toHaveText(/Библиотека/);

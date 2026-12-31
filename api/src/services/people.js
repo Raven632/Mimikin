@@ -16,6 +16,7 @@ const gallery = require('./gallery.js');
 const llm = require('./llm.js');
 const spend = require('./spend.js');
 const sceneCast = require('./sceneCast.js');
+const sceneOrder = require('./sceneOrder.js');
 const speaker = require('../utils/speaker.js');
 const sceneTitles = require('./sceneTitles.js');
 const { readableName } = require('../utils/readableName.js');
@@ -28,7 +29,7 @@ const { readGameJson, mediaKey, dataStamp } = require('../utils/gameData.js');
 const { speakerOf, plainOf, isText, dbGender, addressCounter, givenOf } = require('../utils/gametext.js');
 const { slicer } = require('../utils/slice.js');
 const sceneUnlock = require('./sceneUnlock.js');
-const { eventOfAlbum, foundOf } = sceneUnlock;
+const { eventOfAlbum, eventOfScene, eventsOfAlbum, foundOf } = sceneUnlock;
 // Отладочная карта — то же правило, что у «Как открыть» (utils/serviceMaps.js): «test» — только словом («Contest Hall» — место)
 const { DEBUG_MAP } = require('../utils/serviceMaps.js');
 const { placeName } = require('../utils/saveprogress.js');
@@ -102,7 +103,7 @@ const FAILS_MAX = 3;
 const BAD_MAX = 4;
 // Ответ GET ждёт перевод имён из словаря игры не дольше: первый разбор большой игры идёт до 15 с — имена придут в следующий раз
 const LOOKUP_MS = 4000;
-// Оценка, не замер (ключом владельца не тратили): ≈ 0,8 токена на знак японского текста строк, подсказка ≈ 520 токенов (из кеша
+// Оценка, не замер: ≈ 0,8 токена на знак японского текста строк, подсказка ≈ 520 токенов (из кеша
 // ≈ 450 — она одна на язык), ответ ≈ 280 токенов о человеке, ≈ 40 на место, ≈ 15 на пару; запрос ≈ 4 с
 const RATE = { perChar: 0.8, base: 520, hit: 450, out: 280, placeOut: 40, pairOut: 15, sec: 4 };
 
@@ -119,7 +120,7 @@ const clipLines = (s, max) => {
 const parseJson = (s, def) => { try { const v = JSON.parse(s || ''); return v && typeof v === 'object' ? v : def; } catch { return def; } };
 // Имя места: у игры, что пишет имена карт на экране (displayName хотя бы у четверти карт с разговорами), — только они; у остальных —
 // имя карты в редакторе. Служебные карты (отладка, меню, выбор сцен, комната воспоминаний, заставка) — не места. Номер, значки и
-// пометка в скобках («002 Mayor's Residence», «★Throne Room», «研究室（怪人）») — прочь: это пометки автора. Служебное имя проверяется
+// пометка в скобках («004 Miller's Residence», «★Map Room», «書庫（老人）») — прочь: это пометки автора. Служебное имя проверяется
 // и без номера на конце: «OP1», «OP02» — та же заставка, что «OP»
 const NOT_PLACE = /debug|デバッグ|调试|test|テスト|测试|dummy|ダミー|template|テンプレ|event|イベント|事件|select|選択|screen|画面|menu|メニュー|system|システム|回想|回憶|recoll?ection|memor(?:y|ies)\s*room|gallery|ギャラリー|title|タイトル|^op$|^start$|opening|オープニング|ending|エンディング|シナリオ|scenario|一時|会話|更新用|用マップ|コピペ|書き出し|未使用|unused|não usa/iu;
 function placeOf(raw) {
@@ -129,7 +130,7 @@ function placeOf(raw) {
     if (!/\p{L}/u.test(t) || NOT_PLACE.test(t) || NOT_PLACE.test(placeKey(t)) || (/^[\x20-\x7e]+$/.test(t) && t.replace(/\s/g, '').length < 3)) return '';
     return t;
 }
-// Этажи и части одного места — одно место: «Elysia Church 2F», «Forest of Depression-4», «宿屋２階»
+// Этажи и части одного места — одно место: «Linden Church 2F», «Forest of Echoes-4», «宿屋２階»
 const placeKey = (s) => s.replace(/[\s　・_-]*(?:\d+|[０-９]+|B?\d+F|\d+階|[０-９]+階|[0-9０-９]+[FＦ])$/u, '').trim() || s;
 
 // Имя события из редактора («EV001», «12») человеку ничего не говорит
@@ -154,7 +155,7 @@ async function dataOf(id) {
 
 // Коды оформления в окне имени: цвет, значок, размер («\C[2]Лира\C[0]»)
 const STYLE = /\\[A-Za-z]+\[[^\]]*\]|\\[{}!.|^<>$]/g;
-// Звание и имя героя одним окном: «Herb Doctor\N[10]», «Ex-Guard\n[12]» — говорит герой n. Коды, кроме имени героя, прочь (NOT_N);
+// Звание и имя героя одним окном: «Herb Doctor\N[10]», «Ex-Sailor\n[7]» — говорит герой n. Коды, кроме имени героя, прочь (NOT_N);
 // перед именем союз или перечисление («Akane &\N[1]», «ナナミと\N[12]») — в окне двое, так не считаем (JOINED)
 const NOT_N = /\\(?![Nn]\[)[A-Za-z]+\[[^\]]*\]|\\[{}!.|^<>$]/g;
 const TITLED = /^([^\\]*\p{L}[^\\]*?)\s*\\[Nn]\[(\d+)\]$/u;
@@ -163,7 +164,7 @@ const JOINED = /(?:[&＆,，、・+と和]|(?:^|\s)(?:and|und|with|mit|и|с))$/
 // Подпись — общий разбор (utils/speaker.js), тот же, что у плеера сцен: окно имени MZ, подпись первой строкой после любых кодов, значения
 // \V[n] по порядку команд (122), имя героя-ячейки из 320; неоднозначные формы («Имя: текст», «【Имя】текст») — по словарю игры (ctx.dict).
 // Без подписи с лицом героя из Actors.json — он. Слова за подписью на той же строке — текст: «\n<Имя>текст» одной строкой раньше
-// выпадала из прохода целиком (plainOf срезал окно вместе с именем; 161 тыс. реплик в 31 игре, замер 25.11).
+// выпадала из прохода целиком (plainOf срезал окно вместе с именем).
 // ctx: subst (\N, \P — для raw), faceActor, game ({ vars, generic, actorName, party } — speaker.eachSay), dict
 function messagesIn(list, ctx) {
     const out = [];
@@ -219,8 +220,8 @@ function legacyNames(p, raw, hero, glued, face, ctx) {
     return names;
 }
 
-// Подпись реплики, но не человек: заметки автора, справка, рассказчик («制作メモ_1», «廃墟について», «記録情報»)
-// и таблички с требованиями («Requirements», «Standing Signboard», «看板»)
+// Подпись реплики, но не человек: заметки автора, справка, рассказчик («覚え書きメモ_3», «港町について», «観測情報»)
+// и таблички с требованиями («Requirements», «Old Signboard», «看板»)
 const NOT_PERSON = /メモ|memo|情報|について|説明|ナレーション|narrat|ヒント|^tips?$|system|システム|解説|requirement|for named change|^info$|sign ?board|看板|立て札|張り紙|貼り紙|требовани|табличк/iu;
 
 // Подстановки имён героев в тексте: \N[n] — герой n, \P[n] — n-й в отряде (в начале игры)
@@ -258,8 +259,8 @@ async function faceFile(root, f) {
 }
 
 // Одно имя в двух написаниях: перевод игры зовёт героиню то «Lise», то «リゼ» (Rize), героя — «Kain» и «ケイン» (Kein), «Bernan» и
-// «ベルナン» (Berunan) (Fallow Hearth). Написания сравниваем латиницей: кана — по Хепберну с долготой («ー» повторяет гласную: «マリー» —
-// Marii, не Mari), без кодов, регистра и знаков (spellOf); варианты романизации (fold: l/r, s/z, v/b, y/i, ai/ei, ph/f, th/t, sh/s,
+// «ベルナン» (Berunan) (Fallow Hearth). Написания сравниваем латиницей: кана — по Хепберну с долготой («ー» повторяет гласную: «ネリー» —
+// Nerii, не Neri), без кодов, регистра и знаков (spellOf); варианты романизации (fold: l/r, s/z, v/b, y/i, ai/ei, ph/f, th/t, sh/s,
 // c/k/s, двойные буквы, «u» между согласными — Berunan/Bernan, «h» на конце — Sarah/サラ) — одно написание. Иероглифы и кириллицу
 // так не сравнить — их не трогаем
 const nameKey = (src) => kanaRoman.hira(plainOf(String(src || '')).replace(STYLE, '').normalize('NFKC')).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -290,7 +291,7 @@ function lev(a, b) {
     return prev[b.length];
 }
 // Опечатка — от NEAR_SHORT букв на одну, от NEAR_LONG — на две: у коротких имён одна буква — уже другое имя (Mari/Mary, Edda/Eida,
-// Vera/Verla; замер по библиотеке 13.11)
+// Vera/Verla)
 const NEAR_SHORT = 5;
 const NEAR_LONG = 8;
 // Множественное число — толпа, а не один из неё (Soldier/Soldiers, Cactus/Cacti)
@@ -298,8 +299,8 @@ const PLURAL = (a, b) => b === `${a}s` || b === `${a}es` || (a.endsWith('us') &&
 // Два написания (слова spellOf) — одно имя? → 'same' (одинаковы латиницей: регистр, пробелы, знаки, кана по Хепберну) | 'variant'
 // (вариант романизации) | 'edit' (опечатка) | ''. Числа в имени разные — разные люди; в имени из нескольких слов может отличаться
 // одно слово и только вариантом романизации («Mary Smith» и «Mark Smith» — сёстры, не опечатка), короткий хвост («Guard A»,
-// «Slime B») — никогда; в слове с цифрой («GuardA1» и «GuardB1») опечаток не ищем. Длина имени — после fold: «Marii» (マリー) — те
-// же четыре буквы, что «Mari»
+// «Slime B») — никогда; в слове с цифрой («GuardA1» и «GuardB1») опечаток не ищем. Длина имени — после fold: «Nerii» (ネリー) — те
+// же четыре буквы, что «Neri»
 function nearSpelling(a, b) {
     if (!a || !b || a.length !== b.length) return '';
     if (a.join('').replace(/\D/g, '') !== b.join('').replace(/\D/g, '')) return '';
@@ -342,10 +343,10 @@ const diffLen = (a, b) => Math.min(...a.map((w, i) => (w === b[i] ? Infinity : M
 
 // Имя человека в названии немой сцены (шаг 2 запасного состава, scenesOf): в названии альбома и плитки, в имени события из ключа
 // альбома (до « — »: дальше — карта) и в половине файлов её кадров — по всем написаниям человека. Границы — чтобы не найти имя внутри
-// другого слова (замер 25.11 на сценах, где люди уже есть по репликам: «в составе или говорит» — 81 %, кана любой подстрокой — 72 %):
-// - латиница и кириллица — целым словом, от 3 букв, не служебное слово (the, old…); вариант романизации (fold: Rucia = Lucia) — одним
-//   словом от 4 букв и если то же слово не совпало точно с другим человеком («Miyu» — не «Miu»);
-// - кана — весь её отрезок, или отрезок целиком сложен из найденных имён (ケルシ|モモ), или имя от 3 знаков начинает отрезок
+// другого слова (замер на сценах, где люди уже есть по репликам: «в составе или говорит» — 81 %, кана любой подстрокой — 72 %):
+// - латиница и кириллица — целым словом, от 3 букв, не служебное слово (the, old…); вариант романизации (fold: Rukina = Lukina) — одним
+//   словом от 4 букв и если то же слово не совпало точно с другим человеком («Chiyo» — не «Chio»);
+// - кана — весь её отрезок, или отрезок целиком сложен из найденных имён (ケルシ|ピノ), или имя от 3 знаков начинает отрезок
 //   (ゴンゾー|イベント): «ツナミ» — не Nami, «チュートリアル» — не アル;
 // - латиница против каны — по Хепберну и fold (Babette = バベット, Felix = フェリックス), кириллица — по Поливанову (Ханако = ハナコ), с теми
 //   же границами каны; иероглифы — от 2 знаков подстрокой;
@@ -430,7 +431,7 @@ function namesIn(cands, fields, files) {
                 }
                 if (sp.letters < 2) continue;
                 if (low.includes(sp.low) && wordRe(sp).test(low)) { hits.push({ p: id, sp, k: f.k, from: f.from, how: 'word', len: sp.letters }); continue; }
-                // Вариант латиницы (Rucia / Lucia): слово строки и имя одним словом совпали после fold
+                // Вариант латиницы (Rukina / Lukina): слово строки и имя одним словом совпали после fold
                 if (!sp.cyr && sp.one.length >= 3) {
                     toks = toks || new Set(latToks(f.v));
                     if (toks.has(sp.fold)) { hits.push({ p: id, sp, k: f.k, from: f.from, how: 'fold', len: sp.letters }); continue; }
@@ -442,7 +443,7 @@ function namesIn(cands, fields, files) {
             }
         }
     }
-    // Отрезок каны целиком сложен из найденных имён (ケルシ+モモ): шаги по частям от начала доходят до конца
+    // Отрезок каны целиком сложен из найденных имён (ケルシ+ピノ): шаги по частям от начала доходят до конца
     const runs = new Map();
     for (const h of hits) if (h.at) (runs.get(`${h.k}\n${h.at.ri}`) || runs.set(`${h.k}\n${h.at.ri}`, []).get(`${h.k}\n${h.at.ri}`)).push(h.at);
     const tiled = (h) => {
@@ -517,8 +518,8 @@ const ownSign = (users, kind, sign, x, y, rootOf, other = () => false) => (users
     const r = rootOf(p);
     return r === x || r === y || other(p);
 });
-// Склеить людей с одним именем в двух написаниях. Одно и то же имя (регистр, знаки, хирагана/катакана: «Ysolde» и «YSolde», «むらさき»
-// и «ムラサキ») — один человек всегда. Кана и латиница одного имени по Хепберну или с вариантом романизации — остаток перевода:
+// Склеить людей с одним именем в двух написаниях. Одно и то же имя (регистр, знаки, хирагана/катакана: «Ysolde» и «YSolde», «あけぼの»
+// и «アケボノ») — один человек всегда. Кана и латиница одного имени по Хепберну или с вариантом романизации — остаток перевода:
 // переводчик переименовал подпись не везде, и оба написания бывают в одном разговоре (Fallow Hearth: «リゼ» до середины сцены, «Lise»
 // после) — склеиваем, если лица не разные. Вариант романизации в одном разговоре, а лица нет хоть у одного, — нужна ещё примета из
 // игры (ниже): «Mai» без лица и «メイ» в одном разговоре — двое (ai/ei). То же имя по Хепберну («Hayashida» и «ハヤシダ» в одной сцене,
@@ -526,7 +527,7 @@ const ownSign = (users, kind, sign, x, y, rootOf, other = () => false) => (users
 // лицом neiri — в остальных). Остальное (вариант в одном письме, опечатка, две каны одного звучания) — только если за этим есть сама
 // игра: то же лицо, тот же спрайт страницы, та же картинка на экране (их — больше половины её показов) или от NEAR_PLACES общих мест, —
 // и никогда тех, кто говорит в одном списке команд (два говорящих в одном разговоре — двое: Tilly и Milly). Лицо, спрайт, картинка —
-// примета, только если они свои: общий спрайт горожанки (kingdom01#6 у четырёх разных людей в одной игре) есть и у других говорящих,
+// примета, только если они свои: общий спрайт горожанки (townfolk02#3 у четырёх разных людей в одной игре) есть и у других говорящих,
 // кроме написаний того же имени. Опечатка и короткое имя (меньше NEAR_SHORT букв) в одном письме — только по своему лицу или спрайту:
 // Maria/Marie, Rin/Lin, Mari/Mary по общим местам — разные, Aine/Ayne со своим спрайтом — одна. Сказал владелец «это разные люди»
 // (apart) — не склеиваем. Остаётся тот, у кого есть правки владельца или описания (keep — их ключи), потом герой Actors.json (ключ по
@@ -631,7 +632,7 @@ const ownOf = (p) => {
 // Лица человека: клетки листа, с которыми он говорил, и его главная
 const facesOf = (p) => new Set([...p.faces.keys(), p.face].filter(Boolean));
 // Есть ли у двух людей общая карта (служебные события — то же место) или то же лицо. Лицо, которое носят больше двоих (worn: лицо →
-// сколько людей), — не примета: это общий спрайт толпы или пустая клетка листа (в Зверодевочках одну пустую клетку «носил» 141 человек),
+// сколько людей), — не примета: это общий спрайт толпы или пустая клетка листа (в одной игре одну пустую клетку «носил» 141 человек),
 // а пустые клетки отсеиваются только после склейки
 const sharesPlace = (x, y, worn) => {
     const maps = (p) => new Set([...p.apps.keys()].map((k) => /^m\d+(?=e)/.exec(k)?.[0] || k));
@@ -679,7 +680,7 @@ function sameSign(marks, users, x, y, rootOf) {
     return own('faces') || own('sprites') || own('pics');
 }
 
-// Человек под частью имени: «Mori Saki» и «Saki», «Tetsuo Ogura» и «Ogura», «Nerd-kun» и «Nerd» — игра зовёт то полным именем,
+// Человек под частью имени: «Mori Saki» и «Saki», «Tetsuo Ogura» и «Ogura», «Baker-kun» и «Baker» — игра зовёт то полным именем,
 // то коротким. Одно имя на другое по буквам — слишком мало («Old Man» и «Man», «Копия Соры» и «Сора»), поэтому только со своей приметой
 // (sameSign: лицо, спрайт или картинка у них двоих и больше ни у кого), и если короткое имя — целое слово одного-единственного другого
 // имени, не роль и не слово-пустышка, а звание-приставка («Copy», «Mother») не делает человека другим. В одном разговоре — двое
@@ -698,7 +699,7 @@ async function mergeParts(list, { rootOf, absorb, keep, apart, tick }) {
         await tick();
         if (full.length !== 1) continue;
         const [f] = full;
-        // Остальные слова полного имени — не звание-приставка и не роль («Copy Sora»), кроме суффикса обращения («Nerd-kun»)
+        // Остальные слова полного имени — не звание-приставка и не роль («Copy Sora»), кроме суффикса обращения («Baker-kun»)
         const rest = f.words.filter((w) => w.toLowerCase() !== low && !SUFFIX.test(w));
         if (rest.some((w) => NOT_SAME.test(w)) || peopleWords.isRole(f.p.src) || rest.length > 2) continue;
         const [x, y] = [rootOf(u.p), rootOf(f.p)];
@@ -713,7 +714,7 @@ async function mergeParts(list, { rootOf, absorb, keep, apart, tick }) {
     return out;
 }
 
-// Мысли, голос и формы одного человека («Мысли Кейн», «Xの心の声», «Голос X», «凯乌斯初期»), потом пары «соединить с…» владельца.
+// Мысли, голос и формы одного человека («Мысли Кейн», «Xの心の声», «Голос X», «罗兰特初期»), потом пары «соединить с…» владельца.
 // Мысли и голос — сама пометка примета: база находится (sceneCast.baseOf, одна на ряд «Кто в сцене» и проход) — склеены, остаётся
 // база. Форма («Young Mary», 変身後) склеивается, только если у обоих своё общее лицо или спрайт и они не говорят в одном списке
 // команд. «Это разные люди» (apart) действует на все три вида, иначе переключатель владельца отскочил бы обратно; «соединить с…»
@@ -770,8 +771,7 @@ async function mergeForms(list, { rootOf, at, absorb, apart, join, tick }) {
 // У большой игры это секунды счёта: tick() отдаёт ход другим запросам (картинки той же карточки), итог тот же
 // Свои клетки лиц человека — для игры (rpg-fixes: имени игра не показала — узнать по лицу): «лист#номер», если реплики людей прохода
 // с этой клеткой — не меньше CELL_MIN и его среди них не меньше CELL_SHARE; «лист#*» — весь лист носил только он (тогда его клетки
-// отдельно не нужны). Лист — первым, потом чаще носимые; не больше CELLS_MAX. Замер sim3 на 106 играх dev: лицо и имя совпали в 99,1 %
-// реплик, где есть оба. → Map(ключ → [клетки])
+// отдельно не нужны). Лист — первым, потом чаще носимые; не больше CELLS_MAX. Лицо и имя, где есть оба, почти всегда совпадают. → Map(ключ → [клетки])
 const CELL_SHARE = 0.8;
 const CELL_MIN = 3;
 const CELLS_MAX = 8;
@@ -807,7 +807,7 @@ async function walk(d, { keep = new Set(), apart = new Set(), join = new Set() }
     const variant = new Map();      // имя (sceneCast.norm) → ключ человека
     const blank = (id, src) => ({ id, src, actors: [], nickname: '', profile: '', nicknameRaw: '', profileRaw: '', hn: '', hp: '', face: null, party: false, msgs: 0, faces: new Map(), apps: new Map(), char: null, pics: new Map(), stacks: new Map(), pages: new Map(), labels: new Map(), cues: new Map(), lists: new Set(), scr: {}, tit: new Map(), nw: new Map() });
     // Прозвище → имена героев, у кого оно есть. Прозвище у героев с разными именами — пометка автора, а не облик одного человека
-    // («Support», «Story Use», «Doll» у пяти героинь Clockwork Vale, «Main character» у всех в Tidecaller)
+    // («Support», «Plot Use», «Doll» у пяти героинь Clockwork Vale, «Main character» у всех в Tidecaller)
     const nickKey = (s) => plainOf(String(s || '')).replace(/\s+/g, ' ').trim().toLowerCase();
     const nickNames = new Map();
     const nicksOf = new Map();      // ключ человека → его прозвища (сырые): повтор — не новый облик
@@ -1175,7 +1175,7 @@ async function walk(d, { keep = new Set(), apart = new Set(), join = new Set() }
         });
     }
     const faces = {};
-    // Пустая (прозрачная) клетка листа — не лицо: так автор пишет «без лица» (клетку 4 в 007.png Зверодевочек «носил» 141 человек — чёрный
+    // Пустая (прозрачная) клетка листа — не лицо: так автор пишет «без лица» (клетку 4 в 007.png одной игры «носил» 141 человек — чёрный
     // квадрат вместо лица). Проверяем здесь, один раз на проход: такому человеку дальше ищется картинка или пиксельный бюст. Листов у игры
     // бывают сотни, а на каждый — свой ffmpeg: по четыре сразу и пустые клетки ищем не больше чем на FACE_BLANK_MAX первых (остальные —
     // как были, с лицом), первое открытие вкладки не должно ждать всех
@@ -1257,14 +1257,15 @@ async function walkOf(id) {
 }
 
 // Сцены вкладки «Сцены» по людям: строка «ключ альбома\nn» → кто в ней (cast.json) и её событие (у гостей альбома своего нет, как
-// в окне сцен). Сцены человека — в порядке плиток галереи (альбомы оглавления, в альбоме — по n): лента в «Кто есть кто» идёт так же.
+// в окне сцен). Сцены человека — в порядке плиток вкладки «Сцены» (sceneOrder.placesOf; у прежнего оглавления мест нет — по альбомам, в
+// альбоме — по n): лента в «Кто есть кто» идёт так же.
 // labels — как человек подписан в ряду «Кто в сцене»: у склеенного написания бывают там порознь, первым — то, у кого сцен больше.
 // Главный герой в ряду скрыт (sceneCast.tabCast, cast.lead), но его сцены — по полному составу: у героини, что есть в каждой сцене,
 // иначе было бы «0 сцен». of — полный состав (счёт, лента, «найдено»); chipOf — как в ряду, без главного: по нему лица из CG
 // (peopleCg: героиня «везде» давала бы «ничью» каждой группе лиц) и «Связи» (rows: с главным в каждой паре связи заполнила бы одна героиня)
 // lead — ключи главных: спрятанных рядом «Кто в сцене» и лидера отряда с начала; total — сцен во вкладке, где кто-то есть
 // Немые сцены (cast.quiet: по репликам в сцене никого) получают запасной состав — строки с guess (quietCast); старая таблица без
-// quiet — без них (К23). Зовут на каждый GET (вкладка, игра, «Её страница»), а шаг 2 сверяет все написания со всеми названиями —
+// quiet — без них. Зовут на каждый GET (вкладка, игра, «Её страница»), а шаг 2 сверяет все написания со всеми названиями —
 // считаем один раз на проход и таблицу (оглавление — тоже в ключе)
 // → { of: Map(человек → [{ row, ev, a, n, at, guess?, from? }]), chipOf, rows: [[ключи людей]], labels: Map(человек → [имена ряда]), lead: Set, total }
 const scenesMemo = new WeakMap();
@@ -1289,6 +1290,7 @@ function scenesFor(w, index, cast) {
     if (!table || !Array.isArray(table.names)) return { of, chipOf, rows, labels, lead, total: 0 };
     const heads = asArray(table.lead);
     const albums = new Map(asArray(index?.albums).filter((a) => a && a.key).map((a, at) => [a.key, { a, at }]));
+    const places = sceneOrder.placesOf(index?.albums);
     const personOfName = (name) => w.variants[sceneCast.norm(name)] || '';
     const keyOf = table.names.map(([name]) => personOfName(name));
     const leadKey = heads.map(([name]) => personOfName(name));
@@ -1299,12 +1301,12 @@ function scenesFor(w, index, cast) {
     for (const [k, list] of labels) labels.set(k, list.sort((x, y) => y[1] - x[1]).map(([name]) => name));
     const add = (map, k, r) => (map.get(k) || map.set(k, []).get(k)).push(r);
     const placeOf = (row) => {
-        // Номер сцены — после последнего перевода строки: в ключе альбома события он тоже бывает («events/00007/Hey…\n…kill her!»)
+        // Номер сцены — после последнего перевода строки: в ключе альбома события он тоже бывает («events/00007/Hey…\n…wait for me!»)
         const cut = row.lastIndexOf('\n');
         const [key, n] = [row.slice(0, cut), row.slice(cut + 1)];
         const { a, at } = albums.get(key) || { a: null, at: Infinity };
-        const ev = a && !(asArray(a.scenes).length > 1 && Number(n) > 0) ? eventOfAlbum(a) : '';
-        return { row, ev, a, n: Number(n) || 0, at };
+        const ev = a ? eventOfScene(a, Number(n)) : '';
+        return { row, ev, a, n: Number(n) || 0, at: places?.get(row) ?? at };
     };
     const all = new Set([...Object.keys(table.rows || {}), ...Object.keys(table.leadRows || {})]);
     const fullBy = [];
@@ -1325,16 +1327,16 @@ function scenesFor(w, index, cast) {
 }
 
 // Запасной состав немой сцены — строки «Сцен», где по репликам никого (cast.scenes.quiet, sceneCast.tabCast): сцены-анимации, рассказ
-// без подписей, одна-две реплики иначе были бы ничьими (2 408 сцен в 105 играх dev, 25.11). Шаги по порядку, у строки — метка guess:
+// без подписей, одна-две реплики иначе были бы ничьими. Шаги по порядку, у строки — метка guess:
 //   said — говорит по порогам ряда, но имя только в этой сцене (MIN_ROWS — фильтр ряда, а не состава);
 //   solo — такого нет: подписан один человек списка, хоть с одной репликой (подписи не к человеку не мешают; двое — молчим);
 //   name — плюс те, чьё имя в названии сцены или в половине файлов её кадров (namesIn). Только названия самой игры: по платным
-//          названиям и переводам итог зависел бы от того, платил ли владелец и на каком языке (К7);
+//          названиям и переводам итог зависел бы от того, платил ли владелец и на каком языке;
 //   like — никого выше: люди похожих по кадрам сцен (sceneCast.likeOf);
 //   most — и всегда человек, что есть почти в каждой сцене вкладки с людьми (≥ 90 %, как EVERYWHERE ряда), если опора — от MOST_ROWS
 //          таких сцен и не меньше трети вкладки: в играх с несколькими героинями такого нет.
-// Замер 25.11: name верно в 81 %, like — в 86 %. Поэтому в «Связи» и лица из CG (chipOf, К6) из догадок идёт только said, «встречен» и
-// «Дальше с ней» берут только надёжные (sureRow, К5). → сколько немых сцен получили кого-то (их добавляет в total вызывающий)
+// По имени в названии и по похожести кадров угадывается в четырёх случаях из пяти. Поэтому в «Связи» и лица из CG (chipOf) из догадок идёт только said, «встречен» и
+// «Дальше с ней» берут только надёжные (sureRow). → сколько немых сцен получили кого-то (их добавляет в total вызывающий)
 const MOST_SHARE = 0.9;
 const MOST_ROWS = 10;
 const MOST_PART = 3;
@@ -1380,7 +1382,7 @@ function quietCast(w, table, base, { all, fullBy, placeOf, personOfName, add }) 
 }
 // Сцена, где человек есть наверняка, — для «встречен» и «Дальше с ней»: по таблице, говорит (said, solo), есть почти везде (most) или
 // назван в названии альбома или плитки — его видит игрок. Похожие кадры и имя из файлов кадров или из имени события редактора — догадки
-// с ошибкой 14–19 %: неверная сделала бы «встреченным» не того человека и открыла бы под «Без спойлеров» его имя и лицо (К5)
+// с ошибкой 14–19 %: неверная сделала бы «встреченным» не того человека и открыла бы под «Без спойлеров» его имя и лицо
 const sureRow = (r) => !r.guess || r.guess === 'said' || r.guess === 'solo' || r.guess === 'most' || (r.guess === 'name' && r.from === 'title');
 // Кандидаты шага 2: безымянная роль — не по названию; написание-роль и служебное слово — тоже нет. Написания — свои, склеенных (alts)
 // и подписи, что ведут к человеку (variants)
@@ -1414,7 +1416,7 @@ function titleFields(r, q) {
 }
 
 // События сцен галереи: «встречен» берёт их только найденными, картинки людей — не берут вовсе
-const sceneEvsOf = (index) => new Set(asArray(index?.albums).filter((a) => a && a.script && a.kind !== 'dialogue').map((a) => eventOfAlbum(a)).filter(Boolean));
+const sceneEvsOf = (index) => new Set(asArray(index?.albums).filter((a) => a && a.script && a.kind !== 'dialogue').flatMap((a) => [...eventsOfAlbum(a)]));
 
 // «Без спойлеров»: ранний вид картинки. Обычная — u0 из решения; голова из сцены (alts: [событие, вырезка, ключ сцены]) — самая
 // ранняя из найденных сцен (r0 — её сцена), не нашёл — спрайт карты (sp, px0: крупными пикселями), нет и его — значок. Картинка
@@ -1427,7 +1429,7 @@ const u0Of = (pic, found) => {
     return pic.sp ? { u0: pic.sp, px0: 1 } : {};
 };
 // cg — голова из CG (окно размывает её по H), r — её сцена, sp — спрайт: по ним hidden.peopleView прячет голову из скрытой сцены.
-// Все поля необязательные: у people-pics.json прежней версии r и sp нет (К23)
+// Все поля необязательные: у people-pics.json прежней версии r и sp нет
 const picView = (pic, found) => ({ u: pic.u, ...u0Of(pic, found), ...(pic.spoil ? { spoil: 1 } : {}), ...(pic.px ? { px: 1 } : {}),
     ...(pic.k === 'cg' ? { cg: 1, ...(pic.r ? { r: pic.r } : {}), ...(pic.sp ? { sp: pic.sp } : {}) } : {}) });
 
@@ -1462,7 +1464,7 @@ async function picsMore(id, ctx) {
     const st = await peopleCg.stamp(gallery, id);
     if (!st) return '';
     const { shown, genderOf } = typeof ctx === 'function' ? await ctx() : ctx;
-    // Список владельца (peopleCg.blocked) решает, какое лицо детское: сменился — решение на диске пересобирается (как heroines.js)
+    // Список владельца (peopleCg.blocked) решает, какое лицо детское: сменился — решение на диске пересобирается
     return `${st}|${sha(shown.map((p) => `${p.id}:${genderOf(p) || ''}`).join(',')).slice(0, 12)}${ownerKey() ? `|${ownerKey()}` : ''}`;
 }
 // Кого показываем и их пол — для ключа решения, когда view их ещё не посчитал (прогрев)
@@ -1486,14 +1488,14 @@ function portraitsOf(id) {
         const shown = shownOf(w, scenes);
         // Лица из сцен (peopleCg.js): разбор дописал gallery-faces.json или сменился чей-то пол — решение пересобирается (extra в ключе).
         // Сцены — scenesOf целиком: load сам берёт ряд (chipOf) всем и полный состав спрятанным главным (lead), догадки состава, кроме
-        // said, лицам не идут (К6). named — не безымянная роль: голова из сцен главнее спрайта только у неё (peoplePics.decide)
+        // said, лицам не идут. named — не безымянная роль: голова из сцен главнее спрайта только у неё (peoplePics.decide)
         const genderOf = genderNoFace(await genderBook(id, await translate().langOf(id).catch(() => '')), scenes);
         const cg = await peopleCg.load(gallery, id, index, cast, scenes).catch(() => null);
         return { w, shown, index, root, screen, sceneEvs: sceneEvsOf(index), cg: peopleCg.pick(shown, cg, { genderOf }), named: (p) => !namelessOf(p, scenes), extra: await picsMore(id, { shown, genderOf }) };
     });
 }
 
-// Стена героинь (services/heroines.js): то же, что берёт решение о картинках (portraitsOf), плюс итоговый пол с полом группы лиц и главный
+// Для разбора лиц по всей игре: то же, что берёт решение о картинках (portraitsOf), плюс итоговый пол с полом группы лиц и главный
 // кадр владельца. Картинок не режет и папку игры не трогает: нужны лица из сцен (cg), а не вырезки. null — нет прохода или оглавления
 async function heroInput(id) {
     const w = await walkOf(id);
@@ -1651,7 +1653,7 @@ const weightOf = (p, scenes) => (scenes.of.get(p.id)?.length || 0) * 20 + p.msgs
 // Не больше PEOPLE_MAX; при нехватке мест: главные и отряд всегда, потом названные со сценами, потом безымянные роли со сценами, потом
 // остальные — иначе «Male Student» с 58 сценами вытеснял бы названных людей. Людей со сценами (и главных) предел не режет до
 // SCENES_MAX: новый разбор подписи даёт больше говорящих, и мелкие без сцен вытесняли бы тех, кто в сценах есть (Frost Grove «Knight»,
-// 5 сцен; замер 25.11) — предел PEOPLE_MAX остаётся для людей без сцен. Порядок здесь — только отбор; порядок ответа — в view
+// 5 сцен) — предел PEOPLE_MAX остаётся для людей без сцен. Порядок здесь — только отбор; порядок ответа — в view
 function shownOf(w, scenes) {
     const actors = w.people.filter((p) => p.actor && (p.msgs > 0 || p.party || scenes.of.has(p.id)));
     const talk = w.people.filter((p) => !p.actor && p.msgs >= SPEAKER_MIN).sort((a, b) => b.msgs - a.msgs).slice(0, SPEAKERS_MAX);
@@ -1864,12 +1866,13 @@ async function rowOf(id, lang) {
 }
 
 // Ссылка факта → { place, event, line, map?, ev?, ce?, scene? }: «Таверна, событие «Бармен»»; сцена — если у события есть альбом галереи
-// (кнопка «Открыть сцену»): { key, n, from?, f? }. from — с какой реплики начать: строка описания опирается на реплику line списка
+// (кнопка «Открыть сцену»): { key, ev?, n, from?, f? }. ev — событие альбома (окну: место, где сцену остановили).
+// from — с какой реплики начать: строка описания опирается на реплику line списка
 // события (все страницы подряд, linesReader), а сцена галереи — одна страница (m…e…p…): считаем реплики страниц до неё (ev[2], walk).
 // Своей сцены у страницы нет — первая сцена события, с начала. f — найдена ли (по «Пути»; null — у игры без событий сцен не узнать):
 // под замком «Без спойлеров» окно ненайденную не открывает. at: { byEv, byPage, found(ev), evAs? }. placeAs — название места по номеру
 // карты (placeNamer: то же, что в «Где встретить»); имя события — по правилу «Впервые» (evShown): код редактора и иероглифы без перевода —
-// без имени, а не «Таверна, событие «エリオ左»» (evAs — с переводом, его даёт view; без него — без перевода)
+// без имени, а не «Таверна, событие «ハンス左»» (evAs — с переводом, его даёт view; без него — без перевода)
 const evPlain = (t) => (t && evShown(t, []) && !CJK.test(t) ? t : '');
 function refOf(w, r, placeAs, at) {
     const m = /^m(\d+)e(\d+)$/.exec(r.p || '');
@@ -1911,8 +1914,9 @@ function sceneAtOf(index, seen, sceneEvs) {
     const byPage = new Map();
     for (const a of asArray(index?.albums)) {
         const ev = a && a.script ? eventOfAlbum(a) : '';
-        if (ev && !byEv.has(ev)) byEv.set(ev, { key: a.key, n: 0 });
-        if (ev && /^(?:m\d+e\d+p\d+|ce\d+)$/.test(a.ev || '') && !byPage.has(a.ev)) byPage.set(a.ev, { key: a.key, n: 0 });
+        const scene = ev && { key: a.key, ...(a.ev ? { ev: a.ev } : {}), n: 0 };
+        if (ev && !byEv.has(ev)) byEv.set(ev, scene);
+        if (ev && /^(?:m\d+e\d+p\d+|ce\d+)$/.test(a.ev || '') && !byPage.has(a.ev)) byPage.set(a.ev, scene);
     }
     return { byEv, byPage, found: (ev) => (!sceneEvs.size ? null : seen.found.has(ev)) };
 }
@@ -1953,8 +1957,8 @@ async function statVarsOf(id, shown, scenes = null) {
     if (!root) return new Map();
     const vars = await heroine.statNames(path.basename(root), path.dirname(root), { love: true }).catch(() => new Map());
     if (!vars.size) return new Map();
-    // Безымянная роль («School Nurse») — не героиня со своими числами: «School» нашлось бы в «Corrupted School». Первая часть имени — только
-    // без притяжательного «'s» («seina's husband» — не Сейна)
+    // Безымянная роль («School Nurse») — не героиня со своими числами: «School» нашлось бы в «Flooded School». Первая часть имени — только
+    // без притяжательного «'s» («mirta's husband» — не Мирта)
     const named = shown.filter((p) => !peopleWords.isRole(p.src));
     const people = named.map((p) => ({ id: p.id, names: [...spellingsOf(p), ...spellingsOf(p).map(givenOf).filter((g) => !/['’]s$/i.test(g))].filter(Boolean) }));
     // Имя каной в названии числа («セシル親密度») — человеку, чьё написание латиницей то же имя по Хепберну (nearSpelling: тот же
@@ -1969,7 +1973,7 @@ async function statVarsOf(id, shown, scenes = null) {
     return heroine.bindStats(vars, people, scenes ? loneHeroine(named, scenes) : null);
 }
 // Явная героиня для чисел без имени: единственная названная, в чьих сценах не меньше половины сцен вкладки, и не заглушка героя
-// («For Protagonist Name», «Hero», «主人公»). Пол мы чаще всего не знаем, а «больше всех сцен» бывает и у героя (Dale в North Ridge —
+// («Protagonist Name Here», «Hero», «主人公»). Пол мы чаще всего не знаем, а «больше всех сцен» бывает и у героя (Dale в North Ridge —
 // 64 %): поэтому число отдаём только без чужих меток (heroineStats.looseName), а двое с половиной сцен — никому
 const HERO_NAME = /protagonist|^\W*(?:hero|heroine|player|main\s*character|mc|me|you|主人公|勇者|ヒーロー|プレイヤー)\W*$|for\s+named|generic\s+character|名前変更|デフォルト名/iu;
 function loneHeroine(named, scenes) {
@@ -2036,9 +2040,9 @@ async function spoilerOf(id, lang, shown) {
 // Указатель для игры (view с game, gameHints.people → more): говорящие прохода, кого в списке нет, — по ним карточка в игре узнаёт имя
 // в окне, подпись первой строкой и лицо (rpg-fixes). Только те, кто говорит (msgs ≥ 1): герой Actors.json без реплик в окне имени не
 // появится. Написаний — до MORE_SPELL, клеток лиц — до CELLS_MAX (walk). Имя — правка владельца, потом те же бесплатные шаги, что у
-// списка (namesFor: слова игры, словарь перевода игры, данные игры, набор слов): в переведённой игре окно пишет имя уже переводом (К29).
+// списка (namesFor: слова игры, словарь перевода игры, данные игры, набор слов): в переведённой игре окно пишет имя уже переводом.
 // namesFor по сотням людей большой игры на каждый запрос дорог (у Ember_Coast — 318 человек), а игра спрашивает людей раз в минуту:
-// имена и написания держим MORE_MS на проход, язык и список показанных (WeakMap: новый проход — новый указатель; К20), правка владельца
+// имена и написания держим MORE_MS на проход, язык и список показанных (WeakMap: новый проход — новый указатель), правка владельца
 // и «встречен» — каждый раз. Пустое не пишем: у большой игры указатель — сотни строк, а игра берёт name || src и met как «да/нет»
 // → [{ id, src, name?, spell?, cells?, msgs, met?, face?, nameless? }]
 const MORE_SPELL = 6;
@@ -2136,7 +2140,7 @@ async function view(id, person, lang, { owner = false, price = false, auto = fal
     // Ждать есть кого — только если у кого-то из показанных нет листа лиц: картинка нужна лишь им, остальным окно спрашивало бы зря
     const picsPending = !pics && portraits.busy(id) && shown.some((p) => !p.face);
     // Лента сцен человека: найдена ли — как решает галерея «Без спойлеров» (GameGallery, veiledRow): у игры без событий сцен не
-    // узнать ничего — null, плитки не закрываются; иначе открыта только найденная (у гостя альбома своего события нет — false)
+    // узнать ничего — null, плитки не закрываются; иначе открыта только найденная (события не знаем — false)
     const foundIn = (r) => (!sceneEvs.size ? null : !!r.ev && seen.found.has(r.ev));
     // Лента: разные сцены, без повторов обложки и чёрных кадров (peopleStrip). Замеры яркости — готовые или фоном (в следующий раз)
     const stripKey = peopleStrip.keyOf(index, w);
@@ -2197,6 +2201,7 @@ async function view(id, person, lang, { owner = false, price = false, auto = fal
         const rows = scenes.of.get(p.id) || [];
         const foundRows = rows.filter((r) => r.ev && seen.found.has(r.ev));
         const found = foundRows.length;
+        const main = mainOf(p, ownMains, rows);
         const isLead = scenes.lead.has(p.id);
         const met = mc.metOf(p);
         // Склеенный из двух написаний: правки и описание прежних ключей (was) — пока у него своих нет
@@ -2226,7 +2231,7 @@ async function view(id, person, lang, { owner = false, price = false, auto = fal
             id: p.id, name, nameFrom: ed.name ? 'edit' : name === p.src ? '' : base.from, src: p.src, gender, genderFrom, role: typeof ed.role === 'string' ? ed.role : made?.role || '',
             manner: made?.manner || '', face: p.face ? { ...p.face, c: w.faces[p.face.f][0], r: w.faces[p.face.f][1] } : null,
             ...(tallBy[p.id] ? { tall: tallBy[p.id] } : {}),
-            ...(membersOf(p).map((k) => ownMains[k]).find(Boolean) ? { main: membersOf(p).map((k) => ownMains[k]).find(Boolean) } : {}),
+            ...(main ? { main } : {}),
             group: groups.get(p.id), ...(namelessOf(p, scenes) ? { nameless: true } : {}), ...(isLead ? { lead: 1 } : {}),
             scenes: rows.length, found, cg: rows.reduce((n, r) => n + framesOf(r), 0), cgFound: foundRows.reduce((n, r) => n + framesOf(r), 0),
             met, party: p.party, profile: prof?.profile || '', ...(prof?.profileSrc ? { profileSrc: prof.profileSrc } : {}), ...(prof ? { profileFrom: prof.profileFrom } : {}),
@@ -2267,13 +2272,16 @@ async function view(id, person, lang, { owner = false, price = false, auto = fal
     const ceMaps = await sceneUnlock.sceneMapsOf(id, { wait: false }).catch(() => null);
     for (const a of asArray(index?.albums)) {
         if (!a || !a.script || a.kind === 'dialogue') continue;
-        const ev = eventOfAlbum(a);
-        const m = /^m(\d+)e/.exec(ev)?.[1];
-        const ce = /^ce(\d+)$/.exec(ev)?.[1];
-        const old = ce && !ceMaps ? [...new Set((w.callers?.[ce] || []).map((x) => Number(/^m(\d+)e/.exec(x)?.[1])).filter(Boolean))] : [];
-        const from = m ? [Number(m)] : ce ? (ceMaps ? ceMaps.get(Number(ce)) || [] : old.length <= 2 ? old : []) : [];
-        if (!from.length) continue;
-        for (const x of from) { const s = sceneMaps.get(x) || sceneMaps.set(x, { n: 0, found: 0 }).get(x); s.n += asArray(a.scenes).length || 1; if (seen.found.has(ev)) s.found++; }
+        // Каждая сцена альбома — на своей карте; гость, который своего события не знает, — на карте альбома
+        for (let i = 0; i < (asArray(a.scenes).length || 1); i++) {
+            const own = eventOfScene(a, i);
+            const ev = own || eventOfAlbum(a);
+            const m = /^m(\d+)e/.exec(ev)?.[1];
+            const ce = /^ce(\d+)$/.exec(ev)?.[1];
+            const old = ce && !ceMaps ? [...new Set((w.callers?.[ce] || []).map((x) => Number(/^m(\d+)e/.exec(x)?.[1])).filter(Boolean))] : [];
+            const from = m ? [Number(m)] : ce ? (ceMaps ? ceMaps.get(Number(ce)) || [] : old.length <= 2 ? old : []) : [];
+            for (const x of from) { const s = sceneMaps.get(x) || sceneMaps.set(x, { n: 0, found: 0 }).get(x); s.n++; if (seen.found.has(own)) s.found++; }
+        }
     }
     const talkers = new Map();
     for (const p of shown) for (const m of p.maps) (talkers.get(m) || talkers.set(m, []).get(m)).push(p.id);
@@ -2707,7 +2715,7 @@ async function run(id, lang, todo, c, job, src) {
     };
     const system = personPrompt(lang);
     // Написания, что решили ответы этого же прохода, — в known_names следующих запросов: иначе каждый человек пишет героя по-своему
-    // («Марк» в его карточке, «Мар» и «Марка» у соседей; Slate Harbor, проверка 12.11). Только имена, что есть в самом запросе
+    // («Марк» в его карточке, «Мар» и «Марка» у соседей; Slate Harbor). Только имена, что есть в самом запросе
     const withFresh = (user) => {
         const add = Object.entries(fresh).filter(([src]) => !(user.known_names && src in user.known_names) && JSON.stringify(user).includes(src));
         return add.length ? { ...user, known_names: { ...(user.known_names || {}), ...Object.fromEntries(add) } } : user;
@@ -2719,8 +2727,8 @@ async function run(id, lang, todo, c, job, src) {
             const x = todo.people[next++];
             await guarded(async () => {
                 const r = await ask(system, withFresh(x.user), 600);
-                // Цена — этого запроса: два запроса идут разом, и разница общего счёта до и после захватила бы и соседний (проверка
-                // 12.11: в строке игры выходило в 1,8 раза больше, чем ушло)
+                // Цена — этого запроса: два запроса идут разом, и разница общего счёта до и после захватила бы и соседний:
+                // в строке игры выходило в 1,8 раза больше, чем ушло
                 const cost = Number.isFinite(r.cost) ? r.cost : 0;
                 const v = answerOf(r.json, lang, x.startN, x.refs.length);
                 if (!v) { bad++; await saveData(id, lang, () => {}, cost, src); if (!good && bad >= BAD_MAX) stop = 'busy'; return; }
@@ -2987,11 +2995,21 @@ async function personOf(id, pid) {
     return { w, who, index, scenes: scenesOf(w, index, cast) };
 }
 const MAIN_CG = 1000;
+// Главный кадр владельца ({ f, k }) среди её сцен (rows). Хранится он с ключом сцены, а в ключе — номер альбома: после пересборки
+// номера сдвигаются. Ключа уже нет — её сцена с этим кадром: сначала с тем же именем
+const tailOf = (row) => row.replace(/^events\/\d+\//, 'events/');
+function mainOf(who, mains, rows) {
+    const main = membersOf(who).map((k) => mains[k]).find(Boolean);
+    if (typeof main?.k !== 'string' || rows.some((r) => r.row === main.k)) return main;
+    const have = rows.filter((r) => peopleStrip.framesOf(r.a, r.n).includes(main.f));
+    const row = (have.find((r) => tailOf(r.row) === tailOf(main.k)) || have[0])?.row;
+    return row ? { ...main, k: row } : main;
+}
 // Подпись плитки, которая на деле имя файла или номер, а не название: без слова из двух букв («１－１», «③－５» — NFKC их делает цифрами),
 // с кодом — латинские буквы, слитые с цифрами («3-s2 CG04ブタバケツ», «SC005:ソウタと釣り», «MAP120»), или с буквой-кодом через дефис
 // перед словом («S-宿-前夜»). Такую не показываем, пока сцену не назвали. Код — до трёх букв с цифрами или буквы по обе стороны цифр
-// («AV1Lv»); слово с номером — название: «Room301», «Door1», «鍛冶場２», «キャライベ③－３» (на dev так прятались 4277 подписей из 15475,
-// почти все читаемые). Порядковые и счёт — тоже слова: «4th Night», «2nd Floor», «3F», «Lv2» (COUNTER)
+// («AV2Lv»); слово с номером — название: «Room301», «Door1», «鍛冶場２», «ハナイベ②－４» (иначе прятались бы тысячи читаемых
+// подписей). Порядковые и счёт — тоже слова: «4th Night», «2nd Floor», «3F», «Lv2» (COUNTER)
 const COUNTER = /^(?:\d+(?:st|nd|rd|th|[pf])|lv\d+)$/i;
 const codeRun = (run) => /\d/.test(run) && /[A-Za-z]/.test(run) && !COUNTER.test(run) && ((run.match(/[A-Za-z]/g) || []).length <= 3 || /[A-Za-z]\d+[A-Za-z]/.test(run));
 const rawCaption = (t) => {
@@ -3000,9 +3018,9 @@ const rawCaption = (t) => {
 };
 
 // Событие строки для «Как открыть сцену» (GET /api/gallery/:id/unlock?ev=): у альбома события — его ev со страницей (m12e3p1 | ce5):
-// условия ждёт именно эта страница; иначе событие строки (r.ev). У сцены-гостя альбома (вторая и дальше в альбоме из нескольких сцен)
-// своего события нет — и поля нет: плитка с замком открывает тогда галерею, как раньше
-const uevOf = (r) => (!r.ev ? '' : /^(?:m\d+e\d+p\d+|ce\d+)$/.test(r.a?.ev || '') ? r.a.ev : r.ev);
+// условия ждёт именно эта страница; у сцены-гостя — её событие, тоже со страницей; иначе событие строки (r.ev). Не знаем события (гость из
+// прежней сборки) — поля нет: плитка с замком открывает тогда галерею
+const uevOf = (r) => { const full = r.a?.scenes?.[r.n]?.ev || r.a?.ev || ''; return !r.ev ? '' : /^(?:m\d+e\d+p\d+|ce\d+)$/.test(full) ? full : r.ev; };
 
 // Все сцены человека и их кадры — «Её страница» (окно поверх окна игры). Сцены — по полному составу, порядок галереи; обложка — по тому же
 // правилу, что у ленты (без повторов и чёрных кадров), но сцены не пропускаются. libraryScenes — названия сцен (короткие подписи кадров).
@@ -3036,7 +3054,7 @@ async function scenesView(id, person, pid, { libraryScenes = null, lang = 'en' }
         for (const f of peopleStrip.framesOf(r.a, r.n)) { if (cg.length < MAIN_CG) cg.push({ f, k: r.row }); else more++; }
     }
     const { mains } = await ownerOf(id);
-    const main = membersOf(who).map((k) => mains[k]).find(Boolean);
+    const main = mainOf(who, mains, rows);
     const meet = await meetOf(id, langOf(lang), w, who, mc, index).catch((e) => { console.warn(`[Кто есть кто] ${id}: «Впервые» не собралось: ${e.message}`); return {}; });
     return { rows: out, cg, ...(more ? { cgMore: more } : {}), total: rows.length, found: rows.filter((r) => r.ev && seen.found.has(r.ev)).length, ...(main ? { main } : {}), ...meet };
 }
@@ -3049,9 +3067,9 @@ async function scenesView(id, person, pid, { libraryScenes = null, lang = 'en' }
 // — ровная полоса без числа). Сцена общего события — на карте того, кто его зовёт (как у ссылок описания, refOf).
 // → { first?: { map?, ce?, place?, event?, seen, line?: { who, text }, scene?: { key, n, line, from?, f? } }, where: [{ map, name, seen }] }
 const WHERE_MAX = 12;
-// Имя события — подпись места для человека, а не пометка автора: не её же имя («Ines» у Ines), не код редактора («clara_waiting»,
-// «AUTORUN», «Guard2» — то же правило, что у подписей плиток, rawCaption) и не слово движка («Autoplay Cam», «Parallel», «NPC»). Так на
-// dev было у «Впервые»: «School: Entrance, clara_waiting», «Hollow Domain: Throne Room, final_battle», «…, AUTORUN»
+// Имя события — подпись места для человека, а не пометка автора: не её же имя («Ines» у Ines), не код редактора («marta_waiting»,
+// «AUTORUN», «Guard2» — то же правило, что у подписей плиток, rawCaption) и не слово движка («Autorun Lamp», «Parallel», «NPC»). Так
+// бывало у «Впервые»: «Harbour: Entrance, marta_waiting», «Hollow Domain: Map Room, bridge_duel», «…, AUTORUN»
 const ENGINE_WORD = /(?:^|[^\p{L}])(?:auto(?:run|play|start)?|parallel|cam(?:era)?|trigger|ctrl|control|setup|init|flag|switch|bgm|sfx|se|tint|weather|loop|timer|warp|transfer|teleport|npc|obj(?:ect)?|dummy|test|debug|event|ev)(?=$|[^\p{L}])/iu;
 const evShown = (t, spellings) => {
     const s = String(t || '').trim();
@@ -3104,7 +3122,7 @@ async function meetOf(id, lang, w, who, mc, index) {
     const { names, from: nameFrom, rank, alt, tl } = await namesFor(id, lang, [...spellingsOf(who), ...placeSrcs, ...rawsOf(w, mapIds)], w);
     const row = await rowOf(id, lang);
     const named = await placeNamer(id, lang, w, mapIds, names, row?.data?.places?.items || {});
-    // Отладочная карта («デバック e1» у Зверодевочек) — не место, где её встретить: ни в «Где встретить», ни в «Впервые»
+    // Отладочная карта («デバック b2» в одной игре) — не место, где её встретить: ни в «Где встретить», ни в «Впервые»
     const placeAs = (n) => { const name = named(n); return name && !DEBUG_MAP.test(name) && !DEBUG_MAP.test(w.maps[n]?.src || '') ? name : ''; };
     const { seen, started, now, sceneEvs } = mc;
     const mapSeen = (n) => seen.maps.has(n) || (!started && now?.mapId === n);
@@ -3299,7 +3317,7 @@ function readyPeek(id, person) {
 // «Где её встретить» (placeNamer: перевод игры, слова интерфейса, описание места, как в игре); служебная карта и имя редактора у игры с
 // экранными именами — не место для человека, map: null. Отладочная карта среди тех, кто ставит условие, — не путь игрока, её нет вовсе
 // (у Orla's Errand «Debug» два раза из шести). Имя события — словами интерфейса; код редактора, слово движка и иероглифы без перевода — без
-// имени, как у «Впервые» («すた», «エリオ左» в окне на ru). Условие — подписью читов (кроме сцен и служебных: «Сцена в кузнице пройдена»
+// имени, как у «Впервые» («すた», «ハンス左» в окне на ru). Условие — подписью читов (кроме сцен и служебных: «Сцена в кузнице пройдена»
 // выдала бы сцену; и не у имени, что уже спрятано номером — оно похоже на название сцены), иначе словами интерфейса, иначе как в игре.
 // Без lang (старое окно) и без прохода — как было
 async function unlockShown(id, answer, lang) {
@@ -3431,4 +3449,4 @@ const forget = (id) => {
 // Перевод мест и условий — так же: отметки и набор прочь (peopleTl.forget), переведённые строки остаются и годятся дальше
 const dropGame = (id) => { forget(id); return Promise.all([fsp.rm(cacheFile(id), { force: true }), portraits.drop(id), peopleGender.drop(id), peopleTl.forget(id)]); };
 
-module.exports = { picsMore, noteCount, countOf, backfillCounts, walkFailed, jobs, llmOf, translate, planOf, rowOf, saveData, factsOf, nameOk, goodText, cutWords, walkOf, heroInput, shownOf, scenesOf, leadOf, weightOf, membersOf, dropPlan, common, view, scenesView, speakersAt, readyOf, readyPeek, nextOf, unlockShown, recentOf, setMain, estimate, start, namesStart, namesEstimate, namesFor, shownNames, castShown, lineKey, edit, face, pic, portraitsOf, warmUp, stopWarm, running, forget, dropGame, messagesIn, personPrompt, placesPrompt, pairsPrompt, answerOf, deps, RATE, placeNamer, rawsOf, cleanPlace, textLangOf, statVarsOf: (id, w, index) => statVarsFor(id, w, index), spoilerOf, uevOf, DEBUG_MAP };
+module.exports = { picsMore, noteCount, countOf, backfillCounts, walkFailed, jobs, llmOf, translate, planOf, rowOf, saveData, factsOf, nameOk, goodText, cutWords, walkOf, heroInput, shownOf, scenesOf, leadOf, weightOf, membersOf, mainOf, dropPlan, common, view, scenesView, speakersAt, readyOf, readyPeek, nextOf, unlockShown, recentOf, setMain, estimate, start, namesStart, namesEstimate, namesFor, shownNames, castShown, lineKey, edit, face, pic, portraitsOf, warmUp, stopWarm, running, forget, dropGame, messagesIn, personPrompt, placesPrompt, pairsPrompt, answerOf, deps, RATE, placeNamer, rawsOf, cleanPlace, textLangOf, statVarsOf: (id, w, index) => statVarsFor(id, w, index), spoilerOf, uevOf, DEBUG_MAP };

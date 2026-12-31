@@ -1,11 +1,11 @@
 # Автотесты интерфейса (запуск — run.sh). Свой сервер с демо-библиотекой и свой Playwright в отдельной
-# сети без выхода в интернет и без портов наружу: ни dev-библиотека, ни прод в тестах не участвуют
+# сети без выхода в интернет и без портов наружу: ваша библиотека в тестах не участвует
 name: showcase-e2e
 
 services:
   # Не «app»: зона .app целиком в списке HSTS у Chrome, и он открывал бы http://app по HTTPS
   mimikin:
-    # Тот же образ, что уходит на прод, собранный из рабочей копии
+    # Тот же образ, что у обычной установки, собранный из рабочей копии
     build:
       context: ../..
       dockerfile: Dockerfile
@@ -25,6 +25,9 @@ services:
       - PICTURE_PASS=0
       # Лёгкие копии обложек заранее (через 15 минут после запуска): ffmpeg и запись в _media посреди тестов не нужны
       - VIEW_PREP=0
+    # Как в docker-compose.yml: дампы упавших процессов диск не забивают
+    ulimits:
+      core: 0
     volumes:
       - games:/games
     networks: [e2e]
@@ -52,6 +55,8 @@ services:
       # Крошечная игра RGSS для play.rgss.spec.js — тот же генератор, что у тестов API. В /runner лежит package.json с "type": "module",
       # а файл — CommonJS: под именем .cjs Node читает его как CommonJS
       - ../../api/src/utils/rgssFixture.js:/runner/rgssFixture.cjs:ro
+      # Эталонные склейки для gallery-golden.spec.js — тоже общие с тестами API и тоже CommonJS
+      - ../../api/src/utils/composeFixture.js:/runner/composeFixture.cjs:ro
     networks: [e2e]
     depends_on:
       mimikin:

@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useLayer } from '../layers';
+import { useLayer, backCloses } from '../layers';
 import { floatScale } from '../floatPlace';
 
 // Выбор сцены у альбома со сценами-гостями (album.scenes): маленький чёрный список над кнопкой «Смотреть сцену», хвостик
 // указывает на неё. list — [{ t, n }] (название и номер сцены), anchor — ref кнопки. ↑↓ ходят по строкам, Enter берёт,
 // Esc и нажатие мимо закрывают (картинка под списком остаётся открытой).
-// Тот же список — выбор в панели плеера сцен и просмотра Live2D (BarChoose) вместо системного <select>: title — подпись
+// Тот же список — выбор темпа и языка в плеере сцен («⋯») и в панели Live2D (BarChoose) вместо системного <select>: title — подпись
 // сверху вместо «Выберите сцену», current — номер выбранной строки (с неё начинаются стрелки).
 // grid — вместо ленты сетка клеток по группам (движения Live2D из model3.json): у строки списка { t, n, g, c } — полное
 // имя, номер, группа и короткая подпись клетки; сверху имя выбранной или наведённой клетки. grid.of(i, n) — «42 из 63»,
@@ -19,11 +19,11 @@ const ScenePick = ({ t, list: all, anchor, onPick, onClose, title, current, grid
   const list = useMemo(() => (q ? all.filter((s) => `${s.t} ${s.g || ''}`.toLowerCase().includes(q)) : all), [all, q]);
   const [at, setAt] = useState(() => Math.max(0, all.findIndex((s) => s.n === current)));
   const [place, setPlace] = useState(null);
-  // История не нужна: это не окно, жест «назад» закроет просмотр; Tab из списка уходит дальше. Фокус — на выбранную строку (у сцен — на первую), если
+  // На телефоне «Назад» закрывает список, а не весь просмотр (backCloses); Tab из списка уходит дальше. Фокус — на выбранную строку (у сцен — на первую), если
   // стрелка не успела поставить его раньше
   // С полем поиска на компьютере фокус — в поле (набирать можно сразу), на телефоне — на клетку: клавиатура сама не выскакивает
   const toSearch = !!grid?.search && window.matchMedia?.('(pointer: fine)').matches;
-  useLayer(rootRef, onClose, { history: false, trap: false, focus: toSearch ? '.scene-pick-search' : '.scene-pick-opt.active' });
+  useLayer(rootRef, onClose, { history: backCloses(), trap: false, focus: toSearch ? '.scene-pick-search' : '.scene-pick-opt.active' });
   // Список над кнопкой по её месту на экране; окно или панель поменяли размер — считаем заново
   useLayoutEffect(() => {
     const put = () => {
@@ -48,13 +48,23 @@ const ScenePick = ({ t, list: all, anchor, onPick, onClose, title, current, grid
   useEffect(() => {
     const down = (e) => {
       if (rootRef.current?.contains(e.target) || anchor.current?.contains(e.target)) return;
+      onClose();
+      if (e.button) return;   // после правой кнопки click не приходит — ловушка съела бы следующее нажатие
       const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
       document.addEventListener('click', swallow, { capture: true, once: true });
       setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), 400);
+    };
+    // Нажатие на саму кнопку — тоже только закрывает: у «⋯» иначе поверх списка открылось бы меню. Фокус вернёт слой, откуда список открыли
+    const click = (e) => {
+      if (!anchor.current?.contains(e.target)) return;
+      e.stopPropagation();
+      e.preventDefault();
+      anchor.current.blur();
       onClose();
     };
     document.addEventListener('pointerdown', down, true);
-    return () => document.removeEventListener('pointerdown', down, true);
+    document.addEventListener('click', click, true);
+    return () => { document.removeEventListener('pointerdown', down, true); document.removeEventListener('click', click, true); };
   }, [anchor, onClose]);
   // Клавиши — с документа, а не с самого списка: фокус встаёт на первую строку на следующем кадре, а человек уже нажал
   // стрелку. Enter на строке нажимает её сам; если фокус ещё на кнопке «Смотреть сцену» или нигде — берём выделенную строку. На других кнопках (Tab из списка ушёл на «Показ», «×») Enter их собственный

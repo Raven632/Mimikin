@@ -12,7 +12,7 @@ import { IconClose, IconSliders } from './icons';
 // «Фильтры» «Всех игр»: движок, язык, статус, «Обновлены», «Скрыть мои». Один набор — на компьютере выпадающим окошком под кнопкой (значения
 // применяются сразу), на телефоне шторкой снизу: выбранное копится и применяется кнопкой «Показать N», закрыли иначе — прежнее остаётся
 // groups — [{ key, label, options: [{ value, label }] }], value — { engine, lang, status, updated, mine }
-// Тот же набор — у «Прямо с сайта» (SiteFeed.jsx): ключи и значения там свои (days, price, lang…), поэтому значения сравниваем как строки, а отдаём как были
+// Значения сравниваем как строки, а отдаём как были: бывают и числа
 
 // Группа выбора: пустое значение («Любой…») — первое; нажатие по выбранному чипу возвращает его
 export const Group = ({ group, value, onChange }) => (
@@ -49,7 +49,7 @@ const Body = ({ t, groups, value, onChange, note = '', more = '', mineOff = fals
   );
 };
 
-// Кнопка «Фильтры» (ступень 2) — одна у «Нашего каталога» и «Прямо с сайта». Число — только выбранное человеком; золото — когда оно есть
+// Кнопка «Фильтры». Число — только выбранное человеком; золото — когда оно есть
 export const FiltersButton = ({ t, btnRef, open, count, expanded, onClick }) => (
   <button ref={btnRef} type="button" className={`btn2 find-filters-btn${open ? ' open' : ''}${count ? ' set' : ''}`} onClick={onClick} aria-haspopup="dialog" aria-expanded={expanded}>
     <IconSliders />
@@ -82,7 +82,8 @@ export const FiltersPop = ({ t, groups, value, onChange, onClose: leave, anchor,
 // children — свои строки вместо набора groups (Библиотека: LibFilters.jsx, Сцены: чипы); over — шторка выше окна Галереи (слой 2500)
 // steady — шторка всегда одной высоты: со списком, что сжимается от поиска (жанры Библиотеки), её верхний край иначе прыгал бы под пальцем
 // applyLabel — своя надпись кнопки («Показать 10 374 сцены»), когда счёт не в играх; без неё — «Показать N»
-export const FiltersSheet = ({ t, groups, value, onChange, count, onApply, onClose: leave, onReset, children = null, over = false, steady = false, applyLabel = '', ...rest }) => {
+// name — чьи это фильтры, тихо рядом с заголовком (галерея игры: название игры)
+export const FiltersSheet = ({ t, groups, value, onChange, count, onApply, onClose: leave, onReset, children = null, over = false, steady = false, applyLabel = '', name = '', ...rest }) => {
   const ref = useRef(null);
   // Лист уходит вниз, а не пропадает; «Показать N» применяет выбор, когда лист ушёл. Тянуть за ручку и шапку — sheet.js
   const [closing, , closeWith] = useClosing((how) => (how === 'apply' ? onApply() : leave()), 'sheet');
@@ -97,7 +98,7 @@ export const FiltersSheet = ({ t, groups, value, onChange, count, onApply, onClo
       <div ref={ref} className={`find-fsheet${over ? ' over' : ''}${steady ? ' steady' : ''}${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label={t.filters} tabIndex={-1}>
         <SheetHandle />
         <div className="find-fsheet-head" data-sheet-grip>
-          <h3>{t.filters}</h3>
+          <h3>{t.filters}{name && <span className="gallery-game">{name}</span>}</h3>
           <button type="button" className="find-fsheet-x" onClick={onClose} aria-label={t.close}><IconClose /></button>
         </div>
         <div className="find-fsheet-body">

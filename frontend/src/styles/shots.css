@@ -51,12 +51,23 @@
 
 .shots-note { margin: 0 0 14px; color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.45; }
 
-/* Кадры по дням */
-.shots-day { margin-bottom: 20px; }
+/* Кадры по дням. Все дни — в одной сетке: короткие стоят в ряду рядом, длинный берёт ряд целиком и начинается с нового. Кадр не уже
+   190 px, как при auto-fill, но число колонок (--cols) названо: иначе дню не сказать «не больше, чем колонок в ряду» */
+.shots { container-type: inline-size; }
+.shots-days { --cols: 2; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 20px 14px; margin-bottom: 20px; }
+@media (min-width: 641px) {
+  @container (min-width: 598px) { .shots-days { --cols: 3; } }
+  @container (min-width: 802px) { .shots-days { --cols: 4; } }
+  @container (min-width: 1006px) { .shots-days { --cols: 5; } }
+  @container (min-width: 1210px) { .shots-days { --cols: 6; } } /* больше не бывает: окно игры не шире 1400 px */
+}
+.shots-day { grid-column: span min(var(--n), var(--cols)); min-width: 0; }
+/* Черта под датой — во всю ширину дня: видно, что и второй кадр этого же дня, а не ничей */
+.shots-days .shots-day-head { margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--hair); }
 .shots-day-head { display: flex; align-items: baseline; gap: 10px; margin: 4px 0 10px; }
 .shots-day-head h4 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
 .shots-day-head span { font-size: var(--fs-xs); color: var(--text-dim); }
-.shots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px 14px; }
+.shots-grid { display: grid; grid-template-columns: repeat(min(var(--n), var(--cols)), minmax(0, 1fr)); gap: 16px 14px; }
 .shots-item { position: relative; min-width: 0; }
 .shots-card { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-xs); overflow: hidden; background: var(--bg-deep);
   cursor: pointer; outline: 1px solid var(--hair); outline-offset: -1px; }
@@ -168,7 +179,7 @@
   .shots-undo .save-btn { margin-left: auto; min-height: 40px; }
   .shots-undo-t { white-space: normal; }
   .shots-act-sq { width: 44px; height: 44px; }
-  .shots-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .shots-days, .shots-grid { column-gap: 12px; }
   .shots-tl-more { flex-basis: 52px; }
   .shots-tl-tiles { gap: 10px 8px; }
   .shots-rw-why { width: 18px; height: 18px; }
@@ -263,7 +274,7 @@
 .path-step.ending .path-txt b { color: var(--gold-light); font-weight: 600; }
 .path-step.ending .path-thumb { outline-color: var(--gold-dim); }
 /* «Отметить пройденной?» над путём: одна строка с двумя кнопками, без рамки-карточки */
-.path-ask { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 14px; padding: 0 0 12px 10px; border-bottom: 1px solid var(--gold-fill); font-size: var(--fs-sm); color: var(--text); }
+.path-ask { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 14px; padding: 0 0 12px; border-bottom: 1px solid var(--gold-fill); font-size: var(--fs-sm); color: var(--text); }
 .path-ask span { margin-right: auto; }
 .path-ic { width: 26px; height: 26px; flex-shrink: 0; border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; background: var(--gold-fill); color: var(--gold-light); }
 .path-ic svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -289,6 +300,10 @@
   .path-runs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .path-runs::-webkit-scrollbar { display: none; }
   .path-run { flex-shrink: 0; }
+  /* Затухает край, за которым ещё есть кнопки (useFadeEdges), — как у вкладок окна над ними: срезанное слово походило на поломку */
+  :is(.path-chips, .path-runs)[data-fade~="right"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+  :is(.path-chips, .path-runs)[data-fade~="left"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px); mask-image: linear-gradient(to right, transparent, #000 40px); }
+  :is(.path-chips, .path-runs)[data-fade~="left"][data-fade~="right"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
   .path-break { flex-wrap: wrap; }
   .path-break::before { left: -25px; }
   .path-break i { display: none; }
@@ -357,7 +372,9 @@
 .br-note { margin: 7px 0 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--text-dim); }
 
 .br-ans { align-self: center; margin: 0; padding-left: 44px; }
-.br-a { position: relative; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 3px 0; font-size: var(--fs-sm); line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
+/* Не помещаются в строку прохождение и имена друзей (телефон лёжа, планшет) — уходят ниже, а ответ не рвётся по буквам. Место под галочку
+   слева есть у каждого ответа, поэтому перенесённое встаёт под текст, а не под неё */
+.br-a { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 36px; padding: 3px 0 3px 21px; font-size: var(--fs-sm); line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
 /* Скобка: вертикальный отрезок на каждый ответ (у первого — от середины, у последнего — до середины) */
 .br-a::before { content: ''; position: absolute; left: -44px; top: 0; bottom: 0; border-left: 1px solid var(--hair); }
 .br-a:first-child::before { top: 50%; }
@@ -367,11 +384,10 @@
 .br-ln::after { content: ''; position: absolute; right: -1px; top: -4px; width: 7px; height: 7px; border-top: 1px solid var(--gold); border-right: 1px solid var(--gold); transform: rotate(45deg); }
 .br-a.fresh .br-ln { border-top: 1px dashed var(--text-dim); }
 .br-a.fresh .br-ln::after { border-color: var(--text-dim); }
-.br-a.fresh, .br-a.plain, .br-a.unknown { padding-left: 21px; }
-.br-a.unknown { color: var(--text-dim); }
+.br-a.unknown { flex-wrap: nowrap; color: var(--text-dim); }
 .br-a.unknown .br-ln, .br-a.plain .br-ln { border-top: 1px dotted rgba(232, 223, 200, 0.3); }
 .br-a.unknown .br-ln::after, .br-a.plain .br-ln::after { border-color: rgba(232, 223, 200, 0.3); }
-.br-a svg { flex-shrink: 0; width: 13px; height: 13px; color: var(--gold); }
+.br-a > svg { position: absolute; left: 0; top: calc(50% - 6.5px); width: 13px; height: 13px; color: var(--gold); }
 .br-a.tried { color: var(--gold-light); }
 /* Есть «сейчас» — в золото выделен только ответ текущего прохождения, остальные пробованные обычным цветом (галочка остаётся золотой) */
 .br-q.has-now .br-a.tried:not(.now) { color: var(--text); }
@@ -380,7 +396,7 @@
 .br-a.now .br-runs { color: var(--gold); font-weight: 400; }
 /* Имена друзей у ответа: тихой строкой справа, не громче самого ответа */
 .br-who { font-weight: 400; margin-left: auto; padding-left: 12px; display: inline-flex; gap: 4px; align-items: center; font-size: var(--fs-2xs); color: var(--gold-muted); white-space: nowrap; }
-.br-a .br-who svg { width: 11px; height: 11px; color: inherit; }
+.br-who svg { flex-shrink: 0; width: 11px; height: 11px; color: inherit; }
 .br-a i { font-style: normal; font-variant-numeric: tabular-nums; font-size: var(--fs-xs); color: var(--gold-muted); }
 .br-a em { font-style: normal; padding: 1px 7px; border: 1px dashed var(--line-field); border-radius: var(--radius-xs); font-size: var(--fs-2xs); color: var(--text-dim); }
 
@@ -397,9 +413,9 @@
   .br-ans { order: 3; align-self: start; margin: 8px 0 0 8px; padding-left: 30px; }
   .br-play { order: 4; justify-content: center; width: 100%; margin-top: 8px; }
   .br-note { order: 5; }
-  .br-a { min-height: 44px; flex-wrap: wrap; }
-  .br-runs { flex-basis: 100%; margin: -8px 0 4px 21px; }
-  .br-who { flex-basis: 100%; margin: -4px 0 4px 21px; padding-left: 0; }
+  .br-a { min-height: 44px; }
+  .br-runs { flex-basis: 100%; margin: -8px 0 4px; }
+  .br-who { flex-basis: 100%; margin: -4px 0 4px; padding-left: 0; }
   .br-a::before { left: -30px; }
   .br-a:first-child::before { top: -8px; }
   .br-a:only-child::before { display: block; top: -8px; bottom: 50%; }

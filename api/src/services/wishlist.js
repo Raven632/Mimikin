@@ -5,8 +5,6 @@
 // (её itch.io-ссылка стоит у игры), помечается: из списка её можно убрать.
 
 const { getIo, emitToPerson } = require('../utils/cache.js');
-const sitePace = require('../utils/sitePace.js');
-const jobs = require('./jobs.js');
 const { other } = require('./personal.js');
 const { itchGameUrl } = require('../utils/itch.js');
 

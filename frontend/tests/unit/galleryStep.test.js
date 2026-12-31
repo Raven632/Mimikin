@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { enterAt, stepTo, playsAt } from '../../src/galleryStep.js';
 
-// Шаг стрелки в просмотре галереи (владелец 11.12: у всех анимаций стрелка ведёт к следующей). Место — анимация из кадров
+// Шаг стрелки в просмотре галереи (у всех анимаций стрелка ведёт к следующей). Место — анимация из кадров
 // целиком, круг альбома из кругов, файл (вариант CG, движущийся файл, движение Spine/Live2D)
 
 const CG = { key: 'cg', kind: 'cg', files: ['c1.png', 'c2.png', 'c3.png'] };

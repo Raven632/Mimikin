@@ -70,6 +70,27 @@ test('меню ⚙ «Пульт»: плитки 4×2 с клавишей в уг
   await page.keyboard.press('Escape');
   await expect.poll(() => frame.evaluate(() => window.__escSeen)).toBe(1);
   await expect(panel).toBeHidden();
+  // С клавиатуры: Enter и пробел нажимают то, на чём фокус, и до игры не доходят; «Ещё» перерисовало меню — фокус на месте.
+  // Закрыли — фокус снова у игры, иначе следующий Enter опять открыл бы меню
+  const focused = () => frame.evaluate(() => document.activeElement.id);
+  await frame.evaluate(() => {
+    window.__okSeen = 0;
+    document.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') window.__okSeen += 1; });
+    document.getElementById('_sys_btn').focus();
+  });
+  await page.keyboard.press('Enter');
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Tab');
+  expect(await focused()).toBe('_sys_shot');
+  expect(await frame.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'рамка наша, а не браузера').toBe('solid');
+  await more.focus();
+  await page.keyboard.press(' ');
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  expect(await focused()).toBe('_sys_more');
+  expect(await frame.evaluate(() => window.__okSeen)).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  expect(await focused()).toBe('');
 });
 
 // Лёжа на Android справа больше всего строк: «На весь экран» (его нет только на iPhone) и «Касания по игре» (на сенсорных).
@@ -110,3 +131,19 @@ for (const name of ['Pixel 7 landscape', 'Galaxy S9+ landscape']) {
     }
   });
 }
+
+test('меню ⚙ на компьютере: щелчок мимо только закрывает его и до игры не доходит; следующий щелчок — уже игре', async ({ page }) => {
+  const { frame, game } = await startGame(page);
+  await frame.evaluate(() => {
+    window.__seen = [];
+    for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click']) document.addEventListener(type, (e) => { if (!e.target.closest('[id^="_"]')) window.__seen.push(type); });
+  });
+  await game.locator('#_sys_btn').click();
+  await expect(game.locator('#_sys_panel')).toBeVisible();
+  await page.mouse.click(500, 400);
+  await expect(game.locator('#_sys_panel')).toBeHidden();
+  await page.waitForTimeout(500);
+  expect(await frame.evaluate(() => window.__seen)).toEqual([]);
+  await page.mouse.click(500, 400);
+  expect(await frame.evaluate(() => window.__seen)).toEqual(['pointerdown', 'mousedown', 'mouseup', 'click']);
+});

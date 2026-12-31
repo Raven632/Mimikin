@@ -287,7 +287,7 @@ test('вложенный Game.ini: игра в подпапке до depth, ме
     fs.mkdirSync(linked);
     fs.symlinkSync(path.join(top, 'Game v1.0'), path.join(linked, 'game'));
     assert.strictEqual(await g.detect(linked), null);
-    // Сама папка игры — ссылка (так в dev лежат игры прода): читается
+    // Сама папка игры — ссылка (папки игр бывают на другом диске): читается
     const self = path.join(tmp, `link${++n}`);
     fs.symlinkSync(path.join(top, 'Game v1.0'), self);
     assert.strictEqual((await g.detect(self)).title, 'Shallow');

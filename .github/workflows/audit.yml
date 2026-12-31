@@ -2,11 +2,10 @@ name: Dependency audit
 
 # Известные уязвимости в пакетах, что едут к людям (api и frontend без dev-зависимостей). Новый совет может появиться
 # без единого коммита, поэтому задание не входит в needs у mark-deployable (ci.yml): чужая находка не должна
-# останавливать выкладку. Красное задание видно, но прод не стопорит. Раз в неделю — по понедельникам
+# останавливать выкладку. Красное задание видно, но выкладку не стопорит. Раз в неделю — по понедельникам
 #
 # Слепой угол: npm audit не применяет совет «<2.3.0» к предрелизной версии вида 1.4.5-lts.2 (semver). Предрелизов
-# в пакетах, что едут к людям, быть не должно: сейчас это pixi-live2d-display 0.5.0-beta во frontend. Зелёный
-# audit не гарантия «чисто»
+# в пакетах, что едут к людям, быть не должно (сейчас их нет). Зелёный audit не гарантия «чисто»
 on:
   schedule:
     - cron: '0 6 * * 1'
@@ -21,7 +20,7 @@ jobs:
   audit:
     name: npm audit
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
 
     steps:
     - name: Скачивание кода
@@ -32,6 +31,7 @@ jobs:
       with:
         node-version: '22'
 
+    # Код npm audit берём через «||»: шаги идут под «bash -e», и после находки шаг оборвался бы, не напечатав отчёта.
     # Аудит читает package.json и lock, пакеты ставить не нужно. В обычном CI (push, PR) находка не краснит запуск:
     # шаг не блокирует, но пишет заметное предупреждение и строку в сводку. Красным шаг остаётся только в запуске
     # по расписанию — это отдельный сигнал, он никому не мешает работать
@@ -42,7 +42,7 @@ jobs:
       env:
         PART: сервера
       run: |
-        npm audit --omit=dev --audit-level=high --json > /tmp/audit.json; rc=$?
+        rc=0; npm audit --omit=dev --audit-level=high --json > /tmp/audit.json || rc=$?
         node "$GITHUB_WORKSPACE/.github/audit-report.js" /tmp/audit.json "$PART" || true
         exit $rc
 
@@ -53,7 +53,7 @@ jobs:
       env:
         PART: интерфейса
       run: |
-        npm audit --omit=dev --audit-level=high --json > /tmp/audit.json; rc=$?
+        rc=0; npm audit --omit=dev --audit-level=high --json > /tmp/audit.json || rc=$?
         node "$GITHUB_WORKSPACE/.github/audit-report.js" /tmp/audit.json "$PART" || true
         exit $rc
 
@@ -72,3 +72,23 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
         fi
+
+  # ffmpeg и его библиотеки в образе — из Debian (Dockerfile, этапы 3 и 5), и Dependabot за ними не следит. Вышла новая версия —
+  # задание красное и называет готовые строки для docker/debian-versions.txt. Отдельным заданием, а не шагом npm audit: иначе не
+  # видно, что именно покраснело. Только по расписанию и вручную: от коммита это не зависит, а apt отнимал бы полминуты у каждого
+  # пуша. Образ — тот, на котором собирается сервер, дайджест берём из Dockerfile
+  debian:
+    name: Заплатки Debian для ffmpeg в образе
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+    - name: Скачивание кода
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Свежие версии пакетов Debian
+      shell: bash
+      run: |
+        image=$(sed -n 's/^FROM \(node:[^ ]*@sha256:[0-9a-f]*\) AS base$/\1/p' Dockerfile)
+        docker run --rm -v "$PWD:/src:ro" "$image" sh /src/.github/debian-updates.sh /src/docker/debian-versions.txt 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"

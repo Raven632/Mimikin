@@ -88,10 +88,10 @@ test.describe('галерея игры: сетка и шапка', () => {
     await expect(cap).not.toHaveJSProperty('tagName', 'BUTTON');
   });
 
-  test('«Персонажи» и «Фоны» подписаны именем папки, служебные имена (EV010s) — нет; пустой набор Spine — знак мимика', async ({ page }) => {
+  test('«Персонажи» и «Фоны» подписаны именем папки, служебные имена (EV014s) — нет; пустой набор Spine — знак мимика', async ({ page }) => {
     await mock(page, [
       { key: 'img/faces/Alice', kind: 'portrait', w: 144, h: 144, files: ['a.png'], cover: 'a.png' },
-      { key: 'img/faces/EV010s', kind: 'portrait', w: 144, h: 144, files: ['b.png'], cover: 'b.png' },
+      { key: 'img/faces/EV014s', kind: 'portrait', w: 144, h: 144, files: ['b.png'], cover: 'b.png' },
       { key: 'img/pictures/Hall', kind: 'backdrop', w: 816, h: 624, files: ['c.png'], cover: 'c.png' },
       { key: 'spine/hero', kind: 'animation', w: 400, h: 400, files: ['hero/idle', 'hero/walk'], cover: 'hero/idle', spine: { skeleton: 'hero' } },
     ]);

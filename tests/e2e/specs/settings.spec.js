@@ -459,7 +459,9 @@ test.describe('настройки', () => {
     await page.route(/\/api\/settings\/services(\?fresh=1)?$/, (route) => {
       if (route.request().url().includes('fresh=1')) fresh++;
       return route.fulfill({ json: { at: Date.now(), services: {
-        deepl: { key: true, ok: true, unit: 'chars', used: 212948, limit: 1000000, left: 787052, resetAt: null, from: 'service' },
+        // После «Проверить сейчас» DeepL отказывает, хотя его счётчик полный
+        deepl: fresh ? { key: true, ok: true, unit: 'chars', used: 0, limit: 1000000, left: 1000000, exhausted: true, resetAt: null, from: 'service' }
+          : { key: true, ok: true, unit: 'chars', used: 212948, limit: 1000000, left: 787052, resetAt: null, from: 'service' },
         microsoft: { key: true, ok: null, unit: 'chars', used: 1500, limit: 2000000, left: 1998500, resetAt: Date.UTC(2026, 10, 1), from: 'local' },
         google: { key: false }, libre: { key: false },
         scraper: { key: true, ok: false, today: { used: 3, limit: 30 } },
@@ -484,8 +486,11 @@ test.describe('настройки', () => {
     const row = (name) => rows.filter({ has: page.locator('.svc-item-name', { hasText: name }) });
     const deepl = row('DeepL');
     await expect(deepl.locator('.svc-item-state')).toHaveText('Подключено');
-    await expect(deepl).toContainText(/осталось 787\s052 из 1\s000\s000 знаков/);
-    await expect(deepl).toContainText('обновляется раз в месяц');
+    // Даты обновления DeepL не назвал — не обещаем её: ни в строке, ни в форме ключа
+    await expect(deepl.locator('.svc-item-quota')).toHaveText(/^осталось 787\s052 из 1\s000\s000 знаков$/);
+    await openRow(page, 'DeepL');
+    await expect(deepl).toContainText('Есть бесплатный тариф');
+    await expect(deepl).not.toContainText('месяц');
     const ms = row('Microsoft');
     await expect(ms).toContainText('по подсчёту библиотеки');
     await expect(ms).toContainText('обновится 1 ноября');
@@ -498,6 +503,9 @@ test.describe('настройки', () => {
     await expect(llm.locator('.svc-item-quota')).toHaveText('на счёте $4,58, в этом месяце потрачено около 42 ¢ по подсчёту библиотеки');
     await page.locator('.svc-toolbar button', { hasText: 'Проверить сейчас' }).click();
     await expect.poll(() => fresh).toBe(1);
+    // DeepL отказывает при полном счётчике: не «осталось 1 000 000», а почему не переводит
+    await expect(deepl.locator('.svc-item-state')).toHaveText('Лимит исчерпан');
+    await expect(deepl.locator('.svc-item-quota')).toHaveText('знаки тарифа кончились, хотя счётчик показывает остаток; проверка раз в час');
     // Цены службы не знаем — знаки месяца; деньги кончились — «нет денег», а не «лимит исчерпан»
     await expect(llm.locator('.svc-item-quota')).toHaveText(/^в этом месяце отправлено 233\s185 знаков$/);
     await expect(llm.locator('.svc-item-state')).toHaveText('Нет денег на счёте');
@@ -725,8 +733,15 @@ test.describe('настройки', () => {
     await openLibrary(page);
     await openSettings(page);
     const state = (name) => page.locator('.settings-tab', { hasText: name }).locator('.settings-tab-state');
-    await expect(state('Вид и игра')).toHaveText('Русский');
+    // Язык строкой состояния не пишем: он виден по самому интерфейсу
+    await expect(state('Вид и игра')).toHaveCount(0);
     await expect(state('Мой профиль')).toHaveText(/главный администратор/);
+    // Обычное состояние справа, под названием раздела, не повторяется; то, что требует внимания, — видно и там
+    const paneState = page.locator('.set-pane-head .set-pane-state');
+    await openSettingsTab(page, 'Мой профиль');
+    await expect(paneState).toHaveCount(0);
+    await openSettingsTab(page, 'Связь');
+    await expect(paneState).toHaveText('Ошибка у Seedbox');
     // Оглавление раскрыто целиком: ошибка Seedbox — красная строка под «Связью» видна, не открывая раздел
     await expect(state('Связь')).toHaveText('Ошибка у Seedbox');
     await expect(state('Связь')).toHaveClass(/bad/);
@@ -763,11 +778,14 @@ test.describe('настройки', () => {
     await expect(page.locator('.settings-tab.active')).toContainText('Состояние');
     await expect(page.locator('details[data-section="checks"]')).toHaveAttribute('open', '');
     await expect(page.locator('.set-toggle.set-found', { hasText: 'Видеть и свои устройства' })).toBeVisible();
-    // Название части ведёт к её заголовку; «Всегда запрещено» поиск раскрывает
+    // Название части ведёт к её заголовку; «Всегда запрещено» поиск раскрывает. Список копий над «Корзиной» приходит позже
+    // прокрутки и раздвигает страницу: «Корзина» всё равно на экране
+    await page.route('**/api/backup/copies', async (route) => { await new Promise((ok) => setTimeout(ok, 600)); await route.fallback(); });
     await find.fill('корзина');
     await expect(page.locator('.set-hit.first .set-hit-where')).toHaveText('Сервер, Копии');
     await find.press('Enter');
     await expect(page.locator('.settings-tab.active')).toContainText('Копии');
+    await expect(page.locator('.settings-panel')).toContainText('Делать копию раз в сутки');
     await expect(page.locator('.set-part.set-found', { hasText: 'Корзина' })).toBeInViewport();
     await find.fill('запретные темы');
     await find.press('Enter');
@@ -777,5 +795,27 @@ test.describe('настройки', () => {
     // Слова нет ни в одной настройке
     await find.fill('zzzqq');
     await expect(page.locator('.set-hits-count')).toHaveText('Такой настройки нет. Попробуйте другое слово.');
+  });
+
+  test('«Найти настройку»: человек листает сам — страница не возвращается к найденной строке, когда блоки выше догрузились', async ({ page }) => {
+    let answer;
+    const waits = new Promise((ok) => { answer = ok; });
+    await page.route('**/api/backup/copies', async (route) => { await waits; await route.fallback(); });
+    await openLibrary(page);
+    await openSettings(page);
+    const find = page.locator('.set-top .set-find-input');
+    await find.fill('корзина');
+    await find.press('Enter');
+    await expect(page.locator('.set-part.set-found', { hasText: 'Корзина' })).toBeVisible();
+    const pane = page.locator('.set-pane');
+    await pane.hover();
+    await page.mouse.wheel(0, -2000);
+    const tall = await pane.evaluate((el) => el.scrollHeight);
+    answer();
+    await expect(page.locator('.settings-panel')).toContainText('Делать копию раз в сутки');
+    expect(await pane.evaluate((el) => el.scrollHeight)).toBeGreaterThan(tall);
+    // Подсветка держится 2,6 с — всё это время страница стоит, где её оставили
+    await expect(page.locator('.set-found')).toHaveCount(0);
+    expect(await pane.evaluate((el) => el.scrollTop)).toBe(0);
   });
 });

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLayer } from '../layers';
+import { useKeydown } from '../useKeydown';
 import { useCoversHidden } from '../coversHidden';
 import { confirmDialog } from '../confirm';
 import { formatPlaytime } from '../formatUnits';
@@ -102,15 +103,10 @@ const ShotsPanel = ({ game, t, lang, shots, start = null, notify, onPlay, onCove
   const close = () => { setView(null); setEditing(null); };
   const go = (d) => setView((v) => (v && list.length ? { ...v, at: (at + d + list.length) % list.length } : v));
   useLayer(viewRef, close, { active: !!current, focus: 'self' });
-  useEffect(() => {
-    if (!current) return undefined;
-    const onKey = (e) => {
-      if (editing) return;
-      if (e.key === 'ArrowRight') go(1);
-      else if (e.key === 'ArrowLeft') go(-1);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+  useKeydown((e) => {
+    if (!current || editing) return;
+    if (e.key === 'ArrowRight') go(1);
+    else if (e.key === 'ArrowLeft') go(-1);
   });
 
   const act = async (name, work) => {
@@ -217,12 +213,17 @@ const ShotsPanel = ({ game, t, lang, shots, start = null, notify, onPlay, onCove
       {statsOfMoment(m, statNames).length > 0 && <div className="shots-stats"><StatLine list={statsOfMoment(m, statNames, game, lang)} lang={lang} /></div>}
     </div>
   );
-  const dayList = (src, listName) => days(src).map((day) => (
-    <section key={day.key} className="shots-day">
-      <div className="shots-day-head"><h4>{dayLabel(day.at, t, lang)}</h4><span>{day.items.length}</span></div>
-      <div className="shots-grid">{day.items.map((m) => tile(m, listName, src.indexOf(m), !!(m.save && onPlay)))}</div>
-    </section>
-  ));
+  // --n — кадров в дне: короткий день занимает столько же мест в ряду и делит его с соседями (shots.css, .shots-days)
+  const dayList = (src, listName) => src.length > 0 && (
+    <div className="shots-days">
+      {days(src).map((day) => (
+        <section key={day.key} className="shots-day" style={{ '--n': day.items.length }}>
+          <div className="shots-day-head"><h4>{dayLabel(day.at, t, lang)}</h4><span>{day.items.length}</span></div>
+          <div className="shots-grid">{day.items.map((m) => tile(m, listName, src.indexOf(m), !!(m.save && onPlay)))}</div>
+        </section>
+      ))}
+    </div>
+  );
 
   const undoText = undo && (undo.moments && !undo.frames ? t.shots_undo_moments(undo.moments) : undo.frames && !undo.moments ? t.shots_undo_frames(undo.frames) : t.shots_undo_total(undo.moments + undo.frames));
   const tabs = [

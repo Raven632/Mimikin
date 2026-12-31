@@ -1,5 +1,5 @@
 import { devices } from '@playwright/test';
-import { test, expect, USER, openLibrary, openGame, openTab } from '../fixtures.js';
+import { test, expect, USER, openLibrary, openGame, openTab, onStage } from '../fixtures.js';
 import { mockScene } from '../scene.js';
 
 // Мосты «Кто есть кто» между игрой и окном (GameFrame, GameGallery, UnlockHint, AskGame): «Её сцены» из карточки в игре — галерея
@@ -189,6 +189,7 @@ test.describe('кто есть кто: мосты', () => {
     try {
       expect((await phoneCtx.request.post('/api/login', { data: USER })).ok()).toBeTruthy();
       const phone = await phoneCtx.newPage();
+      await onStage(phone, 'Starfall_Inn');
       await phone.goto('/');
       await phone.locator('.handoff-bar').getByRole('button', { name: 'Играть здесь' }).click();
       await expect.poll(() => game.evaluate(() => window.__asked || ''), { timeout: 10_000 }).toBe('handoff');
@@ -213,6 +214,7 @@ test.describe('кто есть кто: мосты', () => {
     try {
       expect((await phoneCtx.request.post('/api/login', { data: USER })).ok()).toBeTruthy();
       const phone = await phoneCtx.newPage();
+      await onStage(phone, 'Starfall_Inn');
       await phone.goto('/');
       await phone.locator('.handoff-bar').getByRole('button', { name: 'Играть здесь' }).click();
       await expect(page.locator('.game-frame')).toHaveCount(0, { timeout: 12_000 });

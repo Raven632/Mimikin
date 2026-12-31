@@ -106,7 +106,7 @@ for (const width of [1440, 1120]) {
       const tab = (name) => page.locator('.lib-tabs:visible [role="tab"]', { hasText: name });
       await expect(tab('Лента')).toHaveAttribute('aria-selected', 'true');
       await field(page).fill('кот');
-      // Своей вкладки у поиска нет (владелец 12.12): подчёркнута по-прежнему «Лента»
+      // Своей вкладки у поиска нет: подчёркнута по-прежнему «Лента»
       await expect(page.getByRole('dialog', { name: 'Поиск по картинкам' })).toBeVisible();
       await expect(tab('Лента')).toHaveAttribute('aria-selected', 'true');
       await expect(field(page)).toHaveValue('кот');

@@ -46,7 +46,7 @@ async function list(game, root = folderOf(game)) {
         for (const it of items) {
             const full = path.join(dir, it.name);
             let st = null;
-            // Игры в dev — символьные ссылки на прод: stat идёт по ссылке
+            // Папка игры бывает ссылкой: stat идёт по ней
             try { st = await fsp.stat(full); } catch { continue; }
             if (st.isDirectory()) {
                 if (depth < MAX_DEPTH && !SKIP_DIRS.test(it.name)) await walk(full, depth + 1);

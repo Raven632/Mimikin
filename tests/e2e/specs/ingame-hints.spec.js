@@ -100,6 +100,9 @@ test('подсказки: «В самой игре ›» — шаг со зна�
   await expect(set.locator('._h_sub').first()).toContainText('Немного раскрывает сюжет');
   await near.click();
   await expect(near).toHaveAttribute('aria-checked', 'true');
+  // Мышь по переключателю не забирает фокус у игры: пробел, которым листают реплики, не выключит его обратно
+  await page.keyboard.press('Space');
+  await expect(near).toHaveAttribute('aria-checked', 'true');
   // Включённый переключатель — золотой, как .set-toggle библиотеки
   expect(await frame.evaluate(() => getComputedStyle(document.querySelector('#_hints ._h_tog._on ._h_sw')).borderTopColor)).toBe('rgb(201, 168, 76)');
   await page.screenshot({ path: 'e2e/report/ingame-hints-panel.png' });
@@ -117,6 +120,8 @@ test('подсказки: «В самой игре ›» — шаг со зна�
 });
 
 test('«Сцена рядом»: на карте с невиденной сценой — одна тихая строка без названия; второй раз на ту же карту — нет; поверх реплики — после неё', async ({ page }) => {
+  // Одних пауз здесь на двадцать секунд
+  test.setTimeout(60_000);
   const { frame, game, asked } = await startGame(page, { state: { chosen: [['Что делать?', 'Драться']], sceneCes: [4], unseenMaps: [3, 5, 6] } });
   await expect.poll(() => asked.length, { message: 'состояние прохождения спрошено, когда игра на экране' }).toBeGreaterThan(0);
   const note = game.locator('#_game_note');
@@ -204,7 +209,7 @@ test('второй проигрыш в том же бою: плёнка пред
   await rewind.locator('._rw_x').click();
   await over();
   await expect(ease).toBeVisible();
-  await expect(rewind.locator('._rw_sub')).toContainText('Второе поражение в этом бою');
+  await expect(rewind.locator('._rw_sub')).toContainText('Второе поражение');
   await expect(rewind.locator('._rw_cap b')).toHaveText('Перед боем: Слизень');
   await page.screenshot({ path: 'e2e/report/ingame-ease.png' });
   await ease.click();

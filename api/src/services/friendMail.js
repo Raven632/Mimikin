@@ -1,6 +1,5 @@
 const crypto = require('crypto');
 const dbService = require('../db/database.js');
-const gameAccess = require('./gameAccess.js');
 const others = require('./others.js');
 const hidden = require('./hidden.js');
 const sessions = require('../utils/sessions.js');
@@ -130,7 +129,7 @@ async function sendPicture(me, { game, to, kind, ref, caption } = {}) {
         if (!marks.validId(ref)) return { error: 'bad' };
         const list = await marks.list(game);
         if (!Array.isArray(list) || !list.some((m) => m.id === ref && ['mark', 'shot'].includes(m.kind) && (m.thumb || m.full))) return { error: 'bad' };
-    } else if (ref.length > 1000 || ref.includes('..') || ref.startsWith('@web/') || (await deps.gallery?.knows(game, ref).catch(() => null)) !== true) {
+    } else if (ref.length > 1000 || ref.includes('..') || (await deps.gallery?.knows(game, ref).catch(() => null)) !== true) {
         return { error: 'bad' };
     }
     const now = deps.now();

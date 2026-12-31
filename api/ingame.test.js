@@ -8,6 +8,7 @@ const path = require('path');
 
 const FIXES = fs.readFileSync(path.join(__dirname, 'public', 'rpg-fixes.js'), 'utf8');
 const CHEATS = fs.readFileSync(path.join(__dirname, 'public', 'cheats.js'), 'utf8');
+const GHOSTS = fs.readFileSync(path.join(__dirname, 'public', 'ghosts.js'), 'utf8');
 
 // Раздел «ЧТО БУДЕТ, ЕСЛИ…» в rpg-fixes — до следующего раздела файла: чистые функции без страницы
 function badgeSection() {
@@ -129,7 +130,7 @@ test('значки выбора: сердце — сцена по отметке
   const list = choice(['Лечь', 'Сказать', 'Драться', 'Сдаться', 'Позвать', 'В условии'], [
     [[0, 117, 1]],
     [[0, 101, '', 0, 0, 2], [0, 401, 'Иди сюда']],
-    // Бой и сцена в одной ветке — сердце: его просили видеть; конец игры — всё равно важнее
+    // Бой и сцена в одной ветке — сердце; конец игры — всё равно важнее
     [[0, 301, 0, 1, false, false], [0, 117, 1]],
     [[0, 117, 1], [0, 353]],
     // Общее событие зовёт сцену — второй уровень
@@ -140,7 +141,7 @@ test('значки выбора: сердце — сцена по отметке
   const at = list.findIndex((c) => c.code === 102);
   const server = { sceneCes: [1], heartCes: [1], heart: (i) => i === 1, isScene: scene, mapId: 1 };
   assert.deepStrictEqual(choiceBadges(list, at, ces, server), ['heart', 'heart', 'heart', 'over', 'heart', null]);
-  // Открытая версия: сервер сердца не прислал — те же сцены обычные
+  // Сервер сердца не прислал — те же сцены обычные
   assert.deepStrictEqual(choiceBadges(list, at, ces, { sceneCes: [1], isScene: scene, mapId: 1 }), ['scene', null, 'battle', 'over', 'scene', null]);
   assert.deepStrictEqual(['off', 'danger', 'all'].map((level) => badgeShown('heart', level)), [false, true, true], 'на «Опасных» (по умолчанию) — тоже');
   assert.ok(BADGE_RANK.indexOf('heart') < BADGE_RANK.indexOf('battle') && BADGE_RANK.indexOf('heart') > BADGE_RANK.indexOf('title'));
@@ -159,8 +160,6 @@ test('значки выбора: где стоит выбор (placeOf) — об
   assert.strictEqual(placeOf({ _list: ceList, _eventId: 3 }), 'ce2', 'общее событие, позванное событием карты, — само общее событие');
   assert.strictEqual(placeOf({ _list: pageList, _eventId: 3 }), 'm7e3p1');
   assert.strictEqual(placeOf({ _list: [], _eventId: 0 }), '', 'бой, чужой список — не знаем');
-  // В rpg-fixes (он и в открытой версии) своей подписи к сердцу нет: подпись — от сервера
-  assert.doesNotMatch(FIXES, /18\+/);
 });
 
 test('значки выбора: сердце у варианта, что назвал сервер, — на странице события карты как в данных игры (вторая страница, выбор не первой командой); подпись под уровнями — от сервера', () => {
@@ -661,16 +660,20 @@ function readingRig({ touchFirst = true, plugins = [] } = {}) {
   const window = { addEventListener: (t, f) => (listeners[t] = listeners[t] || []).push(f), $plugins: plugins, __rpgTouchEnabled: false, __rpgRelatch: () => calls.push('relatch') };
   const env = {
     window,
-    document: { getElementById: () => null, addEventListener: () => {} },
+    // Круг джойстика — в левом нижнем углу, как на телефоне: 96×96 с 20 px от краёв
+    document: { getElementById: (id) => (id === '_stick' ? { getBoundingClientRect: () => ({ left: 20, right: 116, top: 728, bottom: 824, width: 96, height: 96 }) } : null), addEventListener: () => {} },
     TOUCH_FIRST: touchFirst,
-    OUR_UI: '#_sys_menu_container, #_mob_ctrl',
+    OUR_UI: '#_sys_menu_container, #_mob_ctrl', OUR_LAYERS: '#_rewind, #_keys, #_hints, #_codehelp, #_whois, #_shot, #_goal, #_game_note',
+    getComputedStyle: () => ({ pointerEvents: state.noStick ? 'none' : 'auto' }),
     isGameControl: () => false,
     talking: () => state.talking,
+    asking: () => !!state.asking,
     cleanView: false,
     setClean: (on, note) => calls.push(['clean', on, note === undefined ? true : note]),
     linesBack: () => calls.push('back'),
     linesForward: () => calls.push('forward'),
     rewindShown: () => state.open,
+    rewindTalk: () => state.open && state.talk,
     Input: { _currentState: {}, update() {} },
     requestAnimationFrame: () => 0,
     setTimeout: (f, ms) => { timers.push({ f, at: clock + ms }); return timers.length; },
@@ -682,7 +685,7 @@ function readingRig({ touchFirst = true, plugins = [] } = {}) {
     gameNote: (t) => calls.push(['note', t]),
     T: {},
     innerWidth: 800,
-    SceneManager: { _scene: { _windowLayer: { get children() { return state.lists; } } } },
+    SceneManager: { _scene: { _messageWindow: {}, _windowLayer: { get children() { return state.lists; } } } },
     Window_Selectable,
   };
   const names = Object.keys(env);
@@ -762,12 +765,13 @@ test('жесты на телефоне (rpg-fixes, setupTapToRead): касани
   // Держат: через 450 мс — пропуск, отпустили — снят, кнопка «Пропуск» (если включена) — снова
   r.fire('pointerdown', { clientX: 400, clientY: 300 });
   r.wait(300);
-  assert.notStrictEqual(cs.control, true, 'до 450 мс — ещё не пропуск');
+  assert.notStrictEqual(cs.rpgSkip, true, 'до 450 мс — ещё не пропуск');
   r.wait(200);
-  assert.strictEqual(cs.control, true, 'держат — пропуск');
+  assert.strictEqual(cs.rpgSkip, true, 'держат — пропуск');
+  assert.ok(!('control' in cs), 'Ctrl игры не жмём: у неё на нём бывает своё (Saltmarsh прячет окно текста)');
   r.wait(3000);
   r.fire('pointerup', { clientX: 404, clientY: 301 });
-  assert.strictEqual(cs.control, false, 'отпустили — пропуск снят');
+  assert.strictEqual(cs.rpgSkip, false, 'отпустили — пропуск снят');
   assert.notStrictEqual(cs.ok, true, 'отпускание после удержания — не «дальше»');
   assert.ok(r.calls.includes('relatch'));
   // Вверх и влево
@@ -785,7 +789,7 @@ test('жесты на телефоне (rpg-fixes, setupTapToRead): касани
   r.fire('pointerup');
   assert.strictEqual(r.calls.length, before);
   assert.notStrictEqual(cs.ok, true);
-  assert.notStrictEqual(cs.control, true);
+  assert.notStrictEqual(cs.rpgSkip, true);
   r.state.talking = true;
   // Второй палец — жест не наш (два пальца — свои жесты)
   r.fire('pointerdown', { clientX: 400, clientY: 400 });
@@ -793,7 +797,7 @@ test('жесты на телефоне (rpg-fixes, setupTapToRead): касани
   r.wait(500);
   r.fire('pointerup', { clientX: 405, clientY: 300 });
   assert.strictEqual(r.calls.length, before);
-  assert.notStrictEqual(cs.control, true, 'второй палец до 450 мс — не пропуск');
+  assert.notStrictEqual(cs.rpgSkip, true, 'второй палец до 450 мс — не пропуск');
   // «Касания по игре» включены — касания у самой игры
   r.env.window.__rpgTouchEnabled = true;
   r.finger(400, 300, 402, 301, 100);
@@ -802,36 +806,61 @@ test('жесты на телефоне (rpg-fixes, setupTapToRead): касани
   assert.notStrictEqual(cs.ok, true);
 });
 
-test('жесты на телефоне (rpg-fixes, setupTapToRead): на джойстике — только касание «дальше»: палец там лежит и толкает его — ни пропуска, ни жестов', () => {
+test('жесты на телефоне (rpg-fixes, setupTapToRead): на круге джойстика и рядом (24 px) — только касание «дальше»: палец там лежит и толкает его; вся остальная его зона — экран со всеми жестами', () => {
   const r = readingRig();
   const cs = r.env.Input._currentState;
   const stick = { closest: (sel) => (sel.includes('#_stick_zone') ? {} : null) };
-  // Короткое касание по зоне джойстика — «дальше», как раньше
-  r.fire('pointerdown', { clientX: 120, clientY: 600, target: stick });
+  // Короткое касание по джойстику — «дальше», как раньше
+  r.fire('pointerdown', { clientX: 68, clientY: 776, target: stick });
   r.wait(120);
-  r.fire('pointerup', { clientX: 122, clientY: 601, target: stick });
+  r.fire('pointerup', { clientX: 70, clientY: 777, target: stick });
   assert.strictEqual(cs.ok, true);
   cs.ok = false;
-  // Большой палец лежит на джойстике во время реплики — пропуск не включается
-  r.fire('pointerdown', { clientX: 120, clientY: 600, target: stick });
-  r.wait(2000);
-  assert.notStrictEqual(cs.control, true, 'держат на джойстике — не пропуск');
-  r.fire('pointerup', { clientX: 121, clientY: 600, target: stick });
+  // Большой палец лежит на джойстике (или в 16 px над ним) во время реплики — пропуск не включается
+  for (const clientY of [776, 712]) {
+    r.fire('pointerdown', { clientX: 68, clientY, target: stick });
+    r.wait(2000);
+    assert.notStrictEqual(cs.rpgSkip, true, 'держат на джойстике — не пропуск');
+    r.fire('pointerup', { clientX: 69, clientY, target: stick });
+  }
   // Толкнули вверх или влево — не «без текста» и не перемотка
   const before = r.calls.length;
-  r.fire('pointerdown', { clientX: 200, clientY: 600, target: stick });
+  r.fire('pointerdown', { clientX: 68, clientY: 776, target: stick });
   r.wait(200);
-  r.fire('pointerup', { clientX: 205, clientY: 480, target: stick });
-  r.fire('pointerdown', { clientX: 300, clientY: 600, target: stick });
+  r.fire('pointerup', { clientX: 70, clientY: 656, target: stick });
+  r.fire('pointerdown', { clientX: 130, clientY: 776, target: stick });
   r.wait(200);
-  r.fire('pointerup', { clientX: 180, clientY: 605, target: stick });
+  r.fire('pointerup', { clientX: 10, clientY: 780, target: stick });
   assert.strictEqual(r.calls.length, before);
   assert.notStrictEqual(cs.ok, true);
+  // Невидимая зона джойстика накрывает почти половину картинки: там те же жесты, что справа
+  r.fire('pointerdown', { clientX: 120, clientY: 420, target: stick });
+  r.wait(500);
+  assert.strictEqual(cs.rpgSkip, true, 'держат слева на картинке — пропуск');
+  r.fire('pointerup', { clientX: 121, clientY: 420, target: stick });
+  r.fire('pointerdown', { clientX: 120, clientY: 420, target: stick });
+  r.wait(200);
+  r.fire('pointerup', { clientX: 124, clientY: 320, target: stick });
+  assert.deepStrictEqual(r.calls.at(-1), ['clean', true, true], 'вверх слева — картинка без текста');
+  cs.rpgSkip = false;
   // Вне джойстика держать — по-прежнему пропуск
   r.fire('pointerdown', { clientX: 600, clientY: 300 });
   r.wait(500);
-  assert.strictEqual(cs.control, true);
+  assert.strictEqual(cs.rpgSkip, true);
   r.fire('pointerup', { clientX: 600, clientY: 300 });
+  // Вопрос ещё печатается: касание дописывает его, а «ОК» не жмёт — в том же кадре он ответил бы на открывшийся выбор
+  r.state.asking = true;
+  cs.ok = false;
+  r.finger(600, 300, 600, 300, 100);
+  assert.deepStrictEqual([cs.ok, r.env.SceneManager._scene._messageWindow._showFast], [false, true]);
+  r.state.asking = false;
+  // Реплика на полной картинке: джойстика не видно — и его угол такой же экран, как всё остальное
+  r.state.noStick = true;
+  cs.rpgSkip = false;
+  r.fire('pointerdown', { clientX: 68, clientY: 776 });
+  r.wait(500);
+  assert.strictEqual(cs.rpgSkip, true);
+  r.fire('pointerup', { clientX: 68, clientY: 776 });
 });
 
 test('мышь в игре (rpg-fixes, setupMouseReading): на реплике колесо вверх — прошлые реплики, правая кнопка — картинка без текста, пока держат; вниз, список, бэклог или «спрятать окно» игры — её', () => {
@@ -846,7 +875,22 @@ test('мышь в игре (rpg-fixes, setupMouseReading): на реплике �
   r.wait(300);
   r.fire('wheel', { deltaY: 100, wheelDeltaY: -120 });
   assert.strictEqual(r.calls.at(-1), 'forward');
+  // «Реплики» списком: щелчок колеса — на реплику, тачпад прокручивает сам, а хвост жеста, который перемотку открыл, гасится
+  const pad = () => r.fire('wheel', { deltaY: -40, wheelDeltaY: 120 });
   r.state.open = false;
+  r.state.talk = true;
+  r.wait(300);
+  assert.ok(pad().stopped);
+  assert.strictEqual(r.calls.at(-1), 'back', 'жест тачпада открыл');
+  r.state.open = true;
+  const opened = r.calls.length;
+  for (let i = 0; i < 20; i++) { r.wait(16); assert.ok(pad().prevented, 'хвост того же жеста список не уводит'); }
+  r.wait(300);
+  for (let i = 0; i < 5; i++) { assert.ok(!pad().prevented, 'новый жест — прокрутка браузера'); r.wait(16); }
+  assert.strictEqual(r.calls.length, opened);
+  r.fire('wheel', { deltaY: -100, wheelDeltaY: 120 });
+  assert.strictEqual(r.calls.at(-1), 'back', 'колесо мыши — по реплике');
+  r.state.open = r.state.talk = false;
   // Правая кнопка: картинка без текста без подсказки внизу (отпустят — вернётся); касание и левая — не она
   const rmb = r.fire('pointerdown', { pointerType: 'mouse', button: 2 });
   assert.deepStrictEqual(r.calls.at(-1), ['clean', true, false]);
@@ -976,7 +1020,7 @@ test('экран не гаснет (rpg-fixes, setupWakeLock): без wakeLock �
 
 test('жесты, мышь и «экран не гаснет» (rpg-fixes): новые слова — на трёх языках', () => {
   const code = FIXES.replace(/^\s*\/\/.*$/gm, '');
-  for (const key of ['keys_touch_hold', 'keys_touch_up', 'keys_touch_edge', 'keys_wheel', 'keys_rmb', 'gestures_hint', 'awake_off', 'awake_why']) {
+  for (const key of ['keys_touch', 'keys_touch_hide', 'clean_back_touch', 'hide_back_touch', 'keys_touch_hold', 'keys_touch_up', 'keys_touch_edge', 'keys_wheel', 'keys_rmb', 'gestures_hint', 'awake_off', 'awake_why']) {
     assert.strictEqual((code.match(new RegExp(`\\b${key}: '`, 'g')) || []).length, 3, key);
   }
   // В карточке «Клавиши» клавиша — рамкой: до « — » не длиннее 24 знаков
@@ -1138,7 +1182,8 @@ function panelLock(page, { framed = false } = {}) {
   const start = FIXES.indexOf('    const PANEL_W = 440;');
   const end = FIXES.indexOf('    function setupModernViewport() {', start);
   assert.ok(start > 0 && end > start, 'место П в rpg-fixes.js');
-  const env = { window: page.win, document: page.doc, FRAMED: framed };
+  // upper — сколько слоёв (перемотка, меню ⚙) лежит поверх панели; menus — сколько раз закрывали меню
+  const env = { window: page.win, document: page.doc, FRAMED: framed, closeMenu: () => { page.menus = (page.menus || 0) + 1; }, closeUpper: () => (page.upper > 0 ? !!page.upper-- : false) };
   const names = Object.keys(env);
   new Function(...names, `${FIXES.slice(start, end)}; setupPanelPlace();`)(...names.map((k) => env[k]));
   return page.win.__rpgPanel;
@@ -1152,7 +1197,7 @@ test('место П (rpg-fixes, __rpgPanel): одна панель за раз �
   lock.open(entry('cheats'));
   assert.deepStrictEqual(page.reserved.at(-1), { right: 440 }, 'компьютер — полоса 440');
   assert.ok(page.html.classList.contains('_rpg_pstrip'), 'полоса — ⚙, ⌨ и пульт спрятаны');
-  assert.deepStrictEqual(page.posted.at(-1), { type: 'rpg:panel', open: true, right: 440, bottom: 0 }, 'рамке — где панель');
+  assert.deepStrictEqual(page.posted.at(-1), { type: 'rpg:panel', open: true, right: 440, bottom: 0, own: false, full: false }, 'рамке — где панель');
   lock.open(entry('whois-card'));
   assert.deepStrictEqual(log, ['leave cheats'], 'новая панель закрывает прежнюю');
   assert.strictEqual(page.reserved.length, 1, 'место не дёргается: та же ширина');
@@ -1165,13 +1210,33 @@ test('место П (rpg-fixes, __rpgPanel): одна панель за раз �
   assert.deepStrictEqual(page.reserved.at(-1), {}, '× — место пустое');
   assert.ok(!page.html.classList.contains('_rpg_pstrip'));
   assert.strictEqual(lock.back(), false, 'закрывать нечего');
+  // «Играть вместе» рисует рамка: она узнаёт, что панель в месте — её, и тогда, когда ширина та же, что у прежней
+  lock.open(entry('hints'));
+  lock.open(entry('together'));
+  assert.deepStrictEqual(page.posted.at(-1), { type: 'rpg:panel', open: true, right: 440, bottom: 0, own: true, full: false }, 'на месте «Подсказок» — панель рамки');
+  lock.close();
+  // «Рядом» окошком на компьютере: места у картинки не просит, а рамка узнаёт, что угол под ⚙ занят
+  lock.open({ ...entry('near'), over: () => true, corner: () => 372 });
+  assert.deepStrictEqual(page.reserved.at(-1), {}, 'картинка на месте');
+  assert.deepStrictEqual(page.posted.at(-1), { type: 'rpg:panel', open: true, right: 372, bottom: 0, own: false, full: false });
+  // Окно передачи — поверх всего, без места и без угла: рамке всё равно знать, что панель открыта (стук ждёт числом)
+  lock.open({ ...entry('trade'), over: () => true });
+  assert.deepStrictEqual(page.posted.at(-1), { type: 'rpg:panel', open: true, right: 0, bottom: 0, own: false, full: false });
+  lock.close();
+  assert.strictEqual(page.posted.at(-1).open, false);
+  // Escape при перемотке или меню ⚙ поверх панели — им, а панель остаётся; под ними никого — клавишу слушают сами панели
+  lock.open(entry('cheats'));
+  page.upper = 1;
+  assert.ok(page.fire('keydown', { key: 'Escape' }).stopped && lock.top() === 'cheats', 'сняли верхнее');
+  assert.ok(!page.fire('keydown', { key: 'Escape' }).stopped, 'дальше — панели');
+  lock.close();
   // Телефон лёжа: полоса 320; стоя — шторка, высота — по самой высокой из открытых, во весь экран (0) — игру не трогаем
   page.win.innerWidth = 844; page.win.innerHeight = 390;
   lock.open(entry('hints'));
   assert.deepStrictEqual(page.reserved.at(-1), { right: 320 });
   lock.close();
   const tall = fakePage({ width: 390, height: 844, portrait: true });
-  const lk = panelLock(tall);
+  const lk = panelLock(tall, { framed: true });
   lk.open(entry('hints'));
   lk.size('hints', 422);
   assert.deepStrictEqual(tall.reserved.at(-1), { bottom: 422 });
@@ -1181,6 +1246,27 @@ test('место П (rpg-fixes, __rpgPanel): одна панель за раз �
   assert.deepStrictEqual(tall.reserved.at(-1), { bottom: 422 }, 'шаг ниже — шторка той же высоты: игра не прыгает');
   lk.size('whois-card', 0);
   assert.deepStrictEqual(tall.reserved.at(-1), {}, 'во весь экран — игру не трогаем');
+  assert.strictEqual(tall.posted.at(-1).full, true, 'рамке — тоже: её значок прячется, как ⚙');
+  // Клавиатура подняла шторку: ⚙ и значок спрятаны, пока она у этой панели; закрылась панель с клавиатурой — у прежней ⚙ на месте
+  lk.size('whois-card', 362);
+  lk.cover(true);
+  assert.deepStrictEqual([tall.html.classList.contains('_rpg_pfull'), tall.posted.at(-1).full, tall.posted.at(-1).bottom], [true, true, 422]);
+  lk.back();
+  assert.deepStrictEqual([lk.top(), tall.html.classList.contains('_rpg_pfull'), tall.posted.at(-1).full], ['hints', false, false]);
+  // Другая панель вместо прежних — место по её высоте, а не по самой высокой из закрытых
+  lk.open({ ...entry('near'), h: 170 });
+  assert.deepStrictEqual(tall.reserved.at(-1), { bottom: 170 });
+  // Меню ⚙ над шторкой и поворот: шторка стала полосой — меню под ней не видно, закрыто. Панель рамки просит место и при повороте, а
+  // полосой становится не всегда: место П меню при ней не трогает
+  const turn = (portrait) => { Object.assign(tall.win, { innerWidth: portrait ? 390 : 844, innerHeight: portrait ? 844 : 390, matchMedia: () => ({ matches: portrait }) }); tall.fire('resize'); };
+  const was = tall.menus;
+  turn(false);
+  assert.ok(tall.menus > was && tall.html.classList.contains('_rpg_pstrip'));
+  const menus = tall.menus;
+  lk.open(entry('together'));
+  turn(true);
+  turn(false);
+  assert.strictEqual(tall.menus, menus);
 });
 
 // Снятие кодов окна (msgText) — настоящее, из файла: лист героини несёт \C[2] и \V[n]
@@ -1199,6 +1285,9 @@ function whoisRig({ people, name = 'リゼ', noSpoil = false, typing = false, se
   const store = { ...settings };
   const nameWin = { _name: name };
   const msg = { _textState: typing ? {} : null };
+  // Окно ответов слева: лежит там же, где имя
+  class Window_Selectable {}
+  const list = Object.assign(new Window_Selectable(), { active: false });
   const T = new Proxy({ whois: 'Who', close: 'Close', hints_back: 'Hints', goal_show: 'Show the way', whois_loading: '…', whois_all_title: 'All people', whois_met_title: 'Met',
     whois_all_link: 'All', whois_grp: { main: 'Main', scenes: 'With scenes', minor: 'Minor' }, whois_roles: (n) => `Unnamed: ${n}`, whois_more: (n) => `and ${n} more`,
     whois_unmet: (n) => `Not met: ${n}`, whois_empty: 'Nobody yet', whois_scenes: (n) => `${n} scenes`, whois_found: (n) => `${n} found`, whois_nums: { f: 'Her numbers', m: 'His', x: 'Numbers' },
@@ -1217,16 +1306,16 @@ function whoisRig({ people, name = 'リゼ', noSpoil = false, typing = false, se
       return { people: clock ? JSON.parse(JSON.stringify(people)) : people, ...(asked.filter((x) => /^\/people\?/.test(x)).length <= picsPending ? { picsPending: true } : {}) };
     },
     hintsUrl: (u) => u, msgText: MSG_TEXT,
-    SceneManager: { _scene: { _nameBoxWindow: nameWin, _messageWindow: msg } },
-    winShown: (w) => w === nameWin,
+    SceneManager: { _scene: { _nameBoxWindow: nameWin, _messageWindow: msg, _windowLayer: { children: [list] } } }, Window_Selectable,
+    winShown: (w) => w === nameWin || w === list,
     pageRectOf: () => ({ left: 100, top: 400, width: 56, height: 29 }),
     $gameMessage: { speakerName: () => '', faceName: () => '', faceIndex: () => 0, allText: () => 'Huff... Huff...' },
     $gameVariables: { value: (v) => vars[v] },
     $gameMap: { mapId: () => map },
     mkEl: page.mk, styleCodeWhois: () => {}, icon: (n) => n, keepInside: () => {}, document: page.doc,
     setInterval: (f) => { intervals.push(f); return intervals.length; }, clearInterval: () => {}, requestAnimationFrame: (f) => f(),
-    OUR_UI: '#_sys_menu_container, #_mob_ctrl', FRAMED: framed, cleanView: false,
-    gameSettings: { get: (k) => store[k], set: (k, v) => { store[k] = v; } }, gameNote: (t) => notes.push(t), sheetDrag: () => {},
+    OUR_UI: '#_sys_menu_container, #_mob_ctrl', OUR_LAYERS: '#_rewind, #_keys, #_hints, #_codehelp, #_whois, #_shot, #_goal, #_game_note', uppers: [], FRAMED: framed, cleanView: false,
+    gameSettings: { get: (k) => store[k], set: (k, v) => { store[k] = v; } }, gameNote: (t) => notes.push(t), hintWaits: () => !!page.waits, sheetDrag: () => {},
     Graphics: { width: 816 }, localStorage: { getItem: () => null, setItem: () => {} },
   };
   const timers = [];
@@ -1240,7 +1329,7 @@ function whoisRig({ people, name = 'リゼ', noSpoil = false, typing = false, se
   const shell = () => page.body.kids.find((k) => k.attrs && k.id === '_whois') || page.body.kids.find((k) => k.classList && k.classList.contains('_rpg_place'));
   const open = () => { const p = shell(); return !!p && p.style.display !== 'none'; };
   const press = (target, at = {}) => { const down = page.fire('pointerdown', { ...(target ? { target } : {}), ...at }); page.fire('pointerup', { ...(target ? { target } : {}), ...at }); return down; };
-  return { page, panel, intervals, asked, notes, store, nameWin, msg, goalSet, tick, flush, runTimers, timers, shell, open, press, W: page.win.__rpgWhois };
+  return { page, panel, intervals, asked, notes, store, nameWin, msg, list, goalSet, tick, flush, runTimers, timers, shell, open, press, W: page.win.__rpgWhois };
 }
 const texts = (page, el, c) => page.all(el, c).map((x) => x.textContent);
 
@@ -1253,7 +1342,6 @@ test('«Кто есть кто» в игре (rpg-fixes, setupWhois): окно �
   assert.ok(rig.open(), 'карточка открыта');
   assert.strictEqual(rig.panel.top(), 'whois-card');
   assert.deepStrictEqual(rig.page.reserved.at(-1), { right: 440 }, 'игра уменьшилась под карточку');
-  assert.ok(rig.page.win.__rpgWhoisHold(), 'авто-текст ждёт');
   // Касание по игре закрывает быструю карточку и реплику не листает
   assert.ok(rig.press().stopped);
   assert.ok(!rig.open());
@@ -1275,6 +1363,11 @@ test('«Кто есть кто» в игре (rpg-fixes, setupWhois): окно �
   assert.ok(!rig.press().stopped);
   assert.ok(!rig.open());
   rig.msg._textState = null;
+  // Ответы слева лежат поверх окна имени — касание строки им, а не карточке
+  rig.list.active = true;
+  assert.ok(!rig.press().stopped);
+  assert.ok(!rig.open());
+  rig.list.active = false;
   // Выключатель «Нажатие на имя открывает карточку»
   rig.store.nameTap = false;
   assert.ok(!rig.press().stopped);
@@ -1488,7 +1581,6 @@ test('«Кто есть кто» в игре: «Кто здесь» — тот, 
   rig.page.click(face);
   assert.strictEqual(rig.panel.top(), 'whois-card');
   assert.strictEqual(rig.panel.backOf('whois-card'), 'Hints');
-  assert.ok(!rig.page.win.__rpgWhoisHold(), 'шагом — не быстрый взгляд: авто-текст не держим');
   // Касание по игре при карточке шагом — игре, панель остаётся
   assert.ok(!rig.press({ closest: () => null }, { clientY: 100 }).stopped);
   assert.strictEqual(rig.panel.top(), 'whois-card');
@@ -1505,6 +1597,15 @@ test('«Кто есть кто» в игре: тихая строка «Нажм
   await off.tick();
   await off.tick();
   assert.deepStrictEqual(off.notes, []);
+  // Место занято (записка о жестах, карточка клавиш, меню ⚙) — ждёт своей очереди, а не стирает чужую строку
+  const busy = whoisRig({ people });
+  busy.page.waits = true;
+  await busy.tick();
+  await busy.tick();
+  assert.deepStrictEqual(busy.notes, []);
+  busy.page.waits = false;
+  await busy.tick();
+  assert.deepStrictEqual(busy.notes, ['Tap the name']);
 });
 
 test('«Назад» в библиотеке (rpg-fixes, rpg:leave-request): why back при открытой панели, меню ⚙ или перемотке снимает слой и отвечает rpg:stay; передача на другое устройство и старая рамка — уход', () => {
@@ -1522,18 +1623,37 @@ test('«Назад» в библиотеке (rpg-fixes, rpg:leave-request): why
     window: win, leaving: false, toLibrary: () => { left++; }, closeMenu: () => { menuOpen = false; },
     document: { getElementById: () => ({ classList: { contains: () => menuOpen } }) },
   };
+  // «Картинка без текста» — поверх всего, а журнал подтормаживаний — ниже панелей
+  let cleaned = 0;
+  let logs = 0;
+  Object.assign(env, { cleanView: true, setClean: () => { cleaned++; } });
   const names = Object.keys(env);
-  new Function(...names, FIXES.slice(start, end))(...names.map((k) => env[k]));
+  const cut = new Function(...names, `${FIXES.slice(start, end)}; shutLog = () => window.shutLog(); return { textBack: () => { cleanView = false; } };`)(...names.map((k) => env[k]));
+  win.shutLog = () => logs++ < 1;
   const ask = (why) => listeners.forEach((f) => f({ source: parent, data: { type: 'rpg:leave-request', ...(why ? { why } : {}) } }));
+  ask('back');
+  assert.deepStrictEqual([cleaned, menuOpen, posted.length, left], [1, true, 1, 0], 'текст вернулся, остальное на месте');
+  cut.textBack();
+  posted.length = 0;
   ask('back');
   assert.deepStrictEqual([menuOpen, posted.length, left], [false, 1, 0], 'меню ⚙ закрыто, игра осталась');
   ask('back');
   assert.deepStrictEqual([backs, posted.map((m) => m.type), left], [1, ['rpg:stay', 'rpg:stay'], 0], 'панель — шаг назад');
   ask('back');
+  assert.deepStrictEqual([logs, left], [1, 0], 'журнал — последним');
+  ask('back');
   assert.strictEqual(left, 1, 'закрывать нечего — уход');
   ask('handoff');
   ask();
   assert.strictEqual(left, 3, 'передача и старая рамка без why — уход, как раньше');
+  // «Играть вместе» на виду: каждый Escape — ей (шаг назад, потом свернуть), пока рамка не скажет, что свернулась; дальше — игре
+  posted.length = 0;
+  const shown = (on) => listeners.forEach((f) => f({ source: parent, data: { type: 'rpg:tg-panel', on } }));
+  const esc = () => { let taken = false; listeners.forEach((f) => f({ key: 'Escape', isTrusted: true, preventDefault() {}, stopImmediatePropagation() { taken = true; } })); return taken; };
+  shown(true);
+  assert.deepStrictEqual([esc(), esc(), posted.map((m) => m.type)], [true, true, ['rpg:tg-close', 'rpg:tg-close']]);
+  shown(false);
+  assert.strictEqual(esc(), false);
 });
 
 test('«Её сцены» (rpg-fixes, rpg:hold): галерея над игрой держит игру и звук, закрыли — отпускает; «Скрыть» поверх не включает звук раньше времени', () => {
@@ -1543,10 +1663,14 @@ test('«Её сцены» (rpg-fixes, rpg:hold): галерея над игро�
   const listeners = [];
   const ctx = { state: 'running', calls: [], suspend() { this.calls.push('suspend'); this.state = 'suspended'; return Promise.resolve(); }, resume() { this.calls.push('resume'); this.state = 'running'; return Promise.resolve(); } };
   let frames = 0;
-  const SceneManager = { updateScene() { frames++; } };
+  let reads = 0;
+  // __tg — хук комнаты встал раньше нашей обёртки (гость ждал перезапуска игры): она отдаёт его метку, иначе он встал бы второй раз
+  const SceneManager = { updateScene() { frames++; }, updateInputData: Object.assign(() => { reads++; }, { __tg: true }) };
+  // Ролик картинкой (MoviePicture): на странице его нет, а идёт он сам (autoplay)
+  const film = { paused: false, pause() { this.paused = true; }, play() { this.paused = false; } };
   const parent = {};
   const env = {
-    window: { parent, addEventListener: (t, f) => listeners.push(f) }, SceneManager, WebAudio: { _context: ctx },
+    window: { parent, addEventListener: (t, f) => listeners.push(f) }, SceneManager, WebAudio: { _context: ctx }, ownStore: () => ({ list: [{ deref: () => film }, { deref: () => undefined }] }),
     document: { querySelectorAll: () => [] }, Input: { clear() {} }, TouchInput: { clear() {} },
   };
   const names = Object.keys(env);
@@ -1554,13 +1678,69 @@ test('«Её сцены» (rpg-fixes, rpg:hold): галерея над игро�
   const send = (on) => listeners.forEach((f) => f({ source: parent, data: { type: 'rpg:hold', on } }));
   send(true);
   SceneManager.updateScene();
-  assert.deepStrictEqual([frames, ctx.calls], [0, ['suspend']], 'кадр стоит, звук на паузе');
+  assert.deepStrictEqual([frames, ctx.calls, film.paused], [0, ['suspend'], true], 'кадр стоит, звук и ролик на паузе');
+  assert.strictEqual(SceneManager.updateInputData.__tg, true);
   api.muteAll('panic', true);
   send(false);
   SceneManager.updateScene();
   assert.deepStrictEqual([frames, ctx.calls], [1, ['suspend']], 'игра идёт, но «Скрыть» ещё держит звук');
   api.muteAll('panic', false);
-  assert.deepStrictEqual(ctx.calls, ['suspend', 'resume']);
+  assert.deepStrictEqual([ctx.calls, film.paused], [['suspend', 'resume'], false]);
+  // Ввод между двумя кадрами сцены читается один раз, сколько бы раз его ни звали (пара плагинов на iPhone зовёт дважды)
+  reads = 0;
+  for (let i = 0; i < 3; i++) { SceneManager.updateInputData(); SceneManager.updateInputData(); SceneManager.updateScene(); }
+  assert.strictEqual(reads, 3);
+  // Комната («Играть вместе») ставит свой хук поверх, потом игру снова держат и отпускают — ввод до игры по-прежнему доходит
+  const under = SceneManager.updateInputData;
+  SceneManager.updateInputData = function () { return under.apply(this, arguments); };
+  send(true);
+  send(false);
+  SceneManager.updateScene();
+  reads = 0;
+  for (let i = 0; i < 3; i++) { SceneManager.updateInputData(); SceneManager.updateScene(); }
+  assert.strictEqual(reads, 3, 'ввод жив и под хуком комнаты');
+});
+
+test('«Ранее в игре» над игрой (rpg-fixes, rpg:hold с when: play): загрузку, титул и вход в сейв не держим, встаёт карта или бой; лист убрали — игра пошла', () => {
+  const start = FIXES.indexOf('    const holds = new Set();');
+  const end = FIXES.indexOf('    // ============================================================================\n    // «СКРЫТЬ»', start);
+  const listeners = [];
+  let frames = 0, tick = null;
+  class Scene_Map {} class Scene_Battle {} class Scene_Title {}
+  const scene = (C) => Object.assign(new C(), { _active: true });
+  const SceneManager = { updateScene() { frames++; }, _scene: null, _nextScene: null };
+  const parent = {}, location = { search: '' };
+  const env = {
+    window: { parent, addEventListener: (t, f) => listeners.push(f) }, SceneManager, WebAudio: { _context: null }, location, Scene_Map, Scene_Battle,
+    document: { querySelectorAll: () => [] }, Input: { clear() {} }, TouchInput: { clear() {} }, ownStore: () => ({ list: [] }),
+    setInterval: (f) => { tick = f; return 1; }, clearInterval: () => { tick = null; },
+  };
+  const names = Object.keys(env);
+  new Function(...names, `${FIXES.slice(start, end)}; setupLibraryHold();`)(...names.map((k) => env[k]));
+  const send = (on) => listeners.forEach((f) => f({ source: parent, data: { type: 'rpg:hold', on, when: 'play' } }));
+  const runs = () => { const was = frames; if (tick) tick(); SceneManager.updateScene(); return frames > was; };
+  send(true);
+  assert.ok(runs(), 'движок ещё не поднялся');
+  SceneManager._scene = scene(Scene_Title);
+  assert.ok(runs(), 'титул');
+  location.search = '?slot=file3';
+  SceneManager._scene = scene(Scene_Map);
+  assert.ok(runs(), 'адрес ещё просит сейв: это не та карта');
+  location.search = '';
+  SceneManager._scene._active = false;
+  assert.ok(runs(), 'карта ещё не началась');
+  SceneManager._scene._active = true;
+  assert.ok(!runs(), 'карта стоит');
+  send(false);
+  assert.ok(runs(), 'лист убрали');
+  // Убрали раньше карты — ждать больше нечего
+  SceneManager._scene = scene(Scene_Title);
+  send(true);
+  send(false);
+  SceneManager._scene = scene(Scene_Battle);
+  assert.ok(runs(), 'листа нет — бой идёт');
+  send(true);
+  assert.ok(!runs(), 'бой стоит');
 });
 
 test('кодовые замки и «Кто есть кто» в игре (rpg-fixes): новые слова — на трёх языках; их окна — среди своих для касаний и колеса; пункта ⚙ нет — список в «Подсказках»; окно имени ловится раньше всех; P пишет, кто говорил', () => {
@@ -1575,8 +1755,10 @@ test('кодовые замки и «Кто есть кто» в игре (rpg-f
     const part = FIXES.slice(FIXES.indexOf(`        ${lang}: {`));
     assert.ok(part.includes(`hints_back: '${back}'`) && part.includes(`goal_show: '${show}'`), `${lang}: «‹ Подсказки» и «Показать путь» — одно имя на действие`);
   }
-  assert.ok(FIXES.includes("e.target.closest('#_keys, #_hints, #_codehelp, #_whois')"), 'колесо и правая кнопка');
-  assert.ok(FIXES.includes("t.closest('#_rewind, #_keys, #_hints, #_codehelp, #_whois')"), 'касание — «дальше»');
+  const layers = /const OUR_LAYERS = '([^']+)'/.exec(FIXES)[1].split(', ');
+  for (const id of ['#_rewind', '#_keys', '#_hints', '#_codehelp', '#_whois', '#_shot', '#_goal', '#_game_note']) assert.ok(layers.includes(id), id);
+  assert.ok(FIXES.includes('e.target.closest(OUR_LAYERS)'), 'колесо и правая кнопка');
+  assert.ok(FIXES.includes('t.closest(OUR_LAYERS)'), 'касание — «дальше»');
   const start = FIXES.indexOf('const MENU_LAYOUT = ');
   const layout = new Function(`return ${FIXES.slice(start + 'const MENU_LAYOUT = '.length, FIXES.indexOf('};', start) + 1)};`)();
   assert.ok(!Object.values(layout).flat().includes('_sys_people'), '«Кто есть кто» — не пункт ⚙');
@@ -1589,8 +1771,8 @@ test('кодовые замки и «Кто есть кто» в игре (rpg-f
   const cap = FIXES.slice(FIXES.indexOf('        function capture({'), FIXES.indexOf('        const lost = new Map();'));
   assert.match(cap, /window\.__rpgWhoNow \? window\.__rpgWhoNow\(\) : null/);
   assert.strictEqual((cap.match(/\.\.\.chain, \.\.\.whoOf \}/g) || []).length, 2);
-  // Авто-текст ждёт при быстрой карточке
-  assert.match(FIXES, /cleanView \|\| \(window\.__rpgWhoisHold && window\.__rpgWhoisHold\(\)\)\) \{ win\._rpgAutoAt = 0; return false; \}/);
+  // Авто-текст ждёт при любой панели места П и при меню ⚙
+  assert.match(FIXES, /cleanView \|\| menuShown\(\) \|\| \(window\.__rpgPanel && window\.__rpgPanel\.top\(\)\)\) \{ win\._rpgAutoAt = 0; return false; \}/);
 });
 
 
@@ -1972,6 +2154,32 @@ test('перемотка (rpg-fixes, rewindTab): «Где вышли», «До �
   assert.strictEqual(rewindTab({ id: 'l1', kind: 'line' }, run, 'L1'), 'lines');
 });
 
+test('«Реплики» (rpg-fixes, spokenNow): имя и слова — как на экране: окно имени, «\\n<…>», подпись первой строкой, герой и переменная — значениями, перевод имени; четыре строки целиком, предел 400 знаков', () => {
+  const cut = (from, to) => { const a = FIXES.indexOf(from), b = FIXES.indexOf(to, a); assert.ok(a > 0 && b > a, from); return FIXES.slice(a, b); };
+  const code = `${cut('    const speakerLine = (() => {', '    // --- «Кто есть кто» прямо в игре ---')}${cut('        const plainText = (s) =>', '        const mapName = ')}${cut('        const sayRaw = ', '        const hidden = ')}`;
+  const msg = {}, window = { __RPG: {} }, hero = { name: () => 'Лира' };
+  const spoken = new Function('window', '$gameMessage', '$gameActors', '$gameParty', '$gameVariables', `${code}; return spokenNow;`)(window, msg, { actor: (n) => (n === 1 ? hero : null) }, { members: () => [hero] }, { value: (n) => ({ 2: 30, 3: '酒場' })[n] });
+  const say = (who, ...rows) => { Object.assign(msg, { speakerName: () => who, allText: () => rows.join('\n') }); return spoken(); };
+  assert.deepStrictEqual(say('Мирта', '\\C[2]Доброе\\C[0] утро, \\N[1]!\\.\\^'), { who: 'Мирта', text: 'Доброе утро, Лира!' });
+  assert.deepStrictEqual(say('\\N[1]', 'Идём.'), { who: 'Лира', text: 'Идём.' });
+  assert.deepStrictEqual(say('', '\\n<Тарн>Осталось \\V[2] шагов.'), { who: 'Тарн', text: 'Осталось 30 шагов.' }, 'окно имени плагина MV');
+  assert.deepStrictEqual(say('', '【Тарн】', 'Идём.'), { who: 'Тарн', text: 'Идём.' }, 'подпись первой строкой');
+  assert.deepStrictEqual(say('', 'Часы пробили девять: пора.'), { who: '', text: 'Часы пробили девять: пора.' }, 'рассказчик');
+  // Одна подпись без слов — это и есть вся реплика; пустое окно не записываем
+  assert.deepStrictEqual(say('', '【Тарн】'), { who: '', text: '【Тарн】' });
+  assert.strictEqual(say('Тарн', '\\C[2]').text, '');
+  assert.strictEqual(say('', '\\-(тихо)\\- Мы \\_здесь\\_, \\#идём.').text, '(тихо) Мы здесь, идём.', 'значки плагинов (Ember & Frost): в окне их не видно');
+  // Перевод из словаря — и у имени, и у слова из переменной: окно рисует их уже переведёнными
+  window.__RPG.translateText = (s) => ({ ミルタ: 'Мирта', 酒場: 'таверна' })[s] || s;
+  assert.deepStrictEqual(say('ミルタ', 'Там \\V[3].'), { who: 'Мирта', text: 'Там таверна.' });
+  const rows = ['Вчера вернулся почтальон. Говорит, тропа', 'чистая до самой сторожки, а дальше снег', 'по колено, и ветер сбивает с ног.', 'Он ждал там два дня, пока не стихло.'];
+  assert.strictEqual(say('Мирта', ...rows).text, rows.join(' '));
+  assert.strictEqual(say('Мирта', 'о'.repeat(900)).text.length, 400);
+  // Имя не разобрать (старый движок, объектов ещё нет) — реплика всё равно есть
+  Object.assign(msg, { speakerName: () => { throw new Error('нет'); }, allText: () => 'Идём.' });
+  assert.deepStrictEqual(spoken(), { who: '', text: 'Идём.' });
+});
+
 test('перемотка (rpg-fixes, lastExits): «Где вышли» — одна, самая свежая, на каждое прохождение; остальные точки на месте', () => {
   const { lastExits } = rewindSection();
   const list = [
@@ -2088,7 +2296,7 @@ test('плашка после P (rpg-fixes): «Подписать» — PATCH с
     hideToast: () => { hidden++; },
     gameNote: (t) => notes.push(t),
     T: { moment_signed: 'подписано', moment_undone: 'убран', moment_undo_failed: 'не убралось', moment_sign_failed: 'подпись не записалась', frame_undone: 'кадр убран', frame_undone_battle: 'кадр убран, бой остался' },
-    keptAt: 100,
+    keptAt: 100, signing: Promise.resolve(), inTime: () => ({}), uppers: [],
   };
   const names = Object.keys(env);
   const { signDone, toastUndo, kept } = new Function(...names, `${FIXES.slice(start, end)}; return { signDone, toastUndo, kept: () => keptAt };`)(...names.map((k) => env[k]));
@@ -2100,7 +2308,11 @@ test('плашка после P (rpg-fixes): «Подписать» — PATCH с
   value = '   ';
   await signDone(true);
   assert.deepStrictEqual(calls, [], 'Esc и пустая подпись — без запроса');
-  await toastUndo();
+  // Плашка уходит сразу, до ответа: второе касание «Отменить» убирало уже убранное и говорило «Не убралось»
+  const was = hidden;
+  const undone = toastUndo();
+  assert.strictEqual(hidden, was + 1);
+  await undone;
   assert.deepStrictEqual(calls, [['/marks/k/G/m%209', 'DELETE', undefined]]);
   assert.strictEqual(notes.at(-1), 'убран');
   env.toast._kind = 'moment';
@@ -2149,6 +2361,8 @@ test('пульт на телефоне (rpg-fixes): «момент» и «пер
   assert.ok(!/id="_btn_(?:moment|rewind)"[^>]*data-(?:kc|act)/.test(FIXES));
   assert.match(FIXES, /window\.__rpgMarkPad = \{ shot: takeShot, rewindDown, rewindUp: \(\) => holdBack\(false\) \};/);
   assert.match(FIXES, /for \(const id of \['_btn_moment', '_btn_rewind'\]\) \{ const b = document\.getElementById\(id\); if \(b\) b\.hidden = false; \}/);
+  // «Скрыть» на пульте — не из моментов: видна всегда, и сервер моментов ей не нужен
+  assert.match(FIXES, /<button type="button" id="_btn_hide" class="_btn _glass _mkbtn" aria-label/);
   // Цель не меньше 44 px; прячутся вместе с пультом (они внутри #_mob_ctrl)
   assert.match(FIXES, /\._mkbtn \{[^}]*width: max\(44px, calc\(var\(--u\) \* 0\.8\)\); height: max\(44px, calc\(var\(--u\) \* 0\.8\)\)/);
   assert.match(FIXES, /<div id="_pad">[\s\S]*id="_btn_moment"[\s\S]*<\/div>\s*<button type="button" id="_btn_keys"/);
@@ -2171,7 +2385,7 @@ test('кнопки пульта: раньше моста пульт собрал
   assert.match(tc, /window\.__rpgMarkPad\.rewindDown\(\)/);
   assert.match(tc, /window\.__rpgMarkPad\.rewindUp\(\)/);
   assert.match(tc, /\['pointerup', 'pointercancel', 'lostpointercapture'\]/, 'отпустили, ушли с кнопки, отменили касание — перемотка стоит');
-  assert.match(tc, /if \(window\.__rpgMarkPad\) \{ document\.getElementById\('_btn_moment'\)\.hidden = false; rewindBtn\.hidden = false; \}/);
+  assert.match(tc, /if \(window\.__rpgMarkPad\) \{ document\.getElementById\('_btn_moment'\)\.hidden = false; rewindBtn\.hidden = false; window\.__rpgRefit\(\); \}/);
 });
 
 // Чит-меню из игры: клавиша C, мост __rpgOpenCheats, значок на ⚙. injectCheats и cheatsKept — прямо из файла
@@ -2277,7 +2491,9 @@ test('игра под панелью (rpg-fixes, __rpgReserve): полоса с�
   const win = { innerWidth: 1000, innerHeight: 600, devicePixelRatio: 1 };
   let scaled = 0;
   let forced = 0;
-  const env = { window: win, safeInsets: () => ({ left: 0, right: 0, top: 0 }), isStretched: false, applyScale: () => { scaled++; }, forceScaleUpdate: () => { forced++; } };
+  let row = null;   // «момент» на пульте: { offsetWidth, top }
+  const document = { getElementById: () => row && { offsetWidth: 44, getBoundingClientRect: () => ({ top: row }) }, documentElement: { style: { setProperty() {} } } };
+  const env = { window: win, document, safeInsets: () => ({ left: 0, right: 0, top: 0 }), isStretched: false, applyScale: () => { scaled++; }, forceScaleUpdate: () => { forced++; } };
   const names = Object.keys(env);
   const { fit } = new Function(...names, `${FIXES.slice(start, end)}; return { fit };`)(...names.map((k) => env[k]));
   const full = fit(800, 600);
@@ -2294,10 +2510,15 @@ test('игра под панелью (rpg-fixes, __rpgReserve): полоса с�
   win.__rpgReserve({ right: 320 });
   win.__rpgReserve({});
   assert.deepStrictEqual([fit(800, 600).sx, scaled, forced], [1, 5, 5], '{} возвращает как было; каждый вызов пересчитывает без перезагрузки сцены');
+  // Телефон стоя: картинка не заходит на «момент» и «перемотку»; высокому экрану место прежнее, а выше ряда ⚙ она не уходит
+  const top = (w, h, at) => { Object.assign(win, { innerWidth: w, innerHeight: h }); row = at; return fit(816, 624).top; };
+  assert.deepStrictEqual([top(390, 664, null), top(390, 664, 461)].map(Math.round), [183, 155]);
+  assert.strictEqual(top(390, 844, 641), top(390, 844, null));
+  assert.strictEqual(top(390, 420, 200), 60);
 });
 
 // Столбик С (colTop, stackCol, gameNote) на подделке страницы: прямоугольник плашки — из её style.top и ширины, по центру области игры
-function colRig({ width = 390, height = 844, safeTop = 0, cx = width / 2, gear = true } = {}) {
+function colRig({ width = 390, height = 844, safeTop = 0, cx = width / 2, gear = true, menu = false } = {}) {
   const start = FIXES.indexOf('    // Столбик сообщений (место С)');
   const end = FIXES.indexOf('    // Снимок экрана игры, JPEG', start);
   assert.ok(start > 0 && end > start, 'столбик С в rpg-fixes.js');
@@ -2318,7 +2539,8 @@ function colRig({ width = 390, height = 844, safeTop = 0, cx = width / 2, gear =
     documentElement: { id: 'html' }, body: { appendChild: () => {} },
     createElement: () => { const [w, h] = nextW.shift() || [200, 32]; return mk(w, h); },
     getElementById: (id) => els.find((e) => e.id === id && e.isConnected) || null,
-    querySelector: (sel) => (sel === '#_goal ._g_plate' ? els.find((e) => e.id === 'plate') || null : null),
+    querySelectorAll: () => els.filter((e) => e.id === 'plate' || e.id === '_spike_panel'),
+    querySelector: (sel) => els.find((e) => e.id === { '#_goal ._g_plate': 'plate', '#_rewind ._rw_head': 'rwhead', '#_mob_ctrl._row_top #_btn_hide': 'padrow' }[sel]) || null,
   };
   const cs = (n) => ({ visibility: 'visible', display: n.style ? n.style.display || 'block' : 'block', opacity: '1', paddingTop: n.id === '_safe_area_probe' ? `${safeTop}px` : '0px', getPropertyValue: (k) => (k === '--rpg-cx' ? String(cx) : '') });
   mk(0, 0, { id: '_safe_area_probe' });
@@ -2329,7 +2551,7 @@ function colRig({ width = 390, height = 844, safeTop = 0, cx = width / 2, gear =
   if (!gear) { gearEl.style.display = 'none'; keysEl.style.display = 'none'; }
   // Страница в рамке: границы столбика уходят окну Mimikin (rpg:col), чтобы плашка приглашения встала под ним
   const posted = [];
-  const env = { window: { innerWidth: width, innerHeight: height, __rpgPanic: null, parent: { postMessage: (m) => posted.push(m) } }, document: doc, FRAMED: true, getComputedStyle: cs, setTimeout: () => 0, clearTimeout: () => {} };
+  const env = { window: { innerWidth: width, innerHeight: height, __rpgPanic: null, parent: { postMessage: (m) => posted.push(m) } }, document: doc, FRAMED: true, getComputedStyle: cs, setTimeout: () => 0, clearTimeout: () => {}, flipping: menu, menuShown: () => menu };
   const names = Object.keys(env);
   const api = new Function(...names, `${FIXES.slice(start, end)}; return { colTop, stackCol, gameNote };`)(...names.map((k) => env[k]));
   return { ...api, mk, nextW, rect, gearEl, keysEl, posted, byId: doc.getElementById };
@@ -2354,8 +2576,8 @@ test('столбик С (rpg-fixes, colTop и stackCol): на iPhone стоя к
   const note = col.byId('_game_note');
   const boxes = [plate, note, sync, wait].map((e) => e.getBoundingClientRect());
   assert.deepStrictEqual(boxes.map((r) => r.top), [15, 73, 113, 153], 'сверху вниз: цель, сообщение, сейв, «Ждём перевод»');
-  // Окну Mimikin — края и низ столбика (без плашки цели: её место своё); одно и то же второй раз не шлётся
-  assert.deepStrictEqual(col.posted.at(-1), { type: 'rpg:col', on: true, left: 112, right: 412, bottom: 187 });
+  // Окну Mimikin — края и низ столбика вместе с плашкой цели: круг «Вместе» ложился на её крестик; одно и то же второй раз не шлётся
+  assert.deepStrictEqual(col.posted.at(-1), { type: 'rpg:col', on: true, left: 52, right: 472, bottom: 187 });
   const sent = col.posted.length;
   col.stackCol();
   assert.strictEqual(col.posted.length, sent, 'без изменений — без нового сообщения');
@@ -2370,7 +2592,17 @@ test('столбик С (rpg-fixes, colTop и stackCol): на iPhone стоя к
   assert.strictEqual(col.posted.at(-1).bottom, 147, 'столбик стал короче — окно знает');
   sync.style.display = 'none'; wait.classList.remove('_show'); wait.style.display = 'none';
   col.stackCol();
+  assert.deepStrictEqual(col.posted.at(-1), { type: 'rpg:col', on: true, left: 52, right: 472, bottom: 65 }, 'осталась плашка цели');
+  plate.style.display = 'none';
+  col.stackCol();
   assert.deepStrictEqual(col.posted.at(-1), { type: 'rpg:col', on: false }, 'пусто — плашка возвращается наверх');
+  // Журнал подтормаживаний: на телефоне вверху — круг под ним, на компьютере внизу — ни при чём
+  const log = col.mk(480, 100, { id: '_spike_panel', at: col.rect(10, 68, 480, 100) });
+  col.stackCol();
+  assert.strictEqual(col.posted.at(-1).bottom, 168);
+  log.getBoundingClientRect = () => col.rect(10, 240, 480, 140);
+  col.stackCol();
+  assert.deepStrictEqual(col.posted.at(-1), { type: 'rpg:col', on: false });
   // Широкая плашка на телефоне стоя задевает ряд ⌨ ⚙ — весь столбик под ним
   const tall = colRig({ safeTop: 47 });
   tall.nextW.push([300, 32]);
@@ -2378,7 +2610,36 @@ test('столбик С (rpg-fixes, colTop и stackCol): на iPhone стоя к
   assert.strictEqual(tall.byId('_game_note').getBoundingClientRect().top, 47 + 44 + 14);
 });
 
-test('слои в игре (rpg-fixes, cheats.js): явные z-index по таблице design 1.4 — стрелка, пульт, Л, П, меню ⚙, С и Т, перемотка, «Скрыть»', () => {
+test('столбик С (rpg-fixes, colTop): телефон лёжа, картинка на весь экран — под ⚙ второй ряд кнопок пульта: длинная строка встаёт под ним, короткая между ними и краем не прыгает', () => {
+  const col = colRig({ width: 844, height: 390 });
+  assert.strictEqual(col.colTop(520), 15, 'второго ряда нет: до ⌨ строка не достаёт');
+  col.mk(44, 44, { id: 'padrow', at: col.rect(844 - 116 - 44, 64, 44, 44) });
+  assert.strictEqual(col.colTop(520), 64 + 44 + 14, 'под рядом');
+  assert.strictEqual(col.colTop(300), 15, 'короткой ряд не мешает');
+});
+
+test('столбик С (rpg-fixes, colTop): открытая полоска ⌨ — ещё один ряд, а раскрытая клавиатура A–Z — нет; при перемотке строка под её шапкой, плашка цели на месте; на переключатель в меню ⚙ — ни строки', () => {
+  const col = colRig();
+  const strip = col.mk(300, 40, { id: '_keys_panel', at: col.rect(45, 72, 300, 40) });
+  assert.strictEqual(col.colTop(200), 72 + 40 + 14, 'под полоской');
+  strip.classList.add('_abc');
+  assert.strictEqual(col.colTop(200), 12 + 44 + 14, 'клавиатура в треть экрана: строка под ней легла бы на картинку');
+  col.mk(390, 120, { id: 'rwhead', at: col.rect(0, 0, 390, 120) });
+  assert.strictEqual(col.colTop(200), 128, 'перемотка: под шапкой с вкладками');
+  assert.strictEqual(col.colTop(200, { goal: false }), 70, 'плашка цели — под перемоткой, её место прежнее');
+  // Ответ о передаче застыл под перемоткой — сообщению о точке он не мешает
+  col.mk(390, 120, { id: '_rewind', at: col.rect(0, 0, 390, 844) });
+  const card = col.mk(300, 42, { id: '_trade_card' });
+  card.style.display = 'flex';
+  col.nextW.push([200, 32]);
+  col.gameNote('Kept');
+  assert.strictEqual(col.byId('_game_note').getBoundingClientRect().top, 128, 'сразу под шапкой, а не под спрятанной карточкой');
+  const menu = colRig({ menu: true });
+  menu.gameNote('Auto text is on');
+  assert.strictEqual(menu.byId('_game_note'), null, 'ответ — сам переключатель');
+});
+
+test('слои в игре (rpg-fixes, cheats.js): явные z-index по одной таблице — стрелка, пульт, Л, П, меню ⚙, С и Т, перемотка, сообщение над ней, «Скрыть»', () => {
   const z = (src, re, what) => { const m = re.exec(src); assert.ok(m, what); return Number(m[1]); };
   const layers = [
     ['стрелка цели (И)', z(FIXES, /#_goal \{[^}]*z-index: (\d+)/, '#_goal')],
@@ -2386,18 +2647,23 @@ test('слои в игре (rpg-fixes, cheats.js): явные z-index по та�
     ['счётчик кадров (Л)', z(FIXES, /monitor\.style\.cssText = `[^`]*z-index: (\d+)/, '#_fps_monitor')],
     ['место П', z(FIXES, /\._rpg_place \{[^}]*z-index: (\d+)/, '._rpg_place')],
     ['меню ⚙ (М)', z(FIXES, /#_sys_menu_container \{[^}]*z-index: (\d+)/, '#_sys_menu_container')],
-    ['сообщение (С)', z(FIXES, /el\.id = '_game_note';[\s\S]{0,400}?z-index:(\d+)/, '#_game_note')],
+    ['плашка после P (Т)', z(FIXES, /#_shot \{[^}]*z-index: (\d+)/, '#_shot')],
     ['перемотка', z(FIXES, /#_rewind \{[^}]*z-index: (\d+)/, '#_rewind')],
+    // Сообщение — над плёнкой: «Оставлено» и «Этой точки уже нет» говорят о ней, а под ней их не прочесть
+    ['сообщение (С)', z(FIXES, /el\.style\.zIndex = '(\d+)';\s*el\.style\.display = 'block';/, '#_game_note')],
     ['«Скрыть»', z(FIXES, /cover\.id = '_panic';\s*cover\.style\.cssText = '[^']*z-index:(\d+)/, '#_panic')],
   ];
   for (let i = 1; i < layers.length; i++) assert.ok(layers[i - 1][1] < layers[i][1], `${layers[i - 1][0]} ниже, чем ${layers[i][0]}`);
   const P = layers[3][1], C = layers[5][1];
-  // Все панели П — в одном слое; все строки С и плашка после P (Т) — в одном
+  // Журнал подтормаживаний — в слое счётчика: выше меню ⚙ он закрывал пункт, которым его выключают
+  assert.strictEqual(z(FIXES, /panel\.id = '_spike_panel';[\s\S]{0,900}?z-index: (\d+)/, '#_spike_panel'), layers[2][1]);
+  // Все панели П — в одном слое; строки С, кроме сообщения, и плашка после P (Т) — в одном
   assert.strictEqual(z(FIXES, /#_whois \{ z-index: (\d+)/, '#_whois'), P);
+  // Карточка записки с карты — ниже панелей и меню ⚙: на телефоне она ложилась на плитки открытого меню
+  assert.ok(z(GHOSTS, /#_map_note \{[^}]*z-index: (\d+)/, '#_map_note') < P, '#_map_note ниже места П и меню ⚙');
   assert.strictEqual(z(CHEATS, /#_cheats \{[^}]*z-index: (\d+)/, '#_cheats'), P);
   assert.strictEqual(z(FIXES, /syncDiv\.style\.cssText = '[^']*z-index:(\d+)/, '#_cloud_sync_ui'), C, 'облачный сейв — не выше «Скрыть»');
   assert.strictEqual(z(FIXES, /#_tl_wait \{[^}]*z-index: (\d+)/, '#_tl_wait'), C);
-  assert.strictEqual(z(FIXES, /#_shot \{[^}]*z-index: (\d+)/, '#_shot'), C);
   // Столбик С — по центру области игры, а не окна
   assert.match(FIXES, /syncDiv\.style\.cssText = '[^']*left:var\(--rpg-cx, 50%\)/);
 });
@@ -2444,8 +2710,8 @@ test('точка перед боем (rpg-fixes): BattleManager.setup запом
   assert.match(FIXES, /hook\(BattleManager, 'endBattle', \(orig\) => function \(\) \{\s*battlePoint = null;/);
 });
 
-test('плашка после P (rpg-fixes): касание мимо плашки при подписи — как Esc; цели от 44 px на телефоне; лёжа плашка без места и подсказки; «включено» словом у пункта ⚙', () => {
-  assert.match(FIXES, /document\.addEventListener\('pointerdown', \(e\) => \{ if \(toast\.classList\.contains\('_edit'\) && !toast\.contains\(e\.target\)\) signDone\(false\); \}, true\);/);
+test('плашка после P (rpg-fixes): касание мимо плашки при подписи — записать; цели от 44 px на телефоне; лёжа плашка без места и подсказки; «включено» словом у пункта ⚙', () => {
+  assert.match(FIXES, /toast\.querySelector\('\._t_catch'\)\.addEventListener\('click', \(e\) => \{\s*signDone\(true\);/);
   assert.match(FIXES, /@media \(pointer: coarse\) \{ #_shot button, #_shot \._t_edit input \{ min-height: 44px; \} \}/);
   assert.match(FIXES, /#_shot, #_shot \* \{ box-sizing: border-box; \}/, 'ширина плашки — вместе с рамкой и полями');
   assert.match(FIXES, /max-height: 520px\) \{ #_shot\[data-kind="moment"\] \._s1/);
@@ -2487,7 +2753,7 @@ function speakerRig({ people, more = [], box = null, lines = [], face = { f: '',
     $gameVariables: { value: (n) => (n in vars ? vars[n] : 0) }, $gameMap: { mapId: () => 1 },
     mkEl: page.mk, styleCodeWhois: () => {}, icon: (n) => n, keepInside: () => {}, document: page.doc,
     setInterval: (f) => { intervals.push(f); return intervals.length; }, clearInterval: () => {}, requestAnimationFrame: (f) => f(),
-    OUR_UI: '#_sys_menu_container, #_mob_ctrl', FRAMED: true, cleanView: false,
+    OUR_UI: '#_sys_menu_container, #_mob_ctrl', OUR_LAYERS: '#_rewind, #_keys, #_hints, #_codehelp, #_whois, #_shot, #_goal, #_game_note', uppers: [], FRAMED: true, cleanView: false,
     gameSettings: { get: (k) => store[k], set: (k, v) => { store[k] = v; } }, gameNote: () => {}, sheetDrag: () => {},
     Graphics: { width: 816 }, localStorage: { getItem: () => '1', setItem: () => {} },
   };
@@ -2506,17 +2772,17 @@ const AT_LABEL = { clientX: 30, clientY: 520 };
 const AT_FACE = { clientX: 60, clientY: 580 };
 const AT_BOX = { clientX: 120, clientY: 415 };
 
-test('ingame-speaker: имя первой строкой без окна имени («Kaede» ⏎ «"…"», «Лорена:», «【Daichi】», «Kaede: текст») — это она: карточка с первой строки, P и «Кто здесь»; «Kaede!» без кавычки и незнакомое «Haruki: текст» — не подпись', async () => {
-  const people = [{ id: 'i', src: 'Kaede', name: 'Kaede', met: true, gender: 'f', scenes: 3 }, { id: 's', src: 'Лорена', name: 'Lorena', met: true, gender: 'f' }, { id: 'r', src: 'Daichi', name: 'Daichi', met: true, gender: 'm' }];
-  const rig = speakerRig({ people, lines: ['Kaede', '"... Haa!... Haa!..."'] });
+test('ingame-speaker: имя первой строкой без окна имени («Tsurumi» ⏎ «"…"», «Лорена:», «【Daichi】», «Tsurumi: текст») — это она: карточка с первой строки, P и «Кто здесь»; «Tsurumi!» без кавычки и незнакомое «Haruki: текст» — не подпись', async () => {
+  const people = [{ id: 'i', src: 'Tsurumi', name: 'Tsurumi', met: true, gender: 'f', scenes: 3 }, { id: 's', src: 'Лорена', name: 'Lorena', met: true, gender: 'f' }, { id: 'r', src: 'Daichi', name: 'Daichi', met: true, gender: 'm' }];
+  const rig = speakerRig({ people, lines: ['Tsurumi', '"... Huff!... Huff!..."'] });
   await rig.ready();
-  assert.deepStrictEqual(rig.who(), { id: 'i', src: 'Kaede' }, 'P знает, кто говорит');
+  assert.deepStrictEqual(rig.who(), { id: 'i', src: 'Tsurumi' }, 'P знает, кто говорит');
   assert.strictEqual(rig.W.here()[0] && rig.W.here()[0].p.id, 'i', '«Кто здесь»: говорит она');
   assert.ok(rig.press(AT_LABEL).stopped, 'касание по подписи — карточке');
   assert.ok(rig.open(), 'карточка открыта');
   rig.panel.close();
   assert.ok(!rig.press({ clientX: 600, clientY: 600 }).stopped, 'мимо подписи — игре (листать)');
-  for (const [lines, id] of [[['Лорена:\\m[1]', 'Ну что?'], 's'], [['\\C[2]【Daichi】\\C[0]', 'Пошли.'], 'r'], [['Kaede!', 'Wait for me!'], null], [['Kaede: Hi there', ''], 'i'], [['Haruki: Hi there', ''], null]]) {
+  for (const [lines, id] of [[['Лорена:\\m[1]', 'Ну что?'], 's'], [['\\C[2]【Daichi】\\C[0]', 'Пошли.'], 'r'], [['Tsurumi!', 'Wait for me!'], null], [['Tsurumi: Hi there', ''], 'i'], [['Haruki: Hi there', ''], null]]) {
     const r2 = speakerRig({ people, lines });
     await r2.ready();
     assert.strictEqual((r2.who() || {}).id, id || undefined, lines[0]);
@@ -2536,13 +2802,13 @@ test('ingame-speaker: окно имени — таким, каким оно на
 });
 
 test('ingame-speaker: окно имени плагина находится по общему признаку (Drill: messageWindow._drill_DNB_nameWindow, текст в _drill_text); окно названия карты — не окно имени', async () => {
-  const people = [{ id: 'l', src: 'リリアン', name: 'Lilian', met: true, gender: 'f' }];
-  const box = { plugin: '_drill_DNB_nameWindow', _drill_text: '\\fn[TitleFont]\\c[24]リリアン', shown: true, openness: 255, convertEscapeCharacters: (t) => t.replace(/\\/g, '\x1b') };
+  const people = [{ id: 'l', src: 'イルメラ', name: 'Irmela', met: true, gender: 'f' }];
+  const box = { plugin: '_drill_DNB_nameWindow', _drill_text: '\\fn[TitleFont]\\c[24]イルメラ', shown: true, openness: 255, convertEscapeCharacters: (t) => t.replace(/\\/g, '\x1b') };
   const rig = speakerRig({ people, box, lines: ['……'] });
   await rig.ready();
-  assert.deepStrictEqual(rig.who(), { id: 'l', src: 'リリアン' });
+  assert.deepStrictEqual(rig.who(), { id: 'l', src: 'イルメラ' });
   assert.ok(rig.press(AT_BOX).stopped && rig.open());
-  const map = speakerRig({ people, box: { plugin: '_mapNameWindow', _text: 'リリアン', shown: true, openness: 255 }, lines: ['……'] });
+  const map = speakerRig({ people, box: { plugin: '_mapNameWindow', _text: 'イルメラ', shown: true, openness: 255 }, lines: ['……'] });
   await map.ready();
   assert.strictEqual(map.who(), null, 'имя карты — не говорящий');
 });
@@ -2573,7 +2839,7 @@ test('ingame-speaker: имени нет — говорящий по лицу (с
   assert.deepStrictEqual(rig.who(), { id: 's', src: 'Nako' }, 'весь лист — её');
   assert.ok(rig.press(AT_FACE).stopped && rig.open(), 'нажатие на лицо — карточка');
   const lil = { id: 'l', src: 'Lilith', name: 'Lilith', met: false, gender: 'f', face: { f: 'Lil', i: 0 }, cells: ['Lil#0'] };
-  const masked = speakerRig({ people: [lil], box: { _name: 'Hooded Woman', shown: true, openness: 255 }, lines: ['…'], face: { f: 'Lil', i: 0 } });
+  const masked = speakerRig({ people: [lil], box: { _name: 'Veiled Lady', shown: true, openness: 255 }, lines: ['…'], face: { f: 'Lil', i: 0 } });
   await masked.ready();
   assert.strictEqual(masked.who(), null, 'игра назвала её иначе — лицо не раскрывает');
   const q = speakerRig({ people: [lil], box: { _name: '???', shown: true, openness: 255 }, lines: ['…'], face: { f: 'Lil', i: 0 }, noSpoil: true });
@@ -2602,22 +2868,22 @@ test('ingame-speaker: подпись первой строкой в игре —
   const speaker = require('./src/utils/speaker.js');
   const sceneCast = require('./src/services/sceneCast.js');
   const actors = { 1: 'Garret', 2: 'Bria' };
-  const vars = { 5: 'Simon', 7: '\x1bN[2]', 13: '12' };
+  const vars = { 5: 'Edmund', 7: '\x1bN[2]', 13: '12' };
   const env = { actorOf: (n) => actors[n], partyOf: (n) => actors[n], varOf: (n) => vars[n] };
-  const known = new Set(['Haruki', 'Marta', 'Kiri', '莉莉安', 'Male student 1', 'Daichi', 'Stella', 'Female teacher']);
+  const known = new Set(['Haruki', 'Marta', 'Kiri', '伊尔梅拉', 'Male sailor 1', 'Daichi', 'Stella', 'Female baker']);
   // Все формы правила: однозначные, неоднозначные, украшения, коды перед подписью, значения, служебные слова, заголовки, окно MZ
   const cases = [
-    ['', ['Лорена:\\m[1]', 'Ну?']], ['', ['\\C[17]【River Halfling】 \\C[0]', 'Хм.']], ['', ['Kaede', '"... Haa!"']], ['', ['◆Heroｔ', '「…」']],
+    ['', ['Лорена:\\m[1]', 'Ну?']], ['', ['\\C[17]【River Halfling】 \\C[0]', 'Хм.']], ['', ['Tsurumi', '"... Huff!"']], ['', ['◆Heroｔ', '「…」']],
     ['', ['\\C[2]Лира\\C[0]:', 'Привет']], ['', ['\x1bC[2]Лира\x1bC[0]:', 'Привет']], ['', ['\\n<Лира>Привет', '']], ['', ['\\n <Kohana>', 'Hi']],
     ['', ['\\nc<\\V[5]>', '…']], ['', ['\\n<Commander (lv.\\V[13])>Halt', '']], ['', ['\\F[kiri_smile]\\AA[1]\\n<Kiri>', 'Hehe.']],
     ['', ['Hm?', '"…"']], ['', ['ええと', '（…）']], ['', ['お姉さん', '「…」']], ['', ['Stella: Well, then', '']], ['', ['Haruki: Hm, fine.', '']],
-    ['', ['Side Quest accepted: Find Haruki', '']], ['', ['HP: 10', '']], ['', ['Well then:', 'x']], ['', ['Old Man:', 'Yes']],
-    ['', ['Male student 1:', '"Hey!"']], ['', ['Male student 1:', 'Hey!']], ['', ['Female teacher', '"Sit down."']], ['', ['\\V[12]', '"…"']],
+    ['', ['Extra Task accepted: Find Haruki', '']], ['', ['HP: 10', '']], ['', ['Well then:', 'x']], ['', ['Old Man:', 'Yes']],
+    ['', ['Male sailor 1:', '"Hey!"']], ['', ['Male sailor 1:', 'Hey!']], ['', ['Female baker', '"Sit down."']], ['', ['\\V[12]', '"…"']],
     ['', ['\\V[5]:', 'Hello.']], ['', ['【\\V[7]】', '…']], ['', ['【Daichi】Пошли.', '']], ['', ['【当前目标】前往城镇', '']], ['', ['【？？？】', '……']],
-    ['', ['Edda「Hello」', '']], ['', ['莉莉安「你好」', '']], ['', ['获得了「海报1」', '']], ['', ['\\C[3]Marta\\C[0]', "We're having dinner here?"]],
-    ['', ['\\F[kiri_smile]\\AA[1]Kiri', 'Hehehe.']], ['', ['Kaede & Maria', '"Yes!"']], ['', ['Dr. Sherry:', 'Next.']], ['', ['Unlock Condition', '"…"']],
-    ['', ['View: Hall', '']], ['', ['BAD END 4', '"…"']], ['', ['■Dice roll result:', '4 or less = fail']], ['', ['Yui, Erin, Kaori:', 'Hi!']],
-    ['', ['\\N[1]:', 'Let us go.']], ['', ['\\P[2]', '「…」']], ['', ['Kaede::', 'Typo.']], ['', ['Kaede!', 'Wait for me!']], ['', ['Lira\nHi there', '']],
+    ['', ['Edda「Hello」', '']], ['', ['伊尔梅拉「你好」', '']], ['', ['获得了「灯笼7」', '']], ['', ['\\C[3]Marta\\C[0]', "We are staying here tonight?"]],
+    ['', ['\\F[kiri_smile]\\AA[1]Kiri', 'Hehehe.']], ['', ['Tsurumi & Maria', '"Yes!"']], ['', ['Dr. Sherry:', 'Next.']], ['', ['Unlock Condition', '"…"']],
+    ['', ['View: Hall', '']], ['', ['BAD END 4', '"…"']], ['', ['■Dice roll result:', '4 or less = fail']], ['', ['Yui, Erin, Hisame:', 'Hi!']],
+    ['', ['\\N[1]:', 'Let us go.']], ['', ['\\P[2]', '「…」']], ['', ['Tsurumi::', 'Typo.']], ['', ['Tsurumi!', 'Wait for me!']], ['', ['Lira\nHi there', '']],
     ['\\N[1]', ['Hey.']], ['Mila', ['\\n<Mia>Hi']], ['', ['', '']], ['', []],
   ];
   for (const [nm, note] of [['да', () => true], ['нет', () => false], ['по людям', (form, name) => known.has(name)]]) {
@@ -2631,7 +2897,7 @@ test('ingame-speaker: подпись первой строкой в игре —
   assert.strictEqual(copy.parse('', ['Haruki: Hm, fine.'], env).who, '');
   assert.strictEqual(copy.parse('', ['Haruki:', 'Hm.'], env).who, 'Haruki');
   assert.deepStrictEqual([...copy.SERVICE_WORDS].sort(), [...speaker.SERVICE_WORDS].sort(), 'служебные слова — тот же список');
-  for (const w of ['View', 'Unlock Condition', 'For TEST', 'Quest Receptionist', '開放条件', '系统', 'Guide', 'Status 2', 'Lira']) assert.strictEqual(copy.serviceName(w), speaker.serviceName(w), w);
+  for (const w of ['View', 'Unlock Condition', 'For TEST', 'Quest Innkeeper', '開放条件', '系统', 'Guide', 'Status 2', 'Lira']) assert.strictEqual(copy.serviceName(w), speaker.serviceName(w), w);
   for (const w of ['BAD END 4', 'TRUE END', 'Lantern End', 'Tutorial', 'Подсказка 2', '【ヒント】', 'Lira', 'Endo']) assert.strictEqual(copy.notName(w), sceneCast.notName(w), w);
 });
 
@@ -2674,8 +2940,8 @@ test('ingame-speaker: мишень подписи первой строкой �
 });
 
 test('ingame-speaker: окна имени плагинов ищутся при новой реплике, а не на каждый вопрос «кто говорит»; второе окно сообщений (FTKR) и его окно имени — находятся', async () => {
-  const people = [{ id: 'l', src: 'リリアン', name: 'Lilian', met: true, gender: 'f' }, { id: 'k', src: 'Greta', name: 'Greta', met: true, gender: 'f' }];
-  const box = { _text: 'リリアン', shown: true, openness: 255 };
+  const people = [{ id: 'l', src: 'イルメラ', name: 'Irmela', met: true, gender: 'f' }, { id: 'k', src: 'Greta', name: 'Greta', met: true, gender: 'f' }];
+  const box = { _text: 'イルメラ', shown: true, openness: 255 };
   const rig = speakerRig({ people, lines: ['……'] });
   let reads = 0;
   Object.defineProperty(rig.msg, '_drill_DNB_nameWindow', { get: () => { reads++; return box; }, enumerable: true, configurable: true });
@@ -2701,15 +2967,15 @@ test('ingame-speaker: окна имени плагинов ищутся при �
 
 test('ingame-speaker: неоднозначная подпись («Имя: текст», «【Имя】текст», имя строкой без кавычки, «Имя「» по-китайски) — говорящий, только если имя ведёт к человеку списка или указателя; \\V[n] в подписи — значение переменной сейчас', async () => {
   const people = [{ id: 'k', src: 'Haruki', name: 'Haruki', met: true, gender: 'm' }, { id: 'r', src: 'Daichi', name: 'Daichi', met: true, gender: 'm' }];
-  const more = [{ id: 'm', src: 'Marta', name: 'Marta', msgs: 12 }, { id: 'l', src: '莉莉安', name: 'Lilian', msgs: 30 }, { id: 's', src: 'Simon', name: 'Simon', msgs: 5 }];
+  const more = [{ id: 'm', src: 'Marta', name: 'Marta', msgs: 12 }, { id: 'l', src: '伊尔梅拉', name: 'Irmela', msgs: 30 }, { id: 's', src: 'Edmund', name: 'Edmund', msgs: 5 }];
   for (const [lines, id] of [
-    [['Haruki: Hm, fine.'], 'k'], [['Stella: Well, then'], null], [['Side Quest accepted: Haruki'], null], [['HP: 10'], null],
+    [['Haruki: Hm, fine.'], 'k'], [['Stella: Well, then'], null], [['Extra Task accepted: Haruki'], null], [['HP: 10'], null],
     [['【Daichi】Пошли.'], 'r'], [['【当前目标】前往城镇'], null],
-    [['\\C[3]Marta\\C[0]', "We're having dinner here?"], 'm'], [['Stella', "We're having dinner here?"], null],
-    [['莉莉安「你好」'], 'l'], [['获得了「海报1」'], null],
+    [['\\C[3]Marta\\C[0]', "We are staying here tonight?"], 'm'], [['Stella', "We are staying here tonight?"], null],
+    [['伊尔梅拉「你好」'], 'l'], [['获得了「灯笼7」'], null],
     [['\\V[5]:', 'Hello.'], 's'], [['\\V[6]:', 'Hello.'], null],
   ]) {
-    const rig = speakerRig({ people, more, lines, vars: { 5: 'Simon', 6: 'Stella' } });
+    const rig = speakerRig({ people, more, lines, vars: { 5: 'Edmund', 6: 'Stella' } });
     await rig.ready();
     assert.strictEqual((rig.who() || {}).id, id || undefined, lines.join(' ⏎ '));
   }
@@ -2727,29 +2993,29 @@ test('ingame-speaker: неоднозначная подпись («Имя: те�
 });
 
 test('ingame-speaker: люди заранее при реплике без окна имени — тихо (quiet=1: перевод мест в очередь не встаёт); окно имени, карточка, список и «Подсказки» — обычным запросом, как раньше', async () => {
-  const people = [{ id: 'i', src: 'Kaede', name: 'Kaede', met: true, gender: 'f', scenes: 3, found: 3 }];
+  const people = [{ id: 'i', src: 'Tsurumi', name: 'Tsurumi', met: true, gender: 'f', scenes: 3, found: 3 }];
   const asks = (rig) => rig.asked.filter((u) => /^\/people\?/.test(u));
-  const rig = speakerRig({ people, lines: ['Kaede', '"… Haa!"'] });
+  const rig = speakerRig({ people, lines: ['Tsurumi', '"… Huff!"'] });
   await rig.tick();
   assert.deepStrictEqual(asks(rig), ['/people?lang=en&quiet=1'], 'реплика без окна имени — тихий запрос');
   await rig.tick();
   assert.strictEqual(asks(rig).length, 1, 'люди уже есть — второй раз не спрашивает');
-  assert.deepStrictEqual(rig.who(), { id: 'i', src: 'Kaede' }, 'тихого ответа хватает, чтобы узнать её');
+  assert.deepStrictEqual(rig.who(), { id: 'i', src: 'Tsurumi' }, 'тихого ответа хватает, чтобы узнать её');
   assert.ok(rig.press(AT_LABEL).stopped && rig.open(), 'карточка с подписи');
   await rig.settle();
   assert.deepStrictEqual(asks(rig), ['/people?lang=en&quiet=1', '/people?lang=en'], 'открыли карточку — обычный запрос');
   // Окно имени — обычный запрос сразу; появилось после тихого ответа — ещё один обычный, как было раньше при первом окне имени
-  const boxed = speakerRig({ people, box: { _name: 'Kaede', shown: true, openness: 255 }, lines: ['…'] });
+  const boxed = speakerRig({ people, box: { _name: 'Tsurumi', shown: true, openness: 255 }, lines: ['…'] });
   await boxed.tick();
   assert.deepStrictEqual(asks(boxed), ['/people?lang=en'], 'окно имени — как раньше');
-  const later = speakerRig({ people, box: { _name: 'Kaede', shown: false, openness: 255 }, lines: ['Kaede', '"… Haa!"'] });
+  const later = speakerRig({ people, box: { _name: 'Tsurumi', shown: false, openness: 255 }, lines: ['Tsurumi', '"… Huff!"'] });
   await later.tick();
   later.scene._nameBoxWindow.shown = true;
   await later.tick();
   await later.tick();
   assert.deepStrictEqual(asks(later), ['/people?lang=en&quiet=1', '/people?lang=en'], 'окно имени после тихого ответа — обычный запрос, один раз');
   // Список и «Подсказки» (мост __rpgWhois.load) после тихого ответа — обычный запрос
-  const list = speakerRig({ people, lines: ['Kaede', '"… Haa!"'] });
+  const list = speakerRig({ people, lines: ['Tsurumi', '"… Huff!"'] });
   await list.tick();
   await list.W.load();
   assert.deepStrictEqual(asks(list), ['/people?lang=en&quiet=1', '/people?lang=en'], '«Подсказки» — обычный запрос');
@@ -2799,7 +3065,7 @@ test('заглушка Steam (rpg-fixes): объект OrangeGreenworks посл
   new Function('window', 'Object', `${text}`)(win, Object);
   // плагин без настоящего Steam: isSubscribedApp:false, назначение глобальной переменной в конце файла
   win.OrangeGreenworks = { isSubscribedApp: () => false, isDLCInstalled: () => false, initialized: false, marker: 7 };
-  assert.strictEqual(win.OrangeGreenworks.isSubscribedApp(3331050), true);
+  assert.strictEqual(win.OrangeGreenworks.isSubscribedApp(9000001), true);
   assert.strictEqual(win.OrangeGreenworks.isDLCInstalled(1), true);
   assert.strictEqual(win.OrangeGreenworks.initialized, false, 'облако и достижения не включаем');
   assert.strictEqual(win.OrangeGreenworks.marker, 7);

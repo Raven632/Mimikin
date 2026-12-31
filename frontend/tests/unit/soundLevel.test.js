@@ -84,6 +84,29 @@ test('затухание на компьютере: «стоп» посреди 
   assert.equal(done, 0);
 });
 
+test('новое затухание посреди прежнего прерывает его: громкость идёт только в новую сторону, done — только у нового', async (t) => {
+  for (const locked of [false, true]) {
+    const { setLevel, levelOf, fadeLevel, handlers, made, audio } = await load({ locked });
+    // Свои часы: шаг таймера, время страницы и контекста идут вместе
+    let now = 0;
+    t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+    const clock = t.mock.method(performance, 'now', () => now);
+    const run = (ms) => { const way = []; for (let k = 0; k < ms; k += 50) { now += 50; if (made[0]) made[0].currentTime = now / 1000; t.mock.timers.tick(50); way.push(levelOf(el)); } return way; };
+    if (locked) handlers.pointerdown();
+    const el = audio();
+    setLevel(el, 0);
+    const done = [];
+    fadeLevel(el, 1, 500, () => done.push('вверх'));
+    assert.ok(Math.abs(run(200).at(-1) - 0.4) < 1e-9);
+    fadeLevel(el, 0, 800, () => done.push('вниз'));
+    const way = run(1000);
+    assert.deepEqual(way, [...way].sort((x, y) => y - x), locked ? 'iPhone' : 'компьютер');
+    assert.deepEqual([way.at(-1), done], [0, ['вниз']]);
+    clock.mock.restore();
+    t.mock.timers.reset();
+  }
+});
+
 test('iPhone (volume только для чтения): без жеста элемент не подключаем, после жеста — узел громкости', async () => {
   const { setLevel, levelOf, handlers, made, audio } = await load({ locked: true });
   const el = audio();

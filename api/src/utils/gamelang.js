@@ -29,7 +29,7 @@ const STOP = Object.fromEntries(Object.entries(STOPWORDS).map(([k, v]) => [k, ne
 
 // Управляющие коды сообщений: \C[2], \N[1], \FS[20], \{, \. и теги плагинов <...>.
 // Имя кода бывает с подчёркиванием: Ironhold Keep хранит в картах не реплики, а
-// ссылки \REM_MAP[map17_ev63_p2_elena_15] на файлы перевода — это не текст
+// ссылки \TEXT_KEY[map03_ev05_p1_elena_7] на файлы перевода — это не текст
 const stripCodes = (s) => String(s)
     .replace(/\\[A-Za-z_][A-Za-z0-9_]*\[[^\]]*\]/g, ' ')
     .replace(/\\[A-Za-z_][A-Za-z0-9_]*<[^>]*>/g, ' ')
@@ -97,7 +97,7 @@ function tally(units) {
 }
 
 function latinLanguage(text) {
-    // Слова с цифрами и подчёркиваниями — идентификаторы (ev63_p2), а не речь
+    // Слова с цифрами и подчёркиваниями — идентификаторы (ev05_p1), а не речь
     const words = text.toLowerCase().split(/\s+/)
         .filter(w => !/[\d_]/.test(w))
         .flatMap(w => w.split(/[^a-zà-ɏ]+/))
@@ -110,7 +110,7 @@ function latinLanguage(text) {
         if (hits > bestHits) { best = lang; bestHits = hits; }
     }
     // В обычной речи таких слов 15–25%, но в играх, где текст — это в основном
-    // «Получено: 1 Barometz Fluff», их около 4%. Ниже 3% — уже не язык, а имена
+    // «Получено: 1 Thistle Fluff», их около 4%. Ниже 3% — уже не язык, а имена
     return bestHits >= 5 && bestHits / words.length >= 0.03 ? best : null;
 }
 

@@ -27,7 +27,8 @@ updates:
         update-types: [version-update:semver-major]
 
   # Базовые образы в Dockerfile (сервер, OCR, раннеры тестов): они закреплены по digest, Dependabot предлагает новый.
-  # Переход на новую мажорную версию Node — вручную, вместе с CI. Образы заданий в workflows он не обновляет
+  # Переход на новую мажорную версию Node — вручную, вместе с CI; на Python новее 3.12 — тоже: версия вписана в пути ocr/Dockerfile и
+  # в CI. Образы заданий в workflows он не обновляет
   - package-ecosystem: docker
     directories: ["/", "/ocr", "/tests/e2e", "/tests/compat"]
     patterns: ["*"]
@@ -35,15 +36,14 @@ updates:
     ignore:
       - dependency-name: node
         update-types: [version-update:semver-major]
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
 
-  # Образы в docker-compose.yml и docker-compose.dev.yml (Redis, LibreTranslate, node для dev)
+  # Образы в docker-compose.yml (Redis, LibreTranslate)
   - package-ecosystem: docker-compose
     directory: /
     patterns: ["*"]
     multi-ecosystem-group: monthly
-    ignore:
-      - dependency-name: node
-        update-types: [version-update:semver-major]
 
   # У действий новая версия — всегда мажорная (actions/checkout@v4 → v5), поэтому они входят в пачку и мажорными
   - package-ecosystem: github-actions

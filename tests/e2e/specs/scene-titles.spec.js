@@ -104,7 +104,7 @@ test.describe('названия сцен', () => {
     await expect(tiles).toHaveCount(5);
     // Кнопки «Назвать» нет: всё уже названо
     await expect(page.locator('.titles-go')).toHaveCount(0);
-    await expect(page.locator('.gallery-found > span')).toHaveText('Найдено в игре: 1 из 5');
+    await expect(page.locator('.gallery-found > span')).toHaveText('Найдено 1 из 5');
     await page.getByRole('switch', { name: 'Без спойлеров' }).check();
     // Открыта только встреченная: невстреченные Rain и Hall, гость Hall и Letter без события закрыты
     await expect(page.locator('.scene-tile.veiled')).toHaveCount(4);
@@ -123,7 +123,7 @@ test.describe('названия сцен', () => {
     await page.getByRole('switch', { name: 'Без спойлеров' }).uncheck();
   });
 
-  // Вариант 25А (12.12.2026): название без переносов строк, без номера двойника «(2)», без кода события в начале и без слова,
+  // Название без переносов строк, без номера двойника «(2)», без кода события в начале и без слова,
   // оборванного посередине (сервер режет первую реплику-название на 60-м знаке) — на плитке, в плеере и у названия от нейросети
   test('названия чистые: без переноса, «(2)», кода события и оборванного слова — на плитке и в плеере', async ({ page }) => {
     const CUT = 'Welcome to the reading rooms of Moonstone Manor... How may\nw';

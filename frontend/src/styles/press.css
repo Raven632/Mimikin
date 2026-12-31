@@ -11,6 +11,8 @@
 .gallery-play:not(.tag-apply) { box-shadow: 0 2px 0 var(--bg-deep); }
 .upload-btn, .btn2, .btn4, .meta-status-btn, .audit-retry, .cancel-btn, .toast-action,
 .confirm-actions .confirm-cancel, .confirm-actions .confirm-other { box-shadow: 0 2px 0 var(--bg-deep); }
+/* Тихая — слова без плиты: кромке не под чем висеть, в окне она чернела скобкой под текстом. Утопать тоже нечему, отклик — цвет подписи */
+.meta-status-btn.subtle:not(:disabled), .trash-actions .meta-status-btn { box-shadow: none; }
 
 /* Нажали: утопла, кромки нет. Без перехода — кадр нажатия должен совпасть с пальцем */
 .save-btn:not(:disabled):active, .continue-btn:not(:disabled):active, .auth-submit:not(:disabled):active,
@@ -28,6 +30,7 @@
   transform: translateY(2px); box-shadow: none; transition: none;
   background: var(--bg-deep); border-color: var(--gold); color: var(--gold-light);
 }
+.meta-status-btn.subtle:not(:disabled):active, .trash-actions .meta-status-btn:not(:disabled):active { transform: none; background: none; border-color: transparent; }
 /* «Вид» и «Выбрать» — в общей рамке: кромка у рамки, тонет подпись внутри */
 .chip:not(:disabled):active { transform: translateY(1px); transition: none; background: var(--bg-deep); color: var(--gold-light); }
 .filters-toggle:active { color: var(--gold-light); border-bottom-color: var(--gold); }

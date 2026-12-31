@@ -8,11 +8,12 @@
 // Ядро последовательностей (Drill_CoreOfActionSequence, «动画序列-N», в v1.0 — «动作序列-N») хранит ещё состояния
 // («状态元»: имя и список кадров), действия («动作元») и узлы («状态节点»): узел «顺序播放状态元» — состояния по порядку, с
 // повторами (вступление, переходы, финал). Узел — одна анимация сцены целиком; узел, который весь лежит внутри другого
-// (часть цепочки: «Lean, TipLicking» внутри «All»), — глава той цепочки, своей анимации не получает. Случайные узлы
+// (часть цепочки: «Lean, PageTurning» внутри «All»), — глава той цепочки, своей анимации не получает. Случайные узлы
 // («随机播放…») порядка не имеют — их не собираем.
 const fsp = require('fs').promises;
 const path = require('path');
 const { DELAY_MAX } = require('../utils/animTiming.js');
+const { readAgain } = require('../utils/trouble.js');
 
 const RES = /^资源-(.+)$/;
 const SEQ_KEY = /^(?:动画序列|动作序列)-(\d+)$/;
@@ -191,7 +192,7 @@ async function pluginDirs(root, names) {
     const out = new Map();
     for (const name of new Set(names)) {
         if (!/^[\w.\- ]+$/u.test(name)) { out.set(name, new Map()); continue; }
-        const text = await fsp.readFile(path.join(root, 'js', 'plugins', `${name}.js`), 'utf8').catch(() => '');
+        const text = await readAgain(`js/plugins/${name}.js`, () => fsp.readFile(path.join(root, 'js', 'plugins', `${name}.js`), 'utf8')).catch(() => '');
         // Шапка — в начале файла: дальше код, его не читаем
         out.set(name, headerDirs(text.slice(0, 400000)));
     }
@@ -240,13 +241,13 @@ function timing(rels, ticks) {
     return { files, fps, ...(seq.every((x, i) => x === i) ? {} : { seq }), ...(ms.every((x) => x === ms[0]) ? {} : { delays: ms }) };
 }
 
-// Имя альбома: общее начало имён кадров без хвоста из цифр и разделителей («SceneA-a-Priest_p01Lean_0…3» → «…_p01Lean»); короче
+// Имя альбома: общее начало имён кадров без хвоста из цифр и разделителей («ActB-c-Monk_p01Lean_0…3» → «…_p01Lean»); короче
 // двух знаков — имя первого кадра
 function stemOf(rels) {
     const names = rels.map((r) => path.posix.basename(r).replace(/\.[^.]+$/, ''));
     let pre = names[0];
     for (const n of names) while (!n.startsWith(pre)) pre = pre.slice(0, -1);
-    // Хвост из цифр и разделителей, и одна буква за разделителем («…Priest_p» у цепочки из «…Priest_p01…», «…Priest_p10…»)
+    // Хвост из цифр и разделителей, и одна буква за разделителем («…Monk_p» у цепочки из «…Monk_p01…», «…Monk_p10…»)
     pre = pre.replace(/[\d_\-\s.(@]+$/, '').replace(/[_\-\s.]+[a-z]$/i, '').replace(/[\d_\-\s.(@]+$/, '');
     return pre.length >= 2 ? pre : names[0];
 }

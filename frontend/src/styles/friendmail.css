@@ -33,7 +33,6 @@
   display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .fc-acts { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 0 4px; margin-left: -8px; }
-.fc-answer { color: var(--text); }
 @media (pointer: coarse) { .fc-acts .btn3 { min-height: 44px; } }
 
 /* Строки в окне игры: полоска картинок. Плитка 4:3, под ней имя и подпись; «Убрать» — в углу плитки */
@@ -86,6 +85,7 @@
 .fs-st { flex: none; font-size: var(--fs-2xs); color: var(--text-dim); white-space: nowrap; }
 .fs-st.ok { color: var(--gold-light); }
 .fs-row .btn3 { flex: none; }
+.fs-field { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .fs-field input { height: 44px; }
 .fs-go { align-self: flex-start; }
 @media (pointer: coarse) { .fs-row .btn3, .fs-go { min-height: 44px; } .fs-row { min-height: 52px; } }

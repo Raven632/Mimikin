@@ -1,7 +1,9 @@
 /* Шапка: знак Mimikin, меню «⋯» (Header, HeaderMenu) */
 
-/* Шапка — одна узкая строка (Header.jsx): знак слева, меню справа. Внизу — ровная тонкая золотая линия. Прилипает к верху; под ней прилипает панель поиска (Toolbar меряет высоту шапки) */
-header {
+/* Шапка — одна узкая строка (Header.jsx): знак слева, меню справа. Внизу — ровная тонкая золотая линия. Прилипает к верху; под ней прилипает панель поиска (Toolbar меряет высоту шапки).
+   Только своя (data-app-head): заголовок «Играть вместе» и строка гостя — тоже header, и получали её фон, линию и отступы. :where — вес
+   правил прежний */
+header:where([data-app-head]) {
   position: sticky;
   top: 0;
   z-index: 100;
@@ -62,7 +64,7 @@ header {
    краю шапки, как у вкладок Steam и Jellyfin */
 .main-nav { position: relative; display: flex; align-items: center; gap: 4px; margin: 0 auto 0 24px; }
 /* Золотая черта — одна на ряд и переезжает под выбранный раздел (tabInk.js, motion.css); отступ от краёв вкладки и нижний край — свои на каждой ширине */
-.main-nav > .tabs-ink { --ink-inset: 14px; bottom: -10px; border-radius: 2px; }
+.main-nav > .tabs-ink { --ink-inset: 14px; bottom: -10px; }
 
 .nav-tab {
   position: relative;
@@ -89,13 +91,6 @@ header {
 /* Значок раздела — только на телефоне (см. ниже): на компьютере разделы одним словом */
 .nav-icon { display: none; }
 .nav-icon svg { display: block; width: 20px; height: 20px; }
-
-.nav-count { font-size: var(--fs-xs); font-weight: 500; color: var(--text-dim); }
-
-.nav-tab.active .nav-count { color: var(--gold-muted); }
-
-/* Новости «Хочу поиграть» у «Найти» — зелёным, как отметка новостей на вкладке внутри */
-.nav-count.nav-news, .nav-tab.active .nav-count.nav-news { color: var(--ok); }
 
 @media (hover: hover) {
   .nav-tab:not(.active):hover { color: var(--gold); background: var(--gold-wash); }
@@ -286,7 +281,7 @@ header {
 html.lib-gallery-page .gallery { top: var(--header-stuck, 0px); padding-top: 16px; }
 /* Открыт просмотр кадра — окно на весь экран, от самого верха. На iPhone fixed-слой внутри прокручиваемого fixed-окна обрезается
    по краям окна: просмотр начинался под шапкой, его × и счёт уходили под шапку, а нажатия по шапке ловил невидимый верх просмотра
-   (владелец, 28.11: «нет крестика, шапка не нажимается»). Без прокрутки окна обрезать нечему */
+   (не видно крестика, шапка не нажимается). Без прокрутки окна обрезать нечему */
 html.lib-gallery-page .gallery:has(.gallery-view) { top: 0; overflow: hidden; }
 /* Лента: у корня верхнего поля нет (липкие названия глав считают от края внутри полей), голову и колонку ставит gallery.css (.lib-tab) */
 html.lib-gallery-page .gallery.feed { padding-top: 0; }
@@ -313,11 +308,8 @@ html.lib-gallery-page .gallery-head > h2:has(~ .lib-tabs), html.lib-gallery-page
   .nav-tab { flex-direction: column; justify-content: center; gap: 2px; min-width: 44px; min-height: 44px; padding: 0 6px; font-size: var(--fs-2xs); }
   .nav-icon { display: block; }
   .main-nav > .tabs-ink { bottom: -8px; }
-  .nav-tab .nav-count { position: absolute; top: 2px; right: 0; }
   /* Под строкой состояния — фон шапки, ниже знак и меню */
-  header { padding: calc(6px + var(--safe-top)) 0 8px; }
-  /* Полупрозрачная шапка на телефоне пропускала «Продолжить» с главной при прокрутке: тут фон сплошной (размытие за ним уже ни к чему) */
-  header { background: var(--bg-deep); }
+  header:where([data-app-head]) { padding: calc(6px + var(--safe-top)) 0 8px; }
   .header-inner { gap: 8px; }
   .brand { gap: 10px; }
   /* Пальцем пункты меню ⋯ нужны крупнее: в макете подпись 14px, а не 13 */
@@ -325,9 +317,12 @@ html.lib-gallery-page .gallery-head > h2:has(~ .lib-tabs), html.lib-gallery-page
   .main-nav { margin-left: 4px; }
   .main-nav > .tabs-ink { --ink-inset: 6px; bottom: -8px; }
 }
+/* Полупрозрачная шапка на телефоне пропускала «Продолжить» и названия игр под ней при прокрутке: стоя и лёжа фон сплошной (размытие за ним уже ни к чему) */
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  header:where([data-app-head]) { background: var(--bg-deep); }
+}
 
-/* Знак, четыре раздела, глаз и знак человека на узком телефоне: разделы плотнее, число игр у «Библиотеки» прячем (число новостей
-   у «Найти» остаётся) — иначе знак наезжал на «Главную» */
+/* Знак, четыре раздела, глаз и знак человека на узком телефоне: разделы плотнее — иначе знак наезжал на «Главную» */
 @media (max-width: 430px) {
   .header-inner { gap: 4px; }
   .main-nav { margin-left: 0; min-width: 0; gap: 0; }
@@ -343,6 +338,13 @@ html.lib-gallery-page .gallery-head > h2:has(~ .lib-tabs), html.lib-gallery-page
 @media (max-width: 380px) {
   .header-inner { gap: 0; }
   .nav-tab { min-width: 40px; width: 40px; }
+}
+/* Уже 360 (320 и 344 — маленький iPhone, складной телефон, крупный масштаб) и это не помещалось: лупа, глаз и знак человека падали на
+   вторую строку. Поля шапки уже, все цели почти поровну: 32 + 4 × 38 + 3 × 40 = 304. .header-side у лупы — её 44 заданы ниже по файлу */
+@media (max-width: 359.98px) {
+  .header-inner { padding: 0 8px; }
+  .nav-tab { min-width: 38px; width: 38px; }
+  .header-side .header-find-btn, .header-menu-btn, .header-tools .cover-toggle { width: 40px; min-width: 40px; }
 }
 
 @media (max-width: 860px) {
@@ -382,12 +384,12 @@ html.lib-gallery-page .gallery-head > h2:has(~ .lib-tabs), html.lib-gallery-page
 
 @media (min-width: 1100px) {
   .header-search { flex: 1 1 0; display: flex; justify-content: flex-end; margin-right: -8px; }
-  /* Поле уступает первым: ниже 340 подпись в нём ещё читается до 120. Вес селекторов выше .controls-zone .search-box (toolbar.css грузится позже) */
-  header .header-search > * { flex: 0 1 340px; min-width: 120px; }
-  header .header-search .search-box input { height: 40px; min-height: 40px; padding: 0 8px 0 32px; font-size: var(--fs-sm); }
-  header .header-search .search-box.has-value input { padding-right: 36px; }
-  header .header-search .search-icon { left: 8px; width: 16px; height: 16px; }
-  header .header-search .search-clear { right: 2px; width: 32px; height: 32px; }
+  /* Поле уступает первым: ниже 340 подпись в нём ещё читается до 120. Вес селекторов выше .search-box (toolbar.css грузится позже) */
+  header:where([data-app-head]) .header-search > * { flex: 0 1 340px; min-width: 120px; }
+  header:where([data-app-head]) .header-search .search-box input { height: 40px; min-height: 40px; padding: 0 8px 0 32px; font-size: var(--fs-sm); }
+  header:where([data-app-head]) .header-search .search-box.has-value input { padding-right: 36px; }
+  header:where([data-app-head]) .header-search .search-icon { left: 8px; width: 16px; height: 16px; }
+  header:where([data-app-head]) .header-search .search-clear { right: 2px; width: 32px; height: 32px; }
 }
 
 /* Ниже 1100 поля в строке нет: лупа в .header-side открывает его строкой под рядом разделов — частью шапки (фон и золотая черта общие).
@@ -398,9 +400,9 @@ html.lib-gallery-page .gallery-head > h2:has(~ .lib-tabs), html.lib-gallery-page
   .header-inner { flex-wrap: wrap; row-gap: 8px; }
   .header-search { order: 10; flex: 1 0 100%; display: none; }
   .header-search.open, .header-search:focus-within { display: flex; }
-  header .header-search > * { flex: 1 1 auto; min-width: 0; }
-  header .header-search .search-box input { height: 44px; min-height: 44px; font-size: 16px; }
-  header .header-search .search-clear { right: 0; width: 44px; height: 44px; }
+  header:where([data-app-head]) .header-search > * { flex: 1 1 auto; min-width: 0; }
+  header:where([data-app-head]) .header-search .search-box input { height: 44px; min-height: 44px; font-size: 16px; }
+  header:where([data-app-head]) .header-search .search-clear { right: 0; width: 44px; height: 44px; }
 }
 
 /* Загрузки JDownloader (components/JdProgress.jsx): значок с кольцом хода — виден, пока в списке что-то есть */

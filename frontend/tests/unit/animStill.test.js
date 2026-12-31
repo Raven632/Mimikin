@@ -18,6 +18,9 @@ test('кадр анимации в CG — сама анимация под кл�
   assert.deepEqual([s.key, s.kind, s.anim, s.files, s.seq, s.delays, s.cover, s.ev, s.script, s.sum, s.of],
     [STILL.key, 'cg', true, KISS.files, KISS.seq, KISS.delays, '@cg/a2', 'ce341', true, { l: 0, p: 13 }, KISS.key]);
   assert.equal(animLinks(albums), animLinks(albums), 'связи считаются один раз на оглавление');
+  // Подпись плитки (название сцены с сервера) — тоже альбома CG
+  const named = { ...STILL, label: 'Поцелуй' };
+  assert.equal(animLinks([named, KISS]).stills.get(named).label, 'Поцелуй');
 });
 
 test('не подменяем: CG со своими кадрами, со сценой с репликами или без сводки, «Отдельные картинки», ролик-петля', () => {

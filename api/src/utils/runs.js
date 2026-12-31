@@ -139,10 +139,10 @@ function seenEntriesOf(seen) {
     return out.sort((a, b) => a.at - b.at);
 }
 
-// Комната воспоминаний — не сюжет: Amber Lane (12.11) начал пересказ с «Unlocked Room 1/2… отказались от всех воспоминаний —
-// сцена на ферме, на пляже…». Карта — комната, если так её назвала сама игра (cheats.js, roomStatus → room.json), если имя
-// комнатное (как ROOM в cheats.js) или если на ней не меньше ROOM_MIN выборов и сцен про воспоминание («Do you want to watch a
-// flashback of …?», «回想しますか？»); её соседи с тем же именем и другим номером («Unlocked Room 1» к «… 2») — тоже.
+// Комната воспоминаний — не сюжет: иначе пересказ начинается с «Quiet Room 1/2… отказались от всех воспоминаний…».
+// Карта — комната, если так её назвала сама игра (cheats.js, roomStatus → room.json), если имя
+// комнатное (как ROOM в cheats.js) или если на ней не меньше ROOM_MIN выборов и сцен про воспоминание («Would you like to see
+// the flashback of …?», «回想しますか？»); её соседи с тем же именем и другим номером («Quiet Room 1» к «… 2») — тоже.
 // Тут же её знает и «Путь»: сцена комнаты после «Открыть все сцены» — не находка в любом прохождении (П7)
 const ROOM_NAME = /回想|回[憶忆](?:部屋|室|の間|房|屋|空间|空間)|recoll?ection|memor(?:y|ies)\s*(?:room|hall)|hall of memor|gallery|ギャラリー|鑑賞(?:室|部屋)|\bcg\s*room\b|reminisc(?:ent|ence)\s*room|flashback|screening\s*room|recall\s*theater|комнат\S*\s+вос+поминани/iu;
 // Про воспоминание: «回想», «flashback» — всегда; «思い出», «memory», «воспоминание» бывают и в сюжете — только рядом со сценой или

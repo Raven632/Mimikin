@@ -65,7 +65,8 @@ const RecapPlate = ({ game, t, lang, recap, onClose, onPerson = null }) => {
   }, [path]);
   // Лица тоже ждём: пришли бы позже ленты — плашка подпрыгнула бы
   const ready = path !== null && people !== null;
-  useEffect(() => { if (ready) ref.current?.querySelector('.game-recap-go')?.focus(); }, [ready]);
+  // preventScroll: кнопка внизу листа, и фокус прокручивал длинный пересказ в конец — лист открывался без заголовка
+  useEffect(() => { if (ready) ref.current?.querySelector('.game-recap-go')?.focus({ preventScroll: true }); }, [ready]);
   // Клавиши — только плашке: ловим раньше всех (window, захват), иначе тот же Escape или Enter достался бы слоям под ней
   // (layers.js, рамка игры)
   useEffect(() => {
@@ -82,9 +83,9 @@ const RecapPlate = ({ game, t, lang, recap, onClose, onPerson = null }) => {
   }, [onClose]);
   const line = (e) => {
     if (e.kind === 'map') return <>{e.label || e.map}<MetaLine as="small" parts={[t.path_new_place]} /></>;
-    if (e.kind === 'choice') return <>«{e.label}»{e.answer || e.cancel ? <> — <em>{e.cancel ? t.path_cancel : e.answer}</em></> : null}<MetaLine as="small" parts={[e.map]} /></>;
+    if (e.kind === 'choice') return <>{t.quote(e.label)}{e.answer || e.cancel ? <> — <em>{e.cancel ? t.path_cancel : e.answer}</em></> : null}<MetaLine as="small" parts={[e.map]} /></>;
     if (e.kind === 'shot') return <>{e.label || t.path_shot}<MetaLine as="small" parts={[e.map]} /></>;
-    return <>{e.label ? `«${e.label}»` : t.path_scene}<MetaLine as="small" parts={[e.map]} /></>;
+    return <>{e.label ? t.quote(e.label) : t.path_scene}<MetaLine as="small" parts={[e.map]} /></>;
   };
   const pic = (e) => {
     if ((e.kind === 'scene' || e.kind === 'ending') && e.thumb) return <img className="game-recap-thumb" src={journalThumbUrl(game.id, e.id)} alt="" onError={(ev) => { ev.currentTarget.style.display = 'none'; }} />;

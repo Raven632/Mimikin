@@ -6,7 +6,7 @@
 //            варианты выбора (варианты сцены: одежда, состояние героини), каждая — от того, что было до развилки;
 //            переменные и переключатели, которые событие само ставит (условие с ними — по-настоящему, цикл со
 //            счётчиком — до конца); скрипт «$gameScreen.showPicture(…)» с простыми выражениями, ручка картинки
-//            («$picture = screen.pictures[$layer4]» и «.show(…)», «.move(…)», «.erase()»; слот — число или имя с цифрами
+//            («$picture = screen.pictures[$pane4]» и «.show(…)», «.move(…)», «.erase()»; слот — число или имя с цифрами
 //            на конце), шаблон «`${$e_name}-base0`» с известной частью, «$gameTemp.reserveCommonEvent(n)» с известным
 //            номером (в том числе «K + $gameVariables.value(V)»: событие K+n само начинает с V=n); плагин
 //            PictureAnimation (кадры-файлы и листы кадров); Spine-плагины PictureSpine и PKD Spine2DPlayer и Live2D-плагины
@@ -69,7 +69,7 @@ const ANIM_CELLS = 200;      // кадров анимации плагина в 
 const ANIM_FRAMES = 1500;    // кадров анимаций плагина на сцену — свой предел: они не вытесняют кадры сцены
 const CG_REUSE = 3;          // картинка в большем числе сцен — портрет или фон, не CG
 const CE_CALLERS = 13;       // мест, откуда зовут общее событие со сценой: столько и больше — оно вспомогательное, не сцена
-const ANIM_WAIT = 12;        // кадров игры: пауза короче — раскадровка анимации, длиннее — смена кадра сцены
+const ANIM_WAIT = 20;        // кадров игры: пауза короче — раскадровка анимации, длиннее — смена кадра сцены
 const SWAP_WAIT = 20;        // кадров игры на показ у смены двух картинок без реплик (поршень по 15 — 4 в секунду): медленнее — смена позы
 const SWAP_MIN = 4;          // показов подряд у такой смены: A B A B — повтор, A B A — ещё нет (моргнула и вернулась)
 const SWAP_FADE = 0.6;       // яркость одной картинки смены ниже этой доли от другой — затемнение или вспышка, а не поршень
@@ -97,7 +97,8 @@ const VID_STEPS = 400;       // шагов роликов (vid, vwait) на сц
 const PRELOAD_LIMIT = 10;    // «MP_SET_LIMIT n f», f ≤ 10 кадров — подгрузка ролика (показать и стереть), не показ
 const VSCENE_LINES = 3;      // реплик под своим роликом сцены — сцена из одних роликов
 const VSCENE_PAGES = 3;      // страниц одного события карты с тем же роликом — это персонаж стоит (NPC), не сцена
-const LATE_LINES = 10;       // реплик в позднем событии, чтобы стать второй сценой чужого альбома (решение владельца)
+const FRESH = 'fresh';       // «вид» для dress: не настройка внешности, а состояние начала игры — другой ход сцены (runList, fresh)
+const LATE_LINES = 10;       // реплик в позднем событии, чтобы стать второй сценой чужого альбома
 const ASCENE_LINES = 5;      // реплик в сцене с анимацией: короче — реплика у двери, а не сцена
 // Ролик, который не сцена: персонаж стоит («idle», «待機»), NPC, титульный экран, меню, «図鑑» — как NOT_CG у картинок
 const VIDEO_NOT_SCENE = /idle|待機|(?:^|[_\-/ ])npc|title|タイトル|menu|メニュー|zukan|図鑑/i;
@@ -108,11 +109,17 @@ const DECOR_MAX = 600;       // шагов «украшений» на сцен�
 const ANIM_STEP = 120;       // кадров одной анимации в сценарии (плеер держит все в памяти); больше — выборка по сетке
 const ANIM_LCM = 1200;       // кадров игры в круге анимации: общее кратное темпов, дольше — кратное самого длинного
 const FADE = 24;             // кадров игры на затемнение командами 221 и 222
+// Режим наложения картинки (команды 231 и 232): 1 — сложение, 2 — умножение, 3 — экран. Остальное (в данных бывают 30 и 60) движок
+// рисует как обычную — поля b у такой нет. Картинка с режимом — свет или тень поверх того, что под ней: нижнее видно всегда
+const blendOf = (b) => { const v = Number(b); return v === 1 || v === 2 || v === 3 ? v : 0; };
+const withBlend = (b) => (b ? { b } : {});
 // Параллельные страницы, которые включает сцена (страница карты «параллельно» с условием, общее событие «параллельно»
 // с переключателем): их петля идёт под репликами сцены
 const PAR_MAX = 60;          // включений и пересчётов параллельных страниц на сцену
 const PAR_STEPS = 4000;      // команд на проходы одной страницы
+const PAR_SLOW = 240;        // то же у страницы, что крутит картинки самой сцены: они уже сцена, а не таймер и не интерфейс
 const PAR_WAIT = 30;         // кадров игры на кадр петли: медленнее — таймер, слайд-шоу, интерфейс, не анимация сцены
+const PAR_EVEN = 50;         // то же у петли, где все кадры стоят поровну: ровный ход — это анимация, а не вступление перед ней
 const PAR_FRAMES = 1500;     // кадров клипов параллельных страниц на сцену
 const PAR_SCRIPT = 400;      // кадров петель параллельных страниц в сценарии плеера на сцену
 // Spine в сценах (PictureSpine: скелет на картинке; PKD Spine2DPlayer: CreateSAnim/SAnim/RemoveSAnim). Шаг spine — снимок
@@ -132,20 +139,38 @@ const CHOICE_DEPTH = 3;      // уровней выбора внутри вет�
 const ROUTES_MAX = 24;       // прогонов веток на сцену: меню на 40 вариантов не крутит 40 сцен
 const ROUTE_STEPS = 1500;    // шагов веток на сцену (как SCRIPT_STEPS): файл сценария не вырастет больше чем вдвое
 // Прогонов веток на игру: дальше выборы — без веток. Предел — по счёту прогонов, а не по времени: какие выборы получат кнопки, не
-// зависит от скорости машины (ночью процессор тормозится, прод делит его с проверками), и пересборка даёт тот же набор веток. Раньше
+// зависит от скорости машины (процессор бывает занят другим), и пересборка даёт тот же набор веток. Раньше
 // был только предел 30 с на игру: поздние сцены оставались без кнопок, и каждый раз разные. Одна сцена больше ROUTES_MAX не берёт.
 // Выборы, оставшиеся без веток из-за пределов, считаются (budget.left) и пишутся в журнал сборки
 const GAME_ROUTES = 6000;
-// Аварийные потолки времени: в обычной сборке до них не доходит (замер 12.12, Mirror Lake с 10 000 выборов: 3 193 прогона по ~12 мс,
+// Аварийные потолки времени: в обычной сборке до них не доходит (замер, Mirror Lake с 10 000 выборов: 3 193 прогона по ~12 мс,
 // 39 с днём), они только не дают сборке встать на испорченных данных. Сработал потолок — набор веток снова зависит от машины, это
 // видно в журнале сборки
 const ROUTES_MS = 300000;      // на игру
 const SCENE_ROUTES_MS = 20000; // на сцену
+// Длинные ветки (far): варианту не хватило того, что отпущено файлу сценария, — прогонов (ROUTES_MAX), шагов (ROUTE_STEPS) или запаса самого
+// прогона (команды, шаги, кадры). Раньше такая ветка пропадала («big»). Теперь её прогоняем с запасом в DEEP раз больше и на своём счёте:
+// главный путь и ветки, что влезали и так, остаются прежними, а она уйдёт отдельным файлом (gallery.writeScripts) — файл сценария не растёт.
+// Не хватило и этого (меню, что крутит само себя) — «big», как раньше
+const DEEP = 5;
+const FAR_ROUTES = 1000;       // таких прогонов на игру — по счёту, как GAME_ROUTES (замер: у самой ветвистой — 602 прогона, 82 с на свободной машине)
+// мс на них на игру: аварийный потолок, как ROUTES_MS. Разбор держит процесс сборки молча: вместе потолки меньше срока, за который его
+// снимают как зависший (galleryBuildProc quietMs)
+const FAR_MS = 300000;
+// мс от начала разбора игры, после которых веток больше не считаем вовсе — ни длинных, ни обычных. Потолки выше меряют только сами прогоны, а
+// срок процесса (quietMs) идёт и на остальное: у самой ветвистой игры на вдвое более медленном процессоре всё вместе вышло бы за него,
+// и галереи не было бы никакой. Без этих веток она целая
+const ANALYZE_MS = 600000;
 const JUMP_MAX = 8;          // переходов к метке в ветке варианта, выбранного за игрока (прогон ветки выбора)
 const MARK = new Set(['opt', 'join']);
+// Метки экрана в сценарии прогона: gone — игра убрала с экрана всё, back — та же картинка вернулась. Не шаги: в счёт сценария и веток не
+// идут, из сценария их забирает scriptOf
+const WIPE = new Set(['gone', 'back']);
 // Своё содержание у ветки: реплика, выбор или картинка на экране. Один звук, вспышка или пауза («сцена ещё закрыта» в меню
 // комнаты) — как пустой вариант: выбор от него кнопками не становится
 const SHOWS = new Set(['say', 'choice', 'pics', 'pic', 'anim', 'vid', 'spine', 'l2d']);
+// Рисунки сцены: пока хоть один на экране, экран в игре не пуст, даже если склейка из него не выходит. Портреты и интерфейс — не в счёт
+const ART = new Set(['cg', 'layer', 'animation', 'backdrop']);
 // --- Камера бумажного прогона: игра рисует CG-фигуру поверх живой карты, и чтобы подложить под неё комнату (mapFloor.js),
 // прогон помнит карту, клетку игрока (или положение экрана), прокрутки, тон экрана, затемнение, бой и параллакс. Снимок —
 // объект, который не меняется: команда ставит новый, кадр хранит ссылку. how — насколько точно знаем место: A — сцена сама
@@ -181,7 +206,7 @@ const camKey = (cam) => (cam && cam.map != null ? JSON.stringify([cam.map, cam.t
 // Камера, под которую пол вообще можно рисовать: карта известна, не бой, экран не погашен (221 без 222) и не почти чёрный,
 // место не «C». Под какой именно — решает сборка (info.floorOf): карта читается, тайлов на экране хватает
 // После переноса (carry) — только когда сцена уже показала картинку на новой карте: картинки, оставшиеся с прежней карты, —
-// конец сцены или выход из комнаты воспоминаний («★回想シーン終了処理» переносит на улицу), а не её место
+// конец сцены или выход из комнаты воспоминаний («★回想シーン後始末» переносит на улицу), а не её место
 function floorCam(cam) {
     if (!cam || cam.map == null || cam.battle || cam.dark || cam.carry) return false;
     if (Array.isArray(cam.tone) && cam.tone.slice(0, 3).every((v) => Number(v) <= FLOOR_DARK)) return false;
@@ -190,7 +215,7 @@ function floorCam(cam) {
 // Сомнительное место. На развилке по тому, чего прогон не знает (выбор игрока, переключатель без значения), прогон идёт по одной
 // ветке, а игра — по той, что выпадет. Если от ветки зависит, в какой комнате игрок (во взятой ветке сменилась карта камеры или в
 // другой ветке стоит перенос на другую карту), кадры после развилки — их игра показывает при любой ветке — стоят в угаданной
-// комнате: камера с doubt, пола нет (composeFrames), как и без места (Mirror Lake: «マップ設定» по «$gameMap.mapId()==24» зовёт квест, что
+// комнате: камера с doubt, пола нет (composeFrames), как и без места (Mirror Lake: «マップ設定» по «$gameMap.mapId()==31» зовёт квест, что
 // переносит в школьный коридор, и баня вставала на коридор). Кадры внутри ветки после её переноса бывают только с ним — их комната
 // своя. Перенос после всех кадров (проснулся дома) ни на что не влияет. Правило только снимает пол: ветки и кадры прежние
 // Переносы куска списка: 201 (прямо — номер карты, по переменным — unknown) и скрипт reserveTransfer, и в общих событиях, что он
@@ -251,13 +276,13 @@ function gameIndex(cmds, i) {
 // «standing_ovation», «facade» — CG
 const NOT_CG = /立ち?絵|立绘|背景|タイトル|ステータス|メニュー|(?:^|[_\-/ ])stand(?:ing)?(?:[_\- ]?(?:image|pic))?(?:\d|$|[_\- ]\d)|title|status|menu|screenshot|gameover|(?:^|[_\-/ ])(?:tachie?|tati(?:e)?|bg|guide|button|tips|ui|face|bust|portrait|window|icon|logo|cursor|gauge|dialog|happy|sad|angry|normal|smile|surprised?|a[wk]{1,2}ward|cry|shy|troubled|worried|nervous)(?:[_\-/ ]|\d|$)/i;
 // Лицо и эмоция в имени («face», «angry», «smile») — у портрета разговора. Деталь на холсте сцены (слой или CG во весь
-// экран) с таким именем — часть CG: лицо героини поверх тела («Ed2_2face_angry» у Dragon Post Office)
+// экран) с таким именем — часть CG: лицо героини поверх тела («Fin3_2face_angry» у Dragon Post Office)
 const SOFT_NOT_CG = /(?:^|[_\-/ ])(?:face|happy|sad|angry|normal|smile|surprised?|a[wk]{1,2}ward|cry|shy|troubled|worried|nervous)(?=[_\-/ ]|\d|$)/gi;
 const notCgPart = (name, kind) => NOT_CG.test(name) && !(['layer', 'cg'].includes(kind) && !NOT_CG.test(name.replace(SOFT_NOT_CG, '_')));
 // Годится ли картинка в основу или в CG сцены: мягкие слова («normal», «face», «smile») в имени папки — вариант CG
-// («SceneCG_Massage/1-Normal/1-Base-1»), а не портрет: из папок их вычёркиваем, самому имени файла судит полный NOT_CG
-// («Wilma Normal», «002Magical_Stand_sad» остаются не-CG)
-// Мягкое слово сразу за «base» в имени файла («CG_Hstreaming_base_normal» рядом с «…_base_bf») — вариант основы CG, а не эмоция
+// («StageCG_Picnic/2-Normal/1-Base-4»), а не портрет: из папок их вычёркиваем, самому имени файла судит полный NOT_CG
+// («Wilma Normal», «014Harbor_Stand_sad» остаются не-CG)
+// Мягкое слово сразу за «base» в имени файла («CG_Evening_base_normal» рядом с «…_base_alt») — вариант основы CG, а не эмоция
 // портрета: без этого кадры с такой основой выпадали, как только картинки сцены становились CG
 const BASE_SOFT = /((?:^|[_\-/ ])base)[_\- ]+(?:happy|sad|angry|normal|smile|surprised?|a[wk]{1,2}ward|cry|shy|troubled|worried|nervous)(?=[_\-/ ]|\d|$)/gi;
 const notCg = (name) => {
@@ -266,11 +291,11 @@ const notCg = (name) => {
     const file = String(name).slice(i + 1).replace(BASE_SOFT, '$1_');
     return NOT_CG.test(i < 0 ? file : `${name.slice(0, i).replace(SOFT_NOT_CG, '_')}/${file}`);
 };
-// Слово «фон» в имени («1-0z bg», «BG_3-2», «…背景»): у пола под CG (composeFrames) его вычёркиваем, остальное судит NOT_CG
+// Слово «фон» в имени («3-0y bg», «BG_7-4», «…背景»): у пола под CG (composeFrames) его вычёркиваем, остальное судит NOT_CG
 const BG_WORD = /(^|[_\-/ ])bg(?=[_\-/ ]|\d|$)|背景/gi;
 const BG_NAME = /(^|[_\-/ ])bg(?=[_\-/ ]|\d|$)|背景/i;
 
-const samePics = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const samePics = (a, b) => a.length === b.length && a.every((v, i) => v.n === b[i].n && v.name === b[i].name) && JSON.stringify(a) === JSON.stringify(b);
 // Края диапазона у команд плагинов «стереть картинки с…по»: имена аргументов MZ (DarkPlasma_ErasePictures — start/end)
 const ERASE_RANGE = [['start', 'end'], ['startId', 'endId'], ['from', 'to'], ['開始ID', '終了ID']];
 
@@ -279,7 +304,17 @@ const ERASE_RANGE = [['start', 'end'], ['startId', 'endId'], ['from', 'to'], ['�
 const UNKNOWN = Symbol('unknown');
 const TOKEN = /\s+|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(\d+(?:\.\d+)?)|([A-Za-z_$][\w$]*)|(===|!==|==|!=|>=|<=|&&|\|\||\+\+|--|\+=|-=|.)/gy;
 const unesc = (s) => s.replace(/\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|(.))/g, (m, x, u, c) => (x || u ? String.fromCharCode(parseInt(x || u, 16)) : c));
-function tokenize(src) {
+// Разбор скрипта зависит только от его текста, а прогонов сцены сотни (по одному на ветку выбора), и скрипты в них одни и те же: помним
+// разобранное (его только читают). Без этого длинные ветки у самой ветвистой игры на занятой машине не укладывались в FAR_MS
+const remember = (parse) => {
+    const known = new Map();
+    return (src) => {
+        let out = known.get(src);
+        if (out === undefined) { if (known.size >= 20000) known.clear(); out = parse(src); known.set(src, out); }
+        return out;
+    };
+};
+const tokenize = remember((src) => {
     const out = [];
     TOKEN.lastIndex = 0;
     for (let m; TOKEN.lastIndex < src.length && (m = TOKEN.exec(src));) {
@@ -297,7 +332,7 @@ function tokenize(src) {
         else if (m[4]) out.push({ t: 'op', v: m[4] });
     }
     return out;
-}
+});
 
 function evaluate(tokens, env) {
     let at = 0;
@@ -518,7 +553,7 @@ function braceEnd(src, j) {
 // Первое «if (…) {…}» скрипта с ветками «else {…}» и «else if (…) {…}…»: { at — где начинается, cond, a — ветка «если»,
 // b — ветка «иначе» (текст, в том числе цепочка else-if) или null, end — где блок кончается }. «if (…) действие;» без скобок
 // не трогаем — оно остаётся обычным оператором
-function ifBlock(src) {
+const ifBlock = remember((src) => {
     let q = null;
     for (let i = 0; i < src.length; i++) {
         const ch = src[i];
@@ -561,9 +596,9 @@ function ifBlock(src) {
         return out;
     }
     return null;
-}
+});
 
-// Цикл-счётчик порта («i = 71; while (i < 90) { eval(`$layer${n} = i`); i += 1; n += 1 }») раскручиваем текстом: statements()
+// Цикл-счётчик порта («i = 71; while (i < 90) { eval(`$pane${n} = i`); i += 1; n += 1 }») раскручиваем текстом: statements()
 // скобки отбрасывает, и тело цикла иначе прошло бы один раз. Только когда начало счётчика — число и тело его увеличивает на 1
 function unrollCounterLoops(src, st) {
     if (!/\bwhile\s*\(/.test(src)) return src;
@@ -578,7 +613,7 @@ function unrollCounterLoops(src, st) {
 }
 
 // Скрипт на операторы: «;», переводы строк и фигурные скобки вне круглых
-function statements(src) {
+const statements = remember((src) => {
     const out = [];
     let cur = '';
     let depth = 0;
@@ -604,7 +639,7 @@ function statements(src) {
     }
     if (cur.trim()) out.push(cur.trim());
     return out;
-}
+});
 
 // Аргументы вызова: текст от открывающей скобки до парной закрывающей, по запятым верхнего уровня
 // Ручка картинки в скрипте: «screen.pictures[E]» (порт RGSS, KNS_RgssTranslator) и «$gameScreen.picture(E)» — слот E
@@ -659,8 +694,8 @@ function blockOf(cmds, i) {
 // Сцена знает имя героя (команда «Изменить имя») и бросок («Переменная: случайное»), и тогда лишнее убираем из
 // сценария уже после обхода ветки; кадры, альбомы и обрезки от этого не зависят — обход остаётся как был
 const CHAIN_MIN = 3;                                   // разных значений одного вопроса, чтобы подряд идущие «Если» были выбором
-const INSTANT = new Set(['snd', 'stop', 'pics', 'fx']); // шаги без времени: ветка из одних них не читается и не ждёт; остальное — содержание
-const SCREEN = new Set(['pics', 'anim', 'vid', 'spine', 'l2d']);      // состояние экрана: не выкидываем, его мог записать только пропущенный шаг
+const INSTANT = new Set(['snd', 'stop', 'pics', 'fx', 'gone', 'back']); // шаги без времени: ветка из одних них не читается и не ждёт; остальное — содержание
+const SCREEN = new Set(['pics', 'anim', 'vid', 'spine', 'l2d', 'gone', 'back']);      // состояние экрана: не выкидываем, его мог записать только пропущенный шаг
 const OVERLAP = new Set(['se', 'me']);                 // звуки, что играют вместе; музыка, фон и голос в плеере — по одному
 const chainMemo = new WeakMap();
 
@@ -708,6 +743,34 @@ function selectors(cmds) {
         for (const m of run) out.set(m.at, { chain, val: m.val });
     }
     chainMemo.set(cmds, out);
+    return out;
+}
+
+// Счётчики кадров у веток выбора: петля на каждое значение переменной, а номер кадра («…/5/» + 149, «149 += 1») у всех веток один.
+// Игра выполняет одну ветку, и каждая считает с того, что было перед цепочкой; обход идёт по всем подряд, и ветка начинала бы со
+// значения, на котором остановилась прошлая: вместо своей петли — один её кадр. Только если сами ветки выбор не меняют: переменная,
+// что в ветке 0 становится 1, — шаги одной анимации
+const counterMemo = new WeakMap();
+function armCounters(cmds, chain, ces) {
+    if (counterMemo.has(chain)) return counterMemo.get(chain);
+    const sel = /^v\d+$/.test(chain.key) ? Number(chain.key.slice(1)) : -1;
+    const seen = new Map();      // переменная → в скольких ветках её прибавляют
+    let own = false;
+    for (const [at, m] of selectors(cmds)) {
+        if (m.chain !== chain) continue;
+        const here = new Set();
+        for (let j = at + 1, end = blockOf(cmds, at).end; j < end; j++) {
+            const x = cmds[j];
+            const p = (x && x.parameters) || [];
+            if (!x) continue;
+            const wrote = x.code === 117 && ces && ces[p[0]] ? watched(ces[p[0]].list, ces).wrote : null;
+            if ((x.code === 122 && p[0] <= sel && sel <= p[1]) || (wrote && wrote.v.has(sel))) own = true;
+            if (x.code === 122 && p[2] === 1) for (let n = p[0]; n <= p[1] && n < p[0] + 100; n++) here.add(n);
+        }
+        for (const n of here) seen.set(n, (seen.get(n) || 0) + 1);
+    }
+    const out = own ? [] : [...seen].filter(([, k]) => k >= 2).map(([n]) => n);
+    counterMemo.set(chain, out);
     return out;
 }
 
@@ -860,14 +923,20 @@ function recordableSet(ces) {
 // where и ceOf (Map список общего события → «ce<N>») — у сцен для веток выбора: у шага choice номер c («<место>:<номер
 // команды>», повтор той же команды в прогоне — «#n»), вокруг главной ветки метки opt и join; force (Map c → номер ветки) —
 // на этом выборе идти по ней. Метки идут мимо пределов сценария: убрать их и номера — и сценарий прежний шаг в шаг
+// look — вид героини (sceneLooks.js): [['v6', 3], ['s5', 1], …] — значения настройки внешности: сцена читает их, но не меняет, поэтому
+// знаем их с начала и до конца, даже когда остальное из-за неоткрытого общего события забыто
+// fresh — другой ход сцены: переключатели и переменные, которых сцена не ставила, — как в начале игры (выключены, ноль), а не «не знаем».
+// По неизвестному «Если» прогон идёт в первую ветку, и всё, что игра говорит в «иначе», без этого прогона терялось. cond — условия самой
+// страницы: раз сцена идёт, они выполнены
 function runList(list, ces, ctx = null, env = null) {
+    const fresh = !!(env && env.fresh);
     const frames = [];
     const mentions = new Set();
     // Имена картинок, что хоть раз были видны (показ или «Переместить» с непрозрачностью больше 0): показ с нулевой и без
     // проявления — предзагрузка, не показ (analyze, счёт сцен у картинки)
     const lit = new Set();
     const movies = new Map();     // ролик → крутится ли по кругу
-    const wildMovies = new Set(); // ролики, которые событие назвало только с неизвестной переменной в имени («ase\v[2]» → все ase1…ase9)
+    const wildMovies = new Set(); // ролики, которые событие назвало только с неизвестной переменной в имени («dew\v[3]» → все dew1…dew9)
     let steps = 0;
     let depthNow = 0;            // глубина общих событий у текущей команды: ролик, что включило само событие, — «свой»
     // Разворот ExternMessage (команды с ext): extSteps — их счёт обхода; sandbox >0 — идём по общему событию из «:event[n]»
@@ -895,16 +964,36 @@ function runList(list, ces, ctx = null, env = null) {
     // par — идущие параллельные страницы, stuck — картинки выключенных (стоят, пока сцена не положит свою), primed — те из
     // них, что стоят над такой же картинкой сцены, gone — номера, которые сцена трогала с прошлой паузы
     const init = env && env.init;
-    let st = { pics: new Map(), kids: new Map(), vars: new Map(init ? init.vars : []), nums: new Set(init ? [...init.vars].filter(([, v]) => typeof v === 'number').map(([n]) => n) : []), sw: new Map(init ? init.sw : []), self: new Map(init && init.self ? init.self : []), js: new Map(), names: new Map(), rnd: new Map(), pa: null, movie: null, mvRaw: null, vids: new Map(), loops: 0, echo: null, alt: false, paSounds: {}, paSoundAt: 0, fadeColor: null, par: new Map(), stuck: new Map(), primed: new Set(), gone: new Set(), sp: new Map(), spHost: new Map(), spGone: new Map(), comp: new Map(), hand: new Map(), cam: camStart(env) };
+    let st = { pics: new Map(init && init.pics ? init.pics : []), kids: new Map(), vars: new Map(init ? init.vars : []), nums: new Set(init ? [...init.vars].filter(([, v]) => typeof v === 'number').map(([n]) => n) : []), sw: new Map(init ? init.sw : []), self: new Map(init && init.self ? init.self : []), js: new Map(), names: new Map(), rnd: new Map(), pa: null, movie: null, mvRaw: null, vids: new Map(), loops: 0, echo: null, alt: false, paSounds: {}, paSoundAt: 0, fadeColor: null, par: new Map(), stuck: new Map(), primed: new Set(), gone: new Set(), sp: new Map(), spHost: new Map(), spGone: new Map(), comp: new Map(), hand: new Map(), fog: new Set(), now: 0, cam: camStart(env), bgsLine: 1, bgsOn: {}, lost: new Set(), dark: [] };
+    // Прогон fresh: чего сцена не трогала (v — переменная, s — переключатель, x — самопереключатель), — как в начале игры; что записала, а мы
+    // не прочли (lost — данные игры и скрипт, dark — ceWrites общих событий, которые не открыли), — по-прежнему не знаем
+    const start = (kind, n) => fresh && !st.lost.has(kind + n) && !st.dark.some((w) => w.all || (kind === 'x' ? w.self : w[kind].some(([a, b]) => n >= a && n <= b)));
+    if (fresh) {
+        const c = env.cond || {};
+        for (const [on, id] of [[c.switch1Valid, c.switch1Id], [c.switch2Valid, c.switch2Id]]) if (on) st.sw.set(id, true);
+        if (c.variableValid && !st.vars.has(c.variableId)) { st.vars.set(c.variableId, c.variableValue); st.nums.add(c.variableId); }
+        if (c.selfSwitchValid) st.self.set(c.selfSwitchCh, true);
+    }
+    const dressed = () => { for (const [k, v] of (env && env.look) || []) { const n = Number(k.slice(1)); if (k[0] === 's') st.sw.set(n, !!v); else { st.vars.set(n, v); st.nums.add(n); } } };
+    dressed();
     let altFrames = 0;
     let animFrames = 0;
     let codeMirror = 0;          // слоёв системы CG из кода с отрицательным масштабом (зеркальных), что не положили в кадр
     // Параллельные страницы (env.pars): какие включила сцена. Песочница (env.passes) — проходы одной такой страницы;
     // страницы в ней не вложены (pars там нет). strict — страница с репликой, выбором или неизвестным условием не петля
-    const maxSteps = (env && env.maxSteps) || MAX_STEPS;
+    // room — во сколько раз больше запас у прогона длинной ветки (env.deep): команды, шаги сценария и кадры. Кадры такого прогона в альбомы не идут
+    const room = env && env.deep ? DEEP : 1;
+    const maxSteps = (env && env.maxSteps) || room * MAX_STEPS;
+    const maxFrames = room * MAX_FRAMES;
     const pars = env && env.pars && ctx ? env.pars : null;
+    // Сцена тронула картинку, которую крутит идущая страница (movedOnly): её петля уже другая — пересчитаем перед следующим экраном
+    let parDrift = false;
     let mapAt = env && env.map !== undefined && env.map !== null ? env.map : null;
-    let parRuns = 0;
+    const parRuns = new Set();
+    const chainStart = new Map();   // цепочка выбора → счётчики кадров перед ней (armCounters)
+    let leaves = 0;              // пройденные «Перейти к метке» и «Прервать событие»: сами мы по ним не уходим
+    const stirred = [];          // песочница: какие номера и на каком шаге страница двигала и стирала
+    const exits = [];            // песочница: переключатели, что пишет пропущенная ветка выхода страницы, — [номер, включает ли]
     let parScript = 0;
     let parCount = 0;
     const parClips = [];
@@ -920,6 +1009,8 @@ function runList(list, ces, ctx = null, env = null) {
     const scenario = [];
     let quiet = 0;               // >0 — повтор цикла: его шаги уже записаны первым проходом
     let lastPics = '';
+    let wiped = false;           // экран пуст, и метка gone об этом уже стоит (wipe)
+    let hollow = false;          // пуст только у нас: картинки убрала ветка «Если», которой событие кончается (ниже, у развилки)
     let lastCam = '';            // camKey камеры последнего записанного экрана
     // Последний записанный шаг экрана (pics или anim): шли кадры анимации, а сцена стёрла всё — экран пишем пустым, иначе плеер
     // крутил бы петлю дальше. Шаг ищем в scenario: откат повтора цикла (scenario.length = …) его выбрасывает, вырезка звуков ветки
@@ -936,8 +1027,9 @@ function runList(list, ces, ctx = null, env = null) {
         if (!screenStep || screenStep.k !== 'anim' || !Array.isArray(screenStep.cells)) return;
         const cells = screenStep.cells.map((cell) => (cell || []).filter(Boolean));
         const views = new Map();
-        cells.forEach((cell, i) => { for (const v of cell) (views.get(v.n) || views.set(v.n, new Array(cells.length).fill('')).get(v.n))[i] = JSON.stringify(v); });
-        const moving = new Set([...views].filter(([, m]) => new Set(m).size > 1).map(([n]) => n));
+        for (const cell of cells) for (const v of cell) if (!views.has(v.n)) views.set(v.n, [v, JSON.stringify(v), 0, false]);
+        for (const cell of cells) for (const v of cell) { const m = views.get(v.n); m[2]++; if (m[0] !== v && !m[3] && JSON.stringify(v) !== m[1]) m[3] = true; }
+        const moving = new Set([...views].filter(([, m]) => m[3] || m[2] < cells.length).map(([n]) => n));
         const seen = cells.flat().filter((v) => Number(v.op ?? 255) > 0);
         animPics = new Set(seen.filter((v) => !moving.size || moving.has(v.n)).map(picKey));
         animStill = new Set(seen.filter((v) => moving.size && !moving.has(v.n)).map(picKey));
@@ -946,7 +1038,6 @@ function runList(list, ces, ctx = null, env = null) {
     // стиранием), и другого рисунка (CG, слоя, анимации, фона) сцена вместо неё не показала: такой рисунок склейка может и не
     // сложить, но экран в игре не пуст. Портреты, интерфейс и то, что неподвижно стояло во всех кадрах (рамка), — не в счёт.
     // Картинка анимации ещё видна (последний кадр отдельной картинкой, слои без основы под ней) — петля играет дальше
-    const ART = new Set(['cg', 'layer', 'animation', 'backdrop']);
     const animGone = (pics) => animOn() && !!animPics && !pics.some((v) => Number(v.op ?? 255) > 0
         && (animPics.has(picKey(v)) || (!animStill.has(picKey(v)) && !!ctx && !!ctx.kind && ART.has(ctx.kind(v.name)))));
     // Камера к шагу экрана — только у камеры с картой (без неё пола нет, шаги прежние)
@@ -1002,7 +1093,7 @@ function runList(list, ces, ctx = null, env = null) {
     const drawn = (p) => has(p.name) || (!!p.anim && p.anim.dir === 'n' && !!cellName(p, 0) && has(cellName(p, 0)));
     const view = (n, p, cell = p.cell) => {
         const { name, x, y, o, zx, zy, op } = p;
-        const out = { n, name, x, y, o, zx, zy, op };
+        const out = { n, name, x, y, o, zx, zy, op, ...withBlend(p.b) };
         // Последовательность Drill (drillPlay) в неподвижном кадре (ячейки нет) — сама картинка, как её показала игра: кадр тот же,
         // что и без последовательности (оценки распознавания по хэшу слоёв остаются при нём). Кадры последовательности — в шагах
         // анимации; картинки-основы нет в игре (пустое имя) — первый кадр
@@ -1073,15 +1164,19 @@ function runList(list, ces, ctx = null, env = null) {
     // всё, что из них считается, — как без неё. Её картинки — поверх: rest — кадр, на котором страница стоит между
     // анимациями (петля — первый, «один раз» — последний: так она и остаётся)
     const rest = (pr) => (pr.cyc.once ? pr.cyc.frames.length - 1 : 0);
+    // Картинка на кадре страницы: та, что положила сама страница, — заёмная (par: у неё свой альбом); та, что положила сцена, а страница
+    // только двигает и гасит, остаётся картинкой сцены
+    const lent = (own, v) => (own.has(`${v.n}:${v.name}`) ? v : { ...v, par: true });
     // own — экран сцены (список картинок), at — Map(страница → номер её кадра); без них — страницы на кадре rest
     const withPar = (own, at = null) => {
         if (!st.par.size && !st.stuck.size) return own;
         const m = new Map(own.map((v) => [v.n, v]));
-        for (const [n, v] of st.stuck) m.set(n, { ...v, par: true });
+        for (const [n, v] of st.stuck) m.set(n, v);
         for (const pr of st.par.values()) {
             if (pr.done || (ending && !pr.ran)) continue;
-            const f = pr.cyc.frames[at && at.has(pr) ? at.get(pr) : rest(pr)];
-            if (f) for (const v of f.pics) m.set(v.n, { ...v, par: true });
+            for (const x of pr.wiped) { const n = Number(x.slice(0, x.indexOf(':'))); if (m.has(n) && x === `${n}:${m.get(n).name}`) m.delete(n); }
+            const f = pr.shown[at && at.has(pr) ? at.get(pr) : rest(pr)];
+            if (f) for (const v of f) m.set(v.n, v);
         }
         return [...m.values()].sort((a, b) => a.n - b.n);
     };
@@ -1099,17 +1194,20 @@ function runList(list, ces, ctx = null, env = null) {
         const put = (v, pr) => {
             const own = st.pics.get(v.n);
             const mine = own && pr && pr.names.has(`${v.n}:${own.name}`);
-            if (mine && pr !== one) return;
-            if (own && !mine && Number(own.op ?? 255) > 0 && has(own.name)) hides = true;
-            m.set(v.n, { ...v, par: true });
+            // Кадр петли, что сцена положила невидимым, а страница проявляет (и наоборот), — уже не «первый кадр, показанный сценой»
+            const lit = (q) => Number(q.op ?? 255) > 0;
+            if (mine && pr !== one && !(pr.own.size && lit(own) !== lit(v))) return;
+            if (own && !mine && lit(own) && has(own.name)) hides = true;
+            m.set(v.n, v);
             par = true;
         };
         // Оставшаяся картинка поверх картинки сцены, которая сама кадр той страницы (primed), — в альбоме картинка сцены
         for (const [n, v] of st.stuck) if (!st.primed.has(n)) put(v, null);
         for (const pr of st.par.values()) {
             if (pr.done && pr !== one) continue;
-            const f = pr.cyc.frames[pr === one ? k : rest(pr)];
-            if (f) for (const v of f.pics) put(v, pr);
+            for (const x of pr.wiped) { const n = Number(x.slice(0, x.indexOf(':'))); if (m.has(n) && x === `${n}:${m.get(n).name}`) { m.delete(n); par = true; } }
+            const f = pr.shown[pr === one ? k : rest(pr)];
+            if (f) for (const v of f) put(v, pr);
         }
         return par ? { pics: [...m.values()].sort((a, b) => a.n - b.n), hides } : null;
     };
@@ -1122,9 +1220,9 @@ function runList(list, ces, ctx = null, env = null) {
     // armTalk — в ветке уже есть реплика: это сцена, а не раскадровка анимации, и свой запас кадров ей не нужен
     // (CG-сцены с ветками режутся по MAX_FRAMES, как раньше)
     let armTalk = false;
-    const count = () => { const n = frames.length - animFrames; return n >= ARM_FRAMES ? MAX_FRAMES : armTalk ? n : n - armBase; };
+    const count = () => { const n = frames.length - animFrames; return n >= room * ARM_FRAMES ? maxFrames : armTalk ? n : n - armBase; };
     const push = (cur, wait, msg, extra = {}) => {
-        if (sandbox || (extra.anim ? animFrames >= ANIM_FRAMES : count() >= MAX_FRAMES)) return null;
+        if (sandbox || (extra.anim ? animFrames >= room * ANIM_FRAMES : count() >= maxFrames)) return null;
         if (armNow && msg) armTalk = true;
         const last = frames[frames.length - 1];
         // Та же картинка, что стояла под репликой, а теперь — пауза (цикл анимации начинается с неё): новый кадр,
@@ -1155,25 +1253,25 @@ function runList(list, ces, ctx = null, env = null) {
         if (st.alt || quiet) return false;
         // Spine и Live2D — по виду шага, раньше всего: свой предел, реплики из-за него не уходят
         if (isRig(step)) {
-            if (spineN >= SPINE_STEPS) { refused++; return false; }
+            if (spineN >= room * SPINE_STEPS) { refused++; return false; }
             spineN++;
             scenario.push(step);
             return true;
         }
         // Ролики (vid, vwait) — по виду шага, раньше контекста: свой предел, реплики из-за них не уходят
         if (aside) {
-            if (side >= VID_STEPS) { refused++; return false; }
+            if (side >= room * VID_STEPS) { refused++; return false; }
             side++;
             inSide.add(step);
         } else if (sandbox > 0 || extSay > 0) {
-            if (extRec >= EXT_SCRIPT) { refused++; return false; }
+            if (extRec >= room * EXT_SCRIPT) { refused++; return false; }
             extRec++;
             inExt.add(step);
         } else if (extra > 0) {
-            if (decor >= DECOR_MAX) { refused++; return false; }
+            if (decor >= room * DECOR_MAX) { refused++; return false; }
             decor++;
             inDecor.add(step);
-        } else if (scenario.length - extRec - decor - side - spineN - marks >= SCRIPT_STEPS) { refused++; return false; }
+        } else if (scenario.length - extRec - decor - side - spineN - marks >= room * SCRIPT_STEPS) { refused++; return false; }
         scenario.push(step);
         return true;
     };
@@ -1233,7 +1331,7 @@ function runList(list, ces, ctx = null, env = null) {
     };
     // Номер картинки — выражение, которого не знаем (переменная после не открытого события), но то же, что у слоя, — это он
     const byRef = (text, l2 = false) => { for (const l of st.sp.values()) if (l.pic !== undefined && !l.l2 === !l2 && l.ref && l.ref === norm(text)) return l.pic; return undefined; };
-    // Набор по имени из события («dance03», «dance03/dance03», «chapter1_scene1») — только из найденных findSpines;
+    // Набор по имени из события («dance03», «dance03/dance03», «act7_scene9») — только из найденных findSpines;
     // одно имя у двух наборов — не гадаем
     const spineSet = (raw) => {
         if (!hasSpines || typeof raw !== 'string' || raw.includes(WILD)) return null;
@@ -1295,7 +1393,7 @@ function runList(list, ces, ctx = null, env = null) {
     // известная (ctx.solid: нет прозрачности или замер ≥ 90 %): незамеренная рамка карты с окном («mapBG» у Moonlit Library) петлю под
     // собой не прячет
     const dense = (n) => (ctx.solid ? ctx.solid(n) : !(ctx.partial && ctx.partial(n)));
-    const coversScreen = (p) => !!(ctx && ctx.kind) && !p.anim && !p.movie && ctx.kind(p.name) === 'cg' && dense(p.name) && !p.o
+    const coversScreen = (p) => !!(ctx && ctx.kind) && !p.anim && !p.movie && !p.b && ctx.kind(p.name) === 'cg' && dense(p.name) && !p.o
         && (Number(p.x) || 0) <= 0 && (Number(p.y) || 0) <= 0 && Number(p.zx ?? 100) >= 100 && Number(p.zy ?? 100) >= 100 && Number(p.op ?? 255) >= 255;
     const covered = (n) => { for (const [m, q] of st.pics) if (m > n && coversScreen(q)) return true; return false; };
     const stepLen = (p) => Math.max(1, p.anim.wait + (p.anim.fade || 0));
@@ -1457,13 +1555,45 @@ function runList(list, ces, ctx = null, env = null) {
         if (merged.some((f) => f.x >= 2)) out.x = merged.map((f) => (f.x >= 2 ? f.x : 0));
         if (sounds.length) out.s = sounds;
         // par — в шаге есть дорожки страниц: сценарий по имени альбома такой шаг не считает показом (gallery.js, picItems)
-        if (prs.length) { out.par = true; lastPar = cells.length; }
+        // sole — под страницей нет ни одной картинки сцены: петля и есть её экран, и сцена с репликами под ней — сцена с анимацией (animScene)
+        if (prs.length) { out.par = true; if (!cells.some((c) => c.some((p) => !p.par && Number(p.op ?? 255) > 0))) out.sole = true; lastPar = cells.length; }
         return out;
+    };
+    // Движение (232 «Переместить» с длительностью): картинка у нас сразу в конечном виде, а откуда и за сколько кадров игры она к нему
+    // идёт — рядом с ней (p.way; p.mv занято именем ролика): место, масштаб и прозрачность в начале, d — кадров, at — когда пошла (st.now — кадров прошло по
+    // паузам), e — плавность MZ. В кадры и сравнение экранов оно не входит. ways — где картинка сейчас
+    const ways = (p) => {
+        const m = p.way;
+        const left = m ? m.at + m.d - st.now : 0;
+        if (!(left > 0)) return null;
+        const k = 1 - left / m.d;
+        const q = k ? easeOf(k, m.e) : 0;
+        const at = (key) => Math.round((m[key] + (Number(p[key]) - m[key]) * q) * 100) / 100;
+        return { x: at('x'), y: at('y'), zx: at('zx'), zy: at('zy'), op: at('op'), d: left, ...(k ? { on: true } : m.e ? { e: m.e } : {}) };
+    };
+    // Движения, что идут на этом экране, — к шагу pics
+    const movesOf = () => {
+        const mv = [...st.pics].filter(([, p]) => !p.movie).map(([n, p]) => [n, ways(p)]).filter(([, w]) => w && w.d > 1).map(([n, w]) => ({ n, ...w }));
+        return mv.length ? { mv } : {};
+    };
+    // Реплика и выбор стоят, сколько захочет игрок: движения к следующей команде кончились
+    const arrive = () => { for (const p of st.pics.values()) delete p.way; };
+    // Сцена убрала картинки, и рисовать игре больше нечего: ни своих, ни от страниц, ни роликов — метка gone, мимо пределов сценария
+    // (как cam). Под ней плеер приглушает прежнюю картинку (scriptOf). busy — на экране то, чего в списке картинок нет: врезка или
+    // картинка, имени которой не узнали (fog), — такой экран убранным не считаем
+    const rigsNow = () => [...st.sp.values()].filter(alive).map((l) => l.set);
+    const busy = () => st.fog.size > 0 || rigsNow().length > 0;
+    const wipe = () => {
+        if (wiped || hollow || !lastPics || sandbox || strict || st.alt || quiet || lastVids !== '[]' || hasPics() || parShown() || vidsNow().length || busy()) return;
+        wiped = true;
+        putMark({ k: 'gone' });
     };
     // Экран (если сменился) и пауза — в сценарий, без кадра альбома: так ждут эффект экрана и движение картинки, а альбом
     // и раскадровка от этих пауз не меняются
-    const note = (wait = 0) => {
+    const note = (wait = 0) => { noteOwn(wait); st.now += wait; };
+    const noteOwn = (wait) => {
         if (st.alt || quiet) return;
+        if (parDrift && !sandbox) { parDrift = false; sync(new Set()); }
         // Экран, где остались одни портреты или пусто, — «картинка не меняется»: плеер держит прошлую. Идёт ролик — экран
         // пишем и пустой: под одним роликом прошлую CG плеер уберёт (scriptOf). В песочнице экран не пишем, паузы
         // остаются: так игра ждёт между звуками
@@ -1474,6 +1604,7 @@ function runList(list, ces, ctx = null, env = null) {
             // Анимацию только что запустили (ещё не рассказали): шаг и тогда, когда экран тот же. На том же экране это
             // «украшение»: пусто — не пишем ничего. После анимации экран — тот, на котором она остановится
             const fresh = [...st.pics].some(([n, p]) => moving(p) && !p.anim.told && !covered(n)) || [...st.par.values()].some((pr) => !pr.told && !pr.done && pr.cyc.frames.length >= 2);
+            const was = screenStep;
             if (key !== lastPics || fresh) {
                 const here = key === lastPics;
                 const tl = timeline();
@@ -1484,7 +1615,8 @@ function runList(list, ces, ctx = null, env = null) {
                     // считается отдельно (gallery.js)
                     const pics = screenPar();
                     // erased — анимации на экране больше нет (animGone): scriptOf остановит её, если из экрана не сложится картинка
-                    if (rec({ k: 'pics', pics, ...(extra > 0 || JSON.stringify(pics) !== JSON.stringify(current()) ? { decor: true } : {}), ...(animGone(pics) ? { erased: true } : {}), ...camOf() })) { lastPics = JSON.stringify(pics); lastCam = camKey(st.cam); screenRec(); }
+                    const said = JSON.stringify(pics);
+                    if (rec({ k: 'pics', pics, ...(extra > 0 || said !== JSON.stringify(current()) ? { decor: true } : {}), ...(animGone(pics) ? { erased: true } : {}), ...(busy() && !!ctx && !!ctx.kind ? { busy: st.fog.size ? true : rigsNow() } : {}), ...movesOf(), ...camOf() })) { lastPics = said; lastCam = camKey(st.cam); screenRec(); }
                 }
                 if (here) extra--;
             } else if (lastPics && camKey(st.cam) !== lastCam) {
@@ -1494,6 +1626,9 @@ function runList(list, ces, ctx = null, env = null) {
                 if (ctx && ctx.kind && screen().some((v) => ctx.kind(v.name) === 'layer' || (ctx.kind(v.name) === 'cg' && ctx.partial && ctx.partial(v.name)))) putMark({ k: 'cam', cam: st.cam });
                 lastCam = camKey(st.cam);
             }
+            // После пустого экрана вернулась та же картинка: шагом её не пишем — экран последнего шага тот же
+            if (wiped) { wiped = false; if (screenStep === was) putMark({ k: 'back' }); }
+            hollow = false;
         } else if (!sandbox && animOn()) {
             // Шла анимация (петля страницы, анимация плагина), а сцена стёрла все картинки и страница погасла: в игре экран пуст.
             // Пустой экран — шаг (без него плеер крутил бы петлю на репликах, которых игра под ней не показывает); дальше пустой
@@ -1505,6 +1640,7 @@ function runList(list, ces, ctx = null, env = null) {
         // не совпадает с запомненным — следующий показ того же ролика не должен считаться уже записанным
         if (!sandbox && vk !== lastVids && rec({ k: 'vid', v: vnow }, true)) lastVids = vk;
         if (spiny && !sandbox && !spineDead) { try { noteSpine(); } catch { spineDead = true; } }
+        wipe();
         if (wait > 0) rec({ k: 'wait', n: wait });
     };
     // Снимок экрана со страницами — к кадру альбома (parOf); сам кадр — как без них. plain — этот кадр видели и без
@@ -1596,7 +1732,7 @@ function runList(list, ces, ctx = null, env = null) {
     };
     const snapOwn = (wait, msg, fork, span) => {
         if (!fork) note(span);
-        if (sandbox || count() >= MAX_FRAMES) return;
+        if (sandbox || count() >= maxFrames) return;
         // Раньше картинка-ролик MV была картинкой «» и считалась именем группы — помним это, чтобы группы не поменялись
         if (!blank) for (const q of st.pics.values()) if (q.blank && q.movie) blank = true;
         if (!hasPics()) return;
@@ -1656,6 +1792,7 @@ function runList(list, ces, ctx = null, env = null) {
     // кадр только у CSV-диалога (выше), остальные (разворот ExternMessage, выбор) — в сценарий (note)
     const say = (lines, name, frame = true) => {
         if (frame) snap(0, true); else note();
+        arrive();
         if (!lines.length) return;
         const used = {};
         for (const m of `${name || ''}\n${lines.join('\n')}`.matchAll(/\\v\[(\d+)\]/gi)) if (st.vars.has(Number(m[1]))) used[m[1]] = st.vars.get(Number(m[1]));
@@ -1664,10 +1801,13 @@ function runList(list, ces, ctx = null, env = null) {
     // Стереть картинку и всё, что к ней привязано
     // Сцена сама положила или стёрла картинку под номером: то, что оставила выключенная страница, — уже не на экране;
     // gone — до следующей паузы: выключат страницу в тот же миг — её картинка там не останется
-    const touch = (n) => { st.stuck.delete(n); st.primed.delete(n); if (st.par.size) st.gone.add(n); };
+    // Номер, который крутит или стёрла идущая страница, сцена тронула сама (touched): дальше он — её
+    const drift = (n) => { for (const [k, pr] of st.par) if (pr.moves.has(n) && !pr.touched.has(n)) { st.par.set(k, { ...pr, touched: new Set(pr.touched).add(n) }); parDrift = true; } else if (pr.moves.has(n)) parDrift = true; };
+    const touch = (n) => { st.stuck.delete(n); st.primed.delete(n); if (init && init.pics) stirred.push([scenario.length, n]); if (st.par.size) { st.gone.add(n); drift(n); } };
     const erase = (n, depth = 0) => {
         hostErase(n);
         st.pics.delete(n);
+        st.fog.delete(n);
         touch(n);
         const kids = st.kids.get(n);
         st.kids.delete(n);
@@ -1677,14 +1817,16 @@ function runList(list, ces, ctx = null, env = null) {
         if (kids && depth < 8) for (const k of kids) erase(k, depth + 1);
         changed();
     };
-    const clearAll = () => { for (const n of new Set([...st.pics.keys(), ...st.stuck.keys(), ...[...st.par.values()].flatMap((pr) => [...pr.slots])])) touch(n); st.pics.clear(); st.kids.clear(); st.comp.clear(); for (const [id, l] of [...st.sp]) if (l.pic !== undefined) dropLayer(id); st.spHost.clear(); changed(); };
+    const clearAll = () => { for (const n of new Set([...st.pics.keys(), ...st.stuck.keys(), ...[...st.par.values()].flatMap((pr) => [...pr.slots])])) touch(n); st.pics.clear(); st.fog.clear(); st.kids.clear(); st.comp.clear(); for (const [id, l] of [...st.sp]) if (l.pic !== undefined) dropLayer(id); st.spHost.clear(); changed(); };
     const showPic = (n, raw, o, x, y, zx, zy, op, b = 0) => {
         // MoviePicture: приготовленный ролик встаёт на ближайшую картинку без имени (так и в плагине), картинка с именем
         // его не берёт — он ждёт дальше. Картинка без имени под ролик по-старому (mvRaw) — «» для групп и петель
         const vid = String(raw ?? '') === '' && st.movie ? st.movie : null;
         const r = vid ? { name: '' } : resolve(raw) || (st.mvRaw ? { name: '' } : null);
-        if (!r) { st.pics.delete(n); changed(); return; }
-        const p = { name: r.name, o: o || 0, x: Number(x) || 0, y: Number(y) || 0, zx: zx ?? 100, zy: zy ?? 100, op: op ?? 255 };
+        // Имя есть, а какое — не знаем: в игре на этом номере что-то стоит
+        if (!r) { st.pics.delete(n); if (String(raw ?? '')) st.fog.add(n); else st.fog.delete(n); changed(); return; }
+        st.fog.delete(n);
+        const p = { name: r.name, o: o || 0, x: Number(x) || 0, y: Number(y) || 0, zx: zx ?? 100, zy: zy ?? 100, op: op ?? 255, ...withBlend(blendOf(b)) };
         if (r.alts) { p.alts = r.alts; if (strict) unsure = true; }
         if (arms.length && r.name) {
             const a = arms[arms.length - 1];
@@ -1711,22 +1853,35 @@ function runList(list, ces, ctx = null, env = null) {
         touch(n);
         changed();
     };
-    const movePic = (n, o, x, y, zx, zy, op) => {
+    // b не передан — режим прежний (плагин гасит и зажигает картинку, не трогая его)
+    const movePic = (n, o, x, y, zx, zy, op, b) => {
         const p = st.pics.get(n);
         // На экране под этим номером — картинка, что оставила страница: двигают и гасят её
         const v = st.stuck.get(n);
-        if (v) st.stuck.set(n, { ...v, ...(x !== undefined ? { x: Number(x) || 0, y: Number(y) || 0 } : {}), o: o || 0, zx: zx ?? v.zx, zy: zy ?? v.zy, op: op ?? v.op });
+        if (st.par.size) drift(n);
+        if (init && init.pics) stirred.push([scenario.length, n]);
+        if (v) st.stuck.set(n, { ...v, ...(x !== undefined ? { x: Number(x) || 0, y: Number(y) || 0 } : {}), o: o || 0, zx: zx ?? v.zx, zy: zy ?? v.zy, op: op ?? v.op, ...(b !== undefined ? { b: blendOf(b) || undefined } : {}) });
         if (!p) return;
         if (x !== undefined) { p.x = Number(x) || 0; p.y = Number(y) || 0; }
         const hidden = Number(p.op ?? 255) <= 0;
         p.o = o || 0; p.zx = zx ?? p.zx; p.zy = zy ?? p.zy; p.op = op ?? p.op;
+        if (blendOf(b)) p.b = blendOf(b); else if (b !== undefined) delete p.b;
         if (p.name && Number(p.op ?? 255) > 0) lit.add(p.name);
         // Анимацию показали невидимой и теперь проявляют (плавная смена анимаций): её кадры — заново, уже видимые
         if (hidden && Number(p.op) > 0 && p.anim && p.anim.started) p.anim.done = false;
         changed();
     };
+    // Откуда картинка n пойдёт: прежнее движение не кончилось — с полпути, как в движке. Место по переменной, которой не знаем, — тоже
+    // откуда есть: конечное место у нас прежнее, и движется только остальное
+    const wayOf = (n) => {
+        const p = st.pics.get(n);
+        if (!p) return null;
+        const w = ways(p);
+        return { x: w ? w.x : p.x, y: w ? w.y : p.y, zx: w ? w.zx : Number(p.zx ?? 100), zy: w ? w.zy : Number(p.zy ?? 100), op: w ? w.op : Number(p.op ?? 255) };
+    };
     const varOf = (n) => (st.vars.has(n) ? st.vars.get(n) : undefined);
-    // --- Камера (W2). Каждая правка — новый объект: снимки в кадрах и шагах сценария остаются прежними. В песочнице (разворот
+    const readVar = (n) => (!st.vars.has(n) && start('v', n) ? 0 : varOf(n));
+    // --- Камера. Каждая правка — новый объект: снимки в кадрах и шагах сценария остаются прежними. В песочнице (разворот
     // ExternMessage, проходы параллельной страницы) камеру не трогаем: сцену она не двигает
     const setCam = (patch) => { if (!sandbox) st.cam = { ...(st.cam || {}), ...patch }; };
     const keepCam = () => { const c = st.cam || {}; return { ...(c.tone ? { tone: c.tone } : {}), ...(c.dark ? { dark: true } : {}) }; };
@@ -1792,7 +1947,7 @@ function runList(list, ces, ctx = null, env = null) {
         if (/\$gameScreen\s*\.\s*startFadeOut\s*\(/.test(src)) setCam({ dark: true });
         if (/\$gameScreen\s*\.\s*startFadeIn\s*\(/.test(src)) setCam({ dark: false });
     };
-    const setVar = (n, v) => { st.rnd.delete(n); if (typeof v === 'number') st.nums.add(n); if (typeof v === 'number' || typeof v === 'string') st.vars.set(n, v); else st.vars.delete(n); };
+    const setVar = (n, v) => { st.rnd.delete(n); if (typeof v === 'number') st.nums.add(n); if (typeof v === 'number' || typeof v === 'string') st.vars.set(n, v); else { st.vars.delete(n); st.lost.add(`v${n}`); } };
     // Ролик плагина (MoviePicture, MovieManager): имя внутри movies/ без расширения; с переменной в имени («\V[4]_2» —
     // вторая часть каждой сцены) — все подходящие: так их и крутит игра
     const movie = (raw, loop) => {
@@ -1815,7 +1970,7 @@ function runList(list, ces, ctx = null, env = null) {
         const hits = name.includes(WILD) ? matching(ctx, 'movie', name, ctx.movies, 1) : ctx.movieSet.has(name) ? [name] : [];
         return hits.length === 1 ? ctx.videoRel(hits[0]) : null;
     };
-    // MP_SET_OUTER_MOVIE: путь от корня игры с расширением («img/pictures/gus_e/gus_e01_01.webm»)
+    // MP_SET_OUTER_MOVIE: путь от корня игры с расширением («img/pictures/tom_b/tom_b02_03.webm»)
     const outerOne = (raw) => (ctx && ctx.outerRel ? ctx.outerRel(fill(raw)) : null);
     // Свойства ролика на картинке n: громкость, скорость, пауза. Кадры альбома от них не меняются (changed не зовём)
     const vset = (n, patch) => { const q = st.pics.get(n); if (q && q.movie) q.movie = { ...q.movie, ...patch }; };
@@ -1907,7 +2062,7 @@ function runList(list, ces, ctx = null, env = null) {
             // не кладём вовсе, чем положить неверный. Файла нет — игра рисует пустое место, старая картинка под номером уходит
             else if (mirror(o) || (o.op === 'show' && !has(String(o.name).toLowerCase()))) { erase(o.id); if (mirror(o)) codeMirror++; }
             else if (o.op === 'show') { showPic(o.id, o.name, o.origin, o.x, o.y, o.zx, o.zy, o.opacity, o.blend); ctx.codeNames.add(o.name); }
-            else if (o.op === 'move') { const q = st.pics.get(o.id); movePic(o.id, o.origin ?? (q ? q.o : 0), o.x, o.y, o.zx, o.zy, o.opacity); }
+            else if (o.op === 'move') { const q = st.pics.get(o.id); movePic(o.id, o.origin ?? (q ? q.o : 0), o.x, o.y, o.zx, o.zy, o.opacity, o.blend); }
         }
         return true;
     };
@@ -2049,7 +2204,7 @@ function runList(list, ces, ctx = null, env = null) {
             else if (cmd === 'SV_PLAY_VOICE' || cmd === 'SV_ボイスの演奏' || cmd === 'SV_PLAY_LOOP_VOICE' || cmd === 'SV_ボイスのループ演奏') {
                 voice(a[0], { volume: argNum(a[1]), pitch: argNum(a[2]), pan: argNum(a[3]) }, /LOOP|ループ/.test(cmd), argNum(a[4]));
             } else if (cmd === 'SV_STOP_VOICE' || cmd === 'SV_ボイスの停止') rec({ k: 'stop', kind: 'voice', fade: 0 });
-            // Звук по ID из таблицы игры («PlayBGMId H06», data/Bgm_list.json: bgmID → File): Hollow Spire включает так музыку 97 сцен из 120
+            // Звук по ID из таблицы игры («PlayBGMId K02», data/Bgm_list.json: bgmID → File): Hollow Spire включает так музыку 97 сцен из 120
             // BGV — фоновый голос из той же таблицы фонов (Bgs_list): голос по кругу
             else if (/^PLAY(BGM|BGS|BGV|SE)ID$/.test(cmd) && ctx && ctx.soundIds && ctx.audio) {
                 const kind = cmd.slice(4, -2).toLowerCase();
@@ -2062,6 +2217,9 @@ function runList(list, ces, ctx = null, env = null) {
                     rec(step);
                 }
             } else if (cmd === 'STOPBGS' && ctx && ctx.soundIds) rec({ k: 'stop', kind: 'bgs', fade: 0 });
+            // ParallelBgs у MV: «PB_BGS_CHANGE_LINE 2», «PB_BGS_ALL_STOP» — или те же команды по-японски
+            else if (/^PB_BGS_(CHANGE_LINE|ライン変更|ALL_STOP|全停止|FADEOUT_TIME|フェードアウト時間)$/.test(cmd)
+                && bgsLayer('ParallelBgs', /LINE|ライン/.test(cmd) ? 'CHANGE_LINE' : /STOP|停止/.test(cmd) ? 'ALL_STOP' : 'FADEOUT_TIME', { line: a[0] })) { /* разобрали */ }
             else if (cmd === 'MP_SET_MOVIE' || cmd === 'MP_動画設定') { st.mvRaw = a[0]; movie(a[0], false); st.movie = { f: movieOne(a[0]), loop: false }; }
             else if (cmd === 'MP_SET_LOOP' || cmd === 'MP_ループ設定') {
                 const n = argNum(a[0]);
@@ -2136,12 +2294,23 @@ function runList(list, ces, ctx = null, env = null) {
             else if (/^STOP_(ALL_)?VOICES?$/.test(p[1])) rec({ k: 'stop', kind: 'voice', fade: 0 });
             return;
         }
+        if (bgsLayer(String(p[0]), String(p[1]), args)) return;
+        // NRP_AudioManager: громкость и высота той музыки, что играет сейчас; пустое — как было
+        if (/NRP_AudioManager$/.test(String(p[0])) && p[1] === 'ChangeCurrentBgmSetting') {
+            const now = st.bgmNow;
+            if (now) {
+                const g = gained({ vol: num(args.Volume, 90), pitch: num(args.Pitch, 100), pan: num(args.Pan, 0) }, now.f);
+                st.bgmNow = { ...now, vol: args.Volume ? g.vol : now.vol, pitch: args.Pitch ? g.pitch : now.pitch, pan: args.Pan ? g.pan : now.pan };
+                asExtra(() => rec(st.bgmNow));
+            }
+            return;
+        }
         // Плагины, которые убирают или меняют картинки: смена старой на новую (advanced_pictures «transition»), «разбить»,
         // «стереть»; привязка картинок к родителю — они уходят вместе с ним
         const id = (v) => argNum(v);
         // «transition»: старая гаснет до прозрачности 0, новая проявляется до 255 (обе остаются на своих номерах — следующий переход
         // ведёт обратно), с «ждать» — игра стоит столько же. Каждый переход — свой экран сценария. Раньше старую стирали вместе с её
-        // лицом, а новая так и стояла прозрачной: одна склейка на всю сцену (Seven Keys, «feeding Mouth ToMouth»)
+        // лицом, а новая так и стояла прозрачной: одна склейка на всю сцену (Seven Keys, «passing Hand ToHand»)
         if (args.oldPictureId !== undefined && args.newPictureId !== undefined) {
             const was = st.pics.get(id(args.oldPictureId));
             const now = st.pics.get(id(args.newPictureId));
@@ -2215,7 +2384,7 @@ function runList(list, ces, ctx = null, env = null) {
                 // Ответ плагин кладёт в переменную (variableNumber): номер варианта среди видимых с 1 или его resultNumber, дальше идут
                 // «Если переменная = …». Своих веток у команды нет — у выбора номер (c), пустая пара меток opt/join сразу за ним, а
                 // ветка варианта — весь остаток сцены (analyze: прогон с force, «до конца»). В прогоне варианта переменная — его
-                // ответ; в главном её не трогаем: так альбомы игры остались прежними (замер на Tidewater Quest). Главный вариант — первый
+                // ответ; в главном её не трогаем: так альбомы игры остались прежними. Главный вариант — первый
                 let ck = null;
                 if (where && !st.alt && !quiet && !c.ext && cmds && at >= 0) {
                     const place = cmds === list ? where : env.ceOf ? env.ceOf.get(cmds) : null;
@@ -2263,17 +2432,98 @@ function runList(list, ces, ctx = null, env = null) {
     };
     // Звук события: имя, которого нет среди файлов игры, пропускаем. Пустое имя у музыки — «остановить»
     const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== undefined ? Number(v) : d);
-    const sound = (kind, a) => {
-        if (!ctx || !ctx.audio || !a || typeof a !== 'object') return;
-        if (!a.name) { if (kind === 'bgm' || kind === 'bgs') rec({ k: 'stop', kind, fade: 0 }); if (kind === 'bgm') st.bgmNow = null; return; }
+    // Громкость, высота и панорама — с поправкой игры на этот файл (ctx.soundGain, NRP_AudioManager): добавленных слоёв фона она не касается
+    const gained = (x, rel) => { const k = ctx.soundGain && ctx.soundGain.get(rel); return k ? { vol: Math.round(x.vol * (k.vol ?? 100) / 100), pitch: Math.round(x.pitch * (k.pitch ?? 100) / 100), pan: x.pan + (k.pan || 0) } : x; };
+    const stepOf = (kind, a, to = {}) => {
         const hit = ctx.audio(kind, String(a.name));
-        if (!hit) return;
-        const step = { k: 'snd', kind: hit.voice ? 'voice' : kind, f: hit.rel, vol: num(a.volume, 90), pitch: num(a.pitch, 100), pan: num(a.pan, 0) };
+        const as = { vol: num(a.volume, 90), pitch: num(a.pitch, 100), pan: num(a.pan, 0) };
+        return hit && { k: 'snd', kind: hit.voice ? 'voice' : kind, f: hit.rel, ...(String(to.ch).startsWith('+') ? as : gained(as, hit.rel)), ...to };
+    };
+    const sound = (kind, a, to = kind === 'bgs' ? bgsLine() : {}) => {
+        if (!ctx || !ctx.audio || !a || typeof a !== 'object') return;
+        if (!a.name) { if (kind === 'bgm') rec({ k: 'stop', kind, fade: 0 }); if (kind === 'bgs') stopBgs(0, ctx.bgs && ctx.bgs.art ? { all: true } : to); if (kind === 'bgm') st.bgmNow = null; return; }
+        const step = stepOf(kind, a, to);
+        if (!step) return;
         if (step.kind === 'bgm') st.bgmNow = step;
+        if (kind === 'bgs') {
+            // Art_MultiBgs: обычная команда гасит и все добавленные, если звучал не тот же обычный фон
+            if (ctx.bgs && ctx.bgs.art && !to.ch && Object.keys(st.bgsOn).some(Boolean) && st.bgsOn['']?.f !== step.f) asExtra(() => stopBgs(0, { all: true }));
+            st.bgsOn = { ...st.bgsOn, [to.ch ?? '']: step };
+        }
         rec(step);
     };
+    // --- Фон в несколько слоёв: плагины, с которыми фоновых звуков разом несколько (ctx.bgs, gallery.soundTables). У шага — канал ch: номер
+    // линии ParallelBgs или «+имя» слоя; без него — обычный фон события (первая линия). У stop с all — все каналы, что начинаются с его
+    // канала: без ch — весь фон, «+» — все добавленные слои. Прежний плеер ch и all не знает и играет один фон, последний, как раньше
+    const bgsLine = () => (st.bgsLine > 1 ? { ch: st.bgsLine } : {});
+    // Лишние против прежнего шаги — на счёт украшений: реплику из сценария они не вытеснят
+    const asExtra = (f) => { extra++; f(); extra--; };
+    const stopBgs = (fade, to = bgsLine()) => {
+        const own = String(to.ch ?? '');
+        st.bgsOn = Object.fromEntries(Object.entries(st.bgsOn).filter(([ch]) => (to.all ? !ch.startsWith(own) : ch !== own)));
+        rec({ k: 'stop', kind: 'bgs', ...to, fade });
+    };
+    // Команда такого плагина. Ответ — разобрали ли её
+    const bgsLayer = (plugin, word, a) => {
+        const L = ctx && ctx.bgs;
+        if (!L) return false;
+        const file = (v) => String(v || '').split(/[/\\]/).pop().replace(/\.(ogg|m4a|opus|wav)$/i, '');
+        if (L.lines && /ParallelBgs$/i.test(plugin)) {
+            // «Сменить линию»: дальше обычные 245 и 246 — про неё. «Стоп всех» линию не меняет
+            if (word === 'CHANGE_LINE') { const n = argNum(a.line); if (Number.isFinite(n)) st.bgsLine = Math.max(1, n); }
+            else if (word === 'ALL_STOP') asExtra(() => stopBgs(0, { all: true }));
+            else if (word !== 'FADEOUT_TIME') return false;   // за сколько фон стихает под звуком: сама по себе ничего не меняет
+            return true;
+        }
+        if (L.art && /Art_MultiBgs$/.test(plugin)) {
+            if (word === 'play') { if (a.name) asExtra(() => sound('bgs', a, { ch: `+${a.name}` })); }
+            else if (word === 'stop') asExtra(() => stopBgs(0, { all: true }));
+            else return false;
+            return true;
+        }
+        if (L.slot && /GOG_MultiBgsLayer$/.test(plugin)) {
+            const to = { ch: `+${a.slotId || L.slot}` };
+            const sec = Number(a.duration ?? 1) || 1;
+            const now = st.bgsOn[to.ch];
+            if (word === 'playExtraBgs') asExtra(() => sound('bgs', { ...a, name: file(a.bgsFile) }, to));
+            else if (word === 'stopExtraBgs') asExtra(() => stopBgs(0, to));
+            else if (word === 'fadeOutExtraBgs') asExtra(() => stopBgs(sec, to));
+            else if (word === 'setExtraBgsParams') {
+                if (!now) return true;
+                st.bgsOn = { ...st.bgsOn, [to.ch]: { ...now, vol: num(a.volume, now.vol), pitch: num(a.pitch, now.pitch), pan: num(a.pan, now.pan) } };
+                asExtra(() => rec(st.bgsOn[to.ch]));
+            }
+            else if (word === 'stopAllExtraBgs') asExtra(() => stopBgs(0, { ch: '+', all: true }));
+            else if (word === 'fadeOutAllExtraBgs') asExtra(() => stopBgs(sec, { ch: '+', all: true }));
+            else return false;
+            return true;
+        }
+        // GOG_SeFollowAudio: сначала звук, а как он кончится — фон или второй звук
+        // shortcut: фон и второй звук начинаются вместе с первым, а не после него; мешает — отсчёт конца звука нужен в плеере
+        if (L.seSlot && /GOG_SeFollowAudio$/.test(plugin)) {
+            const part = (k) => ({ name: file(a[`${k}File`]), volume: a[`${k}Volume`], pitch: a[`${k}Pitch`], pan: a[`${k}Pan`] });
+            if (!/^playSeThen(Bgs|Se|ExtraBgs)$/.test(word)) return false;
+            asExtra(() => {
+                if (!a.seFile) return;
+                sound('se', part('se'));
+                if (word === 'playSeThenSe') sound('se', part('se2'));
+                else if (a.bgsFile) sound('bgs', part('bgs'), word === 'playSeThenBgs' ? undefined : { ch: `+${a.slotId || L.seSlot}` });
+            });
+            return true;
+        }
+        return false;
+    };
+    // Звук, который новая карта включает сама (autoplayBgm/Bgs, pars.leads): перенос его ставит, пустое имя — тишина. Фон карты — всегда первая линия
+    const fromMap = new Set();
+    const mapSound = (id) => {
+        const lead = pars && pars.leads && pars.leads.get(id);
+        if (!lead) return;
+        const at = scenario.length;
+        asExtra(() => { if (lead.bgm) sound('bgm', lead.bgm); if (lead.bgs) sound('bgs', lead.bgs, {}); });
+        for (const x of scenario.slice(at)) fromMap.add(x);
+    };
     const audio = (code, a) => sound(AUDIO_KIND[code], a);
-    // Голос плагина (SimpleVoice): файл — в audio/voice; loop — вздохи или дыхание по кругу на своём канале, пока его не остановят
+    // Голос плагина (SimpleVoice): файл — в audio/voice; loop — дыхание или гул толпы по кругу на своём канале, пока его не остановят
     // shortcut: папку плагина (параметр «FolderName») не читаем — ищем в voice, потом в se; своя папка у игры — голоса нет
     const voice = (name, a, loop, ch) => {
         if (!ctx || !ctx.audio || !name) return;
@@ -2286,6 +2536,20 @@ function runList(list, ces, ctx = null, env = null) {
         if (!ctx || !ctx.soundMiss || st.alt || quiet || !SOUND_WORD.test(String(name))) return;
         const key = String(name).trim().slice(0, 60);
         ctx.soundMiss.set(key, (ctx.soundMiss.get(key) || 0) + 1);
+    };
+    // Картинки кодами в самой реплике (Message_pEx): «\PICN[2,CG01]» меняет рисунок под номером (место, масштаб и режим прежние; номер занят
+    // пустой картинкой — её мы не держим, рисунок встаёт в угол, как показ по умолчанию), «\PICO[2,0]» — непрозрачность, «\PICE[2]» стирает,
+    // «\PICX», «\PICY», «\PICSX», «\PICSY» — место и масштаб
+    const codePics = (text) => {
+        for (const m of String(text).matchAll(/\\PIC(N|O|E|X|Y|SX|SY)\[\s*(\d+)\s*(?:,\s*([^\]]*?)\s*)?\]/gi)) {
+            const [what, n, v] = [m[1].toUpperCase(), Number(m[2]), m[3]];
+            const q = st.pics.get(n);
+            if (what === 'E') { erase(n); continue; }
+            if (what === 'N') { const nm = String(v ?? '').replace(/^"(.*)"$/, '$1'); if (nm) showPic(n, nm, q?.o, q?.x, q?.y, q?.zx, q?.zy, q?.op, q?.b); continue; }
+            if (!q || !Number.isFinite(Number(v ?? NaN))) continue;
+            const at = { x: q.x, y: q.y, zx: q.zx, zy: q.zy, op: q.op, [{ O: 'op', X: 'x', Y: 'y', SX: 'zx', SY: 'zy' }[what]]: Number(v) };
+            movePic(n, q.o, at.x, at.y, at.zx, at.zy, at.op);
+        }
     };
     // Голос кодом «\m[папка]\z[номер]» в скрипте или в реплике (North Ridge, A Hollow Lane): файл audio/se/voice/<папка>/<номер>.
     // Папка — числом при BasicMapVoice_MZ (ctx.mapVoice): тогда номер — строка data/MapVoice.json (Ivy Lane)
@@ -2316,7 +2580,12 @@ function runList(list, ces, ctx = null, env = null) {
     const AM_KIND = { playSe: 'se', playStaticSe: 'se', playBgm: 'bgm', playBgs: 'bgs', playMe: 'me' };
     const scriptSound = (fn, args) => {
         const arg = args[0] || '';
-        if (/^stop(Bgm|Bgs)$/.test(fn) || /^fadeOut(Bgm|Bgs)$/.test(fn)) { rec({ k: 'stop', kind: fn.slice(-3).toLowerCase(), fade: fn.startsWith('fade') ? num(arg, 0) : 0 }); return; }
+        if (/^stop(Bgm|Bgs)$/.test(fn) || /^fadeOut(Bgm|Bgs)$/.test(fn)) {
+            const fade = fn.startsWith('fade') ? num(arg, 0) : 0;
+            // Скрипт у ParallelBgs гасит все линии, у Art_MultiBgs весь фон гасит только stopBgs
+            if (fn.endsWith('Bgs')) stopBgs(fade, ctx && ctx.bgs && (ctx.bgs.lines || (ctx.bgs.art && fn === 'stopBgs')) ? { all: true } : undefined); else rec({ k: 'stop', kind: 'bgm', fade });
+            return;
+        }
         const field = (k) => new RegExp(`(?:^|[{,\\s])["']?${k}["']?\\s*:\\s*(?:(["'\`])((?:[^\\\\]|\\\\.)*?)\\1|(-?\\d+(?:\\.\\d+)?)(?![\\w.]))`).exec(arg);
         const name = field('name');
         if (!name || name[2] === undefined) return;
@@ -2424,7 +2693,7 @@ function runList(list, ces, ctx = null, env = null) {
                 else if (name === 'setAnimation' || name === 'addAnimation') {
                     const track = name === 'setAnimation' ? a[3] : a[4];
                     if (track !== undefined && track !== 0) continue;
-                    // «add» сразу после «set» (до реплики или паузы) — продолжение того же списка: step_4 один раз, потом step_5 по кругу
+                    // «add» сразу после «set» (до реплики или паузы) — продолжение того же списка: move_4 один раз, потом move_5 по кругу
                     if (name === 'addAnimation' && l.fresh && typeof a[0] === 'string' && sknown(a[0]) && a[0]) { l.a = [...l.a, a[0]].slice(-8); l.loop = a[1] === true; l.t = ++tick; }
                     else setAnim(l, [{ n: a[0], ts: 1 }], a[1] === true, name === 'addAnimation');
                     l.fresh = true;
@@ -2567,7 +2836,7 @@ function runList(list, ces, ctx = null, env = null) {
         }
     };
     // «if (…) {…} else {…}»: игра выполняет одну ветку. Условие знаем — идём по ней, не знаем — по первой (как «Если»
-    // события с неизвестным условием); обе ветки подряд дали бы имя из двух кусков («…/sse_…/sse_0_r»), которого нет
+    // события с неизвестным условием); обе ветки подряд дали бы имя из двух кусков («…/pic_…/pic_0_r»), которого нет
     const script = (src) => {
         const b = ifBlock(src);
         if (!b) return scriptFlat(src);
@@ -2578,7 +2847,7 @@ function runList(list, ces, ctx = null, env = null) {
         if (body) script(body);
         script(src.slice(b.end));
     };
-    // Номер слота в скрипте: известное число; неизвестное имя, что кончается цифрами («$layer18», «PIC_5»), — эти цифры (порты
+    // Номер слота в скрипте: известное число; неизвестное имя, что кончается цифрами («$pane18», «PIC_5»), — эти цифры (порты
     // кладут слои в такие переменные через eval); безымянное («i») — UNKNOWN
     const slotOf = (raw) => {
         const v = evaluate(tokenize(raw), st);
@@ -2586,7 +2855,7 @@ function runList(list, ces, ctx = null, env = null) {
         const m = /^\s*[A-Za-z_$][\w$]*?(\d+)\s*$/.exec(raw);
         return m ? Number(m[1]) : UNKNOWN;
     };
-    // Картинка через ручку: «$picture = screen.pictures[$layer4]» запоминает слот, «$picture.show(имя, o, x, y, zx, zy, op, b)» /
+    // Картинка через ручку: «$picture = screen.pictures[$pane4]» запоминает слот, «$picture.show(имя, o, x, y, zx, zy, op, b)» /
     // «.move(…)» / «.erase()» — как showPicture / movePicture / erasePicture (так же и с ручкой без переменной). Любой другой
     // метод (x(), setOpacity(), isVideoEnd()) картинок не меняет. Истина — строка разобрана
     const handleScript = (s) => {
@@ -2615,7 +2884,7 @@ function runList(list, ces, ctx = null, env = null) {
         const a = callArgs(h.rest, cm[0].length).map((x) => evaluate(tokenize(x), st));
         if (cm[1] === 'erase') erase(h.slot);
         else if (cm[1] === 'show') { if (typeof a[0] === 'string') showPic(h.slot, a[0], val(a[1], 0), val(a[2], 0), val(a[3], 0), val(a[4], 100), val(a[5], 100), val(a[6], 255), val(a[7], 0)); }
-        else movePic(h.slot, val(a[0], 0), val(a[1], 0), val(a[2], 0), val(a[3], undefined), val(a[4], undefined), val(a[5], undefined));
+        else movePic(h.slot, val(a[0], 0), val(a[1], 0), val(a[2], 0), val(a[3], undefined), val(a[4], undefined), val(a[5], undefined), val(a[6], 0));
         return true;
     };
     const reserved = [];
@@ -2635,7 +2904,7 @@ function runList(list, ces, ctx = null, env = null) {
             if (spiny && !spineDead) { try { if (!spineScript(s) && l2dOn) l2dScript(s); } catch { spineDead = true; } }
             let did = false;
             let m0;
-            // «Стереть все картинки» (3 700 раз в 11 играх библиотеки)
+            // «Стереть все картинки»
             if (/\$gameScreen\s*\.\s*clearPictures\s*\(/.test(s)) { clearAll(); did = true; }
             if (!did && handleScript(s)) continue;
             // Общее событие по номеру, который знаем (в том числе из «20 + $gameVariables.value(2)» при известной переменной)
@@ -2674,7 +2943,7 @@ function runList(list, ces, ctx = null, env = null) {
                 if (m[1] === 'showPicture') {
                     if (a[1] === UNKNOWN || typeof a[1] !== 'string') continue;
                     showPic(slot, a[1], val(a[2], 0), val(a[3], 0), val(a[4], 0), val(a[5], 100), val(a[6], 100), val(a[7], 255), val(a[8], 0));
-                } else movePic(slot, val(a[1], 0), val(a[2], 0), val(a[3], 0), val(a[4], undefined), val(a[5], undefined), val(a[6], undefined));
+                } else movePic(slot, val(a[1], 0), val(a[2], 0), val(a[3], 0), val(a[4], undefined), val(a[5], undefined), val(a[6], undefined), val(a[7], 0));
             }
             if (did) continue;
             let m;
@@ -2691,7 +2960,7 @@ function runList(list, ces, ctx = null, env = null) {
                 const [k, v] = callArgs(s, m[0].length).map((x) => evaluate(tokenize(x), st));
                 if (typeof k === 'number') {
                     if (m[1] === 'Variables') setVar(k, v);
-                    else if (typeof v === 'boolean') st.sw.set(k, v); else st.sw.delete(k);
+                    else if (typeof v === 'boolean') st.sw.set(k, v); else { st.sw.delete(k); st.lost.add(`s${k}`); }
                 }
                 continue;
             }
@@ -2705,8 +2974,8 @@ function runList(list, ces, ctx = null, env = null) {
                 else if (typeof name === 'string' && !name.includes(WILD)) st.names.set(id, name);
                 else st.names.delete(id);
             } else if (/setName\s*\(|\._name\b/.test(s)) st.names.clear();
-            // Порт кладёт номера слоёв в переменные через eval («eval(`$layer${n} = i`)»): без этого слой берёт цифры из конца имени
-            // («$layer5» — номер 5) и встаёт под подложкой, что игра положила номером 71
+            // Порт кладёт номера слоёв в переменные через eval («eval(`$pane${n} = i`)»): без этого слой берёт цифры из конца имени
+            // («$pane5» — номер 5) и встаёт под подложкой, что игра положила номером 71
             if ((m = /^eval\s*\(\s*`([^`]*)`\s*\)$/.exec(s))) {
                 const t = evaluate(tokenize(`\`${m[1]}\``), st);
                 const am2 = typeof t === 'string' && !t.includes(WILD) ? /^\s*([A-Za-z_$][\w$]*)\s*=(?!=)\s*([\s\S]+)$/.exec(t) : null;
@@ -2735,10 +3004,10 @@ function runList(list, ces, ctx = null, env = null) {
     };
     const cond = (p) => {
         switch (p[0]) {
-            case 0: return st.sw.has(p[1]) ? st.sw.get(p[1]) === (p[2] === 0) : null;
+            case 0: return st.sw.has(p[1]) || start('s', p[1]) ? (st.sw.get(p[1]) || false) === (p[2] === 0) : null;
             case 1: {
-                const a = varOf(p[1]);
-                const b = p[2] === 0 ? p[3] : varOf(p[3]);
+                const a = readVar(p[1]);
+                const b = p[2] === 0 ? p[3] : readVar(p[3]);
                 // Строка без неизвестной части сравнивается так же, как в движке (`===`, `>=` …): иначе «Если v == 0» над
                 // переменной со строкой вместо числа уходило бы в «первую ветку с картинками» и в общем событии терялось
                 // Но переменная, в которую когда-либо клали число, а теперь лежит строка («номер характеристики», потом её название),
@@ -2748,7 +3017,7 @@ function runList(list, ces, ctx = null, env = null) {
                 if (!known(a) || !known(b) || (typeof a === 'string' && st.nums.has(p[1]) && b !== 0) || (p[2] !== 0 && typeof b === 'string' && st.nums.has(p[3]) && a !== 0)) return null;
                 return [a === b, a >= b, a <= b, a > b, a < b, a !== b][p[4]] ?? null;
             }
-            case 2: return st.self.has(p[1]) ? st.self.get(p[1]) === (p[2] === 0) : null;
+            case 2: return st.self.has(p[1]) || start('x', p[1]) ? (st.self.get(p[1]) || false) === (p[2] === 0) : null;
             case 12: { const v = evaluate(tokenize(String(p[1] || '')), st); return typeof v === 'boolean' ? v : null; }
             default: return null;
         }
@@ -2760,7 +3029,7 @@ function runList(list, ces, ctx = null, env = null) {
         vars: new Map(from.vars), nums: new Set(from.nums), sw: new Map(from.sw), self: new Map(from.self), js: new Map(from.js), names: new Map(from.names), rnd: new Map(from.rnd),
         paSounds: { ...from.paSounds },
         par: new Map([...from.par].map(([k, pr]) => [k, { ...pr }])), stuck: new Map(from.stuck), primed: new Set(from.primed), gone: new Set(from.gone),
-        hand: new Map(from.hand), comp: new Map([...from.comp].map(([n, k]) => [n, [...k]])), sp: new Map([...from.sp].map(([n, l]) => [n, copyLayer(l)])), spHost: new Map([...from.spHost].map(([n, h]) => [n, { ...h }])),
+        hand: new Map(from.hand), fog: new Set(from.fog), lost: new Set(from.lost), comp: new Map([...from.comp].map(([n, k]) => [n, [...k]])), sp: new Map([...from.sp].map(([n, l]) => [n, copyLayer(l)])), spHost: new Map([...from.spHost].map(([n, h]) => [n, { ...h }])),
         spGone: new Map([...from.spGone].map(([n, g]) => [n, { ...g, l: copyLayer(g.l), h: g.h ? { ...g.h } : null }])),
     });
     // Есть ли в ветке что-то про картинки: с неё и идём дальше, остальные ветки — вариантами
@@ -2839,16 +3108,31 @@ function runList(list, ces, ctx = null, env = null) {
     // разворота ExternMessage (sandbox > 0) страницы не включаем и не выключаем: он переменных сцены не трогает
     // Картинка сцены (CG, слой, анимация, кадр листа), а не интерфейс, значок или портрет
     const scenePic = (v) => !!(v.cell || v.seq || (ctx && ctx.kind && ['cg', 'layer', 'animation'].includes(ctx.kind(v.name)) && !NOT_CG.test(v.name)));
-    const watchOf = (plist, own) => { const w = watched(plist, ces); return JSON.stringify([w.vars.map((n) => varOf(n) ?? null), w.sw.map((n) => st.sw.get(n) ?? null), own && w.self ? [...st.self] : 0]); };
+    // moved — картинки сцены, которые страница крутит (movedOnly): их состояние — тоже то, от чего зависит петля
+    const watchOf = (plist, own, moved) => { const w = watched(plist, ces); return JSON.stringify([w.vars.map((n) => varOf(n) ?? null), w.sw.map((n) => st.sw.get(n) ?? null), own && w.self ? [...st.self] : 0]) + (moved.length ? JSON.stringify(moved.map(([n, q]) => view(n, q))) : ''); };
     // Проход страницы в песочнице: её кадры (картинки сцены) со временем, пока состояние не повторилось или она не
     // выключила себя сама («один раз»). Пусто — не анимация или зависит от того, чего не знаем
-    const cycleOf = (key, w, watch) => {
+    const cycleOf = (key, w, watch, moved) => {
         const ck = `${key}\n${watch}`;
         if (cycles.has(ck)) return cycles.get(ck);
         let cyc = NO_CYCLE;
         try {
-            const r = runList(w.list, ces, ctx, { init: { vars: st.vars, sw: st.sw, self: w.own ? st.self : null }, maxSteps: PAR_STEPS, strict: true, passes: ANIM_CELLS, gate: w.gate });
-            if (!r.unsure) cyc = cycleFrom(r.scenario, scenePic, !!r.off) || NO_CYCLE;
+            // Счётчик, который страница сама и проверяет, и пишет («чётный круг — эти кадры, нечётный — те»), сцена не ставит, и мы его не
+            // знаем. Круг от его начала не зависит — считаем от нуля, как в новой игре
+            const mind = watched(w.list, ces);
+            const vars = new Map(st.vars);
+            const sw = new Map(st.sw);
+            for (const n of mind.ownVars) if (!vars.has(n)) vars.set(n, 0);
+            for (const n of mind.ownSw) if (!sw.has(n)) sw.set(n, false);
+            const r = runList(w.list, ces, ctx, { init: { vars, sw, self: w.own ? st.self : null, ...(moved.length ? { pics: moved.map(([n, q]) => [n, { ...q }]) } : {}) }, maxSteps: PAR_STEPS, strict: true, passes: ANIM_CELLS, gate: w.gate });
+            if (!r.unsure) cyc = cycleFrom(r.scenario, scenePic, !!r.off, (v) => !v.cell && !!(ctx.solid || ctx.partial) && coversScreen(v), !!moved.length) || NO_CYCLE;
+            if (r.exits.length && cyc !== NO_CYCLE) cyc = { ...cyc, exits: r.exits };
+            // Картинки сцены, которые страница стёрла сама (первый кадр петли лёг на свой номер, а прежнюю CG она убрала)
+            // ring — номера, которые она трогает в самом круге, а не во вступлении
+            if (moved.length) {
+                const from = r.scenario.findLastIndex((x) => x.k === 'cyc');
+                cyc = { ...cyc, wiped: moved.filter(([n]) => !r.left.includes(n)).map(([n, q]) => `${n}:${q.name}`), ring: new Set(r.stirred.filter(([at]) => at >= from).map(([, n]) => n)) };
+            }
         } catch { cyc = NO_CYCLE; }
         cycles.set(ck, cyc);
         return cyc;
@@ -2857,14 +3141,25 @@ function runList(list, ces, ctx = null, env = null) {
     // не положит или не сотрёт свою. Не остаются — если время с её включения не шло или номер в тот же миг взяла сцена.
     // Номер, где картинка сцены сама кадр этой страницы, — primed: в альбоме остаётся картинка сцены
     const stopPage = (pr) => {
-        const f = pr.ran && !pr.done ? pr.cyc.frames[rest(pr)] : null;
+        const f = pr.ran && !pr.done ? pr.shown[rest(pr)] : null;
         if (f) {
-            for (const v of f.pics) {
+            for (const v of f) {
                 if (st.gone.has(v.n)) continue;
                 const own = st.pics.get(v.n);
                 st.stuck.set(v.n, v);
-                if (own && pr.names.has(`${v.n}:${own.name}`)) st.primed.add(v.n); else st.primed.delete(v.n);
+                const same = !pr.own.size || !own || (Number(own.op ?? 255) > 0) === (Number(v.op ?? 255) > 0);
+                if (own && same && pr.names.has(`${v.n}:${own.name}`)) st.primed.add(v.n); else st.primed.delete(v.n);
             }
+        }
+    };
+    // Сцена гасит переключатель, который сама не включала, а включает его только ветка выхода идущей страницы («здоровье кончилось —
+    // следующая стадия»): к этому месту страница уже вышла и выключила себя. Без этого её петля закрывала бы всё, что сцена покажет дальше
+    const pageLeft = (from, to) => {
+        if (!pars || sandbox) return;
+        for (const pr of [...st.par.values()]) {
+            const ex = pr.cyc.exits;
+            if (!ex || !ex.some(([k, on]) => on && k >= from && k <= to && st.sw.get(k) !== true)) continue;
+            for (const [k, on] of ex) if (!on) { st.sw.set(k, false); syncRange('s', k, k); }
         }
     };
     // written — что сцена только что записала (s12, v5, self; null — всё): страница «один раз», что уже доиграла,
@@ -2896,17 +3191,28 @@ function runList(list, ces, ctx = null, env = null) {
         for (const [k, pr] of st.par) if (!want.has(k)) { stopPage(pr); st.par.delete(k); }
         for (const [k, w] of want) {
             const had = st.par.get(k);
-            const watch = watchOf(w.list, w.own);
+            // Картинки, что страница только двигает и гасит, — с экрана: что оставила прошлая страница, иначе своя картинка сцены
+            const { moves, wipes } = movedOnly(w.list, ces);
+            // Страница уже шла (условия её веток прежние): вступление она прошла, второй раз не пойдёт. Что сцена с тех пор тронула вне
+            // круга, остаётся сцене, остальное — каким его оставила страница
+            const base = watchOf(w.list, w.own, []);
+            const on = had && (had.ran || had.begun) && !had.done && had.base === base && had.cyc.ring ? had : null;
+            const left = on ? new Map((on.shown[rest(on)] || []).map((v) => [v.n, v])) : null;
+            const mine = (n) => !on || !on.touched.has(n) || on.cyc.ring.has(n);
+            const moved = moves.size || wipes.size ? [...moves, ...wipes].filter(mine).map((n) => [n, st.stuck.get(n) || (on && !on.touched.has(n) && left.get(n)) || st.pics.get(n)]).filter(([, q]) => q && !q.movie && !q.anim && !q.alts) : [];
+            const watch = watchOf(w.list, w.own, moved);
             const again = had && had.done && (!written || w.ids.some((x) => written.has(x)));
             if (had && had.watch === watch && !again) continue;
             // Варианты сцены (другие ветки) — без новых страниц, как и без анимаций
-            if (st.alt || parRuns >= PAR_MAX) continue;
-            parRuns++;
-            const cyc = cycleOf(k, w, watch);
+            if (st.alt || (parRuns.size >= PAR_MAX && !parRuns.has(k + watch))) continue;
+            parRuns.add(k + watch);
+            const cyc = cycleOf(k, w, watch, moved);
             const names = new Set(cyc.frames.flatMap((f) => f.pics.map((v) => `${v.n}:${v.name}`)));
             const slots = new Set(cyc.frames.flatMap((f) => f.pics.map((v) => v.n)));
             for (const n of slots) st.stuck.delete(n);
-            st.par.set(k, { key: k, cyc, names, slots, watch, told: false, done: false, ran: false, clipped: false });
+            const own = new Set(moved.filter(([n, q]) => st.pics.has(n) && st.pics.get(n).name === q.name).map(([n, q]) => `${n}:${q.name}`));
+            const wiped = new Set([...(cyc.wiped || []).filter((x) => own.has(x)), ...(on ? [...on.wiped].filter((x) => !on.touched.has(Number(x.slice(0, x.indexOf(':'))))) : [])]);
+            st.par.set(k, { key: k, cyc, names, slots, moves: new Set([...moves, ...wipes]), own, wiped, base, touched: new Set(on ? [...on.touched].filter((n) => !on.cyc.ring.has(n)) : []), begun: !!on, shown: cyc.frames.map((f) => f.pics.map((v) => lent(own, v))), watch, told: false, done: false, ran: false, clipped: false });
         }
     };
     // Песочница: страница выключила своё условие — игра её больше не крутит
@@ -2944,13 +3250,20 @@ function runList(list, ces, ctx = null, env = null) {
         } else if (ces[id] && !c.ext) {
             // Его не открыли — что оно поменяло в переменных, не знаем. Упёрлись только в глубину — забываем лишь то,
             // что оно (и вложенные) пишет: номер позы у сцены не должен пропадать из-за вызова в четвёртом ярусе
-            if (!alt && depth >= MAX_DEPTH && !seen.has(id)) forgetWrites(st, ceWrites(ces, id));
-            else { st.vars.clear(); st.sw.clear(); st.self.clear(); st.names.clear(); st.rnd.clear(); }
+            const w = fresh || (!alt && depth >= MAX_DEPTH && !seen.has(id)) ? ceWrites(ces, id) : { all: true };
+            forgetWrites(st, w);
+            if (fresh) st.dark = [...st.dark, w];
+            dressed();
             blind++;
             if (strict) unsure = true;
             sync();
         }
     };
+    // Состояние к началу прохода (цикла или страницы): повторилось — дальше круг. Экран — тоже состояние у страницы, что гасит и
+    // зажигает картинки: первый проход идёт от того, что положила сцена, а круг игры — от того, что оставил прошлый проход
+    const stateKey = (screened) => JSON.stringify([[...st.vars], [...st.sw], [...st.self], [...st.js], ...(screened ? [[...st.pics].map(([n, q]) => view(n, q))] : [])]);
+    // Круг начинается не с первого прохода, а с того, чьё состояние повторилось: метка cyc встаёт на его начало (cycleFrom)
+    const steady = (from, marked) => { if (from.k > 0 || !marked) scenario.splice(from.at, 0, { k: 'cyc', n: from.n }); };
     const walk = (cmds, from, to, depth, alt) => {
         for (let i = from; i < to; i++) {
             const c = cmds[i];
@@ -2960,7 +3273,7 @@ function runList(list, ces, ctx = null, env = null) {
             // считается как она. Реплики 101/401 из CSV не считаем вовсе
             if (sandbox || (c.ext && c.ext !== 'head')) {
                 if (!(c.ext && (c.code === 101 || c.code === 401)) && ++extSteps > EXT_STEPS) { if (sandbox) return BREAK; continue; }
-            } else if (++steps > maxSteps || count() >= MAX_FRAMES) return BREAK;
+            } else if (++steps > maxSteps || count() >= maxFrames) return BREAK;
             const p = c.parameters || [];
             depthNow = depth;
             switch (c.code) {
@@ -2975,11 +3288,15 @@ function runList(list, ces, ctx = null, env = null) {
                     break;
                 }
                 case 232: {
+                    // Длительности нет (битая команда) — движок картинку не трогает (updateMove ждёт duration > 0)
+                    if (p.length > 10 && !(Number(p[10]) > 0)) break;
                     const byVar = p[3] === 1;
                     if (spiny) hostMove(p[0], byVar ? (typeof varOf(p[4]) === 'number' ? varOf(p[4]) : NaN) : Number(p[4]), byVar ? (typeof varOf(p[5]) === 'number' ? varOf(p[5]) : NaN) : Number(p[5]), p[6], p[7], p[8]);
-                    if (!byVar) movePic(p[0], p[2], p[4], p[5], p[6], p[7], p[8]);
-                    else if (typeof varOf(p[4]) === 'number' && typeof varOf(p[5]) === 'number') movePic(p[0], p[2], varOf(p[4]), varOf(p[5]), p[6], p[7], p[8]);
-                    else movePic(p[0], p[2], undefined, undefined, p[6], p[7], p[8]);
+                    const was = wayOf(p[0]);
+                    if (!byVar) movePic(p[0], p[2], p[4], p[5], p[6], p[7], p[8], p[9] ?? 0);
+                    else if (typeof varOf(p[4]) === 'number' && typeof varOf(p[5]) === 'number') movePic(p[0], p[2], varOf(p[4]), varOf(p[5]), p[6], p[7], p[8], p[9] ?? 0);
+                    else movePic(p[0], p[2], undefined, undefined, p[6], p[7], p[8], p[9] ?? 0);
+                    if (was) st.pics.get(p[0]).way = { ...was, d: Number(p[10]), e: Number(p[12]) || 0, at: st.now };
                     // «Ждать завершения»: игра стоит, пока картинка едет или проявляется. Плеер показывает конечный вид и ждёт столько же
                     if (p[11] && Number(p[10]) > 0) note(Number(p[10]));
                     break;
@@ -3008,7 +3325,7 @@ function runList(list, ces, ctx = null, env = null) {
                     const lines = [];
                     for (let j = i + 1; cmds[j] && cmds[j].code === 401; j++) lines.push(String(cmds[j].parameters?.[0] ?? ''));
                     // Голос кодом в самой реплике («\m[папка]\z[номер]», «\Z[n]» BasicMapVoice) — до неё: плеер играет его вместе с ней
-                    if (!c.ext) codeVoice(lines.join('\n'));
+                    if (!c.ext) { codeVoice(lines.join('\n')); codePics(lines.join('\n')); }
                     // Реплика из CSV: кадра альбома под ней нет (иначе альбомы игры поменялись бы), только сценарий
                     if (c.ext) extSay++;
                     say(lines, p[4], !c.ext);
@@ -3028,6 +3345,7 @@ function runList(list, ces, ctx = null, env = null) {
                     // Камера: прямо — карта и клетка; по переменным — если все три значения знаем
                     if (p[0] === 0) transferCam(p[1], Number(p[2]), Number(p[3]));
                     else { const [m, x, y] = [varOf(p[1]), varOf(p[2]), varOf(p[3])]; transferCam(typeof m === 'number' ? m : NaN, typeof x === 'number' ? x : NaN, typeof y === 'number' ? y : NaN); }
+                    if (!sandbox) mapSound(p[0] === 0 ? p[1] : varOf(p[1]));
                     break;
                 }
                 // Место игрока (−1) прямо или по переменным; обмен местами с событием — место неточное
@@ -3040,15 +3358,19 @@ function runList(list, ces, ctx = null, env = null) {
                 }
                 case 204: scrollCam(p[0], Number(p[1]) || 0); break;
                 case 205: if (p[0] === -1) routeCam(p[1]); break;
-                // Фон боя (для кадров боя, W3-battleback) и параллакс карты: параллакс рисуется под тайлами пола
+                // Фон боя (для кадров боя) и параллакс карты: параллакс рисуется под тайлами пола
                 case 283: setCam({ bb: [String(p[0] ?? ''), String(p[1] ?? '')] }); break;
                 case 284: setCam({ par: { name: String(p[0] ?? ''), loopX: !!p[1], loopY: !!p[2] } }); break;
-                case 242: case 246: rec({ k: 'stop', kind: c.code === 242 ? 'bgm' : 'bgs', fade: Number(p[0]) || 0 }); if (c.code === 242) st.bgmNow = null; break;
+                case 242: rec({ k: 'stop', kind: 'bgm', fade: Number(p[0]) || 0 }); st.bgmNow = null; break;
+                // У ParallelBgs — текущая линия, а у прежних его версий (и у MV) — все линии сразу
+                case 246: stopBgs(Number(p[0]) || 0, ctx && ctx.bgs && ctx.bgs.lines === 'all' ? { all: true } : undefined); break;
                 // «Запомнить BGM» и «Вернуть BGM»: вернуть — та же музыка шагом (Oakshade: после сцены — музыка карты)
                 case 243: st.bgmSaved = st.bgmNow || null; break;
-                case 244: if (st.bgmSaved) rec({ ...st.bgmSaved }); break;
+                case 244: if (st.bgmSaved) { st.bgmNow = st.bgmSaved; rec({ ...st.bgmSaved }); } break;
                 case 230: snap(Number(p[0]) || 0); break;
-                case 121: for (let k = p[0]; k <= p[1]; k++) st.sw.set(k, p[2] === 0); syncRange('s', p[0], p[1]); gated(); break;
+                case 121:
+                    if (p[2] !== 0) pageLeft(p[0], p[1]);
+                    for (let k = p[0]; k <= p[1]; k++) st.sw.set(k, p[2] === 0); syncRange('s', p[0], p[1]); gated(); break;
                 case 123: st.self.set(p[0], p[1] === 0); sync(new Set(['self'])); gated(); break;
                 // Ввод числа, выбор предмета — переменную ставит игрок; данные места на карте (285) — игра
                 case 103: case 104: case 285: st.vars.delete(p[0]); st.rnd.delete(p[0]); break;
@@ -3056,14 +3378,14 @@ function runList(list, ces, ctx = null, env = null) {
                 case 320: if (typeof p[1] === 'string') st.names.set(p[0], p[1]); else st.names.delete(p[0]); break;
                 case 303: st.names.delete(p[0]); break;
                 case 122: {
-                    // Операнд: 0 — число, 1 — переменная, 4 — скрипт; остальное (случайное, данные игры) — не знаем
-                    const v = p[3] === 0 ? p[4] : p[3] === 1 ? varOf(p[4]) : p[3] === 4 ? evaluate(tokenize(String(p[4] || '')), st) : UNKNOWN;
+                    // Операнд: 0 — число, 1 — переменная, 4 — скрипт; остальное (случайное, данные игры) — не знаем. Бросок в прогоне fresh —
+                    // верхняя граница: число, которое в игре выпадает. По неизвестному «Если» пошли бы подряд все ветки броска
+                    const v = p[3] === 0 ? p[4] : p[3] === 1 ? readVar(p[4]) : p[3] === 4 ? evaluate(tokenize(String(p[4] || '')), st) : fresh && p[3] === 2 && Number.isFinite(p[5]) ? p[5] : UNKNOWN;
                     for (let k = p[0]; k <= p[1]; k++) {
-                        const was = varOf(k);
+                        const was = readVar(k);
                         st.rnd.delete(k);
-                        if (p[2] === 0) { setVar(k, v); continue; }
-                        if (typeof was !== 'number' || typeof v !== 'number') { st.vars.delete(k); continue; }
-                        setVar(k, [was, was + v, was - v, was * v, v ? Math.trunc(was / v) : was, v ? was % v : was][p[2]]);
+                        if (p[2] === 0) setVar(k, v);
+                        else if (typeof was !== 'number' || typeof v !== 'number') { st.vars.delete(k); st.lost.add(`v${k}`); } else setVar(k, [was, was + v, was - v, was * v, v ? Math.trunc(was / v) : was, v ? was % v : was][p[2]]);
                     }
                     // Бросок «случайное от a до b»: одно значение на бросок, чтобы все «Если» по этой переменной сошлись; следующий
                     // раз той же команды — следующее значение (по кругу)
@@ -3085,6 +3407,11 @@ function runList(list, ces, ctx = null, env = null) {
                     // Очередь пуста: id, оставленный скриптом вне этой команды, чужому скрипту не принадлежит
                     reserved.length = 0;
                     if (c.ext) { const keep = clone(st); sandbox++; script(src); sandbox--; st = keep; } else { script(src); scriptCam(src); codeVoice(src); }
+                    // Прогон fresh: что скрипт записал в обход разбора («_data[7] = true», самопереключатель) — не знаем, а не «как в начале игры»
+                    if (fresh) {
+                        for (const m of src.matchAll(/\$game(Switches|Variables)\s*\.\s*(?:setValue\s*\(|_data\s*\[)\s*(\d+)/g)) st.lost.add(`${m[1] === 'Switches' ? 's' : 'v'}${m[2]}`);
+                        if (/\$gameSelfSwitches\s*\.\s*(?:setValue|_data)/.test(src)) for (const x of 'ABCD') st.lost.add(`x${x}`);
+                    }
                     // «$gameTemp.reserveCommonEvent(n)»: игра запускает его после текущего скрипта — идём в него, как в 117
                     for (const id of reserved.splice(0)) callCe({ ...c, code: 117, parameters: [id] }, depth, alt);
                     // Скрипт ставит переключатель или переменную — как команды 121 и 122
@@ -3118,11 +3445,13 @@ function runList(list, ces, ctx = null, env = null) {
                     break;
                 }
                 case 113: return BREAK;
+                case 115: leaves++; break;
                 // «Перейти к метке» — только в ветке варианта, выбранного за игрока (env.force): «Пойти вместе» ставит переменную
-                // и прыгает к метке в ветке соседнего варианта (Стеклянный сад, «海岸モブ８»). Идём по блоку метки до его конца, и событие
+                // и прыгает к метке в ветке соседнего варианта (Стеклянный сад, «港モブ６»). Идём по блоку метки до его конца, и событие
                 // на этом кончается: дальше игра пошла бы по следующей ветке. Главный путь, кадры и альбомы — как раньше (там прыжков не
                 // повторяем); метка в блоке самого прыжка (петля «ещё раз») — не прыгаем
                 case 119: {
+                    leaves++;
                     if (!forced || st.alt || quiet || jumps >= JUMP_MAX) break;
                     const t = cmds.findIndex((x) => x && x.code === 118 && x.parameters?.[0] === p[0]);
                     if (t < 0) break;
@@ -3139,9 +3468,13 @@ function runList(list, ces, ctx = null, env = null) {
                     // Песочница параллельной страницы: цикл без выхода (endless) — то, что игра крутит, пока страница идёт; всё до него —
                     // вступление (cycleFrom, метка cyc). Из него игра не выходит: после него песочница не идёт (trapped) — ни дальше по
                     // странице, ни в её следующий проход. Вложенный цикл без выхода ставит свою метку позже внешнего: круг — он
-                    const forever = passes > 1 && !st.alt && !quiet && endless(cmds, i, end);
-                    if (forever) scenario.push({ k: 'cyc', n: [...st.pics.keys()] });
-                    const states = new Set();
+                    // Выход у цикла есть, но не сработал («Если стадия = 1» — а она 0), и состояние повторилось — игра крутит его же, пока сцена
+                    // не сменит стадию: это тоже круг. Прошли «Перейти к метке» или «Прервать событие» (leaves) — игра из цикла вышла бы
+                    const forever = passes > 1 && !st.alt && !quiet;
+                    let stuckHere = forever && endless(cmds, i, end);
+                    if (stuckHere) scenario.push({ k: 'cyc', n: [...st.pics.keys()] });
+                    const states = new Map();
+                    const left0 = leaves;
                     // Цикл, где события по очереди показывают кадры и ждут (анимация «вручную»), записываем проходами подряд — между
                     // метками rep, одним нажатием их можно пропустить. Первый проход пишется как обычно; следующие — «украшение»,
                     // пока они показывают новое: проход без новой картинки откатываем, остальные — тихо, как раньше
@@ -3150,24 +3483,26 @@ function runList(list, ces, ctx = null, env = null) {
                     let again = false;
                     let open = null;
                     let waited = 0;
-                    for (let k = 0; k < LOOP_MAX; k++) {
-                        const key = JSON.stringify([[...st.vars], [...st.sw], [...st.self], [...st.js]]);
-                        if (states.has(key)) break;
-                        states.add(key);
+                    for (let k = 0; k < (forever ? ANIM_CELLS : LOOP_MAX); k++) {
+                        const key = stateKey(forever);
+                        if (states.has(key)) { if (forever && leaves === left0) { steady(states.get(key), stuckHere); stuckHere = true; } break; }
+                        states.set(key, { k, at: scenario.length, n: [...st.pics.keys()] });
                         st.loops++;
-                        if (k && again && !open) { extra++; if (!rec(open = { k: 'rep', o: 1 })) { open = null; again = false; } extra--; }
-                        const unroll = k > 0 && again;
+                        // Вечный цикл страницы пишем проходами подряд, без меток и пределов показа: круг — от повторившегося состояния (steady)
+                        if (k && again && !open && !forever) { extra++; if (!rec(open = { k: 'rep', o: 1 })) { open = null; again = false; } extra--; }
+                        const unroll = k > 0 && again && !forever;
                         let mark = null;
-                        if (k && !unroll) quiet++;
-                        if (unroll) { extra++; mark = { len: scenario.length, ext: extRec, decor, side, refused, last: lastPics, lastCam, vids: lastVids, cuts: cuts.length, before: picSig(screen()), spine: spineN, spLast: new Map(lastSpine), marks }; }
+                        const hush = k > 0 && !unroll && !forever;
+                        if (hush) quiet++;
+                        if (unroll) { extra++; mark = { len: scenario.length, ext: extRec, decor, side, refused, last: lastPics, wiped, hollow, lastCam, vids: lastVids, cuts: cuts.length, before: picSig(screen()), spine: spineN, spLast: new Map(lastSpine), marks }; }
                         const r = walk(cmds, i + 1, end, depth, alt);
-                        if (k && !unroll) quiet--;
+                        if (hush) quiet--;
                         if (unroll) {
                             extra--;
                             const mine = scenario.slice(mark.len);
                             if (!passShows(mine, mark.before)) {
                                 scenario.length = mark.len;
-                                extRec = mark.ext; decor = mark.decor; side = mark.side; refused = mark.refused; lastPics = mark.last; lastCam = mark.lastCam; lastVids = mark.vids; cuts.length = mark.cuts; spineN = mark.spine; lastSpine.clear(); for (const [k, v] of mark.spLast) lastSpine.set(k, v);
+                                extRec = mark.ext; decor = mark.decor; side = mark.side; refused = mark.refused; lastPics = mark.last; wiped = mark.wiped; hollow = mark.hollow; lastCam = mark.lastCam; lastVids = mark.vids; cuts.length = mark.cuts; spineN = mark.spine; lastSpine.clear(); for (const [k, v] of mark.spLast) lastSpine.set(k, v);
                                 marks = mark.marks;
                                 again = false;
                             } else {
@@ -3176,19 +3511,19 @@ function runList(list, ces, ctx = null, env = null) {
                             }
                         } else if (!k) again = scenario.length > from0 && animates(scenario.slice(from0));
                         st.loops--;
-                        if (r === BREAK || steps > maxSteps || count() >= MAX_FRAMES) break;
+                        if (r === BREAK || steps > maxSteps || count() >= maxFrames) break;
                     }
                     if (open) {
                         extra++;
                         if (scenario[scenario.length - 1] === open) { scenario.pop(); decor--; } else rec({ k: 'rep', o: 0 });
                         extra--;
                     }
-                    if (forever) { trapped = true; return BREAK; }
+                    if (stuckHere) { trapped = true; return BREAK; }
                     i = end;
                     break;
                 }
                 case 111: case 102: case 301: {
-                    if (c.code === 102) snap(0, true);
+                    if (c.code === 102) { snap(0, true); arrive(); }
                     // «Если ролик на картинке n кончился» (MoviePicture isVideoEnd) в цикле меток — игра ждёт его конца
                     if (c.code === 111 && p[0] === 12) { const m = /^\s*\$gameScreen\s*\.\s*picture\s*\(\s*(\d+)\s*\)\s*\.\s*isVideoEnd\s*\(\s*\)\s*;?\s*$/.exec(String(p[1] || '')); if (m) vwait(`p${m[1]}`); }
                     const { branches, end } = blockOf(cmds, i);
@@ -3251,6 +3586,7 @@ function runList(list, ces, ctx = null, env = null) {
                     const told = solo ? tell(p, mem) : null;
                     const kept = told === false ? [new Map(st.names), new Map(st.rnd)] : null;
                     const at = scenario.length;
+                    const full = c.code === 111 && hasPics();
                     const blinded = blind;
                     const refusedAt = refused;
                     // Метки главной ветки — прямо в сценарий, мимо rec и его пределов; r — сколько шагов отказано к этому мигу:
@@ -3258,6 +3594,15 @@ function runList(list, ces, ctx = null, env = null) {
                     if (ck) { choiceAt.set(ck, { cmds, branches }); putMark({ k: 'opt', c: ck, n: pick, r: refused }); }
                     forks.push(++forkN);
                     if (mem) arms.push({ chain: mem.chain, val: mem.val });
+                    // Счётчик кадров у каждой ветки — с того, что было перед цепочкой (armCounters)
+                    for (const n of mem ? armCounters(cmds, mem.chain, ces) : []) {
+                        const at0 = chainStart.get(mem.chain) || new Map();
+                        if (mem.chain.first === i) { chainStart.set(mem.chain, at0); at0.set(n, [st.vars.has(n), st.vars.get(n), st.nums.has(n)]); }
+                        const was = at0.get(n);
+                        if (!was) continue;
+                        if (was[0]) st.vars.set(n, was[1]); else st.vars.delete(n);
+                        if (was[2]) st.nums.add(n); else st.nums.delete(n);
+                    }
                     // «Если» без «иначе» по неизвестному условию: что он кладёт, игра может и не показать (guess) — к кадрам развилки это не добавляем
                     if (solo && told !== true) guessing++;
                     const camFork = st.cam;
@@ -3268,7 +3613,14 @@ function runList(list, ces, ctx = null, env = null) {
                     const armAt = frames.length;
                     if (arm) { armNow = ++armIds; armBase = frames.length - animFrames; armTalk = false; }
                     if (forcedHere) forced++;
-                    const r = pick < 0 ? 0 : walk(cmds, branches[pick][0], branches[pick][1], depth, alt);
+                    const stay = strict && !unsure && pick >= 0 ? { st: clone(st), at: scenario.length } : null;
+                    let r = pick < 0 ? 0 : walk(cmds, branches[pick][0], branches[pick][1], depth, alt);
+                    // Песочница: ветка по неизвестному условию выключила страницу («здоровье кончилось — следующая стадия»). Когда это случится,
+                    // не знаем, а до того игра крутит петлю: выход не берём, страница идёт дальше
+                    if (stay && halt) {
+                        for (const x of cmds.slice(branches[pick][0], branches[pick][1])) if (x && x.code === 121) for (let k = x.parameters[0]; k <= x.parameters[1]; k++) exits.push([k, x.parameters[2] === 0]);
+                        halt = false; st = stay.st; scenario.length = stay.at; r = 0;
+                    }
                     if (forcedHere) forced--;
                     if (arm) {
                         // Мало кадров — это шаг счётчика, а не своя анимация: кадры остаются общими с тем, что снаружи
@@ -3312,7 +3664,15 @@ function runList(list, ces, ctx = null, env = null) {
                         armShows.delete(mem.chain);
                     }
                     // Ветка упёрлась в предел команд или кадров — метки конца нет: обрезанную ветку плеер не показывает
-                    if (ck && !halt && steps <= maxSteps && count() < MAX_FRAMES) putMark({ k: 'join', c: ck, r: refused });
+                    // Картинку убрали в самой ветке — метка gone стоит в ней же, а не за join: у других вариантов картинка может остаться
+                    if (ck) wipe();
+                    // «Если» по неизвестному условию: ветка убрала картинку и кончила событие, а мы идём дальше. Раз игра дошла досюда, ветки
+                    // этой не было, и картинка на экране
+                    if (full && pick >= 0 && !hasPics() && cmds.slice(branches[pick][0], branches[pick][1]).some((x) => x && x.code === 115 && (x.indent || 0) === (c.indent || 0) + 1)) {
+                        if (wiped) { wiped = false; putMark({ k: 'back' }); }
+                        hollow = true;
+                    }
+                    if (ck && !halt && steps <= maxSteps && count() < maxFrames) putMark({ k: 'join', c: ck, r: refused });
                     if (kept) { [st.names, st.rnd] = kept; }
                     if (r !== BREAK) {
                         settle(p, mem, solo, told, at, blinded, refusedAt);
@@ -3360,23 +3720,28 @@ function runList(list, ces, ctx = null, env = null) {
     // она не выключила себя сама («один раз»). Обычная сцена — один проход
     // Музыка карты (env.lead) — та, что играет, когда сцена начинается: её запоминает «Запомнить BGM» (243)
     if (env && env.lead && env.lead.bgm && env.lead.bgm.name && ctx && ctx.audio) {
-        const hit = ctx.audio('bgm', String(env.lead.bgm.name));
-        if (hit) st.bgmNow = { k: 'snd', kind: 'bgm', f: hit.rel, vol: num(env.lead.bgm.volume, 90), pitch: num(env.lead.bgm.pitch, 100), pan: num(env.lead.bgm.pan, 0) };
+        st.bgmNow = stepOf('bgm', env.lead.bgm);
     }
     const passes = (env && env.passes) || 1;
-    const seenPass = new Set();
+    const seenPass = new Map();
     let repeat = false;
     for (let k = 0; k < passes && !halt && !trapped; k++) {
         if (passes > 1) {
-            const key = JSON.stringify([[...st.vars], [...st.sw], [...st.self], [...st.js]]);
-            if (seenPass.has(key)) { repeat = true; break; }
-            seenPass.add(key);
+            const key = stateKey(!!(init && init.pics));
+            if (seenPass.has(key)) { repeat = true; if (init && init.pics) steady(seenPass.get(key), true); break; }
+            seenPass.set(key, { k, at: scenario.length, n: [...st.pics.keys()] });
         }
         walk(list || [], 0, (list || []).length, 0, false);
-        if (steps > maxSteps || count() >= MAX_FRAMES) break;
+        if (steps > maxSteps || count() >= maxFrames) break;
     }
     ending = true;
     snap();
+    // Звук новой карты после последнего кадра — уже не эта сцена, а одни картинки из-за него сценой со звуком не становятся
+    if (fromMap.size) {
+        const talks = scenario.some((x) => x.k === 'say' || x.k === 'choice');
+        let on = false;
+        for (let j = scenario.length - 1; j >= 0; j--) { if (SHOWS.has(scenario[j].k)) on = talks; else if (!on && fromMap.has(scenario[j])) scenario.splice(j, 1); }
+    }
     // Всё вырезали, а картинки остались: сцена без реплик и звука не получит «Смотреть сцену» — возвращаем вырезанное
     // по порядку, пока не вернётся реплика или звук
     if (cuts.length && scenario.some((x) => x.k === 'pics') && !scenario.some((x) => x.k === 'say' || x.k === 'snd')) {
@@ -3395,19 +3760,19 @@ function runList(list, ces, ctx = null, env = null) {
         const add = [];
         for (const kind of ['bgm', 'bgs']) {
             const a = lead[kind];
-            if (!a || !a.name || head.some((x) => (x.k === 'snd' || x.k === 'stop') && x.kind === kind)) continue;
-            const hit = ctx.audio(kind, String(a.name));
-            if (hit) add.push({ k: 'snd', kind, f: hit.rel, vol: num(a.volume, 90), pitch: num(a.pitch, 100), pan: num(a.pan, 0) });
+            if (!a || !a.name || head.some((x) => (x.k === 'snd' || x.k === 'stop') && x.kind === kind && x.ch === undefined)) continue;
+            const step = stepOf(kind, a);
+            if (step) add.push(step);
         }
         scenario.unshift(...add);
     }
     const shots = [...parOf.values()].some((x) => x.o.length);
     // Шаги, что отменила вернувшаяся ветка (back), — вон; наборы, что событие создало само, нужны отбору сцен (analyze)
-    return { frames, mentions: mentions.size > MENTIONS_MAX ? [] : [...mentions], lit, movies, wildMovies, scenario: scenario.some((x) => x.drop) ? scenario.filter((x) => !x.drop) : scenario, ...(ownSpine.size ? { ownSpine } : {}), ...(blank ? { blank: true } : {}),
+    return { ...(init && init.pics ? { left: [...st.pics.keys()], stirred } : {}), exits, frames, mentions: mentions.size > MENTIONS_MAX ? [] : [...mentions], lit, movies, wildMovies, scenario: scenario.some((x) => x.drop) ? scenario.filter((x) => !x.drop) : scenario, ...(ownSpine.size ? { ownSpine } : {}), ...(blank ? { blank: true } : {}),
         ...(parClips.length ? { parClips } : {}), ...(shots ? { parOf } : {}), ...(choiceAt.size ? { choiceAt } : {}),
         ...(codeMirror ? { codeMirror } : {}), ...(unsure ? { unsure } : {}), ...(halt ? { off: true } : {}), ...(passes > 1 && !halt && !repeat ? { cut: true } : {}),
-        // Прогон ветки выбора (env.force): сколько шагов отказано и упёрся ли он в предел — ветке «до конца сцены» обрезанной не быть
-        ...(env && env.force ? { refused, full: steps > maxSteps || count() >= MAX_FRAMES } : {}) };
+        // full — прогон упёрся в предел. У ветки выбора (env.force) — ещё и сколько шагов отказано: ветке «до конца сцены» обрезанной не быть
+        ...(steps > maxSteps || count() >= maxFrames ? { full: true } : {}), ...(env && env.force ? { refused } : {}) };
 }
 
 // Номера, от которых зависит включение страниц игры: переключатели общих событий и условия страниц карт («s12», «v5», «self»)
@@ -3433,6 +3798,37 @@ function activePage(pages, S, own) {
     return -1;
 }
 
+// Номера картинок, которые параллельная страница (и общие события, что она зовёт) только двигает и гасит («Переместить», 232), а сама
+// не показывает: кадры заранее положила сцена, часто невидимыми, а страница по очереди их зажигает. Без пауз между командами
+// времени на смену кадра нет — это не анимация
+const MOVED_ONLY = new WeakMap();
+function movedOnly(list, ces) {
+    if (!Array.isArray(list)) return { moves: new Set(), wipes: new Set() };
+    if (MOVED_ONLY.has(list)) return MOVED_ONLY.get(list);
+    const moved = new Set();
+    const erased = new Set();
+    const shown = new Set();
+    let waits = false;
+    const seen = new Set();
+    const go = (cmds, depth) => {
+        for (const c of cmds || []) {
+            const p = (c && c.parameters) || [];
+            if (!c || c.ext) continue;
+            if (c.code === 231) shown.add(p[0]);
+            if (c.code === 232) { moved.add(p[0]); if (p[11] && Number(p[10]) > 0) waits = true; }
+            if (c.code === 230) waits = true;
+            if (c.code === 235) erased.add(p[0]);
+            if (c.code === 117 && ces && ces[p[0]] && depth < MAX_DEPTH && !seen.has(p[0])) { seen.add(p[0]); go(ces[p[0]].list, depth + 1); }
+        }
+    };
+    go(list, 0);
+    const moves = new Set(waits ? [...moved].filter((n) => !shown.has(n)) : []);
+    // wipes — чужие картинки, которые такая страница стирает (прежняя CG, на место которой встала петля)
+    const out = { moves, wipes: new Set(moves.size ? [...erased].filter((n) => !shown.has(n) && !moves.has(n)) : []) };
+    MOVED_ONLY.set(list, out);
+    return out;
+}
+
 // Что читает параллельная страница (и общие события, которые она зовёт): переключатели и переменные в условиях,
 // операндах, именах «\\V[n]» и скриптах. Её проход пересчитываем, только когда сцена меняет их (стадия, номер кадра).
 // Команды разворота ExternMessage (ext) — не её: их читает только сцена
@@ -3442,9 +3838,11 @@ function watched(list, ces, depth = 0, seen = new Set()) {
     const vars = new Set();
     const sw = new Set();
     let self = false;
+    const wrote = { v: new Set(), s: new Set() };
     for (const c of list || []) {
         if (!c || c.ext) continue;
         const p = c.parameters || [];
+        if (c.code === 122 || c.code === 121) for (let n = p[0]; n <= p[1] && n < p[0] + 100; n++) (c.code === 122 ? wrote.v : wrote.s).add(n);
         if (c.code === 111 && p[0] === 0) sw.add(p[1]);
         if (c.code === 111 && p[0] === 1) { vars.add(p[1]); if (p[2] === 1) vars.add(p[3]); }
         if (c.code === 111 && p[0] === 2) self = true;
@@ -3455,6 +3853,8 @@ function watched(list, ces, depth = 0, seen = new Set()) {
             const w = watched(ces[p[0]].list, ces, depth + 1, seen);
             for (const n of w.vars) vars.add(n);
             for (const n of w.sw) sw.add(n);
+            for (const n of w.wrote.v) wrote.v.add(n);
+            for (const n of w.wrote.s) wrote.s.add(n);
             self = self || w.self;
         }
         const text = JSON.stringify(p);
@@ -3462,7 +3862,7 @@ function watched(list, ces, depth = 0, seen = new Set()) {
         for (const m of text.matchAll(/\$gameVariables\s*\.\s*value\s*\(\s*(\d+)/g)) vars.add(Number(m[1]));
         for (const m of text.matchAll(/\$gameSwitches\s*\.\s*value\s*\(\s*(\d+)/g)) sw.add(Number(m[1]));
     }
-    const out = { vars: [...vars].sort((a, b) => a - b), sw: [...sw].sort((a, b) => a - b), self };
+    const out = { vars: [...vars].sort((a, b) => a - b), sw: [...sw].sort((a, b) => a - b), self, wrote, ownVars: [...vars].filter((n) => wrote.v.has(n)), ownSw: [...sw].filter((n) => wrote.s.has(n)) };
     if (!depth) WATCHED.set(list, out);
     return out;
 }
@@ -3472,17 +3872,46 @@ function watched(list, ces, depth = 0, seen = new Set()) {
 // голоса) — по времени от первого кадра. Петля: пауза до первого кадра — хвост последнего (круг), а номера, которые
 // проход рисует не с начала, в начале круга стоят такими, какими их оставил прошлый проход. Только анимация: два кадра и
 // больше, хоть под одним номером меняется сама картинка или один кадр сменяет другой под соседними номерами (показать
-// следующий, стереть прошлый), а не тряска и не мигание; каждый кадр — не дольше PAR_WAIT.
+// следующий, стереть прошлый), а не тряска и не мигание; каждый кадр — не дольше PAR_WAIT (у ровной петли — PAR_EVEN).
 // Метка cyc — начало вечного цикла страницы (runList в песочнице): что до неё — вступление (проявление первого кадра,
 // предзагрузка), игра проходит его один раз, и в круг оно не входит. Меток две и больше (вложенный цикл без выхода) — круг
 // с последней: игра крутит внутренний. n у метки — номера картинок на экране перед циклом:
 // номер, который был и пропал к первому кадру, цикл стирает сам — прошлый проход его в начало круга не переносит
+// Сколько первых кадров — весь круг. Счётчик, что страница прибавляет без конца, не даёт её состоянию повториться, и проход пишет один и
+// тот же круг, пока не кончится предел: плеер получил бы из сотни таких кадров выборку через девять. Последний повтор бывает неполным.
+// Звук не на каждом круге — круги разные
+function roundOf(frames, sounds, sigOf) {
+    const n = frames.length;
+    const sig = frames.map((f) => sigOf(f.pics));
+    const heard = new Set(sounds.map((x) => JSON.stringify(x)));
+    const total = frames.reduce((a, f) => a + f.d, 0);
+    let len = frames[0].d;
+    for (let p = 2; p * 2 <= n; p++) {
+        len += frames[p - 1].d;
+        if (!frames.every((f, i) => i < p || (sig[i] === sig[i - p] && (f.d === frames[i - p].d || (i === n - 1 && f.d < frames[i - p].d))))) continue;
+        if (sounds.every(([t, se]) => (t < len || heard.has(JSON.stringify([t - len, se]))) && (t + len >= total || heard.has(JSON.stringify([t + len, se]))))) return p;
+    }
+    return n;
+}
+const SERIES = (name) => String(name).toLowerCase().replace(/[0-9０-９]+/g, '#');
 const NO_CYCLE = { frames: [], at: [], sig: [], len: 0, s: [] };
-function cycleFrom(steps, keep, once) {
+function cycleFrom(steps, keep, once, covers = () => false, borrowed = false) {
     const frames = [];
     const sounds = [];
-    const vis = (pics) => pics.filter((v) => Number(v.op ?? 255) > 0);
-    const sigOf = (pics) => JSON.stringify(vis(pics).map((v) => [v.n, v.name, v.x, v.y, v.zx, v.zy, v.cell ? v.cell.i : -1]));
+    const shots = steps.slice(steps.findLastIndex((x) => x.k === 'cyc') + 1).filter((x) => x.k === 'pics').map((x) => new Set(x.pics.filter((v) => Number(v.op ?? 255) > 0).map((v) => `${v.n}:${v.name}`)));
+    const still = new Set(shots.length ? [...shots[0]].filter((k) => shots.every((s) => s.has(k))) : []);
+    // Под плотной картинкой во весь экран ничего не видно: кадры, что страница кладёт стопкой друг на друга, сменяют друг друга, а
+    // не «добавляют деталь»
+    const vis = (pics) => {
+        const list = pics.filter((v) => Number(v.op ?? 255) > 0);
+        const top = list.findLastIndex(covers);
+        const seen = top > 0 ? list.slice(top) : list;
+        // Соседний номер той же серии («笑み1», «笑み2» — имена различаются только цифрами) на том же месте — следующий кадр поверх прежнего.
+        // Тот, что стоит наверху весь круг, — не кадр, а слой: под ним смену видно
+        return seen.filter((u, i) => !seen.slice(i + 1).some((v) => v.name !== u.name && !still.has(`${v.n}:${v.name}`) && !v.cell && !u.cell && Number(v.op ?? 255) >= 255
+            && !v.b && SERIES(v.name) === SERIES(u.name) && v.x === u.x && v.y === u.y && v.o === u.o && v.zx === u.zx && v.zy === u.zy));
+    };
+    const sigOf = (pics) => JSON.stringify(vis(pics).map((v) => [v.n, v.name, v.x, v.y, v.zx, v.zy, v.cell ? v.cell.i : -1, ...(v.b ? [v.b] : [])]));
     let lead = 0;
     let t = 0;
     let before = null;
@@ -3521,7 +3950,10 @@ function cycleFrom(steps, keep, once) {
         }
     }
     const last = merged[merged.length - 1];
-    if (!last.d) last.d = 1;
+    // Круг кончается тем, что гасит последний кадр без паузы: пустого экрана игрок не видит — начало следующего круга идёт в тот же миг
+    if (!last.d && !once && merged.length > 2 && !vis(last.pics).length) merged.pop();
+    else if (!last.d) last.d = 1;
+    if (!once) merged.length = roundOf(merged, sounds, sigOf);
     const by = new Map();
     for (const f of merged) for (const v of vis(f.pics)) { if (!by.has(v.n)) by.set(v.n, new Set()); by.get(v.n).add(v.cell ? `${v.name}#${v.cell.i}` : v.name); }
     // Смена кадра по соседним номерам: два кадра, где у каждого есть картинка, которой нет у другого (мигание и проявление
@@ -3529,7 +3961,8 @@ function cycleFrom(steps, keep, once) {
     const shown = merged.map((f) => new Set(vis(f.pics).map((v) => (v.cell ? `${v.name}#${v.cell.i}` : v.name))));
     const swaps = shown.some((a, i) => shown.some((b, j) => j > i && [...a].some((x) => !b.has(x)) && [...b].some((x) => !a.has(x))));
     if (![...by.values()].some((x) => x.size >= 2) && !swaps) return null;
-    if (merged.some((f, k) => !(once && k === merged.length - 1) && !(f.d >= 1 && f.d <= PAR_WAIT))) return null;
+    const slowest = borrowed ? PAR_SLOW : !once && merged.every((f) => f.d === merged[0].d) ? PAR_EVEN : PAR_WAIT;
+    if (merged.some((f, k) => !(once && k === merged.length - 1) && !(f.d >= 1 && f.d <= slowest))) return null;
     const at = [];
     let len = 0;
     for (const f of merged) { at.push(len); len += f.d; }
@@ -3543,7 +3976,7 @@ function cycleFrom(steps, keep, once) {
 }
 
 // Что видно на экране шага: картинки не прозрачные и не «интерфейс» — имя, место, масштаб, кадр листа
-const picSig = (pics) => JSON.stringify(pics.filter((p) => Number(p.op ?? 255) > 0 && !NOT_CG.test(p.name)).map((p) => [p.name, p.x, p.y, p.zx, p.zy, p.cell ? p.cell.i : -1]));
+const picSig = (pics) => JSON.stringify(pics.filter((p) => Number(p.op ?? 255) > 0 && !NOT_CG.test(p.name)).map((p) => [p.name, p.x, p.y, p.zx, p.zy, p.cell ? p.cell.i : -1, ...(p.b ? [p.b] : [])]));
 // Проход цикла — анимация, если в нём есть пауза, нет реплик и готовых анимаций, а видимый экран бывает двух видов и больше
 const animates = (steps) => steps.some((x) => x.k === 'wait') && !steps.some((x) => x.k === 'say' || x.k === 'choice' || x.k === 'anim')
     && new Set(steps.filter((x) => x.k === 'pics').map((x) => picSig(x.pics))).size >= 2;
@@ -3630,16 +4063,91 @@ const FAINT_MAX = 240;
 // Рисунок с полом виден на экране не меньше этой доли своей непрозрачной рамки: событие ставит картинку со сдвигом и масштабом,
 // экран её режет (кадр с комнатой показывал бы кусок, а целый файл — весь рисунок), и тогда кадр — прежний целый файл без пола
 const SHOWN_MIN = 0.97;
-// Врезка по имени («Cut-in_hip2», «BustCutin»): вставка с деталью поверх сцены, комнаты под ней нет
+// Врезка по имени («Cut-in_hand2», «FaceCutin»): вставка с деталью поверх сцены, комнаты под ней нет
 const CUTIN_NAME = /cut[-_ ]?in/i;
-// Стоячая поза или бюст по имени файла («queen_st02», «queen_bu01», «kizoku01_st002», «heroine_bust»): портрет героя, не кадр сцены
+// Стоячая поза или бюст по имени файла («countess_st04», «countess_bu03», «nobleman01_st005», «heroine_bust»): портрет героя, не кадр сцены
 // поверх карты — комнаты под ним нет. Слово целиком (после «_», «-», пробела), с номером или без
 const PORTRAIT_NAME = /(?:^|[_\-/ ])(?:st|bu|bust)\d*(?=[_\-/ ]|$)/i;
+// Картинка (или её ряд имён) стоит во многих событиях игры
+const many = (k) => Math.max(k.uses || 0, k.row || 0) > CG_REUSE * 2;
+// Замер рисунка или null. Почти пустой файл (чёрный лист, точка света — figure.plain не «нет») фигурой не бывает: его и мерить незачем
+const lookAt = (name, info) => (info.figure.plain && info.figure.plain(name) !== false ? 'junk' : (info.figure.drawn || info.figure)(name));
+// Лист, полоса или деталь, что показывают многие события игры: не рисунок сцены и не основа кадра
+const litter = (k, v) => many(k) && v === 'junk';
+// Она же закрашивает весь экран (серая пелена под сценами и разговорами) — и не собеседник, хоть и стояла рядом с портретом. Судим по
+// рамке самого рисунка: у портрета на большом холсте экран накрывает один холст. Размера или рамки не знаем — нет: почти пустой файл на
+// весь экран бывает и глазами или ртом того же портрета
+const veilOver = (p, k, v, info) => {
+    const r = litter(k, v) && info.rect ? info.rect(p) : null;
+    const b = r && info.figure.box ? info.figure.box(p.name) : null;
+    if (!b) return false;
+    return r[0] + b[0] * r[2] <= SLIDE && r[1] + b[1] * r[3] <= SLIDE && r[0] + b[2] * r[2] >= 1 - SLIDE && r[1] + b[3] * r[3] >= 1 - SLIDE;
+};
+// Кадр без основы: CG на экране нет, одни прозрачные рисунки (два героя отдельными файлами). Это тоже кадр сцены, если хоть
+// один из них — фигура по замеру (info.figure), а не деталь, пелена или экран поверх карты. Стоячие фигуры разговора — не кадр: их
+// выдаёт замер («talk», «side»), место рядом с говорящим (beside, см. analyze) или ряд имён, который показывают многие события
+// («имя1-30», «имя1-54»: поза у каждого своя, а персонаж тот же). Ответ — место основы (нижний рисунок сцены) или −1. Замера нет —
+// просим его (figAsk) и кадра не берём
+function looseAt(pics, info) {
+    if (!info.figure) return -1;
+    const own = pics.map((p, i) => ({ p, i, k: info(p.name) })).filter(({ p, k }) => k && k.kind === 'layer' && !p.cell && !p.seq);
+    if (!own.some(({ p, k }) => !notCg(p.name) && !many(k))) return -1;
+    for (const x of own) x.v = lookAt(x.p.name, info);
+    if (info.figAsk) for (const { p, v } of own) if (v === null) info.figAsk.add(String(p.name).toLowerCase());
+    if (own.some(({ p, k, v }) => (k.beside && !veilOver(p, k, v, info)) || v === null || v === 'talk' || v === 'side')) return -1;
+    if (!own.some(({ p, k, v }) => !notCg(p.name) && !many(k) && (v === 'ok' || v === 'solid'))) return -1;
+    return own.find(({ p, k, v }) => !notCg(p.name) && !litter(k, v)).i;
+}
+// Кадр сцены, как его складывает плеер
+const stepItem = (pics, info, panel, script, cam) => composeFrames([{ pics, wait: 0, ...(cam ? { cam } : {}) }], info, panel, script, true)[0] || null;
+// Фигуру без основы (loose) показали до первой настоящей картинки сцены, убрали, и разговор шёл без неё дольше, чем при ней, — это
+// собеседник, а не кадр сцены: плеер держал бы её под репликами до самой CG
+function looseGuest(steps, info) {
+    let on = null;          // стоит ли такая фигура на экране: null — ещё не было
+    let under = 0, after = 0;
+    for (const x of steps) {
+        if (x.k === 'anim') break;
+        if (x.k === 'say' && on !== null) { if (on) under++; else after++; }
+        if (x.k !== 'pics') continue;
+        const it = stepItem(x.pics, info, false, true, x.cam || null);
+        if (it && !it.loose) break;
+        if (it || on !== null) on = !!it;
+    }
+    return after > under;
+}
+// Шторка: верхний слой кадра — одноцветный непрозрачный лист во весь экран (по замеру: figure.plain). Игра гасит им картинку, и в альбом
+// сцены ложился чёрный или белый кадр. sheet у кадра — сколько слоёв лежит под шторкой (их альбом и покажет вместо него), twin — всё, что
+// под ней, видно и в других кадрах. Сам кадр не трогаем: по нему сборка решает, чья это сцена, а в сценарии затемнение остаётся — там
+// оно и есть
+function markSheets(items, info) {
+    const plain = info.figure && info.figure.plain;
+    if (!plain) return;
+    const sheet = (l) => {
+        const k = info(l.name);
+        if (!k || l.cell || l.o || l.b || Number(l.op ?? 255) < 255 || (Number(l.x) || 0) > 0 || (Number(l.y) || 0) > 0) return false;
+        if (Math.abs(Number(l.zx ?? 100)) * (k.fx ?? 1) < 100 || Math.abs(Number(l.zy ?? 100)) * (k.fy ?? 1) < 100) return false;
+        const v = plain(l.name);
+        if (v === null && info.figAsk) info.figAsk.add(String(l.name).toLowerCase());
+        return v === true;
+    };
+    const layersOf = (it) => it.layers || [{ name: it.name }];
+    const cut = items.map((it) => { const ls = layersOf(it); let n = ls.length; while (n > 0 && sheet(ls[n - 1])) n--; return n === ls.length ? -1 : n; });
+    const open = new Set(items.flatMap((it, i) => (cut[i] < 0 ? layersOf(it).map((l) => l.name) : [])));
+    items.forEach((it, i) => {
+        if (cut[i] < 0) return;
+        const under = layersOf(it).slice(0, cut[i]).map((l) => l.name);
+        it.sheet = cut[i];
+        if (under.every((n) => open.has(n))) it.twin = true;
+        for (const n of under) open.add(n);
+    });
+}
 // Кадры одной камеры в одном событии: пол либо у всех, либо ни у одного — иначе фон прыгает между комнатой и чёрным.
 // Первый прогон собирает камеры, где пол кому-то отказали (rejected) и где он есть (floored); для таких камер второй прогон
 // (info.banned — кадры по ссылке на снимок камеры, см. analyze) пола не кладёт вовсе
-function composeFrames(frames, info, panel = false, script = false) {
-    return composeOnce(frames, info, panel, script, null);
+// loose — и кадр, которого строгое правило не складывает: в сцене-панели — не стопка деталей (одна CG, фон с телом и лицом), в любой
+// сцене — одни прозрачные рисунки без CG под ними (looseAt). Такой кадр помечен (loose): сцена ли это, решают по остальным
+function composeFrames(frames, info, panel = false, script = false, loose = false) {
+    return composeOnce(frames, info, panel, script, null, loose);
 }
 // Камеры события, под которыми пол даём не всем кадрам (кому-то отказали, а кому-то положили): их ключи
 function floorBans(frames, info) {
@@ -3647,7 +4155,11 @@ function floorBans(frames, info) {
     composeOnce(frames, info, false, false, probe);
     return [...probe.rejected].filter((k) => probe.floored.has(k));
 }
-function composeOnce(frames, info, panel, script, probe) {
+// Плавность движения (MZ, параметр 12): 1 — разгон, 2 — торможение, 3 — то и другое; у MV её нет — ровный ход
+const easeOf = (t, e) => (e === 1 ? t * t : e === 2 ? 1 - (1 - t) ** 2 : e === 3 ? (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2) : t);
+// Одноцветная картинка во весь экран, непрозрачная: всё под ней залито
+const fillsScreen = (p, info) => !!info(p.name)?.flat && !p.b && Number(p.op ?? 255) >= 255 && !(Number(p.x) || 0) && !(Number(p.y) || 0) && Math.abs(Number(p.zx ?? 100)) >= 100 && Math.abs(Number(p.zy ?? 100)) >= 100;
+function composeOnce(frames, info, panel, script, probe, loose = false) {
     const out = [];
     const seen = new Map();
     for (const frame of frames) {
@@ -3658,31 +4170,35 @@ function composeOnce(frames, info, panel, script, probe) {
         // кадра сцены нет (The Lantern Road: белые обложки сцен); полупрозрачная — оттенок, не деталь
         // Чёрная подложка под CG — не вспышка: кадр пропускаем, только если над залившей экран картинкой ничего нет
         const flat = (p) => info(p.name)?.flat;
-        const fills = (p) => flat(p) && Number(p.op ?? 255) >= 255 && !(Number(p.x) || 0) && !(Number(p.y) || 0) && Math.abs(Number(p.zx ?? 100)) >= 100 && Math.abs(Number(p.zy ?? 100)) >= 100;
-        const topFill = f.pics.findLastIndex(fills);
+        const topFill = f.pics.findLastIndex((p) => fillsScreen(p, info));
         if (topFill >= 0 && f.pics.slice(topFill + 1).every(flat)) continue;
         f = { ...f, pics: f.pics.filter((p) => !flat(p)) };
-        if (panel) {
-            const stack = panelStack(f.pics, info);
-            if (!stack) continue;
-            const slim = (st, from = 0) => st.slice(from).map(({ name, x, y, o, zx, zy, op, cell }) => ({ name, x, y, o, zx, zy, op, ...(cell ? { cell } : {}) }));
-            const layers = slim(stack);
+        const pile = panel ? panelStack(f.pics, info) : null;
+        if (panel && !pile && !loose) continue;
+        if (pile) {
+            const slim = (st, from = 0) => st.slice(from).map(({ name, x, y, o, zx, zy, op, b, cell }) => ({ name, x, y, o, zx, zy, op, ...withBlend(b), ...(cell ? { cell } : {}) }));
+            const layers = slim(pile);
             const key = JSON.stringify(layers);
             // Прежний вид кадра — каким он был до основы под деталью (panelStack) и до добавки после развилки (mergeForks, f.was):
             // распознавание оценивает кадр по хэшу его слоёв, у нового вида оценки нет, и панель пропала бы до пересчёта (часы).
             // Сборка берёт оценку прежнего вида, пока своей нет. Ближний вид — первым
             const olds = [];
-            if (stack.under) olds.push(slim(stack, stack.under));
+            if (pile.under) olds.push(slim(pile, pile.under));
             if (f.was) {
                 const w = panelStack(f.was.filter((p) => Number(p.op ?? 255) > 0 && !flat(p)), info);
                 if (w) { olds.push(slim(w)); if (w.under) olds.push(slim(w, w.under)); }
             }
+            // И без режима наложения (b): до него кадр и оценивали
+            const bare = (ls) => ls.map(({ b, ...l }) => l);
+            if ([layers, ...olds].some((ls) => ls.some((l) => l.b))) olds.unshift(...[layers, ...olds].map(bare));
             const was = olds.filter((o, k) => o.length >= 2 && JSON.stringify(o) !== key && olds.findIndex((q) => JSON.stringify(q) === JSON.stringify(o)) === k);
             const had = seen.get(key);
-            const borrowedPanel = stack.every((p) => p.par);
+            const borrowedPanel = pile.every((p) => p.par);
             if (had) {
                 if (!f.alt) delete had.alt;
                 if (!borrowedPanel) delete had.par;
+                // Те же детали уже стояли кадром без стопки (рядом было окно интерфейса) — теперь это она
+                if (had.loose) { delete had.loose; had.panel = true; }
                 for (const o of was) if (!(had.was || []).some((q) => JSON.stringify(q) === JSON.stringify(o))) (had.was ||= []).push(o);
                 continue;
             }
@@ -3698,31 +4214,34 @@ function composeOnce(frames, info, panel, script, probe) {
         // кадр. Рядом с ними она остаётся слоем, как была: миниигра с книгой кладёт врезки поверх сцены, и от основы-врезки
         // кадр сцены съёжился бы до неё
         const crowd = f.pics.some((p) => { const k = info(p.name); return k && !k.framed && ['cg', 'layer', 'portrait'].includes(k.kind) && !notCg(p.name); });
-        const cg = (p) => { const k = info(p.name); return k && k.kind === 'cg' && !notCg(p.name) && !(k.framed && crowd) ? k : null; };
+        const plainCg = (p) => { const k = info(p.name); return k && k.kind === 'cg' && !notCg(p.name) && !(k.framed && crowd) ? k : null; };
+        // Свет или тень (b) поверх CG — слой, а не основа; под ней ничего нет — кадр, как раньше (режим — над чёрным)
+        const ground = f.pics.some((p) => p.b) ? f.pics.findIndex((p) => !p.b && plainCg(p)) : -1;
+        const cg = (p) => (p.b && ground >= 0 && f.pics.indexOf(p) > ground ? null : plainCg(p));
         // Сплошная CG, которая лежит ровно на экране (без сдвига, масштаба и прозрачности), закрывает всё под собой: основа —
         // верхняя такая (под ней ничего не видно — склеивать нечего; анимация из сменяющих друг друга кадров — сами файлы)
         // Масштаб — с поправкой на размер файла: CG больше экрана в 50 % закрывает экран, как в 100 %
         const full = (p) => { const k = info(p.name); return Math.abs(Number(p.zx ?? 100)) * (k?.fx ?? 1) >= 100 && Math.abs(Number(p.zy ?? 100)) * (k?.fy ?? 1) >= 100; };
-        const covers = (p) => cg(p) && !cg(p).partial && !p.cell && !p.o && (Number(p.x) || 0) <= 0 && (Number(p.y) || 0) <= 0
+        const covers = (p) => !p.b && cg(p) && !cg(p).partial && !p.cell && !p.o && (Number(p.x) || 0) <= 0 && (Number(p.y) || 0) <= 0
             && full(p) && Number(p.op ?? 255) >= 255;
         let base = -1;
         for (let i = f.pics.length - 1; i >= 0 && base < 0; i--) if (covers(f.pics[i])) base = i;
         // Экрана CG не закрывает (персонаж на прозрачном холсте): под ней «пол» — плотный фон во весь экран, и всё между
         // ним и CG (второй персонаж, детали) игрок тоже видел. Основа — верхний такой пол под нижней CG, иначе склейка —
-        // одна фигура на чёрном (Thistle Tower: «1-0z bg», мужчина-слой, Кохана). Имя фона («… bg», «背景») полом быть не
+        // одна фигура на чёрном (Thistle Tower: «3-0y bg», мужчина-слой, Кохана). Имя фона («… bg», «背景») полом быть не
         // мешает, но интерфейс с фоном в имени («menu_bg», «Status_bg», «window…») — не пол: NOT_CG судит имя без слов фона.
-        // CG из многих событий (больше CG_REUSE·2: «002Magical_Stand_rage» у oaken quay — в 16) — спрайт разговора, не сцена: пол под
+        // CG из многих событий (больше CG_REUSE·2: «014Harbor_Stand_rage» у oaken quay — в 16) — спрайт разговора, не сцена: пол под
         // неё не кладём, иначе каждый разговор в новой комнате стал бы своей склейкой и своей «сценой»
         const top = f.pics.findIndex(cg);
+        // Фон-слой: однотонный фон («6-3y bg» у Thistle Tower, 4 КБ) по байтам — «слой», но экран закрывает; без него под
+        // телами оставался светлый ореол, а тень над ним («kage») становилась основой кадра
+        // Слово папки («UI parts/backimage-blue», 素材 — «материалы» игры) у фона, который показывают считанные сцены, не мешает:
+        // судит само имя файла. Интерфейс по папке («window/…») показывают многие события — ему пола не видать, как и «menu_bg»
+        const floorName = (p, k) => { const n = p.name.replace(BG_WORD, '$1_'); return !NOT_CG.test(n.slice(n.lastIndexOf('/') + 1)) && (!NOT_CG.test(n) || (k.uses || 0) <= CG_REUSE * 2); };
+        const bedding = (p) => { const k = info(p.name); return k && !p.b && (['cg', 'backdrop'].includes(k.kind) || (k.kind === 'layer' && BG_NAME.test(p.name))) && !k.partial && !p.cell && !p.o && (Number(p.x) || 0) <= 0 && (Number(p.y) || 0) <= 0
+            && full(p) && Number(p.op ?? 255) >= 255 && floorName(p, k); };
         if (base < 0 && top > 0 && (cg(f.pics[top]).uses || 0) <= CG_REUSE * 2) {
-            // Фон-слой: однотонный фон («4-1z bg» у Thistle Tower, 4 КБ) по байтам — «слой», но экран закрывает; без него под
-            // телами оставался светлый ореол, а тень над ним («kage») становилась основой кадра
-            // Слово папки («UI sozai/backimage-red», 素材 — «материалы» игры) у фона, который показывают считанные сцены, не мешает:
-            // судит само имя файла. Интерфейс по папке («window/…») показывают многие события — ему пола не видать, как и «menu_bg»
-            const floorName = (p, k) => { const n = p.name.replace(BG_WORD, '$1_'); return !NOT_CG.test(n.slice(n.lastIndexOf('/') + 1)) && (!NOT_CG.test(n) || (k.uses || 0) <= CG_REUSE * 2); };
-            const floor = (p) => { const k = info(p.name); return k && (['cg', 'backdrop'].includes(k.kind) || (k.kind === 'layer' && BG_NAME.test(p.name))) && !k.partial && !p.cell && !p.o && (Number(p.x) || 0) <= 0 && (Number(p.y) || 0) <= 0
-                && full(p) && Number(p.op ?? 255) >= 255 && floorName(p, k); };
-            for (let i = top - 1; i >= 0 && base < 0; i--) if (floor(f.pics[i])) base = i;
+            for (let i = top - 1; i >= 0 && base < 0; i--) if (bedding(f.pics[i])) base = i;
         }
         const noFull = base < 0;
         if (base < 0) base = f.pics.findIndex((p) => cg(p) && !cg(p).partial);
@@ -3735,11 +4254,11 @@ function composeOnce(frames, info, panel, script, probe) {
         }
         let fromUnder = false;
         let seeAt = base;            // прозрачная CG, под которую легли слои ниже (fromUnder): по ней судим, фигура ли это
-        // Основа с прозрачными местами и пола под ней нет: то, что игра положила под неё номером ниже (пар «06-C1-000yuge» под
+        // Основа с прозрачными местами и пола под ней нет: то, что игра положила под неё номером ниже (пар «08-D2-000yuge» под
         // фигурой), тоже часть кадра. Берём подряд идущие картинки во весь экран — слой или CG; первая другая (портрет,
         // фон, мелочь, картинка из многих событий) — стоп, иначе в кадр попал бы спрайт разговора
         if (base > 0 && cg(f.pics[base])?.partial && !f.pics[base].cell) {
-            // Фон с прозрачными местами («2-13z bg» у Thistle Tower: комната с вырезом под тело) — тоже под ней: слово фона в имени
+            // Фон с прозрачными местами («5-11y bg» у Thistle Tower: комната с вырезом под тело) — тоже под ней: слово фона в имени
             // не мешает (как у пола выше), остальное судит notCg. Спрайту разговора (CG из многих событий) комнату не тянем — как пол
             const bgWord = (cg(f.pics[base])?.uses || 0) <= CG_REUSE * 2;
             const under = (p) => { const k = info(p.name); return k && ['layer', 'cg'].includes(k.kind) && !p.cell && !p.o && !notCg(bgWord ? p.name.replace(BG_WORD, '$1_') : p.name) && (Number(p.x) || 0) <= 0 && (Number(p.y) || 0) <= 0
@@ -3750,6 +4269,19 @@ function composeOnce(frames, info, panel, script, probe) {
             seeAt = was;
         }
         if (base < 0) base = f.pics.findIndex((p) => (p.cell || p.seq) && info(p.name) && !NOT_CG.test(p.name));
+        // Файл с движением внутри (APNG, GIF) — вид «анимация», его альбом — в «Анимациях»; но сцена показывает его, как любую картинку, и
+        // под репликами он стоит кадром — в сценарии. Альбомы те же: без него рисунки над ним — не кадр. Картинка из многих событий —
+        // спрайт разговора
+        const moving = base < 0 ? f.pics.findIndex((p) => { const k = info(p.name); return k && k.kind === 'animation' && !p.cell && !p.b && !k.beside && !notCg(p.name) && (k.uses || 0) <= CG_REUSE * 2; }) : -1;
+        if (moving >= 0 && !script) continue;
+        if (moving >= 0) base = moving;
+        const bare = base < 0;
+        let back = -1;            // плотный фон под рисунками без CG: он и основа кадра, как пол под CG выше
+        if (bare && loose) {
+            base = looseAt(f.pics, info);
+            for (let i = base - 1; i >= 0 && back < 0; i--) if (bedding(f.pics[i])) back = i;
+            if (back >= 0) base = back;
+        }
         if (base < 0) continue;
         // Стоячая фигура, оставшаяся на экране от другой картинки (игра ставит её слоями «stand-…-body», «-hair», «-ah»), в склейку
         // не идёт целиком: тело и лицо отсеет проверка ниже как портрет, а прозрачные волосы и пятна от неё остались бы
@@ -3777,6 +4309,7 @@ function composeOnce(frames, info, panel, script, probe) {
             if (had) { if (!f.alt) delete had.alt; if (!borrowed) delete had.par; return; }
             if (f.alt) item.alt = true;
             if (borrowed) item.par = true;
+            if (bare || panel) item.loose = true;
             seen.set(key, item);
             out.push(item);
         };
@@ -3796,9 +4329,19 @@ function composeOnce(frames, info, panel, script, probe) {
         {
             const lit = f.cam && f.cam.dark ? { ...f.cam, dark: false } : f.cam;
             const k0 = info(b0.name);
-            const seeThrough = fromUnder || (k0 && k0.kind === 'cg' && k0.partial);
-            const solid = (p) => { const k = info(p.name); return k && !k.partial && !p.cell && !p.o && (Number(p.x) || 0) <= 0 && (Number(p.y) || 0) <= 0 && full(p) && Number(p.op ?? 255) >= 255; };
-            if (info.floorOf && f.cam && floorCam(lit) && !(info.banned && info.banned.has(f.cam)) && k0 && seeThrough && !b0.cell && !b0.seq && !b0.o && (Number(b0.x) || 0) <= 0 && (Number(b0.y) || 0) <= 0 && full(b0)
+            const seeThrough = fromUnder || (bare && back < 0) || (k0 && k0.kind === 'cg' && k0.partial);
+            // Слой на холсте во весь экран («…_mouth2», «…_face3») — не закрывает: прозрачные места есть и там, где о них молчит вид
+            // картинки (partial знают только у CG). Закрывает ли — говорит замер. Замера нет — считаем, что закрывает, и просим его сразу у
+            // всего кадра: проход после замеров один, о самой фигуре спросить было бы поздно
+            const opaque = (p, k) => {
+                if (k.partial) return false;
+                if (k.kind === 'cg' || !info.figure || !info.figure.solid) return true;
+                const v = info.figure.solid(p.name);
+                if (v === null && info.figAsk) for (const q of f.pics) if (!q.cell && info.figure.solid(q.name) === null) info.figAsk.add(String(q.name).toLowerCase());
+                return v !== false;
+            };
+            const solid = (p) => { const k = info(p.name); return k && !p.cell && !p.o && !p.b && (Number(p.x) || 0) <= 0 && (Number(p.y) || 0) <= 0 && full(p) && Number(p.op ?? 255) >= 255 && opaque(p, k); };
+            if (info.floorOf && !panel && f.cam && floorCam(lit) && !(info.banned && info.banned.has(f.cam)) && k0 && seeThrough && !b0.cell && !b0.seq && !b0.o && (Number(b0.x) || 0) <= 0 && (Number(b0.y) || 0) <= 0 && full(b0)
                 && !shown.some((p) => p !== b0 && solid(p))) {
                 // Спрайт из многих событий (больше CG_REUSE·2) комнаты не получает, но камеру делит с кадрами сцены: пол у них — как у него
                 if ((k0.uses || 0) > CG_REUSE * 2) { if (probe) probe.rejected.add(camKey(f.cam)); } else {
@@ -3838,7 +4381,7 @@ function composeOnce(frames, info, panel, script, probe) {
                 const below = frame.pics.slice(0, frame.pics.indexOf(p)).filter((q) => Number(q.op ?? 255) > 0 && Number(q.zx ?? 100) !== 0 && Number(q.zy ?? 100) !== 0);
                 const under = below.length ? composeFrames([{ pics: below, wait: 0 }], info)[0] : null;
                 const beneath = under ? (under.layers || [below.findLast((q) => q.name === under.name)]) : [];
-                if (beneath.every(Boolean) && !beneath.some((q) => q.cell) && !p.cell) faint = [...beneath, p].map(({ name, x, y, o, zx, zy, op: o2 }) => ({ name, x, y, o, zx, zy, op: o2 }));
+                if (beneath.every(Boolean) && !beneath.some((q) => q.cell) && !p.cell) faint = [...beneath, p].map(({ name, x, y, o, zx, zy, op: o2, b }) => ({ name, x, y, o, zx, zy, op: o2, ...withBlend(b) }));
             }
             // Одна картинка с полом — склейка из одного слоя: целым файлом комнаты под ней не видно
             if (floor && !faint) {
@@ -3849,7 +4392,7 @@ function composeOnce(frames, info, panel, script, probe) {
             add(`=${p.name}`, { name: p.name, ...(faint ? { faint } : {}), ...(dim ? { dim } : {}) });
             continue;
         }
-        const layers = stack.map(({ name, x, y, o, zx, zy, op, cell }) => ({ name, x, y, o, zx, zy, op, ...(cell ? { cell } : {}) }));
+        const layers = stack.map(({ name, x, y, o, zx, zy, op, b, cell }) => ({ name, x, y, o, zx, zy, op, ...withBlend(b), ...(cell ? { cell } : {}) }));
         add(floor ? `${JSON.stringify(layers)}|${floor.key}` : JSON.stringify(layers), { layers, ...(floor ? { floor } : {}), ...(dim ? { dim } : {}) });
     }
     return out;
@@ -3942,10 +4485,10 @@ function levelFloors(g, info) {
 // судят: «face», «normal» в панели — её часть. Сцена ли это или портрет с лицом поверх — решает распознавание (сборка
 // делает из неё альбом, только когда оно уверенно видит сцену, см. visionProbe в gallery.js)
 const PANEL_NEAR = 64;
-function panelStack(pics, info) {
+function panelStack(pics, info, solid = false) {
     // Врезка в рамке (framed) для панели — по-прежнему слой: её кадры не должны меняться от того, что в альбомах она CG
     const kind = (p) => { const k = info(p.name); return k?.framed ? 'layer' : k?.kind; };
-    const at = pics.findIndex((p) => ['portrait', 'layer'].includes(kind(p)) && !p.cell);
+    const at = pics.findIndex((p) => ['portrait', 'layer'].includes(kind(p)) && !p.cell && !(solid && p.b));
     if (at < 0) return null;
     const b = pics[at];
     const near = (p) => Math.abs((Number(p.x) || 0) - (Number(b.x) || 0)) <= PANEL_NEAR && Math.abs((Number(p.y) || 0) - (Number(b.y) || 0)) <= PANEL_NEAR && !!p.o === !!b.o;
@@ -3954,7 +4497,9 @@ function panelStack(pics, info) {
     // считалось «не CG», и стопка начиналась с лица или рта, парящих на чёрном. Это основа кадра, берём её со всем, что
     // лежит между ней и деталью. Только у кадра, который и без неё стопка (две детали и больше): новых кадров из одиночных
     // картинок не добавляем. Картинка в другом месте экрана (логотип, интерфейс) под деталью не лежит
-    const under = rest.length ? pics.slice(0, at).filter((p) => kind(p) === 'cg' && !p.cell && Number(p.op ?? 255) >= 255 && near(p)) : [];
+    const under = rest.length ? pics.slice(0, at).filter((p) => kind(p) === 'cg' && !p.cell && !p.b && Number(p.op ?? 255) >= 255 && near(p)) : [];
+    // Свет или тень (b) без основы под собой основой не бывает: она — следующая деталь
+    if (b.b && !under.length && !solid) return panelStack(pics, info, true);
     const stack = [...under, b, ...rest];
     // Сколько деталей в начале добавлено как основа: composeFrames по ним помнит прежний вид кадра
     stack.under = under.length;
@@ -3967,7 +4512,7 @@ function panelStack(pics, info) {
 // цикла (A B A B…), — анимация, если смена повторилась (SWAP_MIN показов) и каждый стоит не дольше SWAP_WAIT: поршень,
 // который событие расписало командами подряд. Те же две картинки под репликами (смена выражения, страницы) — не анимация.
 // blink(a, b) — мигание ли эти два кадра (analyze судит по готовым склейкам: верхняя плотная картинка закрывает нижнюю)
-const frameSig = (f) => f.pics.map((p) => `${p.name}@${p.x},${p.y},${p.zx},${p.zy},${p.op}${p.cell ? `#${p.cell.i}` : ''}`).join('|');
+const frameSig = (f) => f.pics.map((p) => `${p.name}@${p.x},${p.y},${p.zx},${p.zy},${p.op}${p.cell ? `#${p.cell.i}` : ''}${p.b ? `*${p.b}` : ''}`).join('|');
 function clipsOf(frames, blinkOf = null) {
     const out = [];
     let cur = [];
@@ -4037,12 +4582,27 @@ function firstText(list) {
 // слова оставляем; «\V[n]» — значение переменной, которое событие успело поставить (vars), «\N[n]» — имя героя (actors); «\P[n]» — участник отряда, номер зависит от состава, код просто убираем
 // Имя одно в первой строке, а реплика в кавычках — во второй («Ilse Hart» + «"Ah…"»): это тоже говорящий, иначе склейка
 // латинских строк приклеила бы имя к реплике. Только короткая строка без знаков предложения, слова с заглавной — так
-// «Suddenly, the door.» и «Recall the memories of» остаются текстом (замер по сценам prod: имя нашлось в 86 % строк вместо 77 %)
+// «Suddenly, a bell.» и «Recall the days of» остаются текстом (имя находится в 86 % строк вместо 77 %)
 // Говорящего ищет общий разбор подписи (utils/speaker.js) — тот же, что у прохода людей: ряд «Кто в сцене» и список людей не
 // расходятся. dict — словарь подписей игры (проход людей, services/speakers.js): по нему «Имя: текст», «【Имя】текст» и имя строкой
 // без кавычки — подписи в игре, которая так пишет; без словаря — только однозначные формы. Значение \V[n], которого сцена не ставила, —
-// одно по всей игре (dict.vars); герой-ячейка (dict.generic) без имени от сцены — никто, а не «Generic Name 1»
-function speech(lines, name = '', vars = {}, actors = [], dict = null) {
+// одно по всей игре (dict.vars); герой-ячейка (dict.generic) без имени от сцены — никто, а не «Sample Name 1»
+// Разметка окна плагинов сообщений (YEP_MessageCore, VisuMZ): <WordWrap> — окно само переносит слова, свои переносы строк не в счёт, а
+// <br> и <line break> — новая строка; без <WordWrap> плагин их просто убирает (слова, что тег разделял, — через пробел). «\<br>» и
+// «\br>» — опечатки автора того же знака. Список тегов точный: «<Taro>» в реплике — слова игры
+const LINE_TAG = String.raw`(?:\\?<|\\)(?:br|line break)>`;
+const CJK_SIDE = String.raw`\s\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}　-〿＀-￯`;
+const joinWords = (t, gap) => t.replace(new RegExp(`(?<=[^${CJK_SIDE}])(?: *(?:${gap}))+ *(?=[^${CJK_SIDE}])`, 'giu'), ' ').replace(new RegExp(gap, 'giu'), '');
+function untagged(lines) {
+    if (!Array.isArray(lines) || !lines.some((l) => /(?:br|line break|wordwrap)>/i.test(l))) return lines;
+    const t = lines.join('\n');
+    if (!/<WordWrap>/i.test(t)) return lines.map((l) => joinWords(String(l), LINE_TAG));
+    return joinWords(t.replace(/<WordWrap>/gi, ''), String.raw`\r?\n`).replace(new RegExp(LINE_TAG, 'gi'), '\n').split('\n');
+}
+// Имя — один неизвестный код («\cname»: имя подставляет плагин самой игры) — имени мы не знаем: реплика без него, а не с кодом
+const codeName = (who) => /^\\[A-Za-z]{2,}$/.test(who);
+// raw — разбор до этих двух правил: по нему считали отпечатки оплаченных названий (sceneTitles.inputOf)
+function speech(lines, name = '', vars = {}, actors = [], dict = null, raw = false) {
     const cast = Array.isArray(actors) ? actors : [];
     const env = {
         varOf: (n) => (vars && vars[n] !== undefined && vars[n] !== null ? vars[n] : dict?.vars?.[n]),
@@ -4054,10 +4614,10 @@ function speech(lines, name = '', vars = {}, actors = [], dict = null) {
         dict,
     };
     const plain = (t) => t.replace(new RegExp('\\\\[A-Za-z]+\\[[^\\]]*\\]|' + CODE1, 'g'), '').trim();
-    const r = speaker.parse(name, lines, env);
+    const r = speaker.parse(name, raw ? lines : untagged(lines), env);
     // Строка окна кончилась посреди латинской фразы — продолжение той же фразы (окно игры узкое, плеер широкий)
     const text = r.rows.map(plain).reduce((out, row, i) => out + (i ? (/[A-Za-z0-9,;:'-]$/.test(out) && /^[A-Za-z0-9'"(]/.test(row) ? ' ' : '\n') : '') + row, '').replace(/^\n+|\n+$/g, '');
-    return { who: r.who, text };
+    return { who: !raw && codeName(r.who) ? '' : r.who, text };
 }
 
 // Прежний разбор реплики — замороженная копия, только для старого отпечатка названий сцен (sceneTitles.inputOf: оплаченное название,
@@ -4098,7 +4658,7 @@ function speechLegacy(lines, name = '', vars = {}, actors = []) {
 // реплика, иначе карта
 // Тестовые и отладочные карты разработчика («测试», «Debug Room»): копии сцен — в последнюю очередь
 const TEST_MAP = /test|テスト|测试|測試|debug|デバッグ|调试/i;
-// Служебное имя события: «EV012», «EV010s», «a3», «pic_12», номер, «测试»/«test», «Common Event 3», «コモンイベント», «Event», «Scene 2», «新規», «Untitled»
+// Служебное имя события: «EV012», «EV014s», «a3», «pic_12», номер, «测试»/«test», «Common Event 3», «コモンイベント», «Event», «Scene 2», «新規», «Untitled»
 const NO_NAME = /^(?:(?:EV|测试|測試|テスト|test|aa+|common\s*events?|コモンイベント|イベント|events?|scenes?|シーン|新規|new|untitled|無題|名称未設定)[\s\-_.]*\d*|[a-z]{1,2}\d+[a-z]?|[a-z]{1,4}[_-]\d+[a-z]?|\d+|\s*)$/i;
 // Значки прохождения в названии («√ ○ △»: сделано, не сделано…) — не часть имени; слитное «SceneKohanaGarden» — слова по заглавным
 const MARKS = /[√○△]/g;
@@ -4241,6 +4801,54 @@ function blinks(steps) {
     });
 }
 
+// Движение картинки в сценарии (moveOf в scriptOf). Доли экрана: STILL — на столько место не считаем сменой, SLIDE — такой сдвиг у
+// проявления или ухода картинки не показываем (растворяется стоя), HOP — на столько картинка может скакнуть в начале хода
+const STILL = 0.003;
+const SLIDE = 0.05;
+const HOP = 0.02;
+const READY = [0, 0, 1, 1];
+const round4 = (v) => Math.round(v * 1e4) / 1e4;
+// Насколько разошлись два места: по самому дальнему краю
+const farOf = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[0] + a[2] - b[0] - b[2]), Math.abs(a[1] + a[3] - b[1] - b[3]));
+// Под репликой картинка стоит готовым кадром, а не там, где её оставила игра (приближенной, сдвинутой). Ход, что кончается не на месте
+// (to), показываем, только если до реплики следующие ходы той же картинки вернут её на место; иначе она скакнула бы в конце. И
+// начинаться ход должен там, где картинка сейчас (прежний ход мог и не кончиться), — или с новой картинки
+const PASSING = new Set(['wait', 'snd', 'stop', 'fx', 'rep']);
+function tidyMoves(out, same) {
+    let legs = [];               // ходы, после которых картинка ещё не на месте
+    let leg = null;              // последний показанный ход, t — сколько кадров игры он идёт
+    let t = 0;
+    let last = null;
+    const lose = () => { for (const s of legs) delete s.mv; legs = []; leg = null; };
+    const place = () => {
+        if (!leg) return READY;
+        const q = easeOf(Math.min(1, t / leg.d), leg.e);
+        return leg.at.map((v, j) => v + ((leg.to || READY)[j] - v) * q);
+    };
+    for (const s of out) {
+        if (s.k === 'wait') t += s.n;
+        if (s.k !== 'pic') {
+            if (!PASSING.has(s.k)) lose();
+            if (s.k === 'anim' || s.k === 'gone' || s.k === 'vid') last = null;
+            continue;
+        }
+        const { mv } = s;
+        const stays = !!last && !!s.item && same(s.item, last);
+        last = s.item;
+        // Та же картинка стоит, а сменилось другое (чего в кадре нет) — ход не прерван
+        if (stays && !mv) continue;
+        const jumps = stays && !!mv.at && farOf(mv.at, place()) > HOP;
+        if (!stays || !mv.at || jumps) lose();
+        if (!mv || !mv.at || mv.u) continue;
+        if (jumps && farOf(mv.at, READY) > HOP) { delete s.mv; continue; }
+        legs.push(s);
+        leg = mv;
+        t = 0;
+        if (!mv.to) legs = [];
+    }
+    lose();
+}
+
 // Сценарий сцены: шаги runList, где состояние экрана («pics») заменено готовой картинкой так же, как её сложил альбом
 // (composeFrames), а анимация («anim») — готовыми кадрами. Без реплик и звука смотреть нечего — сценария нет.
 // Ролики (шаг vid): виден тот, над которым склейка ничего не кладёт — склейка картинок под ним та же, что всех (иначе в
@@ -4258,7 +4866,14 @@ function scriptOf(steps, info, panel, whole = false) {
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     // script — бледные картинки (faint) только у шагов «pics»; кадры анимации (клетки листа, циклы страниц) остаются как были
     // cam — камера экрана (шаг pics или anim): под прозрачной фигурой пол из карты, как у кадров альбома
-    const compose = (list, script = false, cam = null) => { const it = composeFrames([{ pics: list, wait: 0, ...(cam ? { cam } : {}) }], info, panel, script)[0] || null; if (it) delete it.par; return it; };
+    let begun = panel || !looseGuest(steps, info);       // looseGuest: до первой настоящей картинки кадров без основы не берём
+    const compose = (list, script = false, cam = null) => {
+        const it = stepItem(list, info, panel, script, cam);
+        if (!it) return null;
+        if (!it.loose) begun = true; else if (!begun) return null;
+        delete it.par; delete it.loose;
+        return it;
+    };
     let cam = null;
     let faintOn = false;         // показанная картинка собрана с бледными слоями (шаг «pics»): сравниваем её так же
     let pics = [];
@@ -4269,6 +4884,62 @@ function scriptOf(steps, info, panel, whole = false) {
     let atOn = false;            // показанная целая картинка уже с at
     let lastV = '[]';
     let animUp = false;          // последний шаг экрана — анимация (она играет, пока её не сменит другой шаг)
+    // Игра картинку убрала, а разговор идёт: шаг { k: 'gone' } — прежняя картинка (или последний кадр анимации) остаётся приглушённой до
+    // следующей. gone — он уже стоит, bare — так ли пуст последний экран (шаг pics)
+    let gone = false;
+    let bare = false;
+    const rigs = new Set();      // врезки сцены на экране (их слои)
+    const wipe = (d = 0) => { if (shown && !gone && !rigs.size) { out.push({ k: 'gone', ...(d > 1 ? { d } : {}) }); gone = true; } };
+    // Движение картинок этого экрана (x.mv, из runList) → поле mv шага pic: из чего готовый кадр item складывается за d кадров игры.
+    // Сам кадр прежний. Двигать можно только то, что плеер держит целиком:
+    //   — проявление и уход картинок (сдвиг при этом не больше SLIDE) — прежний кадр растворяется в новом: у прозрачности ход ровный, и
+    //     это та же смесь, что в игре. Прежний кадр — тот, что стоит в плеере, поэтому у игры в начале хода должен быть он же (или пусто);
+    //   — ход целой картинки, кроме которой в кадре ничего не движется: at — её место в начале в долях готового кадра, to — в конце, если
+    //     это не сам готовый кадр (tidyMoves), o — с какой прозрачности. Склейка едет так же, если все её слои едут одинаково (u).
+    // Остальное (едет один слой из нескольких, под фигурой пол из карты) — сразу готовым кадром, как раньше. mv нет — null
+    const partsOf = (it) => (it ? it.layers || it.faint || [it] : []);
+    const moveOf = (x) => {
+        const from = new Map((x.mv || []).filter((m) => !m.on).map(({ n, d, e, ...m }) => [n, { m, d, e }]));
+        if (!from.size || !item || spiny || !info.rect || visible().length) return null;
+        const was = (p) => (from.has(p.n) ? { ...p, ...from.get(p.n).m } : p);
+        const first = stepItem(x.pics.map(was), info, panel, true, cam);
+        if (first) { delete first.par; delete first.loose; }
+        const names = new Set([...partsOf(item), ...partsOf(first)].map((l) => l.name));
+        // Одноцветный лист поверх сцены в склейку не идёт, но это он гасит и открывает кадр
+        const list = x.pics.filter((p) => from.has(p.n) && (names.has(p.name) || info(p.name)?.flat)).map((p) => {
+            const a = info.rect(was(p)), b = info.rect(p);
+            return { p, ...from.get(p.n), a, b, far: a && b ? farOf(a, b) : Infinity, op: Number(was(p).op) !== Number(p.op ?? 255) };
+        }).filter((q) => q.op || q.far > STILL);
+        if (!list.length || list.some((q) => !q.a || !q.b || q.a[2] <= 0 || q.a[3] <= 0 || q.b[2] <= 0 || q.b[3] <= 0)) return null;
+        const top = list.reduce((q, y) => (y.d > q.d ? y : q));
+        const time = { d: top.d, ...(top.e ? { e: top.e } : {}) };
+        const held = !first || same(first, shown);
+        const [q] = list;
+        if (list.length === 1 && item.name && !item.faint && q.p.name === item.name && q.far > STILL && (!q.op || (held && !q.m.op))) {
+            // Готовый кадр — целый файл. Файл чуть больше экрана (до 2 %) плеер вписывает целиком — считаем от его собственного размера
+            const [w, h] = Math.abs(q.b[2] - 1) <= 0.02 && Math.abs(q.b[3] - 1) <= 0.02 ? [q.b[2], q.b[3]] : [1, 1];
+            const rel = (r) => [r[0] / w, r[1] / h, r[2] / w, r[3] / h].map(round4);
+            const to = rel(q.b);
+            return { ...time, at: rel(q.a), ...(farOf(to, READY) > STILL ? { to } : {}), ...(q.op ? { o: 0 } : {}) };
+        }
+        if (!held || same(first, item)) return null;
+        if (list.every((y) => y.op && y.far <= SLIDE)) return time;
+        if (!item.layers || item.floor || !first || partsOf(first).length !== item.layers.length || list.some((y) => y.op) || !item.layers.every((l) => list.some((y) => y.p.name === l.name))) return null;
+        // Все слои склейки едут одинаково: одно и то же преобразование готового кадра. Обрезка у неё незаметна, когда какой-то слой закрывает экран
+        const ways = list.map(({ a, b }) => { const sx = a[2] / b[2], sy = a[3] / b[3]; return [a[0] - b[0] * sx, a[1] - b[1] * sy, sx, sy]; });
+        if (ways.some((r) => farOf(r, ways[0]) > STILL) || !list.some(({ b }) => b[0] <= SLIDE && b[1] <= SLIDE && b[0] + b[2] >= 1 - SLIDE && b[1] + b[3] >= 1 - SLIDE)) return null;
+        return { ...time, at: ways[0].map(round4), u: true };
+    };
+    // Рисунков сцены на экране не видно: всё прозрачно, залито одним цветом или остались портреты, интерфейс, фон места, пелена. Рисунок, из
+    // которого склейка не вышла, слой показанной картинки и картинка, о которой ничего не знаем (нет файла), — экран не пуст
+    const blank = (list) => {
+        const own = new Set(partsOf(shown).map((l) => l.name));
+        const seen = list.filter((p) => Number(p.op ?? 255) > 0);
+        return seen.slice(seen.findLastIndex((p) => fillsScreen(p, info)) + 1).every((p) => {
+            const k = info(p.name);
+            return !!k && !own.has(p.name) && (!!k.flat || k.kind === 'backdrop' || !(ART.has(k.kind) || (panel && k.kind === 'portrait')) || (!!info.figure && litter(k, lookAt(p.name, info))));
+        });
+    };
     const visible = () => {
         if (!vids.length) return [];
         const all = JSON.stringify(item);
@@ -4281,20 +4952,20 @@ function scriptOf(steps, info, panel, whole = false) {
     // Порядок: убрать картинку — до ролика, место картинки — вместе с ним, прежняя картинка — после ухода роликов
     const flush = () => {
         const vis = visible();
-        if (vis.length && !item && shown) { out.push({ k: 'pic', item: null }); shown = null; animUp = false; }
+        if (vis.length && !item && shown) { out.push({ k: 'pic', item: null }); shown = null; animUp = false; gone = false; }
         if (vis.length && item && item.name && !atOn) {
             // Картинку только что показали шагом выше — место дописываем ему, иначе вторым шагом. Метки веток (opt, join)
             // не шаги: главный путь с ними тот же, что без них
             let li = out.length - 1;
             while (li >= 0 && MARK.has(out[li].k)) li--;
             const last = out[li];
-            if (last && last.k === 'pic' && last.item === item) last.at = placeOf(item); else out.push({ k: 'pic', item, at: placeOf(item) });
+            if (last && last.k === 'pic' && last.item === item) last.at = placeOf(item); else { out.push({ k: 'pic', item, at: placeOf(item) }); gone = false; }
             atOn = true;
         }
         // «Свой» (own) — пометка для сцен-гостей: одинаковые ролики, что разошлись только ею, — не новый шаг
         const key = JSON.stringify(vis.map(({ own, ...v }) => v));
         if (key !== lastV) { lastV = key; out.push({ k: 'vid', v: vis }); }
-        if (!vis.length && shown === null && held) { out.push({ k: 'pic', item: held }); shown = held; animUp = false; }
+        if (!vis.length && shown === null && held) { out.push({ k: 'pic', item: held }); shown = held; animUp = false; gone = false; if (bare) wipe(); }
     };
     for (const x of steps) {
         if (x.k === 'anim') {
@@ -4308,7 +4979,9 @@ function scriptOf(steps, info, panel, whole = false) {
             item = items.findLast(Boolean) || null;
             faintOn = false;
             atOn = false;
-            if (!q) { if (item) { out.push({ k: 'pic', item }); held = item; animUp = false; } } else { out.push({ k: 'anim', items: q.items, d: q.d, loop: !!x.loop && q.ring, ...(q.r ? { r: q.r } : {}), ...(x.x ? { x: q.x } : {}), ...(q.s.length ? { s: q.s } : {}), ...(x.par ? { par: true } : {}) }); animUp = true; }
+            bare = false;
+            if (q || item) gone = false;
+            if (!q) { if (item) { out.push({ k: 'pic', item }); held = item; animUp = false; } } else { out.push({ k: 'anim', items: q.items, d: q.d, loop: !!x.loop && q.ring, ...(q.r ? { r: q.r } : {}), ...(x.x ? { x: q.x } : {}), ...(q.s.length ? { s: q.s } : {}), ...(x.par ? { par: true } : {}), ...(x.sole ? { sole: true } : {}) }); animUp = true; }
             if (item) shown = item;
             flush();
             continue;
@@ -4319,7 +4992,15 @@ function scriptOf(steps, info, panel, whole = false) {
             cam = x.cam || null;
             if (!faintOn || !pics.length) continue;
             const it = compose(pics, true, cam);
-            if (it && !same(it, item)) { item = it; out.push({ k: 'pic', item }); shown = item; held = item; atOn = false; animUp = false; }
+            if (it && !same(it, item)) { item = it; out.push({ k: 'pic', item }); shown = item; held = item; atOn = false; animUp = false; gone = false; }
+            continue;
+        }
+        if (x.k === 'gone') { bare = true; if (!visible().length) wipe(); continue; }
+        // Вернулась та же картинка. again — шаг, которого без gone не было бы: выкинем gone — уйдёт и он (ниже), а плеер не считает его
+        // за сдвиг сценария (shapeOf)
+        if (x.k === 'back') {
+            bare = false;
+            if (gone && item) { out.push({ k: 'pic', item, again: true }); shown = item; held = item; atOn = false; animUp = false; gone = false; }
             continue;
         }
         // Выбор с ветками (analyze: alts) — маршрут каждого варианта целиком (до выбора, ветка, продолжение, с метками):
@@ -4329,48 +5010,68 @@ function scriptOf(steps, info, panel, whole = false) {
             out.push({ ...y, routes: alts.map((a) => ({ n: a.n, script: scriptOf(a.scenario, info, panel, true).script })) });
             continue;
         }
+        // Врезка сцены (говорящий — не она) вышла после gone: приглушение плеера легло бы и на неё — картинка под ней снова в полную силу.
+        // Ушла последняя, а рисунков на экране так и нет, — снова gone
+        if (isRig(x)) {
+            if (x.off || (info.talker && info.talker(x.s))) rigs.delete(x.id); else rigs.add(x.id);
+            if (rigs.size && gone) { out.push({ k: 'pic', item: shown, again: true }); gone = false; }
+            out.push(x);
+            if (bare && !visible().length) wipe();
+            continue;
+        }
         if (x.k !== 'pics') { out.push(x); continue; }
         pics = x.pics;
         cam = x.cam || null;
         item = compose(pics, true, cam);
         faintOn = true;
+        const mv = x.mv ? moveOf(x) : null;
         if (item && item.name && spiny) {
             const q = x.pics.filter((c) => Number(c.op ?? 255) > 0 && c.name === item.name).pop();
             if (q) item.geo = [Number(q.x) || 0, Number(q.y) || 0, q.o || 0, Number(q.zx ?? 100), Number(q.zy ?? 100)];
         }
         if (item) {
             const at = item.name && visible().length ? placeOf(item) : null;
-            out.push({ k: 'pic', item, ...(at ? { at } : {}), ...(x.decor ? { decor: true } : {}) });
+            out.push({ k: 'pic', item, ...(at ? { at } : {}), ...(x.decor ? { decor: true } : {}), ...(mv ? { mv } : {}) });
             shown = item;
             held = item;
             atOn = !!at;
             animUp = false;
-        } else if (x.erased && animUp && !visible().length) {
-            // Шла анимация, а её картинки сцена стёрла или погасила (шаг erased из runList; остались разве что портреты): игра её
-            // больше не показывает — плеер убирает картинку. Только по erased: экран, из которого склейка не вышла по другой
-            // причине (под видимой анимацией слои без основы, одни части), в игре не пуст — там картинка остаётся, как раньше.
-            // Прошлую CG не возвращаем: её игра тоже стёрла (held — ролики ушли). Под роликом картинку убирает flush, как раньше
-            out.push({ k: 'pic', item: null, stop: true });
-            shown = null;
-            held = null;
-            animUp = false;
+            gone = false;
+            bare = false;
+        } else {
+            // Экран, из которого склейка не вышла, — «картинка не меняется», как раньше; убрали — только когда рисунков на нём нет.
+            // За анимацией судит шаг erased из runList: сцена стёрла или погасила её саму (остались разве что портреты). Она
+            // останавливается на том кадре, что стоит, а прошлую CG не возвращаем: её игра тоже стёрла (held — ролики ушли)
+            // busy — на экране ещё и врезка (её наборы) или картинка без имени (true); врезка-говорящий (info.talker) — не рисунок сцены
+            bare = !(x.busy && !(info.talker && Array.isArray(x.busy) && x.busy.every(info.talker))) && (animUp ? !!x.erased : blank(x.pics));
+            // Картинка погасла (или её накрыл одноцветный лист) не сразу — и темнеет у нас за то же время
+            const last = new Set(partsOf(shown).map((l) => l.name));
+            const slow = Math.max(0, ...(x.mv || []).filter((m) => x.pics.some((p) => p.n === m.n && (last.has(p.name) || info(p.name)?.flat))).map((m) => m.d));
+            if (bare && !visible().length) { wipe(slow); if (animUp) { held = null; animUp = false; } }
         }
         flush();
     }
-    // Остановка анимации — шаг, только если под пустым экраном что-то говорят: до следующей картинки (анимации) или до конца
-    // сцены есть реплика или выбор. Иначе чёрный экран мигнул бы посреди сцены, а сцена кончалась бы чёрным, а не картинкой
-    // (как с затемнением в fades). Каждую остановку — по своему куску: их в сцене бывает несколько
+    tidyMoves(out, same);
+    // gone — шаг, только если под ним что-то говорят: до следующей картинки (анимации) или до конца сцены есть реплика или выбор.
+    // Иначе картинка мигнула бы посреди сцены, а сцена кончалась бы приглушённой (как с затемнением в fades). Каждый — по своему
+    // куску: их в сцене бывает несколько
     const said = (i) => {
         for (let j = i + 1; j < out.length; j++) {
-            const k = out[j].k;
-            if (k === 'say' || k === 'choice') return true;
+            const { k } = out[j];
+            if (k === 'choice' || (k === 'say' && speech(out[j].l || [], out[j].n || '', out[j].v || {}).text)) return true;
             if (k === 'pic' || k === 'anim') return false;
         }
         return false;
     };
+    // Маршрут варианта (whole): картинку убрала ветка, а вернула уже сцена после выбора. Хвост у вариантов общий, от главного пути, и
+    // шага «вернулась» в нём может не быть — картинка так и осталась бы приглушённой. Тогда в ветке её не приглушаем, как раньше
     for (let i = out.length - 1; i >= 0; i--) {
-        if (out[i].k !== 'pic' || !out[i].stop) continue;
-        if (said(i)) delete out[i].stop; else out.splice(i, 1);
+        if (out[i].k !== 'gone') continue;
+        const j = out.findIndex((x, q) => q > i && (x.k === 'pic' || x.k === 'anim'));
+        const back = j >= 0 && !!out[j].again;
+        if (said(i) && !(whole && back && out.slice(i, j).some((x) => x.k === 'join'))) continue;
+        if (back) out.splice(j, 1);
+        out.splice(i, 1);
     }
     return whole || out.some((x) => (x.k === 'pic' && x.item) || x.k === 'anim' || (x.k === 'vid' && x.v.length)) ? { script: out } : {};
 }
@@ -4393,11 +5094,12 @@ function videoScene(script, scene) {
     return core.length >= VSCENE_LINES ? { lines: core.length, own, core } : null;
 }
 
-// Сцена с анимацией: в сценарии играет анимация из кадров (со страницами — нет: это петли страниц) и идут реплики с текстом.
+// Сцена с анимацией: в сценарии играет анимация из кадров (со страницами — нет: это петли страниц поверх картинок сцены; когда
+// своих картинок под петлёй нет, sole, — да) и идут реплики с текстом.
 // core — все реплики сцены (строки окна, как у сценариев в альбомах): по ним узнают ту же сцену на другой странице или карте.
 // Кадры, где играет сцена, собирает gallery.js (он знает файлы); боевая анимация без реплик сценой не становится
 function animScene(script) {
-    if (!(script || []).some((x) => x.k === 'anim' && !x.par && Array.isArray(x.items) && x.items.length >= 2)) return null;
+    if (!(script || []).some((x) => x.k === 'anim' && (!x.par || x.sole) && Array.isArray(x.items) && x.items.length >= 2)) return null;
     return readable(script) >= ASCENE_LINES ? { lines: readable(script), core: sayLines(script) } : null;
 }
 // Реплики сценария — строки окна (все, как в сценариях альбомов: так одну сцену сверяют с чужим сценарием)
@@ -4421,6 +5123,15 @@ const rigIn = (steps) => steps.some((x) => isRig(x) || (x.k === 'choice' && Arra
 // ветка (она идёт дальше в том же списке до метки join с тем же c), [] — вариант сразу ведёт к продолжению, «copy» и «big» —
 // вариант не показываем. Решения сборки (кому альбом, читается ли сцена, гости) читают только верхний список
 const branchesOf = (x) => (x && x.k === 'choice' && Array.isArray(x.b) ? x.b : null);
+// Длинная ветка лежит своим файлом рядом со сценарием (gallery.writeScripts): у выбора far — { вариант: номер файла }, а b[вариант] —
+// «big», пока шаги не приложили (putParts): так её видит и плеер, который про отдельные файлы не знает. Внутри такой ветки своих файлов нет
+function putParts(steps, parts) {
+    eachStep(steps, (x) => { if (x.far && branchesOf(x)) for (const [k, p] of Object.entries(x.far)) if (Array.isArray(parts[p - 1]?.steps)) x.b[k] = parts[p - 1].steps; });
+}
+// Номера остановок у каждого файла свои: j-я остановка файла p — p × PART_STOP + j. У самого сценария (p = 0) они прежние, и по номеру видно,
+// какой файл плееру загрузить, чтобы на неё встать. Правило — одно с плеером (frontend/src/sceneRoute.js)
+const PART_STOP = 100000;
+const stopNumbers = () => { const n = new Map(); return (p) => { const j = n.get(p) || 0; n.set(p, j + 1); return p * PART_STOP + j; }; };
 // Обход шагов вместе с ветками: шаг, потом шаги его веток (вглубь)
 function eachStep(steps, fn) {
     for (const x of Array.isArray(steps) ? steps : []) {
@@ -4442,36 +5153,43 @@ function mapSteps(steps, fn) {
 }
 // Номера остановок (реплика и выбор) — одно правило с плеером (frontend/src/sceneRoute.js): сначала все остановки верхнего
 // списка по порядку (ровно прежние номера — старый индекс поиска и старый плеер не сбиваются), потом остановки веток: выборы
-// по порядку, у каждого варианты по порядку, у варианта — так же (его остановки, потом его ветки). Ответ — [{ x, s }]: шаг и
-// состояние fold(состояние, шаг) на нём; ветка начинает с состояния на своём выборе
+// по порядку, у каждого варианты по порядку, у варианта — так же (его остановки, потом его ветки). Ответ — [{ x, s, p }]: шаг,
+// состояние fold(состояние, шаг) на нём и номер файла длинной ветки (0 — сам сценарий; номер остановки даёт stopNumbers); ветка
+// начинает с состояния на своём выборе
 function stopOrder(steps, fold = null, init = null) {
     const out = [];
-    const level = (list, s0) => {
+    const level = (list, s0, p) => {
         const forks = [];
         let s = s0;
         for (const x of Array.isArray(list) ? list : []) {
             if (fold) s = fold(s, x);
-            if (x.k === 'say' || x.k === 'choice') out.push({ x, s });
+            if (x.k === 'say' || x.k === 'choice') out.push({ x, s, p });
             if (branchesOf(x)) forks.push([x, s]);
         }
-        for (const [x, s1] of forks) for (const v of x.b) if (Array.isArray(v)) level(v, s1);
+        for (const [x, s1] of forks) x.b.forEach((v, k) => { if (Array.isArray(v)) level(v, s1, x.far?.[k] || p); });
     };
-    level(steps, init);
+    level(steps, init, 0);
     return out;
+}
+// Номер остановки, которая по порядку stopOrder — i-я: told(шаг) — получает ли её плеер (реплику без текста — нет, и номера у неё нет: тогда
+// номер следующей). Остановок столько нет — номер за последней у самого сценария
+function stopAt(steps, i, told) {
+    const number = stopNumbers();
+    for (const [j, { x, p }] of stopOrder(steps).entries()) { if (j === i) return number(p); if (told(x)) number(p); }
+    return number(0);
 }
 // Номер остановки реплики line (сырые строки файла игры через «\n» — как ключ перевода и строка «Кто есть кто») — по stopOrder плеера.
 // Реплика, у которой после кодов текста нет, плееру не отдаётся (gallery.scene) и номера не занимает. Таких реплик несколько
 // (повтор «あっ…»), — ближайшая к near. Нет такой — -1
 function stopOfLine(steps, line, near = 0, actors = []) {
-    let no = 0;
+    const number = stopNumbers();
     let best = -1;
-    for (const { x } of stopOrder(steps)) {
-        if (x.k === 'say') {
-            const cast = x.a ? Object.assign([...(actors || [])], x.a) : actors || [];
-            if (!speech(x.l, x.n || '', x.v, cast).text) continue;
-            if (x.l.join('\n') === line && (best < 0 || Math.abs(no - near) < Math.abs(best - near))) best = no;
-        }
-        no++;
+    for (const { x, p } of stopOrder(steps)) {
+        if (x.k !== 'say') { number(p); continue; }
+        const cast = x.a ? Object.assign([...(actors || [])], x.a) : actors || [];
+        if (!speech(x.l, x.n || '', x.v, cast).text) continue;
+        const no = number(p);
+        if (x.l.join('\n') === line && (best < 0 || Math.abs(no - near) < Math.abs(best - near))) best = no;
     }
     return best;
 }
@@ -4479,39 +5197,40 @@ function stopOfLine(steps, line, near = 0, actors = []) {
 // открывается — окно встаёт на самом выборе. Номер остановки выбора, под которым закрыта остановка at (самый внешний закрытый), иначе -1.
 // Нумерация — как у stopOrder (верхний список, потом ветки)
 function shutStopOf(steps, at, actors = []) {
-    let count = 0;
+    const number = stopNumbers();
     let found = -1;
-    const level = (list, shut) => {
+    const level = (list, shut, p) => {
         const forks = [];
         for (const x of Array.isArray(list) ? list : []) {
             // Реплика без текста после кодов плееру не отдаётся и номера не занимает (как в stopOfLine)
             if (x.k === 'say' && !speech(x.l, x.n || '', x.v, x.a ? Object.assign([...(actors || [])], x.a) : actors || []).text) continue;
-            if (x.k === 'say' || x.k === 'choice') { if (count === at) found = shut; count++; }
-            if (branchesOf(x)) forks.push([x, count - 1]);
+            const no = x.k === 'say' || x.k === 'choice' ? number(p) : -1;
+            if (no >= 0 && no === at) found = shut;
+            if (branchesOf(x)) forks.push([x, no]);
         }
-        for (const [x, no] of forks) x.b.forEach((v, k) => { if (Array.isArray(v)) level(v, shut >= 0 ? shut : Array.isArray(x.lk) && x.lk.includes(k) ? no : -1); });
+        for (const [x, no] of forks) x.b.forEach((v, k) => { if (Array.isArray(v)) level(v, shut >= 0 ? shut : Array.isArray(x.lk) && x.lk.includes(k) ? no : -1, x.far?.[k] || p); });
     };
-    level(steps, -1);
+    level(steps, -1, 0);
     return found;
 }
 // Главный путь без веток (для проверок): без меток opt и join, у выбора — без номера, веток, замков и маршрутов
-const plainChoice = ({ c, b, lk, routes, alts, skip, g, ...rest }) => rest;
+const plainChoice = ({ c, b, lk, routes, alts, skip, far, g, ...rest }) => rest;
 function stripBranches(steps) {
     return (Array.isArray(steps) ? steps : []).filter((x) => !MARK.has(x.k)).map((x) => (x.k === 'choice' ? plainChoice(x) : x));
 }
 
-// Spine в сценах (см. analyze): ответ { scripts: Map(группа → сценарий без интерфейсных наборов), scenes: [...] }. Ничего
-// не меняет на месте: исключение — и сценарии групп остаются прежними (analyze сам убирает из них шаги spine)
-function spineBlock(runs, groups, ces, ctx, spine, isCg) {
-    const grouped = new Set(groups.map((g) => g.id));
-    // События только со Spine (spine.sources: без картинок, в runs их нет): разбираем отдельно, в счёт картинок не идут
-    const extra = [];
-    for (const s of spine.sources || []) { try { extra.push({ s, r: runList(s.list, ces, ctx) }); } catch (e) { noteBroken(e, 'Spine'); /* событие не разобрали */ } }
-    const all = [...runs, ...extra];
-    const setsOf = (sc) => new Set(sc.filter((x) => isRig(x) && x.s).map((x) => x.s));
-    // Набор, который события показывают «чужим» общим событием почти всегда (полоска «желание разблокировано», боевая кукла
-    // героини), — интерфейс: из сценариев его убираем. Считаем по сосредоточенным событиям (до SPINE_SETS наборов): комната
-    // воспоминаний и «случайная ловушка» перебирают все сцены — не в счёт
+// Врезки Spine и Live2D только из наборов ok(набор): шаги остальных вон, и off слоёв, которых так никто и не показал
+function keepRigs(steps, ok) {
+    const out = steps.filter((x) => !(isRig(x) && x.s && !ok(x.s)));
+    const shown = new Set(out.filter((x) => isRig(x) && !x.off).map((x) => x.id));
+    return out.filter((x) => !(isRig(x) && x.off && !shown.has(x.id))).map((x) => (x.k === 'choice' && x.routes ? { ...x, routes: x.routes.map((r) => ({ ...r, script: keepRigs(r.script, ok) })) } : x));
+}
+
+const setsOf = (sc) => new Set(sc.filter((x) => isRig(x) && x.s).map((x) => x.s));
+// Набор, который события показывают «чужим» общим событием почти всегда (полоска «желание разблокировано», боевая кукла
+// героини), — интерфейс: из сценариев его убираем. Считаем по сосредоточенным событиям (до SPINE_SETS наборов): комната
+// воспоминаний и «случайная ловушка» перебирают все сцены — не в счёт
+function sharedRigs(all, ctx) {
     const models = new Set((ctx.l2d || []).map((m) => m.model));
     const used = new Map(), own = new Map();
     for (const { r } of all) {
@@ -4522,13 +5241,20 @@ function spineBlock(runs, groups, ces, ctx, spine, isCg) {
             if (r.ownSpine && r.ownSpine.has(set)) own.set(set, (own.get(set) || 0) + 1);
         }
     }
-    const shared = new Set([...used].filter(([set, n]) => (models.has(set) ? n >= L2D_REUSE : n >= SPINE_REUSE && (own.get(set) || 0) * 10 < n)).map(([set]) => set));
-    // Шаги общих наборов вон, и off слоёв, которых так никто и не показал. Маршруты веток выбора — так же, каждый целиком
-    const keep = (steps) => {
-        const out = steps.filter((x) => !(isRig(x) && x.s && shared.has(x.s)));
-        const shown = new Set(out.filter((x) => isRig(x) && !x.off).map((x) => x.id));
-        return out.filter((x) => !(isRig(x) && x.off && !shown.has(x.id))).map((x) => (x.k === 'choice' && x.routes ? { ...x, routes: x.routes.map((r) => ({ ...r, script: keep(r.script) })) } : x));
-    };
+    return new Set([...used].filter(([set, n]) => (models.has(set) ? n >= L2D_REUSE : n >= SPINE_REUSE && (own.get(set) || 0) * 10 < n)).map(([set]) => set));
+}
+// Spine в сценах (см. analyze): ответ { scripts: Map(группа → сценарий без интерфейсных наборов), scenes: [...] }. Ничего
+// не меняет на месте: исключение — и сценарии групп остаются прежними (analyze сам убирает из них шаги spine)
+function spineBlock(runs, groups, ces, ctx, spine, isCg) {
+    const grouped = new Set(groups.map((g) => g.id));
+    // События только со Spine (spine.sources: без картинок, в runs их нет): разбираем отдельно, в счёт картинок не идут
+    const extra = [];
+    for (const s of spine.sources || []) { try { extra.push({ s, r: runList(s.list, ces, ctx) }); } catch (e) { noteBroken(e, 'Spine'); /* событие не разобрали */ } }
+    const all = [...runs, ...extra];
+    const models = new Set((ctx.l2d || []).map((m) => m.model));
+    const shared = sharedRigs(all, ctx);
+    // Шаги общих наборов вон. Маршруты веток выбора — так же, каждый целиком
+    const keep = (steps) => keepRigs(steps, (set) => !shared.has(set));
     const scripts = new Map();
     for (const g of groups) if (g.script && rigIn(g.script)) scripts.set(g, keep(g.script));
     // Сцена альбома Spine — событие без группы: без CG, без вызова сцены, которой есть группа. Лучшее на набор: меньше наборов,
@@ -4540,7 +5266,7 @@ function spineBlock(runs, groups, ces, ctx, spine, isCg) {
         if (grouped.has(s.id)) return;
         if ((s.list || []).some((c) => c && c.code === 117 && grouped.has(`ce${c.parameters?.[0]}`))) return;
         if (r.frames.some((f) => !f.alt && f.pics.some((p) => isCg(p.name)))) return;
-        const all0 = keep(r.scenario.filter((x) => x.k !== 'pics'));
+        const all0 = keep(r.scenario.filter((x) => x.k !== 'pics' && !WIPE.has(x.k)));
         const from = all0.findIndex((x) => isRig(x) && x.s);
         if (from < 0) return;
         // Конец — когда последний слой убран и больше не появится: дальше (награда, переход) — не сцена, кроме «остановить»
@@ -4603,8 +5329,9 @@ function scanList(list, ownEv = 0, ceBySwitch = null) {
 
 // Комната воспоминаний: имя карты или карта, чьи события зовут столько разных общих событий со сценами (меню повтора). Её место —
 // не место сцены: в игре сцену смотрят там, где она случилась. Галерея CG («GALLERY» — стена с портретами), «Reminiscence room»,
-// «Вспоминания» — то же самое. Тестовая карта («テストマップ» — сплошной зелёный пол) — тоже не место сцены
-const REPLAY_ROOM = /回想|recollection|reminiscen|replay|flashback|memor(?:y|ies)|思い出|kaisou|gallery|ギャラリー|воспомин|вспомин|галере|erinnerung/i;
+// «Вспоминания» — то же самое. Тестовая карта («テストマップ» — сплошной зелёный пол) — тоже не место сцены.
+// Родителя карты в дереве редактора не смотрим: в комнату воспоминаний авторы вкладывают и копии настоящих комнат, а то и всю игру
+const REPLAY_ROOM = /回想|鑑賞|鉴赏|recollection|reminiscen|replay|flashback|memor(?:y|ies)|思い出|kaisou|gallery|ギャラリー|воспомин|вспомин|галере|erinnerung/i;
 // Тестовая карта по имени: как TEST_MAP, но «test» — отдельным словом («Contest Hall» — не она)
 const TEST_ROOM = /(?:^|[^a-z])test|テスト|测试|測試|debug|デバッグ|调试/i;
 const REPLAY_CES = 8;
@@ -4766,8 +5493,8 @@ function placeSources(sources, world) {
         if (at) s.at = at;
     }
     // Комнаты воспоминаний и тестовые карты по имени — пола на них нет и тогда, когда сцена сама переносит туда игрока (201:
-    // книга воспоминаний CE «記憶の書» ставит его на карту-туманность и там крутит сцену): сборка их не рисует (floorMaker). Карту,
-    // чьи события зовут много сцен, — нет: это бывает и главная карта игры (Island Panorama в одной из игр), где сцены и идут
+    // книга воспоминаний CE «思い出の帳» ставит его на карту-туманность и там крутит сцену): сборка их не рисует (floorMaker). Карту,
+    // чьи события зовут много сцен, — нет: это бывает и главная карта игры (Harbor Panorama в одной из игр), где сцены и идут
     world.noFloor = new Set([...maps].filter(([, m]) => REPLAY_ROOM.test(m.name || '') || TEST_ROOM.test(m.name || '')).map(([mid]) => mid));
     return sources;
 }
@@ -4856,7 +5583,7 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
     // cache — второй проход той же сборки (замер фигур под полом, см. figAsk ниже): прогоны событий, ctx (имена из кода игры он копит
     // по ходу прогонов) и ветки выбора — из первого, заново считается только то, что зависит от видов картинок
     const cache = opts.cache || null;
-    const ctx = cache && cache.ctx !== undefined ? cache.ctx : names ? { names, has: ((set) => (n) => set.has(n))(new Set(names)), partial: isPartial, movies: movieNames, movieSet: new Set(movieNames || []), audio: audioOf, texts: opts.texts || {}, paFirst: !!opts.paFirst, ...(opts.shake ? { shake: opts.shake } : {}), ...(opts.paCells ? { paCells: opts.paCells } : {}), ...(opts.solid ? { solid: opts.solid } : {}), kind: picKind, boxOf: opts.boxOf, spines: opts.spine?.sets || [], l2d: opts.spine?.l2d || [], ...(opts.video || {}), ...(opts.codeCg ? { codeCg: opts.codeCg, codeNames: new Set() } : {}), ...(opts.soundIds ? { soundIds: opts.soundIds } : {}), ...(opts.mapVoice ? { mapVoice: opts.mapVoice } : {}), ...(opts.soundMiss ? { soundMiss: opts.soundMiss } : {}) } : null;
+    const ctx = cache && cache.ctx !== undefined ? cache.ctx : names ? { names, has: ((set) => (n) => set.has(n))(new Set(names)), partial: isPartial, movies: movieNames, movieSet: new Set(movieNames || []), audio: audioOf, texts: opts.texts || {}, paFirst: !!opts.paFirst, ...(opts.shake ? { shake: opts.shake } : {}), ...(opts.paCells ? { paCells: opts.paCells } : {}), ...(opts.solid ? { solid: opts.solid } : {}), kind: picKind, boxOf: opts.boxOf, spines: opts.spine?.sets || [], l2d: opts.spine?.l2d || [], ...(opts.video || {}), ...(opts.codeCg ? { codeCg: opts.codeCg, codeNames: new Set() } : {}), ...(opts.soundIds ? { soundIds: opts.soundIds } : {}), ...(opts.mapVoice ? { mapVoice: opts.mapVoice } : {}), ...(opts.bgs ? { bgs: opts.bgs } : {}), ...(opts.soundGain ? { soundGain: opts.soundGain } : {}), ...(opts.soundMiss ? { soundMiss: opts.soundMiss } : {}) } : null;
     // Drill_up: последовательности кадров и картинки диалога (drillFrames.sceneData) — командам «>图片动画序列» и «>简易对话图»
     if (ctx && opts.drill) ctx.drill = opts.drill;
     const pars = opts.pars || null;
@@ -4872,10 +5599,18 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
     const ceOf = new Map();
     (Array.isArray(ces) ? ces : []).forEach((ce, k) => { if (ce && Array.isArray(ce.list)) ceOf.set(ce.list, `ce${k}`); });
     const binds = dispatchBinds(sources, ces);
+    let look = null;              // вид героини, который сейчас прогоняем (dress ниже); основной разбор — без него
     const envOf = (s) => {
+        const env = placeOf(s);
+        return look ? { ...env, ...(look === FRESH ? { fresh: true, cond: s.cond } : { look }) } : env;
+    };
+    const placeOf = (s) => {
         const bound = /^ce(\d+)$/.exec(String(s.id || ''));
         const init = bound && binds.get(Number(bound[1]));
-        const base = pars ? { pars, map: s.map ?? null, ev: s.ev ?? null, self: s.id, battle: /^t\d/.test(s.id) || !!s.battle } : null;
+        // Общее событие идёт на карте, что его зовёт: из них — первая, где сцена сама включает параллельную страницу
+        const wrote = pars && s.maps ? watched(s.list, ces).wrote : null;
+        const from = wrote ? s.maps.find((m) => (pars.maps.get(m) || []).some((ev) => ev.ids.some((x) => (x[0] === 's' ? wrote.s : wrote.v).has(Number(x.slice(1)))))) : null;
+        const base = pars ? { pars, map: s.map ?? from ?? null, ev: s.ev ?? null, self: s.id, battle: /^t\d/.test(s.id) || !!s.battle } : null;
         // Где стоит игрок, когда сцена начинается (камера для пола из карты): место от сборки (placeSources); отряд и общее событие
         // только для боя — бой
         const at = s.at || (/^t\d/.test(String(s.id || '')) || s.battle ? { battle: true } : null);
@@ -4896,7 +5631,7 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
     // loops — по событиям, чтобы встали в альбом своей сцены
     const loops = new Map();
     // Ролик получает событие, которое назвало его точно (имя целиком или с известной переменной); события с неизвестной
-    // переменной («ase\v[2]» берёт все ase1…ase9) делят только то, что осталось без точного хозяина, — иначе первая из
+    // переменной («dew\v[3]» берёт все dew1…dew9) делят только то, что осталось без точного хозяина, — иначе первая из
     // десятка общих обработчиков забрала бы все ролики, а остальным не досталось бы ничего
     const exactOwner = new Map();
     const wildOwner = new Map();
@@ -4910,6 +5645,7 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
     // сцены — их картинки от этого не «общие»); по всем веткам — только если уж очень часто
     const uses = new Map();
     const usesAll = new Map();
+    const rowUses = new Map();     // то же по рядам имён (SERIES): в скольких событиях показан хоть один рисунок ряда
     const namesOf = (r) => new Set([...r.frames.flatMap((f) => f.pics.map((p) => p.name)), ...r.mentions]);
     // Сцены из файлов сценария (galleryAdv: adv) — после событий и только для картинок, которых события не показывают:
     // иначе файл повтора, сводка и плохая концовка с той же CG сделали бы её «общей» и увели из альбома события
@@ -4932,10 +5668,11 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
     const anyNames = new Set();
     const count = (r, skip) => {
         const seen = seenIn(r);
-        for (const n of new Set([...r.frames.filter((f) => !f.alt).flatMap((f) => f.pics.map((p) => p.name)), ...r.mentions])) if (!skip.has(n) && seen(n)) uses.set(n, (uses.get(n) || 0) + 1);
+        const main = [...new Set([...r.frames.filter((f) => !f.alt).flatMap((f) => f.pics.map((p) => p.name)), ...r.mentions])].filter((n) => !skip.has(n) && seen(n));
+        for (const n of main) uses.set(n, (uses.get(n) || 0) + 1);
+        for (const k of new Set(main.map(SERIES))) rowUses.set(k, (rowUses.get(k) || 0) + 1);
         for (const n of namesOf(r)) if (!skip.has(n)) { anyNames.add(n); if (seen(n)) usesAll.set(n, (usesAll.get(n) || 0) + 1); }
     };
-    const none = new Set();
     // Общее событие, что показывает сцену, зовут из нескольких мест (меню, комната воспоминаний, каждая карта): картинка от
     // этого не «общая». Считаем её один раз — на самом событии («ce<номер>»), а те, кто его зовёт, — гости того же альбома.
     // Зовут из CE_CALLERS мест и больше — это уже вспомогательное событие («показать портрет»), счёт прежний
@@ -5009,6 +5746,16 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
     for (const { s, r } of runs) if (!s.adv) count(r, viaCe(s));
     const byEvents = new Set(anyNames);
     for (const { s, r } of runs) if (s.adv) count(r, byEvents);
+    // Рисунки, что хоть раз стояли на экране рядом с говорящим — портретом или деталью (глаза, рот), которую показывают многие события:
+    // это собеседник, а не кадр сцены (looseAt). Лист во весь экран под сценой («gray») — не деталь
+    const beside = new Set();
+    const sheetWide = (n) => { const b = opts.figure && opts.figure.box && opts.figure.box(n); return !!b && b[0] <= 0.03 && b[1] <= 0.03 && b[2] >= 0.97 && b[3] >= 0.97; };
+    const talkers = new Map();
+    const talks = (n) => { if (!talkers.has(n)) talkers.set(n, picKind(n) === 'portrait' || (picKind(n) === 'layer' && (uses.get(n) || 0) > CG_REUSE * 2 && !notCg(n) && !sheetWide(n))); return talkers.get(n); };
+    for (const { r } of runs) for (const f of r.frames) {
+        const on = f.pics.filter((p) => Number(p.op ?? 255) > 0);
+        if (on.some((p) => talks(p.name))) for (const p of on) beside.add(p.name);
+    }
     const shown = new Set(anyNames);
     const isCg = (name) => {
         // Картинки, что встали командами системы CG из кода игры: тело и лицо в пяти-тринадцати сценах — не общие, а те же позы
@@ -5022,9 +5769,18 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
         const k = picKind(n);
         if (!k) return null;
         const sz = opts.screen && opts.sizeOf ? opts.sizeOf(n) : null;
-        return { kind: k, uses: uses.get(n) || 0, partial: isPartial(n), flat: isFlat(n), ...(ctx && ctx.codeNames && ctx.codeNames.has(n) ? { code: true } : {}), ...(opts.framed && opts.framed(n) ? { framed: true } : {}), ...(opts.inset && opts.inset(n) ? { inset: true } : {}), ...(sz ? { fx: Math.max(1, sz.w / opts.screen.w), fy: Math.max(1, sz.h / opts.screen.h) } : {}) };
+        return { kind: k, uses: uses.get(n) || 0, row: rowUses.get(SERIES(n)) || 0, ...(beside.has(n) ? { beside: true } : {}), partial: isPartial(n), flat: isFlat(n), ...(ctx && ctx.codeNames && ctx.codeNames.has(n) ? { code: true } : {}), ...(opts.framed && opts.framed(n) ? { framed: true } : {}), ...(opts.inset && opts.inset(n) ? { inset: true } : {}), ...(sz ? { fx: Math.max(1, sz.w / opts.screen.w), fy: Math.max(1, sz.h / opts.screen.h) } : {}) };
     };
-    const info = (n) => baseInfo(n);
+    // Сведения об имени за разбор не меняются (кроме code: систему CG из кода прогон может узнать позже) — считаем один раз: склейка
+    // спрашивает их по нескольку раз на каждый слой каждого кадра
+    const infos = new Map();
+    const info = (n) => {
+        const had = infos.get(n);
+        if (had !== undefined && (!had || had.code || !(ctx && ctx.codeNames && ctx.codeNames.has(n)))) return had;
+        const made = baseInfo(n);
+        infos.set(n, made);
+        return made;
+    };
     // Пол из карты под прозрачной основой (composeFrames): камера кадра → { key, map } или null. Даёт сборка (gallery.js), карты
     // у неё уже открыты — ответ синхронный. Без него кадры прежние
     info.floorOf = opts.floorOf || null;
@@ -5032,6 +5788,16 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
     info.figure = opts.figure || null;
     const figAsk = new Set();
     info.figAsk = figAsk;
+    // Модель Live2D (или скелет), что стоит у реплик по всей игре, — говорящий, а не рисунок сцены
+    let common = null;
+    info.talker = (set) => (common ||= sharedRigs(runs, ctx)).has(set);
+    // Место картинки на экране игры, в долях экрана: [x, y, ширина, высота]. Размера файла не знаем — null
+    info.rect = (p) => {
+        const sz = opts.screen && opts.sizeOf ? opts.sizeOf(p.name) : null;
+        if (!sz || !sz.w || !sz.h) return null;
+        const w = (sz.w * Number(p.zx ?? 100)) / 100 / opts.screen.w, h = (sz.h * Number(p.zy ?? 100)) / 100 / opts.screen.h;
+        return [(Number(p.x) || 0) / opts.screen.w - (p.o ? w / 2 : 0), (Number(p.y) || 0) / opts.screen.h - (p.o ? h / 2 : 0), w, h];
+    };
     // Какая доля непрозрачной рамки рисунка попадает на экран при месте, которое ему задало событие (композиция режет остальное).
     // Нет размера файла — считаем, что всё на экране; нет рамки — рамка всего файла
     info.shown = (p) => {
@@ -5057,7 +5823,7 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
     }
     // Диспетчер: событие (страница, что зовёт диспетчера), которое по веткам «Если» выбирает одну из двух и больше сцен-общих событий,
     // а картинок само не показывает (ни одного «Показать картинку» в своих командах, и своих CG, слоёв нет и через другие вызовы).
-    // Прогон идёт по всем веткам и склеил бы все эти сцены подряд в одну (154 реплики «沙影村南» у Thornfield): своей сцены, клипа и
+    // Прогон идёт по всем веткам и склеил бы все эти сцены подряд в одну (154 реплики «柳影村南» у Thornfield): своей сцены, клипа и
     // гостя у него нет — сцены и так есть у каждого общего события. Событие, что в «иначе» крутит свои кадры (те же, что у
     // вызванных: «演出処理» у Juniper Hollow), — сцена, не диспетчер. И только если без него ничего не пропадёт: каждый его кадр (склейка)
     // есть у вызванных сцен, и своих реплик меньше LATE_LINES. Комната воспоминаний, что перед вызовом ставит переменные сцены
@@ -5138,7 +5904,7 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
         return ta !== null && tb !== null && Math.min(ta, tb) < SWAP_FADE * Math.max(ta, tb);
     };
     // Эффект поверх той же CG: меняются только листы-эффекты — прозрачный слой (не CG), рисунок во весь холст, и по замеру это не
-    // фигура (помехи, дождь, дымка: тёмное, без перепадов). Под ними та же картинка (вступление Oakshade: OP_Past, поверх
+    // фигура (помехи, дождь, дымка: тёмное, без перепадов). Под ними та же картинка (вступление Oakshade: OP_Harbor, поверх
     // Noise и Noise2 по очереди) — дрожь экрана, а не поршень. Часть тела, что ходит поверх CG, — рисунок не во весь холст, а тёмная
     // CG во весь экран — не слой: такие смены остаются. Замера нет — просим его (figAsk), в этом проходе смена остаётся анимацией
     const sheet = (n) => {
@@ -5188,14 +5954,15 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
     // событий (рамка повтора, интерфейс) не в счёт; разные слои на одной основе — разные анимации
     const sig = (x) => (x.layers ? x.layers.filter((l, i) => i === 0 || (uses.get(l.name) || 0) <= CG_REUSE).map((l) => `${l.name.toLowerCase()}${l.cell ? `#${l.cell.i}` : ''}`).join('+') : x.name.toLowerCase());
     const clips = [];
+    const twinOf = new Map();      // сцена, чей клип — повтор чужого → тот клип: своего альбома у её анимации не будет
     // Сначала клипы самих сцен, потом — со страницами: повтор уже известной анимации не вытесняет её альбом
     for (const c of [...found].sort((a, b) => (a.par ? 1 : 0) - (b.par ? 1 : 0) || b.finished.length - a.finished.length)) {
         const mine = new Set(c.finished.map(sig));
         // Та же петля в том же событии, но в другом темпе (PA_INIT 5 6, потом PA_INIT 5 3 — «быстрее») — стадия сцены, не повтор:
         // альбом играет обе по очереди, каждую в своём темпе
         const stage = (k) => k.id === c.id && !k.par && !c.par && Math.round(k.wait) !== Math.round(c.wait);
-        const dup = clips.some((k) => { if (stage(k)) return false; const theirs = new Set(k.finished.map(sig)); const n = [...theirs].filter((x) => mine.has(x)).length; return n > 0.5 * Math.min(mine.size, theirs.size); });
-        if (!dup) clips.push(c);
+        const dup = clips.find((k) => { if (stage(k)) return false; const theirs = new Set(k.finished.map(sig)); const n = [...theirs].filter((x) => mine.has(x)).length; return n > 0.5 * Math.min(mine.size, theirs.size); });
+        if (!dup) clips.push(c); else if (!c.par && !dup.par && !twinOf.has(c.id)) twinOf.set(c.id, dup);
     }
     clips.sort((a, b) => a.order - b.order);
     // Группы: событие показывает две картинки и больше, и среди них есть CG (не портреты разговора). Кадры анимаций —
@@ -5211,7 +5978,7 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
     const solidOwn = (f, own) => {
         const p = own.layers ? own.layers[0] : f.pics.findLast((q) => q.name === own.name);
         const k = p && info(p.name);
-        return !!k && k.kind === 'cg' && !k.partial && !p.cell && !p.o && (Number(p.x) || 0) <= 0 && (Number(p.y) || 0) <= 0
+        return !!k && k.kind === 'cg' && !k.partial && !p.cell && !p.o && !p.b && (Number(p.x) || 0) <= 0 && (Number(p.y) || 0) <= 0
             && Math.abs(Number(p.zx ?? 100)) * (k.fx ?? 1) >= 100 && Math.abs(Number(p.zy ?? 100)) * (k.fy ?? 1) >= 100 && Number(p.op ?? 255) >= 255;
     };
     // Страница кладёт поверх только врезки-окна (info.inset — сплошной прямоугольник на пустом холсте: окошко поцелуя у Dusk River): над готовой CG это её застывший кадр, а не часть картинки. Такой снимок в альбом CG не идёт — петля играет в сцене и
@@ -5237,8 +6004,11 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
                 // Врезку не снимаем: в альбоме остаётся сама CG
                 if (frozen(f, own, pics)) { e.plain = true; continue; }
                 const [it] = composeFrames([{ ...f, pics }], info);
-                if (!it || it.par || keyOf(it) === keyOf(own) || e.items.some((y) => keyOf(y) === keyOf(it))) continue;
-                e.items.push(it);
+                if (!it || it.par || keyOf(it) === keyOf(own)) continue;
+                // Страница закрыла кадр целиком, его рисунка на снимке нет: снимок — рядом с кадром, а не вместо него
+                const names = new Set((it.layers || [it]).map((l) => l.name));
+                if (!(own.layers || [own]).some((l) => names.has(l.name))) e.plain = true;
+                if (!e.items.some((y) => keyOf(y) === keyOf(it))) e.items.push(it);
             }
             by.set(k, e);
         }
@@ -5252,9 +6022,12 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
     // сюжетной сцены (CG уже были) остаётся целиком, даже если копия его варианта есть в комнате. Ограничение: продолжение
     // после выбора записано один раз, с экраном и переменными главной ветки
     // slow — сработал потолок времени (игры или сцены), а не счёт прогонов
-    const budget = (cache && cache.budget) || { ms: 0, runs: 0, cut: false, left: 0, slow: false };
+    const budget = (cache && cache.budget) || { ms: 0, runs: 0, cut: false, left: 0, slow: false, far: 0, farMs: 0, big: 0 };
     if (cache) cache.budget = budget;
     const sceneMs = Number.isFinite(opts.sceneRoutesMs) ? opts.sceneRoutesMs : SCENE_ROUTES_MS;
+    const analyzeMs = Number.isFinite(opts.analyzeMs) ? opts.analyzeMs : ANALYZE_MS;
+    let since = (cache && (cache.since = cache.since || Date.now())) || Date.now();    // второй проход (замеры фигур) — тот же разбор
+    const tired = () => Date.now() - since > analyzeMs;
     const gameRoutes = Number.isFinite(opts.gameRoutes) ? opts.gameRoutes : GAME_ROUTES;
     // Картинки сцены в шагах — любая картинка вида CG или слой, а не isCg: CG с копиями в комнате воспоминаний показывают
     // многие события (у Moth Lantern — до 8), и isCg считает её повтором. Тогда и сюжетная сцена («Evento Faro»: Poppy до выбора
@@ -5284,17 +6057,27 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
     // Выбор окна LL_GalgeChoiceWindow: главный вариант решается после прогонов (тот, чей остаток совпал с главным путём), поэтому его
     // номер (i у выбора, n у метки opt) в сравнение маршрутов не идёт
     const galges = new Set();
+    // Экраны и кадры анимаций у веток почти все одни и те же — сравниваем их номером: петля страницы стоит под каждой репликой, и
+    // разбирать её кадры по полю на каждую ветку — вдвое дольше самих прогонов
+    const viewIds = new Map();
+    const viewRefs = new WeakMap();
+    const viewId = (v) => {
+        if (!viewRefs.has(v)) { const key = JSON.stringify(v); if (!viewIds.has(key)) viewIds.set(key, viewIds.size + 1); viewRefs.set(v, viewIds.get(key)); }
+        return viewRefs.get(v);
+    };
     const noAlts = function (k, v) {
-        if (this && this.k === 'choice' && (k === 'alts' || k === 'skip' || k === 'e')) return undefined;
+        if (this && Array.isArray(v) && ((k === 'cells' && this.k === 'anim') || (k === 'pics' && this.k === 'pics'))) return viewId(v);
+        if (this && this.k === 'choice' && (k === 'alts' || k === 'skip' || k === 'e' || k === 'far')) return undefined;
         if (this && galges.has(this.c) && ((this.k === 'choice' && (k === 'i' || k === 'g')) || (this.k === 'opt' && k === 'n'))) return undefined;
         return v;
     };
     // Хвосты после выбора сравниваем без счёта отказанных шагов у меток (r): он растёт от любой ветки, а не от того, что дальше
     const noTail = function (k, v) { return k === 'r' && this && MARK.has(this.k) ? undefined : noAlts.call(this, k, v); };
     // Хвост сцены после выбора для сравнения вариантов: пустой экран за остановленной анимацией (erased) и сама пометка не в счёт —
-    // у варианта, что анимацию обошёл, пустого шага нет, а тот же экран (портреты) — без пометки; сцена после выбора та же
-    const noErased = function (k, v) { return k === 'erased' && this && this.k === 'pics' ? undefined : noTail.call(this, k, v); };
-    const tailOf = (list) => JSON.stringify(list.filter((y) => !(y.erased && !y.pics.length)), noErased);
+    // у варианта, что анимацию обошёл, пустого шага нет, а тот же экран (портреты) — без пометки; сцена после выбора та же. Метки
+    // gone и back и движение (mv: ветка пришла к продолжению раньше или позже) — так же: из-за них ветка не становится «до конца сцены»
+    const noErased = function (k, v) { return (k === 'erased' || k === 'busy' || k === 'mv') && this && this.k === 'pics' ? undefined : noTail.call(this, k, v); };
+    const tailOf = (list) => JSON.stringify(list.filter((y) => !(y.erased && !y.pics.length) && !WIPE.has(y.k)), noErased);
     const routesOf = (s, r) => {
         if (!r.routed) return null;
         if (budget.cut) { budget.left = (budget.left || 0) + r.routed.filter((y) => y.k === 'choice' && y.c).length; return null; }
@@ -5321,7 +6104,16 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
             for (const c of [...order].reverse()) if (moved.has(c)) sc.push(moved.get(c));
             return sc;
         };
-        const expand = (sc, cat, force, from, to) => {
+        // Счёт длинных веток сцены — свой: прогоны и шаги
+        let farRuns = 0;
+        let farSize = 0;
+        const spare = () => {
+            const late = budget.farMs > FAR_MS || tired();
+            if (late) budget.slow = true;
+            return !late && farRuns < DEEP * ROUTES_MAX && farSize < DEEP * ROUTE_STEPS && budget.far < FAR_ROUTES;
+        };
+        // deep — разбираем выборы внутри длинной ветки: всё, что в них, — её же файл. mainFull — список sc сам оборван пределом
+        const expand = (sc, cat, force, from, to, deep, mainFull) => {
             for (let j = from; j < to && !broken; j++) {
                 const x = sc[j];
                 if (x.k !== 'choice' || !x.c || force.has(x.c)) continue;
@@ -5331,8 +6123,9 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
                 // Выбор окна LL_GalgeChoiceWindow своих веток не имеет: ответ — переменная, ветка — весь остаток сцены
                 const main = at && at.galge ? x.g : x.i;
                 if (!at || !(main >= 0) || main >= n || (!at.galge && !x.o.every((_, k) => at.branches[k] && at.cmds[at.branches[k][0] - 1]?.code === 402))) continue;
-                if (!budget.cut && budget.ms > ROUTES_MS) budget.slow = true;
-                if (budget.runs >= gameRoutes || budget.ms > ROUTES_MS) budget.cut = true;
+                const slow = budget.ms > ROUTES_MS || tired();
+                if (!budget.cut && slow) budget.slow = true;
+                if (budget.runs >= gameRoutes || slow) budget.cut = true;
                 if (!late && spent > sceneMs) { late = true; budget.slow = true; }
                 if (late || budget.cut) { budget.left = (budget.left || 0) + 1; continue; }
                 if (at.galge) galges.add(x.c);
@@ -5342,61 +6135,92 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
                 // Что идёт после выбора у главного варианта: хвост за его join (с ним сравниваем хвосты других)
                 const jm = sc.findIndex((y, q) => q > j && y.k === 'join' && y.c === x.c);
                 const tail0 = jm < 0 ? null : tailOf(sc.slice(jm + 1));
+                // Главный путь оборван пределом: длинная ветка по своему запасу идёт дальше него. Продолжение то же, если начинается так же —
+                // до последней реплики, что главный путь успел показать
+                const lastSay = jm < 0 ? -1 : sc.findLastIndex((y) => y.k === 'say');
+                const head0 = mainFull && jm >= 0 ? tailOf(lastSay > jm ? sc.slice(jm + 1, lastSay + 1) : []).slice(0, -1) : null;
+                // Прогон варианта k: far — с большим запасом. Ветка упёрлась в предел (нет join) или ей отказали в шагах — cut: обрезанную не показываем
+                const probe = (k, far) => {
+                    const t = Date.now();
+                    let rr = null;
+                    try { rr = runList(s.list, ces, ctx, { ...env0, force: new Map(force).set(x.c, k), ...(far ? { deep: true } : {}) }); } catch (e) { noteBroken(e, 'ветка выбора'); }
+                    if (far) { farRuns++; budget.far++; budget.farMs += Date.now() - t; } else { runs++; budget.runs++; budget.ms += Date.now() - t; spent += Date.now() - t; }
+                    const sc2 = rr ? settle(rr.scenario, whole) : [];
+                    const a = sc2.findIndex((y) => y.k === 'opt' && y.c === x.c);
+                    // Страховка: до выбора маршрут обязан совпасть с главным — иначе это не та ветка, и у события веток нет. Длинная не сошлась
+                    // (с большим запасом до выбора влезло больше) — нет только её
+                    if (a < 1 || sc2[a - 1].k !== 'choice' || sc2[a - 1].c !== x.c || sc2[a].n !== k || JSON.stringify(sc2.slice(0, a - 1), noAlts) !== pre) { if (!far) broken = true; return { k, cut: true }; }
+                    const b = sc2.findIndex((y, q) => q > a && y.k === 'join' && y.c === x.c);
+                    if (b < 0 || sc2[b].r > sc2[a].r) return { k, cut: true };
+                    const rest = sc2.slice(b + 1);
+                    const tail = tailOf(rest);
+                    const same = tail0 !== null && (tail === tail0 || (far && head0 !== null && tail.startsWith(head0)));
+                    return { k, sc2, rr, a, b, same, differs: tail0 !== null && !same && rest.some((y) => SHOWS.has(y.k)), far };
+                };
                 const skip = {};
+                const lately = [];         // «копия» выяснилась только с большим запасом: раньше такой вариант был «big» (gallery.writeScripts, far 0)
                 const got = [];
                 for (let k = 0; k < n && !broken; k++) {
                     // У окна Galge прогоняем и главный вариант: главный путь сцены прошёл мимо ответа, и какой вариант ему равен — узнаем по остатку
                     if (k === x.i && !at.galge) continue;
-                    if (k >= CHOICE_OPTS || runs >= ROUTES_MAX || size >= ROUTE_STEPS || budget.cut || budget.runs >= gameRoutes) { skip[k] = 'big'; continue; }
-                    if (menu && !at.galge && copyOf(shownIn(at.cmds, at.branches[k]), own)) { skip[k] = 'copy'; continue; }
-                    const t = Date.now();
-                    let rr;
-                    try { rr = runList(s.list, ces, ctx, { ...env0, force: new Map(force).set(x.c, k) }); } catch (e) { noteBroken(e, 'ветка выбора'); broken = true; break; }
-                    runs++;
-                    budget.runs++;
-                    budget.ms += Date.now() - t;
-                    spent += Date.now() - t;
-                    const sc2 = settle(rr.scenario, whole);
-                    const a = sc2.findIndex((y) => y.k === 'opt' && y.c === x.c);
-                    // Страховка: до выбора маршрут обязан совпасть с главным — иначе это не та ветка, и у события веток нет
-                    if (a < 1 || sc2[a - 1].k !== 'choice' || sc2[a - 1].c !== x.c || sc2[a].n !== k || JSON.stringify(sc2.slice(0, a - 1), noAlts) !== pre) { broken = true; break; }
-                    const b = sc2.findIndex((y, q) => q > a && y.k === 'join' && y.c === x.c);
-                    // Ветка упёрлась в предел (нет join) или ей отказали в шагах — обрезанную не показываем
-                    if (b < 0 || sc2[b].r > sc2[a].r) { skip[k] = 'big'; continue; }
-                    const rest = sc2.slice(b + 1);
-                    const same = tail0 !== null && tailOf(rest) === tail0;
-                    got.push({ k, sc2, rr, a, b, same, differs: tail0 !== null && !same && rest.some((y) => SHOWS.has(y.k)) });
+                    const far = deep || runs >= ROUTES_MAX || size >= ROUTE_STEPS;
+                    if (k >= CHOICE_OPTS || budget.cut || budget.runs >= gameRoutes || (far && !spare())) { skip[k] = 'big'; continue; }
+                    if (menu && !at.galge && copyOf(shownIn(at.cmds, at.branches[k]), own)) { skip[k] = 'copy'; if (far) lately.push(k); continue; }
+                    let g = probe(k, far);
+                    if (g.cut && !broken && !far && spare()) g = probe(k, true);
+                    if (broken) break;
+                    if (g.cut) { skip[k] = 'big'; continue; }
+                    got.push(g);
                 }
                 if (broken) continue;
                 // Окно Galge: главный — первый вариант, чей остаток совпал с главным путём (нет такого — первый); остальные — ветки «до конца»
                 let mainK = x.i;
                 if (at.galge) {
-                    const same = got.find((g) => g.same);
+                    const same = got.find((g) => g.same && !g.far) || got.find((g) => g.same);
                     mainK = same ? same.k : x.g;
                     for (let q = got.length - 1; q >= 0; q--) if (got[q].k === mainK) got.splice(q, 1);
                     delete skip[mainK];
                 }
-                // Ветки: до join варианта или (whole) весь остаток сцены. Предел шагов веток — общий на сцену (ROUTE_STEPS)
-                const take = (all) => {
+                // Ветки: до join варианта или (whole) весь остаток сцены. Предел шагов веток — общий на сцену (ROUTE_STEPS); кто в него не влез —
+                // длинная ветка (far), у таких предел свой
+                // off — кого «до конца сцены» показать не вышло: длинной ветке, что дальше идёт по-своему, до продолжения нельзя — за ней пошло бы чужое
+                const take = (all, off = {}) => {
                     const alts = [];
                     const sk = { ...skip };
+                    const copied = [...lately];
                     let used = 0;
-                    for (const g of got) {
+                    let farUsed = 0;
+                    const short = (g) => all && !g.cut && (g.rr.full || (g.rr.refused || 0) > g.sc2[g.a].r);
+                    for (const g0 of got) {
+                        // До конца сцены запаса не хватило — тот же вариант с большим
+                        const g = short(g0) && !g0.far && spare() ? g0.deep || (g0.deep = probe(g0.k, true)) : g0;
+                        if (g.cut || short(g)) { sk[g.k] = 'big'; continue; }
+                        if (g.far && g.differs && off[g.k]) { sk[g.k] = off[g.k]; if (off[g.k] === 'copy') copied.push(g.k); continue; }
                         const sc2 = all ? settle([...g.sc2], [...whole, x.c]) : g.sc2;
                         const end = all ? sc2.findIndex((y, q) => q > g.a && y.k === 'join' && y.c === x.c) : g.b;
-                        if (all && (g.rr.full || (g.rr.refused || 0) > sc2[g.a].r)) { sk[g.k] = 'big'; continue; }
                         const piece = sc2.slice(g.a + 1, end);
-                        if (menu && copyOf(cgNames(piece), own)) { sk[g.k] = 'copy'; continue; }
-                        const steps = piece.filter((y) => !MARK.has(y.k)).length;
-                        if (size + used + steps > ROUTE_STEPS) { sk[g.k] = 'big'; continue; }
-                        used += steps;
-                        alts.push({ n: g.k, scenario: sc2, rr: g.rr, a: g.a, end, len: piece.filter((y) => SHOWS.has(y.k)).length });
+                        if (menu && copyOf(cgNames(piece), own)) { sk[g.k] = 'copy'; if (g.far) copied.push(g.k); continue; }
+                        const steps = piece.filter((y) => !MARK.has(y.k) && !WIPE.has(y.k)).length;
+                        const far = deep || g.far || size + used + steps > ROUTE_STEPS;
+                        if (far && farSize + farUsed + steps > DEEP * ROUTE_STEPS) { sk[g.k] = 'big'; continue; }
+                        if (far) farUsed += steps; else used += steps;
+                        alts.push({ n: g.k, scenario: sc2, rr: g.rr, a: g.a, end, len: piece.filter((y) => SHOWS.has(y.k)).length, far, differs: g.differs });
                     }
-                    return { alts, skip: sk, used };
+                    return { alts, skip: sk, copied, used, farUsed };
                 };
-                let res = !force.size && got.some((g) => g.differs) ? take(true) : null;
-                const all = !!res && res.alts.some((v) => v.len > 0);
+                const near = got.some((g) => g.differs && !g.far);
+                let res = !force.size && (near || got.some((g) => g.differs)) ? take(true) : null;
+                let all = !!res && res.alts.some((v) => v.len > 0);
+                // «До конца сцены» и без длинных веток
+                const kept = all && near && res.alts.some((v) => v.len > 0 && !v.far);
                 if (!all) res = take(false);
+                // Только благодаря длинным: когда они ничего не добавили или из-за них пропал бы вариант, что был и без них (его остаток — копия
+                // другой сцены или не влез), — ветки до продолжения, как раньше: прежняя ветка важнее
+                else if (!kept) {
+                    const upTo = take(false, res.skip);
+                    const has = (z, v) => z.alts.some((w) => w.n === v.n);
+                    if (!res.alts.some((v) => v.len > 0 && (v.differs || !has(upTo, v))) || upTo.alts.some((v) => !has(res, v))) { res = upTo; all = false; }
+                }
                 // Интерактивный — если хоть у одного другого варианта есть своё содержание («View Event? Yes/No» с пустым «No» — прежний)
                 if (!res.alts.some((v) => v.len > 0)) {
                     // Все другие варианты прогнаны, своего в них ничего, и сцена после них идёт так же, как после главного: такое меню
@@ -5419,13 +6243,20 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
                     if (o) o.n = mainK;
                 }
                 size += res.used;
-                if (all) { whole.push(x.c); settle(sc, whole); }
+                farSize += res.farUsed;
+                // До конца расходятся только длинные ветки, а у главной после join показывать нечего — её join остаётся, где был: шаги сцены
+                // прежние, и место, где её закрыли (viewResume.js), не теряется
+                const bare = jm >= 0 && !sc.slice(jm + 1).some((y) => SHOWS.has(y.k)) && !kept;
+                if (all && !bare) { whole.push(x.c); settle(sc, whole); }
                 x.alts = res.alts.map(({ n: k, scenario }) => ({ n: k, scenario }));
                 x.skip = res.skip;
-                for (const v of res.alts) if (force.size + 1 < CHOICE_DEPTH && v.rr.choiceAt) expand(v.scenario, v.rr.choiceAt, new Map(force).set(x.c, v.n), v.a + 1, v.end);
+                budget.big += Object.values(res.skip).filter((v) => v === 'big').length;
+                const far = deep ? [] : [...res.alts.filter((v) => v.far).map((v) => v.n), ...res.copied];
+                if (far.length) x.far = far;
+                for (const v of res.alts) if (force.size + 1 < CHOICE_DEPTH && v.rr.choiceAt) expand(v.scenario, v.rr.choiceAt, new Map(force).set(x.c, v.n), v.a + 1, v.end, v.far, !!v.rr.full);
             }
         };
-        expand(r.routed, r.choiceAt, new Map(), 0, r.routed.length);
+        expand(r.routed, r.choiceAt, new Map(), 0, r.routed.length, false, !!r.full);
         if (broken) return null;
         // Для scriptOf: метки и номер c — только у выборов с ветками (и у своего выбора маршрута: по его меткам режется кусок),
         // остальные выборы — прежние шаги
@@ -5436,8 +6267,8 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
             for (const y of sc) {
                 if (MARK.has(y.k)) { if (keep.has(y.c)) out.push(y); continue; }
                 if (y.k !== 'choice' || !y.c) { out.push(y); continue; }
-                const { c, alts, skip, g, ...rest } = y;
-                if (alts) out.push({ ...rest, c, skip, alts: alts.map((v) => ({ n: v.n, scenario: final(v.scenario, c) })) });
+                const { c, alts, skip, far, g, ...rest } = y;
+                if (alts) out.push({ ...rest, c, skip, ...(far ? { far } : {}), alts: alts.map((v) => ({ n: v.n, scenario: final(v.scenario, c) })) });
                 else out.push(keep.has(c) ? { ...rest, c } : rest);
             }
             return out;
@@ -5453,7 +6284,9 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
         if (routeMemo && plain.script) routeMemo.set(r, routed);
         if (!routed) return plain;
         const sc = scriptOf(routed, info, panel);
-        return sc.script && JSON.stringify(stripBranches(sc.script)) === JSON.stringify(plain.script) ? sc : plain;
+        // Движение (mv) в сравнение не идёт: у сценария с ветками ход, начатый в ветке, на её границе кончается (tidyMoves)
+        const still = (list) => JSON.stringify(list, (k, v) => (k === 'mv' ? undefined : v));
+        return sc.script && still(stripBranches(sc.script)) === still(plain.script) ? sc : plain;
     };
     // Картинка-ролик MV раньше была картинкой «» и считалась вторым именем: счёт — как раньше
     const gate = (r, names) => names.length + (r.blank && !names.includes('') ? 1 : 0);
@@ -5461,7 +6294,9 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
         if (dispatch.has(s.id)) return;
         const names = [...namesOf(r)];
         if (gate(r, names) >= 2 && names.some(isCg)) {
-            const finished = composeFrames(r.frames.filter((f) => !f.clip), info);
+            const whole = composeFrames(r.frames.filter((f) => !f.clip), info, false, false, true);
+            const finished = whole.filter((x) => !x.loose);
+            const strict = finished.length;
             const have = new Set(finished.flatMap((x) => (x.layers ? x.layers.map((l) => l.name.toLowerCase()) : [x.name.toLowerCase()])));
             for (const m of r.mentions) if (!have.has(m) && picKind(m) === 'cg' && !NOT_CG.test(m)) finished.push({ name: m, mention: true });
             // Одна голая картинка на всю сцену (карточка, мелькнувшая в одном кадре разговора) — не сцена: если из деталей кадров
@@ -5476,6 +6311,11 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
                 return panel >= 2 && panel * 2 >= own.length;
             })();
             if (finished.length && !lone) {
+                // Сцена есть и без них — тогда и кадры без основы (одни прозрачные рисунки) — её кадры, на своём месте
+                // (−1: на экране ни одного настоящего кадра, CG сцена только называет, — собеседника не берём вовсе)
+                const from = whole.length > strict && looseGuest(r.scenario, info) ? whole.findIndex((x) => !x.loose) : 0;
+                if (whole.length > strict && from >= 0) finished.splice(0, strict, ...whole.slice(from));
+                markSheets(finished, info);
                 const shots = shotsOf(r, finished);
                 groups.push({ id: s.id, title: sceneTitle(s, i), names: names.filter((n) => !NOT_CG.test(n)), finished, ...(shots ? { shots } : {}), ...scriptFor(s, r, false) });
                 return;
@@ -5483,8 +6323,11 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
         }
         // CG нет (или из неё ничего не сложилось: одни слои) — может, сцена-панель: два разных кадра из стопок деталей и больше
         if (gate(r, names) < 3) return;
-        const finished = composeFrames(r.frames.filter((f) => !f.clip), info, true);
-        if (finished.length >= 2) groups.push({ id: s.id, title: sceneTitle(s, i), names, finished, panel: true, ...scriptFor(s, r, true) });
+        // whole — кадры сцены по порядку вместе с теми, где стопки нет (одна CG, фон с телом и лицом): сцена ли это, судят по стопкам, а в
+        // альбом признанной сцены идут все (gallery.js)
+        const whole = composeFrames(r.frames.filter((f) => !f.clip), info, true, false, true);
+        const finished = whole.filter((x) => !x.loose);
+        if (finished.length >= 2) groups.push({ id: s.id, title: sceneTitle(s, i), names, finished, ...(whole.length > finished.length ? { whole } : {}), panel: true, ...scriptFor(s, r, true) });
     });
     // Событие, у которого все картинки ушли в его же анимацию (поршень на всю сцену, группы не осталось), — сцена этой анимации:
     // её сценарий получит альбом анимации (gallery.js), иначе сцена пропала бы вместе с репликами. Только первому клипу события.
@@ -5500,6 +6343,14 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
             const { s, r } = runOfId.get(c.id);
             const sc = scriptFor(s, r, false);
             if (sc.script && (clips.some((k) => k.id === c.id && k.swap) || readable(sc.script) >= ASCENE_LINES)) c.script = noSpine(sc.script);
+        }
+        // Сцена, чья анимация — повтор чужой (та же петля, другие реплики): её картинки — в альбоме той анимации, туда же и сценарий,
+        // если место свободно (gallery.js). Без группы — сразу сценарием
+        for (const [id, c] of twinOf) {
+            if (clips.some((k) => !k.par && k.id === id) || !runOfId.has(id)) continue;
+            const { s, r } = runOfId.get(id);
+            const sc = grouped.has(id) || r.scenario.filter((x) => x.k === 'say').length < ASCENE_LINES ? {} : scriptFor(s, r, false);
+            (c.twins ||= []).push({ id, ...(sc.script && readable(sc.script) >= ASCENE_LINES ? { title: sceneTitle(s, 0), script: noSpine(sc.script) } : {}) });
         }
     }
     if (opts.choices) Object.assign(opts.choices, budget);
@@ -5551,12 +6402,149 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
         });
         return out.sort((a, b) => a.at - b.at);
     };
+    // Сцена без альбома: её CG показывают больше CG_REUSE событий, а это одна сцена в копиях (страницы события, карта, комната воспоминаний).
+    // Копии считаем за одну здесь, отдельно от isCg: альбомы и кадры остальных сцен от этого не меняются. Признак строгий, потому что разговоры
+    // со стоячими фигурами и экраны мини-игр тоже выглядят копиями: реплика идёт под сплошной CG во весь экран (не фон по имени), поверх неё
+    // никто не говорит портретом, разных разговоров у этой CG не больше CG_REUSE, и таких реплик от LATE_LINES. Ответ — имена таких CG
+    const art = (p) => {
+        const k = info(p.name);
+        if (!k || k.kind !== 'cg' || k.partial || k.flat || notCg(p.name) || p.cell || p.b || Number(p.op ?? 255) < 255) return false;
+        const at = info.rect(p);
+        return !!at && at[0] <= 0.02 && at[1] <= 0.02 && at[0] + at[2] >= 0.98 && at[1] + at[3] >= 0.98;
+    };
+    // Что говорят у картинки: under — реплики под такой CG ([имя, реплика]), face — реплики при говорящем портрете: в игре это разговор
+    // со стоячей фигурой, даже если под ней у нас осталась картинка
+    const spoken = (r) => {
+        const under = [];
+        const face = new Set();
+        let on = null;
+        let faced = false;
+        const see = (pics) => {
+            const i = pics.findLastIndex(art);
+            faced = pics.slice(i + 1).some((p) => talks(p.name) && Number(p.op ?? 255) > 0);
+            on = i >= 0 && !faced ? pics[i].name : null;
+        };
+        for (const x of r.scenario) {
+            if (x.k === 'pics') see(x.pics);
+            else if (x.k === 'anim') { if (Array.isArray(x.cells)) see(x.cells.find((c) => c && c.length) || []); }
+            else if (x.k === 'say' && faced) face.add(JSON.stringify(x.l));
+            else if (x.k === 'say' && on && readable([x])) under.push([on, JSON.stringify(x.l)]);
+        }
+        return { under, face };
+    };
+    const faces = new WeakMap();    // сценарий → его реплики при говорящем портрете: сборка не считает их своими репликами сцены
+    const arts = new Map();
+    for (const { s, r } of runs) {
+        if (s.adv || dispatch.has(s.id) || TEST_MAP.test(s.where || '') || r.scenario.filter((x) => x.k === 'say').length < LATE_LINES) continue;
+        const list = spoken(r).under;
+        if (new Set(list.map((x) => x[1])).size >= LATE_LINES) arts.set(s.id, list);
+    }
+    {
+        const wanted = new Set([...arts.values()].flat().map((x) => x[0]));
+        const talksOf = [];             // разные разговоры: { said, pics }
+        const near = (x, y) => { let n = 0; for (const l of x) if (y.has(l)) n++; return n >= 2 && n * 5 >= Math.max(x.size, y.size) * 4; };
+        for (const { s, r } of runs) {
+            if (s.adv) continue;
+            const skip = viaCe(s);
+            const mine = new Set([...r.frames.filter((f) => !f.alt).flatMap((f) => f.pics.map((p) => p.name)), ...r.mentions].filter((n) => wanted.has(n) && !skip.has(n)));
+            if (!mine.size) continue;
+            const said = new Set(sayLines(r.scenario));
+            const twin = talksOf.find((t) => near(t.said, said));
+            if (twin) for (const n of mine) twin.pics.add(n); else talksOf.push({ said, pics: mine });
+        }
+        const apart = new Map();
+        for (const t of talksOf) for (const n of t.pics) apart.set(n, (apart.get(n) || 0) + 1);
+        for (const [id, list] of arts) {
+            const good = list.filter(([n]) => apart.get(n) <= CG_REUSE);
+            if (new Set(good.map((x) => x[1])).size >= LATE_LINES) arts.set(id, [...new Set(good.map((x) => x[0]))]); else arts.delete(id);
+        }
+    }
+    const orphanScenes = (had) => runs.flatMap(({ s, r }, i) => {
+        if (!arts.has(s.id) || had.has(s.id)) return [];
+        const sc = scriptOf(r.scenario, info, false);
+        return sc.script ? [{ id: s.id, title: sceneTitle(s, i), script: noSpine(sc.script), art: arts.get(s.id), at: at.get(s.id), named: named.get(s.id) }] : [];
+    });
+    // Событие, в чьих командах (и в общих событиях, что оно зовёт) реплик на LATE_LINES больше, чем в его сценарии: часть разговора — в
+    // ветках «Если», по которым прогон не шёл. Таким сборка спрашивает другой ход сцены (dress с FRESH)
+    const ceSays = new Map();
+    const saysIn = (list, depth = 0) => (Array.isArray(list) ? list : []).reduce((n, c) => {
+        if (!c) return n;
+        if (c.code === 101) return n + 1;
+        if (c.code !== 117 || depth >= MAX_DEPTH || !Array.isArray(ces)) return n;
+        const id = `${depth}:${c.parameters?.[0]}`;
+        if (!ceSays.has(id)) { ceSays.set(id, 0); ceSays.set(id, saysIn(ces[c.parameters?.[0]]?.list, depth + 1)); }
+        return n + ceSays.get(id);
+    }, 0);
+    const unsaid = new Set(runs.filter(({ s, r }) => !s.adv && !dispatch.has(s.id) && r.scenario.some((x) => x.k === 'say') && saysIn(s.list) >= r.scenario.filter((x) => x.k === 'say').length + LATE_LINES).map(({ s }) => s.id));
     // figAsk — прозрачные CG без замера, под которые просится пол (в этом проходе — без пола)
     const finish = (res) => {
-        if (info.floorOf) for (const g of [...res.groups, ...res.vscenes, ...res.ascenes]) levelFloors(g, info);
+        res.unsaid = unsaid;
+        for (const x of [...res.groups, ...res.ascenes]) if (arts.has(x.id)) x.art = arts.get(x.id);
+        res.orphans = orphanScenes(new Set([...res.groups, ...res.ascenes, ...res.vscenes].map((x) => x.id)));
+        const runOf = new Map(runs.map(({ s, r }) => [s.id, r]));
+        for (const x of [...res.groups, ...res.clips, ...res.clips.flatMap((c) => c.twins || []), ...res.ascenes, ...res.orphans]) if (x.script && runOf.has(x.scriptId || x.id)) faces.set(x.script, spoken(runOf.get(x.scriptId || x.id)).face);
+        if (info.floorOf) for (const g of [...res.groups, ...res.vscenes, ...res.ascenes, ...res.orphans]) levelFloors(g, info);
         return res;
     };
-    const figOut = { figAsk: [...figAsk] };
+    // Та же сцена в другом виде героини (sceneLooks.js): сценарий, каким его сложила бы игра с этими значениями настройки внешности. Прогон
+    // отдельный, после всего: группы, кадры, ключи альбомов и основной сценарий о виде не знают. id — событие, base — его сценарий
+    // из этого разбора (по нему видно, были ли ветки выбора, пол и врезки Spine), panel — сцена-панель. null — события нет или оно не
+    // разобралось. ms — сколько времени осталось на виды: не хватит — веток выйдет меньше, чем у base, и вида у сцены не будет
+    let freshSpent = null;
+    const dress = (id, base, values, panel = false, ms = FAR_MS) => {
+        const s = sources.find((x) => x.id === id);
+        if (!s || !ctx) return null;
+        const was = { ...budget };
+        // Запас веток — свой у каждого прогона: общий на игру уже потрачен основным разбором. У «другого хода» (FRESH) — один на все такие сцены
+        // игры: их бывают сотни, и по полному запасу на каждую сборка не уложилась бы в свой срок
+        for (const k of Object.keys(budget)) budget[k] = typeof budget[k] === 'number' ? 0 : false;
+        budget.farMs = Math.max(0, FAR_MS - ms);
+        budget.ms = Math.max(0, ROUTES_MS - ms);
+        if (values === FRESH) Object.assign(budget, freshSpent);
+        const began = since;
+        since = Date.now();
+        look = values;
+        try {
+            const r = runList(s.list, ces, ctx, envOf(s));
+            if (r.choiceAt) { r.routed = r.scenario; r.scenario = stripBranches(r.routed); }
+            if (info.floorOf) {
+                const bans = new Set([r, ...runs.filter((x) => x.s === s).map((x) => x.r)].flatMap((x) => (x.frames.some((f) => f.cam && floorCam(f.cam)) ? floorBans(x.frames, info) : [])));
+                for (const f of r.frames) if (f.cam && bans.has(camKey(f.cam))) info.banned.add(f.cam);
+            }
+            const routed = base.some((x) => x.k === 'choice' && (x.e || Array.isArray(x.routes)));
+            const { script } = routed ? scriptFor(s, r, panel) : scriptOf(r.scenario, info, panel);
+            if (!script) return null;
+            // Пол — как у основного вида: у всех кадров или ни у одного (levelFloors)
+            if (info.floorOf) { levelFloors({ script }, info); if (!floorItems({ script: base }).some((it) => it.floor)) floorItems({ script }).forEach(stripFloor); }
+            // Врезки — те же, что у основного вида: какие наборы интерфейс, а какие сцена, решает spineBlock по всей игре
+            const sets = new Set();
+            const rigsIn = (steps) => { for (const x of steps) { if (isRig(x) && x.s) sets.add(x.s); for (const q of x.routes || []) if (Array.isArray(q.script)) rigsIn(q.script); } };
+            rigsIn(base);
+            const out = sets.size ? keepRigs(script, (set) => sets.has(set)) : noSpine(script);
+            if (values === FRESH) faces.set(out, spoken(r).face);
+            return out;
+        } catch (e) { noteBroken(e, 'вид'); return null; } finally {
+            look = null;
+            since = began;
+            if (values === FRESH) freshSpent = { ...budget };
+            for (const k of Object.keys(budget)) if (!(k in was)) delete budget[k];
+            Object.assign(budget, was);
+        }
+    };
+    // Ветки выбора сцены, которую разобрали без них: с анимацией, из роликов, без альбома. У каждой копии из комнаты воспоминаний это было бы
+    // долго и зря, поэтому просит сборка — когда дала сцене место. Меняет сам сценарий: главный путь прежний, у выборов появились ветки
+    const branch = (id, script) => {
+        const run = runs.find((x) => x.s.id === id);
+        if (!run || !script.some((x) => x.k === 'choice') || script.some((x) => x.routes)) return script;
+        try {
+            const full = noSpine(scriptFor(run.s, run.r, false).script || []);
+            if (!full.some((x) => x.routes)) return script;
+            if (info.floorOf) { levelFloors({ script: full }, info); if (!floorItems({ script }).some((it) => it.floor)) floorItems({ script: full }).forEach(stripFloor); }
+            script.splice(0, script.length, ...full);
+        } catch (e) { noteBroken(e, 'ветки сцены'); }
+        return script;
+    };
+    const figOut = { figAsk: [...figAsk], dress, faces, branch };
     if (!withVid.length) return finish({ groups, clips: clips.map(({ order, ...c }) => c), shown, stills, uses, loops: [...loops.values()], vscenes: [], ascenes: animScenes(new Set()), spineScenes, l2dScenes, ...figOut });
     for (const { s, r } of withVid) {
         const m = /^(m\d+e\d+)p\d+$/.exec(s.id);
@@ -5581,5 +6569,5 @@ function analyze(sources, ces, picKind, isPartial = () => false, names = null, m
     return finish({ groups, clips: clips.map(({ order, ...c }) => c), shown, stills, uses, loops: [...loops.values()], vscenes, ascenes: animScenes(new Set(vscenes.map((v) => v.id))), spineScenes, l2dScenes, ...figOut });
 }
 
-module.exports = { runList, analyze, floorBans, levelFloors, scanList, placeSources, floorCam, camKey, FLOOR_HOW, plainTitle, retitle, cycleFrom, activePage, shownItems, scriptOf, videoScene, animScene, sayLines, readable, VSCENE_LINES, ASCENE_LINES, LATE_LINES, fades, blinks, squash, speech, speechLegacy, csvDialog, dialogCsv, galgeChoice, clipsOf, composeFrames, sceneTitle, guestTitle, firstText, cleanLine, evaluate, tokenize, NOT_CG, MAX_FRAMES, TEST_MAP,
-    eachStep, mapSteps, stopOrder, stopOfLine, shutStopOf, stripBranches, braceEnd, SHOWS, CHOICE_OPTS, CHOICE_DEPTH, ROUTES_MAX, ROUTE_STEPS, GAME_ROUTES, ROUTES_MS };
+module.exports = { runList, analyze, movedOnly, floorBans, levelFloors, scanList, placeSources, floorCam, camKey, FLOOR_HOW, plainTitle, retitle, cycleFrom, activePage, shownItems, scriptOf, videoScene, animScene, sayLines, readable, VSCENE_LINES, ASCENE_LINES, LATE_LINES, FRESH, fades, blinks, squash, speech, speechLegacy, csvDialog, dialogCsv, galgeChoice, clipsOf, composeFrames, sceneTitle, guestTitle, firstText, cleanLine, evaluate, tokenize, NOT_CG, MAX_FRAMES, TEST_MAP,
+    eachStep, mapSteps, putParts, PART_STOP, stopNumbers, stopOrder, stopAt, stopOfLine, shutStopOf, stripBranches, braceEnd, SHOWS, CHOICE_OPTS, CHOICE_DEPTH, ROUTES_MAX, ROUTE_STEPS, DEEP, GAME_ROUTES, ROUTES_MS };

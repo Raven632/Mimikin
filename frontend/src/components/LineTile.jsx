@@ -1,9 +1,7 @@
 import RetryImg from './RetryImg';
 import { IconFork } from './icons';
-import { lineParts } from '../lineSearch';
+import { shownParts } from '../lineSearch';
 import { galleryUrl } from '../apiUrl';
-
-const thumb = (game, file) => galleryUrl(game, 'thumb', file);
 
 // Найденная реплика (полка «В репликах» и окно «Поиск по репликам»): кадр, который на экране к этой реплике, затемнён, а
 // поверх — сама реплика, как у плитки диалога в «Сценах» (SceneList). Найденные слова — золотом с тонким подчёркиванием.
@@ -13,11 +11,11 @@ const LineTile = ({ scene, line, label, tip, t, onOpen }) => {
   const empty = <span className="gallery-tile-empty" aria-hidden="true" />;
   return (
     <button type="button" className="gallery-tile line-tile" data-tip={tip || undefined} onClick={onOpen}>
-      {file ? <RetryImg src={thumb(scene.game, file)} alt="" loading="lazy" fallback={empty} /> : empty}
+      {file ? <RetryImg src={galleryUrl(scene.game, 'thumb', file)} alt="" loading="lazy" fallback={empty} /> : empty}
       <span className="tile-quote">
         <span>
           {line.who && <span className="line-who">{line.who} </span>}
-          {lineParts(line.text, line.hl).map((p, i) => (p.hit ? <mark key={i} className="line-hit">{p.text}</mark> : p.text))}
+          {shownParts(line, t.scene).map((p, i) => (p.hit ? <mark key={i} className="line-hit">{p.text}</mark> : p.text))}
         </span>
       </span>
       {label && <span className="gallery-name">{label}</span>}

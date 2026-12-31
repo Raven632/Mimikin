@@ -69,7 +69,7 @@ test.describe('телефон: «Для других»', () => {
     await expect(pick).toHaveCount(1);
     expect((await pick.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await pick.tap();
-    await expect(page.locator('.confirm-title')).toHaveText(`Заблокировать ${SHOWN}?`);
+    await expect(page.locator('.confirm-title')).toHaveText(`Заблокировать человека «${SHOWN}»?`);
     await page.locator('.confirm-ok').tap();
     await expect(page.locator('[data-others=blocked] .others-row')).toHaveCount(1);
     const unblock = page.locator('[data-others=blocked] .meta-status-btn');
@@ -107,9 +107,27 @@ test.describe('телефон: «Для других»', () => {
     await item.tap();
     await expect(page.locator('.toast')).toContainText('Игра скрыта');
     await expect(item).toHaveAttribute('aria-checked', 'true');
+    // Тост шириной с текст, а не в половину экрана, и не поверх переключателя, который только что нажали
+    const [toast, row] = await Promise.all([page.locator('.toast').boundingBox(), item.boundingBox()]);
+    expect(toast.width).toBeGreaterThan(300);
+    expect(toast.x).toBeGreaterThanOrEqual(15);
+    expect(toast.y + toast.height <= row.y || toast.y >= row.y + row.height).toBe(true);
     await page.screenshot({ path: `${SHOT}/others-phone-menu.png` });
     await item.tap();
     await expect(item).toHaveAttribute('aria-checked', 'false');
     await expect(page.locator('.toast')).toContainText('Игра снова видна');
+    // Меню закрыли, пока сообщение ещё видно: оно остаётся наверху, а не прыгает вниз. «Игра скрыта…» — самое длинное, до крестика достаёт оно
+    await item.tap();
+    await expect(page.locator('.toast.show')).toContainText('Игра скрыта');
+    await page.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+    expect((await page.locator('.toast').boundingBox()).y).toBeLessThan(100);
+    // …и не поверх крестика: окно закрывается сразу, а не через четыре секунды
+    const free = await page.locator('.modal-actions-top .modal-close').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return [0.1, 0.5, 0.9].every((k) => el.contains(document.elementFromPoint(r.x + r.width * k, r.y + r.height * k)));
+    });
+    expect(free).toBe(true);
+    await expect(page.locator('.toast.show')).toBeVisible();
   });
 });

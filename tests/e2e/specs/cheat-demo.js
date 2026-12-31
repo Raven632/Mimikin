@@ -72,6 +72,9 @@ export async function startCheats(page, viewport, opts = {}) {
   return { frame, panel: page.frameLocator(FRAME).locator('#_cheats') };
 }
 
+// Прошло время: «Отменить» своё отстояло, не ждём его 6 секунд. Панель увидит это при следующей перерисовке (касание вкладки)
+export const later = (frame, ms = 7000) => frame.evaluate((d) => { const now = Date.now.bind(Date); Date.now = () => now() + d; }, ms);
+
 // Комната воспоминаний на карте 1 (сервер игры отдаёт карты одним файлом): n сцен, у каждой свой переключатель 201… —
 // событие запускает сцену (перенос на другую карту), когда переключатель включён. open — сколько уже открыто
 export async function roomScenes(page, frame, n, open) {

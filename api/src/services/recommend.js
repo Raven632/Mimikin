@@ -1,5 +1,5 @@
 // «Во что поиграть?»: умный подбор. Вкус считаем по самой библиотеке, в основном по наигранному: оценки и статусы люди почти не
-// ставят (в живой библиотеке оценки бывают у каждой двадцатой игры), а наигранное есть само собой. Чистые функции — разбор
+// ставят, а наигранное есть само собой. Чистые функции — разбор
 // вкуса, порядок игр и причины, — отдельно от чтения базы: createRecommend ниже только собирает им данные.
 //
 // Причины — кодами с данными ({ code, params }), текст на языке человека — у интерфейса. Причина всегда правда про эту игру:
@@ -19,10 +19,13 @@ const devKeys = (name) => String(name || '').split(/\s*(?:\/|&|,|\+|\|)\s*|\s+(?
 const FORMAT_TAGS = new Set(['rpg', 'rpgm', 'rpg maker', 'rpg maker mv', 'rpg maker mz', 'rpg maker vx ace', 'rpg maker xp', 'japanese game', '2d game', 'animated']);
 
 const DAY_MS = 24 * 3600 * 1000;
-// Те же 14 дней и 10 минут, что у статуса игры в интерфейсе (frontend/src/gameStatus.js): запуск на пару минут «посмотреть» —
-// ещё не игра. В живой библиотеке таких больше половины: считай их начатыми, и половину библиотеки нельзя было бы предложить ни так, ни так
+// Те же 14 дней, 10 минут и 3 минуты с сейвом, что у статуса игры в интерфейсе (frontend/src/gameStatus.js, playedForReal): запуск на пару
+// минут «посмотреть» — ещё не игра. Таких бывает больше половины: считай их начатыми, и половину библиотеки нельзя было бы предложить ни так, ни
+// так. А разойдись правила — подбор звал бы «ещё не начатой» игру, которая стоит в «Недавно играли»
 const LEFT_AFTER_MS = 14 * DAY_MS;
 const PLAYED_SEC = 10 * 60;
+const SAVED_SEC = 3 * 60;
+const playedForReal = (row) => (row.playtime || 0) >= (row.progress ? SAVED_SEC : PLAYED_SEC);
 const WELL_PLAYED_SEC = 3600;
 // Вес игры во вкусе. Не запущенная — почти ноль: сотня таких весит как один час игры
 const NEVER_WEIGHT = 0.02;
@@ -267,7 +270,7 @@ function isCandidate(row) {
     if (row.shelved_at) return false;
     const rating = row.rating || 0;
     if (row.status === 'wish') return !(rating >= 1 && rating <= 2);
-    return !row.status && !rating && (row.playtime || 0) < PLAYED_SEC;
+    return !row.status && !rating && !playedForReal(row);
 }
 
 // Теги кадров: балл игры от среднего по размеченным, чтобы игра без разметки (ноль) не оказывалась хуже в среднем
@@ -383,7 +386,7 @@ function rankLibrary(rows, options = {}) {
     };
 }
 
-// Начатые и оставленные: играли хотя бы десять минут, больше двух недель назад, не прошёл, не бросил и не оценил единицей или
+// Начатые и оставленные: играли по-настоящему (playedForReal), больше двух недель назад, не прошёл, не бросил и не оценил единицей или
 // двойкой: такую он уже не любит (gameSignal), вернуться в неё не предлагаем. Больше наиграно — выше.
 // «В планы» с наигранным здесь нет: она уже в основном списке. Время из сейвов без запуска в Mimikin (lastPlayed = 0): когда
 // играли, неизвестно, недавно — вряд ли, запуск отметился бы. at у неё 0
@@ -392,7 +395,7 @@ function resumeList(rows, { now = Date.now(), dismissed = [], hidden = [], limit
     const gone = new Set(dismissed);
     return rows
         .filter((row) => (row.ready === undefined || row.ready) && !row.shelved_at && !gone.has(row.id))
-        .filter((row) => (!row.status || row.status === 'playing') && (row.playtime || 0) >= PLAYED_SEC)
+        .filter((row) => (!row.status || row.status === 'playing') && playedForReal(row))
         .filter((row) => !(row.rating >= 1 && row.rating <= 2))
         .filter((row) => !row.lastPlayed || now - row.lastPlayed > LEFT_AFTER_MS)
         .filter((row) => !hasHiddenTag(normalizeTags(parseList(row.tags)), taste))
@@ -405,7 +408,7 @@ const DISMISSED_MAX = 2000;
 // Что можно скрыть кроме своих игр — карточки itch.io, те же ключи, что в интерфейсе (catalogItems.js)
 const CATALOG_KEY = /^itch:[1-9]\d{0,11}$/;
 const DISMISSED_SETTING = 'recommend_dismissed';
-// Сборка: база и разметка кадров. Подбор идёт только по своей библиотеке: сайтов, откуда брать чужие карточки, у открытой версии нет
+// Сборка: база и разметка кадров. Подбор идёт только по своей библиотеке, из сети ничего не спрашиваем
 function createRecommend({ db, gallery, pictureGames, hiddenTags, offline = false, isGameId = () => false }) {
     let writes = Promise.resolve();
 
@@ -417,7 +420,7 @@ function createRecommend({ db, gallery, pictureGames, hiddenTags, offline = fals
     const settingFor = (person, key) => (personal.other(person) ? Promise.resolve([]) : setting(key));
     // «Не показывать» у каждого человека своё (services/hidden.js): чей список, решает сам hiddenTags
     const hiddenFor = (person) => hiddenTags(person);
-    const readRows = (person) => db.get().all(`SELECT id, title, tags, developer, playtime, lastPlayed, rating, status, favorite,
+    const readRows = (person) => db.get().all(`SELECT id, title, tags, developer, playtime, lastPlayed, progress, rating, status, favorite,
         shelved_at, ready, text_lang, language, addedAt, link, meta_locked FROM games WHERE ready = 1`)
         .then((rows) => personal.overlay(rows, person, { raw: true }));
 

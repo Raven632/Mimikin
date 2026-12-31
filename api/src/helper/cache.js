@@ -53,9 +53,10 @@ class SourceCache {
         if (crypto.createHash('sha256').update(bytes).digest('hex') !== sha) return false;
         const have = this.items.get(sha);
         if (have) { have.use = ++this.tick; return true; }
-        await fsp.mkdir(this.dir, { recursive: true });
         const write = async () => {
             const tmp = `${this.pathOf(sha)}.${crypto.randomBytes(3).toString('hex')}.tmp`;
+            // Папка — здесь же: полный tmpfs не даёт и её, а исключение отсюда бросало бы всю аренду, которую сервер уже считает взятой
+            await fsp.mkdir(this.dir, { recursive: true });
             try { await fsp.writeFile(tmp, bytes); await fsp.rename(tmp, this.pathOf(sha)); } catch (e) { await fsp.rm(tmp, { force: true }); throw e; }
         };
         await this.evict(bytes.length);

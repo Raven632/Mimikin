@@ -10,9 +10,7 @@ serverLog.capture();
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const util = require('util');
 const http = require('http');
-const execFilePromise = util.promisify(require('child_process').execFile);
 
 // Сторонние библиотеки (NPM)
 const express = require('express');
@@ -29,7 +27,6 @@ const personal = require('./src/services/personal.js');
 // Локальные сервисы и утилиты
 const dbService = require('./src/db/database.js');
 const scraperService = require('./src/services/scraper.js');
-const audioService = require('./src/services/audio.js');
 const { startNearby } = require('./src/utils/nearby.js');
 const itchService = require('./src/services/itch.js');
 const wishlistService = require('./src/services/wishlist.js');
@@ -60,6 +57,7 @@ const sceneLangs = require('./src/services/sceneLangs.js');
 const fullCheck = require('./src/services/fullcheck.js');
 const jobs = require('./src/services/jobs.js');
 const { readyThumbnail } = require('./src/utils/thumbs.js');
+const { siteFiles } = require('./src/utils/siteFiles.js');
 const animTiming = require('./src/utils/animTiming.js');
 const { authRouter, requireAuth, loadPerson, socketPerson, forgetLoginAttempts } = require('./src/routes/auth.js');
 const sessions = require('./src/utils/sessions.js');
@@ -98,6 +96,7 @@ const sceneLines = require('./src/services/sceneLines.js');
 const askIndex = require('./src/services/askIndex.js');
 const peopleService = require('./src/services/people.js');
 const libraryScenes = require('./src/services/libraryScenes.js');
+const lookPick = require('./src/services/lookPick.js');
 const strictFrames = require('./src/services/strictFrames.js');
 const wishlistRouter = require('./src/routes/wishlist.js');
 const createTelegramRouter = require('./src/routes/telegram.js');
@@ -274,7 +273,7 @@ galleryText.setDependencies({ mediaDir: galleryService.mediaDir });
 // Поиск по репликам сцен (services/sceneLines.js): свой файл-кэш в _media; новая сборка галереи — заново, сброс — вон
 sceneLines.setDependencies({ gallery: galleryService, translate: translateService });
 libraryScenes.setDependencies({ gallery: galleryService });
-// Строгое правило вопроса 17 для новых мест (strictFrames.js): без правила по героиням игры (его считала стена лиц, в этой версии её нет)
+// Строгое правило для новых мест (strictFrames.js). Правила по персонажам всей игры (deps.heroines) нет —
 // годных кадров нет ни у одной игры — «Дальше похожие», «Как кино» и «По вкусу» пусты, а не показывают непроверенное. Входов в них
 // интерфейс не показывает (frontend/src/framePicks.js), журнал вкуса не пишется (noteTaste)
 strictFrames.setDependencies({ gallery: galleryService });
@@ -285,6 +284,8 @@ drift.setDependencies({ gallery: galleryService, strict: strictFrames });
 galleryService.onBuilt = (id) => {
     sceneLines.indexGame(id).catch((e) => console.warn(`[Реплики] ${id}: ${e.message}`));
     galleryService.queuePictures([id], { first: true });
+    // Стопки похожих плиток: сборка новая — пересчитать то, что в ней сменилось
+    galleryService.nearSoon(id, { first: true });
 };
 // Игру обновили, поставили патч, вернули прежнюю версию или убрали — её куски для «Спросить игру» и проход «Кто есть кто» тоже
 galleryService.onForget = (id) => {
@@ -313,7 +314,7 @@ translateService.pictures = pictureService;
 setTranslation({ langOf: (id) => translateService.langOf(id), overlay: (id, name, raw) => translateService.overlay(id, name, raw), overlayPlugins: (id, raw) => translateService.overlayPlugins(id, raw), overlayTable: (id, file) => translateService.overlayTable(id, file), externFile: (id, file, opts) => translateService.externFile(id, file, opts), displayDict: (id) => translateService.displayDict(id), widestOf: (id) => translateService.widestOf(id), originalFile: (id, rel) => translateService.originalFile(id, rel), want: (id, name) => translateService.want(id, name), enter: (id, name) => translateService.enter(id, name), part: (id, name, now, how) => translateService.part(id, name, now, how), playOf: (id) => translateService.playOf(id), playParts: (id, lang) => translateService.playParts(id, lang), screen: (id, lines) => translateService.screenAdd(id, lines), patch: (hash) => pictureService.patch(hash), langs: translateService.LANGS });
 // «Место»: что сколько занимает на диске (окно «Статистика и ревизия»)
 require('./src/services/space.js').setDependencies({
-    db: dbService, trash: gamesRouter.trash, uploads: uploadService, gamesDir: GAMES_DIR, oldDir: OLD_DIR, savesDir: SAVES_DIR,
+    db: dbService, trash: gamesRouter.trash, uploads: uploadService, backups: require('./src/services/backups.js'), gamesDir: GAMES_DIR, oldDir: OLD_DIR, savesDir: SAVES_DIR,
 });
 setIo(ownerIo);
 
@@ -537,7 +538,9 @@ app.post('/api/errors/:id', async (req, res) => {
 app.get('/api/gallery/:id', async (req, res) => {
     if (!isGameId(req.params.id) || !fs.existsSync(path.join(GAMES_DIR, req.params.id))) return res.status(404).json({ error: 'Игра не найдена' });
     try {
-        res.json(await galleryService.state(req.params.id, { retry: req.query.retry === '1' }));
+        const state = await galleryService.state(req.params.id, { retry: req.query.retry === '1' });
+        // Вид героини у каждого свой (services/lookPick.js): какой показать и обложки сцен в нём
+        res.json(state.state === 'ready' ? await lookPick.dressIndex(req.params.id, req.person, state) : state);
     } catch (e) { res.status(e.status || 500).json({ error: e.message, ...(e.reason ? { reason: e.reason } : {}) }); }
 });
 // Теги картинок игры (разметчик, gallery.js): ?f= — теги кадра (просмотр, кнопка «Теги»), без него — теги всей игры для
@@ -554,7 +557,7 @@ app.get('/api/gallery/:id/tags', async (req, res) => {
     }
 });
 // «Как кино» и «Дальше похожие» (services/strictFrames.js): годные кадры игры с рамкой лица для наезда. Новым местам кадр годится
-// только по строгому правилу; игра без разбора или записи стены — пусто. drift — включён ли разбор картинок (без него цепочки нет)
+// только по строгому правилу; игра без разбора — пусто. drift — включён ли разбор картинок (без него цепочки нет)
 app.get('/api/gallery/:id/film', async (req, res) => {
     if (!isGameId(req.params.id)) return res.status(400).json({ error: 'bad-id' });
     try {
@@ -638,12 +641,15 @@ app.get('/api/favorites', async (req, res) => {
             const closed = new Map();
             for (const id of new Set(shown.map((r) => r.game))) closed.set(id, wanted.length ? await galleryService.filesWithTags(id, wanted).catch(() => new Map()) : new Map());
             for (const r of shown) {
-                if (r.frames || /\.(webm|mp4|m4v|ogv)$/i.test(r.file) || gone.has(r.game) || closed.get(r.game)?.has(r.file)) continue;
-                const info = (await strictFrames.of(r.game))?.get(r.file);
-                if (!info) continue;
+                if (r.frames || /\.(webm|mp4|m4v|ogv)$/i.test(r.file) || gone.has(r.game)) continue;
+                const good = await strictFrames.of(r.game);
+                // Кадр другого вида героини (services/sceneLooks.js) сам не разобран: отбор, рамка лица и звук сцены — у его двойника
+                const own = good?.has(r.file) ? r.file : await galleryService.plainFrame(r.game, r.file);
+                const info = good?.get(own);
+                if (!info || closed.get(r.game)?.has(own)) continue;
                 r.film = info.face ? Array.from(info.face) : [];
                 const scene = await libraryScenes.sceneOf(r.game, r.file).catch(() => null);
-                if (scene) r.scene = scene;
+                if (scene) r.scene = own === r.file ? scene : { ...scene, file: own };
             }
         }
         res.json(shown);
@@ -653,7 +659,7 @@ app.get('/api/favorites', async (req, res) => {
 // окне «Сцены». Галерея игры показывает всё: там человек сам выбирает, что отобрать. Всегда из базы: их приносит и восстановление
 // из копии. Испорченная строка — как без скрытых
 // С «Не показывать» (services/hidden.js) список у каждого человека свой, и способа два: убрать совсем или оставить размытым.
-// hiddenTags — имена тем для подбора и «Для вас»; hiddenOf — всё про человека, один раз на запрос; hiddenFor — теги разметчика,
+// hiddenTags — имена тем для подбора; hiddenOf — всё про человека, один раз на запрос; hiddenFor — теги разметчика,
 // кадры с которыми убираем (при «размывать» — пусто: такие кадры помечает veiled)
 const hiddenTags = (person) => hidden.namesFor(person);
 const hiddenOf = async (req) => { req.hiddenMine = req.hiddenMine || await hidden.forPerson(req.person); return req.hiddenMine; };
@@ -891,21 +897,20 @@ app.get('/api/pictures/feed', async (req, res) => {
         res.json({ games: games.map((g) => ({ id: g.id, total: g.total, frames: rows.filter((r) => r.game === g.id).map(({ game, ...r }) => r) })).filter((g) => rows === all || g.frames.length), ...pictureOff() });
         // Лёгкие копии отданных кадров — фоном, пока человек листает: в следующий раз кадр придёт копией, а не PNG целиком
         galleryService.queueViews(rows.map((r) => [r.game, r.file]));
-        // Другого способа узнать, как долго отвечает лента на проде, нет: по этой строке решается, нужен ли для неё свой индекс
+        // Другого способа узнать, как долго отвечает лента на большой библиотеке, нет: по этой строке решается, нужен ли для неё свой индекс
         if (Date.now() - t0 > 250) console.warn(`[Лента картинок] ${Date.now() - t0} мс: игр ${games.length}`);
     } catch (e) {
         console.error('[Лента картинок]', e.message);
         res.status(500).json({ error: 'feed-failed' });
     }
 });
-// Журнал вкуса и лента «По вкусу» (services/taste.js). Строгий отбор кадров — strictFrames: правило новых мест (вопрос 17)
+// Журнал вкуса и лента «По вкусу» (services/taste.js). Строгий отбор кадров — strictFrames
 const taste = createTaste({ db: dbService, gallery: galleryService, strict: strictFrames });
 // Отметка во вкус от имени человека: файл есть в оглавлении игры, кадр не размыт его «Не показывать» (по тегам кадра — как в окне
 // самой игры, games: false). Сердечко ставит PUT /api/favorites, просмотр и «Похожие» — окно (frontend/src/tasteLog.js).
-// Картинки сайтов (@web/…) в журнал не идут: правила строгого отсева к ним не применить, а «По вкусу» берёт только свои кадры
 const noteTaste = async (req, game, file, kind) => {
     if (!strictFrames.ready()) return { ok: false, why: 'off' };
-    if (typeof file !== 'string' || file.startsWith('@web/') || (await galleryService.knows(game, file)) !== true) return { ok: false, why: 'file' };
+    if (typeof file !== 'string' || (await galleryService.knows(game, file)) !== true) return { ok: false, why: 'file' };
     if ((await veiled(req, [{ game, file }], { games: false }))[0]?.veil) return { ok: false, why: 'veiled' };
     return taste.mark(req.person, game, file, kind);
 };
@@ -1125,7 +1130,7 @@ app.get('/api/scenes', async (req, res) => {
             const hit = (g.id !== game && gone.get(g.id)) || (r.veil ? mine.match.picture(r.veil) : '');
             return hit ? { ...r, veil: hit } : r;
         }) }));
-        res.json({ ...list, games: marked, hidden: mine.tags });
+        res.json({ ...list, games: await lookPick.dressRows(req.person, marked), hidden: mine.tags });
     } catch (e) {
         // Что именно сломалось — в журнал, а не человеку: текст ошибки может содержать пути на диске
         console.error('[Сцены]', e.message);
@@ -1262,6 +1267,17 @@ app.get('/api/gallery/:id/unlock', async (req, res) => {
         res.json(await peopleService.unlockShown(req.params.id, sceneUnlock.withSeen(answer, sceneUnlock.seenMaps(entries)), String(req.query.lang || '')));
     } catch (e) { console.error('[Как открыть]', e.message); res.json({ sure: false }); }
 });
+// Выбор вида героини (services/lookPick.js): { look: 'v6:3' } — одна настройка или несколько через запятую, остальные как были;
+// { look: null } — забыть выбор (снова вид из сохранения или начало игры). Незнакомое пропускаем. → { looks } — как в оглавлении
+app.put('/api/gallery/:id/look', async (req, res) => {
+    if (!galleryGame(req, res)) return;
+    const look = req.body?.look;
+    if (look !== null && (typeof look !== 'string' || look.length > 200)) return res.status(400).json({ error: 'bad-look' });
+    try { res.json({ looks: await lookPick.pick(req.params.id, req.person, look) }); } catch (e) {
+        console.error('[Внешность]', e.message);
+        res.status(500).json({ error: 'look-failed' });
+    }
+});
 // Сцена для плеера галереи (gallery.js, scene): картинки альбома, реплики, звук и паузы по порядку. Реплики — в переводе
 // Mimikin, если игра переводится. n — только целое число из цифр; пусто, дробь, массив и прочее — номер -1, сцены нет
 app.get('/api/gallery/:id/scene', async (req, res) => {
@@ -1282,9 +1298,15 @@ app.get('/api/gallery/:id/scene', async (req, res) => {
         // на саму реплику (ответ at), а не на счёт окна: тот не видит «……» и выборов
         const ref = typeof req.query.line === 'string' ? /^(m\d{1,4}e\d{1,5}|ce\d{1,5}):(\d{1,5})$/.exec(req.query.line) : null;
         const line = ref ? await peopleService.lineKey(req.params.id, ref[1], Number(ref[2])).catch(() => '') : '';
-        const near = typeof req.query.at === 'string' && /^\d{1,5}$/.test(req.query.at) ? Number(req.query.at) : 0;
+        const near = typeof req.query.at === 'string' && /^\d{1,9}$/.test(req.query.at) ? Number(req.query.at) : 0;
+        // Длинная ветка выбора — отдельным ответом: part — её номер в сцене, build — сборка галереи, которую плеер открыл (gallery.scene
+        // сверяет оба со своими: в имя файла из запроса не идёт ничего, кроме числа)
+        const part = req.query.part === undefined ? 0 : typeof req.query.part === 'string' && /^\d{1,4}$/.test(req.query.part) ? Number(req.query.part) || -1 : -1;
+        // Вид героини: look — какой попросили («v6:3»), чего в нём нет — как у человека сейчас; f — кадр, на котором открыть (любого вида)
+        const look = await lookPick.forScene(req.params.id, req.person, req.query.look);
+        const frame = typeof req.query.f === 'string' && req.query.f.length <= 1000 ? req.query.f : '';
         const scene = await galleryService.scene(req.params.id, String(req.query.key || ''), mt ? (strings) => translateService.lookup(req.params.id, strings) : null,
-            { want, ui, known, mt, client: !!(want.length || ui), n: req.query.n === undefined ? 0 : typeof req.query.n === 'string' && /^\d{1,4}$/.test(req.query.n) ? Number(req.query.n) : -1, ...(asked ? { asked } : {}), ...(line ? { line, near } : {}) });
+            { want, ui, known, mt, client: !!(want.length || ui), n: req.query.n === undefined ? 0 : typeof req.query.n === 'string' && /^\d{1,4}$/.test(req.query.n) ? Number(req.query.n) : -1, ...(asked ? { asked } : {}), ...(line ? { line, near } : {}), ...(part ? { part, build: req.query.build } : {}), ...(look === null ? {} : { look, ...(frame ? { frame } : {}) }) });
         if (!scene) return res.status(404).json({ error: 'Сцены нет' });
         res.json(scene);
     } catch (e) { res.status(500).json({ error: e.message }); }
@@ -1367,52 +1389,12 @@ app.delete('/api/errors/:id', async (req, res) => {
     res.json({ success: true });
 });
 
-// Место на диске для шапки. du по всей папке игр — десятки секунд на большой библиотеке, поэтому
-// считаем его фоном раз в час, а отвечаем сразу: до первого подсчёта — размером игр из базы
-let cachedStorage = null;
-let storageRunning = false;
-const STORAGE_TTL = 60 * 60 * 1000;
-async function refreshStorage() {
-    if (storageRunning) return;
-    storageRunning = true;
-    try {
-        const { stdout } = await execFilePromise('nice', ['-n', '19', 'du', '-sb', GAMES_DIR]);
-        const stats = await fsp.statfs(GAMES_DIR);
-        cachedStorage = { used: parseInt(stdout.split('\t')[0], 10), free: stats.bavail * stats.bsize, at: Date.now() };
-    } catch (error) {
-        console.error('[Storage] Ошибка чтения диска:', error.message);
-    } finally {
-        storageRunning = false;
-    }
-}
-
-app.get('/api/storage', async (req, res) => {
-    try {
-        if (!cachedStorage || Date.now() - cachedStorage.at > STORAGE_TTL) refreshStorage();
-        const stats = await fsp.statfs(GAMES_DIR);
-        const free = stats.bavail * stats.bsize;
-        const used = cachedStorage?.used ?? ((await dbService.get().get('SELECT SUM(size) AS s FROM games WHERE shelved_at = 0'))?.s || 0);
-        res.json({ used, free });
-    } catch (error) {
-        console.error('[Storage] Ошибка чтения диска:', error);
-        res.status(500).json({ error: 'Failed to read storage' });
-    }
-});
-
-
 // ============================================================================
 // [6] РАЗДАЧА СТАТИКИ И ПРОКСИ ИГР (ЯДРО ПЛАТФОРМЫ)
 // ============================================================================
 
 // Раздача фронтенда (React сборка в папке public)
-// Файлы сборки (assets/…-хеш.js) меняют имя вместе с содержимым — их держим в кэше год; страницу
-// index.html браузер переспрашивает всегда, иначе после выкатки он показывал бы прежнюю версию
-app.use(express.static(path.join(__dirname, 'public'), {
-    setHeaders: (res, file) => {
-        if (/[\\/]assets[\\/]/.test(file)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-        else if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
-    },
-}));
+app.use(siteFiles(path.join(__dirname, 'public')));
 
 // Игры — на своём адресе (routes/play.js): порт GAME_PORT, по умолчанию 8081. GAME_ISOLATION=off —
 // по-старому, на адресе библиотеки (на случай, если на каком-то устройстве игры в рамке не пойдут)
@@ -1651,7 +1633,7 @@ if (require.main === module) {
             const ids = rows.map((r) => r.id).filter(isGameId);
             await peopleService.warmUp(ids);
             await libraryScenes.list(ids, { per: 4, evict: false });
-            // Строгий отбор читает записи стены, поэтому идёт после неё; игра за игрой, чтобы не занять процесс
+            // Строгий отбор — последним; игра за игрой, чтобы не занять процесс
             for (const id of ids) { await strictFrames.of(id).catch(() => null); await new Promise((r) => setImmediate(r)); }
             } finally { peopleWarming = false; }
         };
@@ -1678,6 +1660,9 @@ if (require.main === module) {
         // только когда людей нет и машина не занята. Игры — как у прогрева ленты. VIEW_PREP=0 — не делать (автотесты интерфейса)
         const viewPrep = async () => {
             const rows = await dbService.get().all('SELECT id FROM games WHERE shelved_at = 0 ORDER BY lastPlayed DESC, addedAt DESC');
+            // Стопки похожих плиток — до копий: на всю библиотеку это минуты, а копии идут до часа
+            const near = await galleryService.nearPass(rows.map((r) => r.id).filter(isGameId));
+            if (near) console.log(`[Галерея] стопки похожих: посчитано игр ${near}`);
             const made = await galleryService.prepViews(rows.map((r) => r.id).filter(isGameId));
             if (made) console.log(`[Галерея] копии заранее: ${made}`);
         };
@@ -1686,6 +1671,17 @@ if (require.main === module) {
             setInterval(() => viewPrep().catch((e) => console.warn('[Галерея] копии заранее:', e.message)), 6 * 60 * 60 * 1000),
         ] : [];
         viewTimers.forEach((x) => x.unref());
+        // Ничьи картинки галерей (services/galleryStale.js): раз в сутки — срок помнит журнал задач, выкладка его не сбивает; сам проход ждёт, когда
+        // людей нет. Первый — через полтора часа после запуска, за копиями обложек. VIEW_PREP=0 — тоже не делать
+        if (process.env.VIEW_PREP !== '0') {
+            const staleTick = jobs.wrap('pics', async () => {
+                const rows = await dbService.get().all('SELECT id FROM games WHERE ready = 1 AND shelved_at = 0');
+                return galleryService.sweepStale(rows.map((r) => r.id).filter(isGameId));
+            }, { every: 24 * 60 * 60 * 1000, first: 90 * 60 * 1000, quiet: true, sum: (r) => (r?.removed ? { removed: r.removed } : null) });
+            const sweepPics = () => staleTick().catch((e) => console.warn('[Галерея] ничьи картинки:', e.message));
+            setTimeout(sweepPics, 90 * 60 * 1000).unref();
+            setInterval(sweepPics, 24 * 60 * 60 * 1000).unref();
+        }
         const warmTimer = peopleWarmOn ? setTimeout(() => {
             warmPeople().catch((e) => console.warn('[Кто есть кто] прогрев:', e.message))
                 .then(() => peopleService.backfillCounts()).catch((e) => console.warn('[Кто есть кто] подсчёт людей:', e.message));
@@ -1755,7 +1751,7 @@ if (require.main === module) {
         const shutdown = async (signal) => {
             console.log(`⏹️  Получен ${signal}, завершаем работу`);
             serverLog.markStop();
-            // Процесс сборки галереи — первым и сразу: иначе он досчитывал бы сироту, а на dev (--watch) работали бы две сборки разом
+            // Процесс сборки галереи — первым и сразу: иначе он досчитывал бы сироту, а при разработке (--watch) работали бы две сборки разом
             galleryService.stopBuilds();
             // Страховка: если что-то зависнет при закрытии — выходим сами
             setTimeout(() => process.exit(0), 5000).unref();
@@ -1820,7 +1816,7 @@ if (require.main === module) {
         const was = serverLog.previous();
         if (was) telegramService.serverBack(was).catch((e) => console.error('[Telegram]', e.message));
         // Оглавления галерей — фоном, по одной игре, через 10 минут после старта
-        // Игры с полки — без файлов: ни оглавления, ни реплик, ни сверки с облаком
+        // Игры с полки — без файлов: ни оглавления, ни реплик
         galleryService.start(async () => (await dbService.get().all('SELECT id FROM games WHERE ready = 1 AND shelved_at = 0 ORDER BY lastPlayed DESC')).map((r) => r.id));
         // Индекс реплик: первый проход через 2 минуты после старта, дальше раз в час — изменившиеся игры заново
         sceneLines.start(async () => (await dbService.get().all('SELECT id FROM games WHERE shelved_at = 0 ORDER BY lastPlayed DESC')).map((r) => r.id).filter(isGameId));

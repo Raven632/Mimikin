@@ -1,13 +1,17 @@
-import { useCallback, useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react'
+import { useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef, lazy, Suspense } from 'react'
 import { flushSync } from 'react-dom'
 import { socket } from './socket'
 import Header from './components/Header'
 import BrandMark from './components/BrandMark'
-import { plain, prepare, hit } from './libSearch'
+import { findGames, nameRank, nearGames, prepare } from './libSearch'
 import { JdDownloads } from './components/JdProgress'
 import Toolbar from './components/Toolbar'
 import GameCard from './components/GameCard'
-import GameModal from './components/GameModal'
+import { laterView } from './laterView'
+import { FrameWait } from './components/ChunkWait'
+import { early, forgetEarly } from './early'
+// Большие окна — своими кусками, но догружаются сразу после Главной: к первому нажатию код уже здесь (laterView.jsx)
+const GameModal = laterView(() => import('./components/GameModal'))
 // Редкие окна — отдельными кусками: грузятся при первом открытии, а не вместе со страницей
 const LoginModal = lazy(() => import('./components/LoginModal'))
 import Toast from './components/Toast'
@@ -26,6 +30,8 @@ import { ListHead, LookSwitch } from './components/LibraryLook'
 import LibraryLetters from './components/LibraryLetters'
 import LibrarySelect from './components/LibrarySelect'
 import { useLibrarySelect } from './librarySelect'
+import { choose, leave, loadPick, NO_FILTERS, savePick, swapPick, visit } from './libraryPick'
+import { useLibraryPlace } from './libraryPlace'
 import { showCard, useLibraryKeys } from './libraryKeys'
 import LibraryMast from './components/LibraryMast'
 import ViewLayer from './components/ViewLayer'
@@ -46,7 +52,7 @@ const ShortcutsHelp = lazy(() => import('./components/ShortcutsHelp'));
 const PhoneLink = lazy(() => import('./components/PhoneLink'));
 const TogetherHub = lazy(() => import('./components/TogetherHub'));
 const LookupQueue = lazy(() => import('./components/LookupQueue'));
-import GameFrame from './components/GameFrame';
+const GameFrame = laterView(() => import('./components/GameFrame'), FrameWait);
 import { HandoffAway, HandoffBar } from './components/HandoffBar';
 import MimicLoader from './components/MimicLoader';
 import { useDelayedShow } from './useDelayedShow';
@@ -71,17 +77,18 @@ import { closeOver, layersOpen } from './layers';
 import { IconStats, IconUpload, IconSettings, IconTogether, IconLock } from './components/icons';
 import LockScreen from './components/LockScreen';
 import { applyFavicon, lockNow, tabTitle, usePrivacyGuard } from './privacy';
-import TogetherView from './components/TogetherView';
+const TogetherView = laterView(() => import('./components/TogetherView'));
 import { TogetherInvite } from './components/TogetherInvite';
 import InviteBar from './components/InviteBar';
-import InviteSheet from './components/InviteSheet';
+const InviteSheet = laterView(() => import('./components/InviteSheet'));
 import { useHereDriver, useHereNow } from './hereNow';
 import { answerInvite, useAttachInvites, useInvites } from './invites';
 import { attachFriendMail } from './friendMail';
 import { setGhosts } from './ghosts';
 import { primeGuestVideo, useTogetherInvite, cleanCode } from './together';
+import { useHandoffNow } from './handoff';
 import { pollJobs } from './jdJobs';
-import JdLinkPanel from './components/JdLinkPanel';
+const JdLinkPanel = laterView(() => import('./components/JdLinkPanel'));
 import { effectiveStatus, playedForReal, shownStatus } from './gameStatus';
 import StatusChips from './components/StatusChips';
 import ListBar from './components/ListBar';
@@ -97,8 +104,8 @@ import StateView from './components/StateView';
 import { checkSummary } from './checkSummary';
 import { currentMe, isOwner, loadMe, forgetPreferences, personChanged } from './me';
 import { ghostKey, announceOthers } from './others';
-import { PIC_CATS } from './tagCats';
 import { useFadeOnChange } from './tabInk';
+import { reducedMotion } from './motion';
 import { SETTINGS_EVENT } from './rigLibs';
 
 // Закладка «В Mimikin» открывает библиотеку с #jd=<адрес страницы файла>. Адрес забираем сразу и стираем из строки браузера:
@@ -112,10 +119,10 @@ function takeJdLink() {
     return /^https?:\/\/\S{1,2000}$/i.test(url) ? url : '';
   } catch { return ''; }
 }
-const TagPanel = lazy(() => import('./components/PictureTags').then((m) => ({ default: m.TagPanel })));
+// Вместе со словарём рубрик картинок (picCats.js): в главном куске он не нужен
+const TagPanel = lazy(() => Promise.all([import('./components/PictureTags'), import('./picCats')]).then(([{ TagPanel: Panel }, { PIC_CATS }]) => ({ default: (props) => <Panel {...props} cats={PIC_CATS} /> })));
 const TagPicked = lazy(() => import('./components/PictureTags').then((m) => ({ default: m.TagPicked })));
 const firstJdLink = takeJdLink();
-
 
 function App() {
   const [games, setGames] = useState([]);
@@ -163,14 +170,14 @@ function App() {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
-  // На телефоне H нет: тихое касание двумя пальцами в окнах картинок и сцен (галерея, просмотр, «Лента», «Избранное»,
-  // «Сцены», плеер сцены, «Её страница» в «Кто есть кто») — то же, что H; ещё одно — вернуть. Щипок — масштаб, не это (twoFinger.js).
+  // На телефоне H нет: тихое касание двумя пальцами где угодно, и на пустом месте под короткой страницей, — то же, что H; ещё одно — вернуть. Щипок — масштаб, не это (twoFinger.js).
   // Сама игра — в рамке (iframe), её касания не доходят до этой страницы: там тот же жест ловит rpg-fixes.js (setupTwoFingers) и
   // прячет игру сам. Здесь — только галерея над игрой («Её сцены»): она в рамке, но страница библиотеки — жест её, как в окне
   useEffect(() => onTwoFingerTap(document, (target) => {
-    const over = target?.closest?.('.gallery, .scene, .wh-over');
+    // Панель «Играть вместе» и плашки над игрой — тоже в рамке, но прячут они саму игру (GameFrame)
+    if (target?.closest?.('.frame-layer')) { window.dispatchEvent(new Event('rpg-hide')); return true; }
     const frame = document.querySelector('.game-frame');
-    if (!over || (frame && !frame.contains(over))) return false;
+    if (frame && !frame.contains(target)) return false;
     setBlurCovers((v) => !v);
     return true;
   }), []);
@@ -233,18 +240,6 @@ function App() {
   const closePicker = useMemo(() => () => { setPickerOpen(false); setPickerStart(null); }, []);
   const spitTimer = useRef(0);
   useEffect(() => () => clearTimeout(spitTimer.current), []);
-  const spitGame = () => {
-    // Код окна грузим уже на пятом щелчке, пока летит обложка: иначе в первый раз за вкладку после неё пусто
-    loadPicker();
-    const pool = games.filter((g) => ['new', 'wish'].includes(effectiveStatus(g)));
-    if (!pool.length) return;
-    const id = pool[Math.floor(Math.random() * pool.length)].id;
-    const open = () => { setPickerStart(id); setPickerOpen(true); };
-    clearTimeout(spitTimer.current);
-    // Обложка летит из рта 320–480 мс, потом окно; «уменьшить движение» и вкладка в фоне — сразу окно
-    const ms = mood.spit();
-    if (ms) spitTimer.current = setTimeout(open, ms); else open();
-  };
   // Игра в рамке на весь экран (launchGame → событие rpg-play): { game, url, origin }
   const [playing, setPlaying] = useState(null);
   // Переход «Играть» (LaunchIntro): { game, from } с нажатия до чёрного экрана и запущенной игры. Ошибка запуска
@@ -297,38 +292,26 @@ function App() {
   const tRef = useRef(t);
   useEffect(() => { tRef.current = t; }, [t]);
 
-  // Поиск — на сессию: найденный на неделе назад текст молча прятал бы игры. Жанр, сортировка, статус и язык
-  // переживают новую вкладку и перезапуск (localStorage); раз прочитанное из старого sessionStorage подхватываем
-  const kept = (key) => {
-    try { return localStorage.getItem(key) ?? sessionStorage.getItem(key); } catch { return null; }
-  };
+  // Поиск — на сессию: найденный на неделе назад текст молча прятал бы игры. Порядок, статус, жанр, язык и подборка переживают
+  // новую вкладку и перезапуск — но только выбранные руками: «Все» с Главной и тег из окна игры — разовый заход (libraryPick.js)
   const [searchQuery, setSearchQuery] = useState(() => { try { return sessionStorage.getItem('rpg_search') || ''; } catch { return ''; } });
-  const [selectedTag, setSelectedTag] = useState(() => kept('rpg_tag') || 'all');
-  const [currentSort, setCurrentSort] = useState(() => kept('rpg_sort') || 'newest');
-  // «Избранное» убрано — сохранённый с тех пор фильтр по нему становится «Все»
-  const [statusFilter, setStatusFilter] = useState(() => {
-    const saved = kept('rpg_status');
-    return saved && saved !== 'fav' ? saved : 'all';
-  });
-  // Язык по тексту самой игры: «всё, во что можно играть на русском» — одним выбором
-  const [langFilter, setLangFilter] = useState(() => kept('rpg_langf') || 'all');
-  // Своя подборка, '' — все (подборка может называться как угодно, и «all» тоже). Её могли удалить, пока страница была закрыта:
-  // тогда как все
-  const [listPick, setListFilter] = useState(() => kept('rpg_list') || '');
+  const [libPick, setLibPick] = useState(loadPick);
+  // Язык — по тексту самой игры: «всё, во что можно играть на русском» — одним выбором. Подборка — своя, '' — все (подборка может
+  // называться как угодно, и «all» тоже)
+  const { sort: currentSort, status: statusFilter, tag: selectedTag, lang: langFilter, list: listPick } = libPick.now;
+  const pickOwn = (patch) => setLibPick((s) => choose(s, patch));
+  const setSelectedTag = (tag) => pickOwn({ tag });
+  const setCurrentSort = (sort) => pickOwn({ sort });
+  const setStatusFilter = (status) => pickOwn({ status });
+  const setLangFilter = (code) => pickOwn({ lang: code });
+  const setListFilter = (list) => pickOwn({ list });
+  // Подборку могли удалить, пока страница была закрыта: тогда как все
   const allLists = useMemo(() => [...new Set(games.flatMap((g) => g.lists || []))].sort((a, b) => a.localeCompare(b)), [games]);
   const listFilter = allLists.includes(listPick) ? listPick : '';
 
-  useEffect(() => {
-    // Приватное окно и запрет хранилища бросают исключение — фильтры тогда просто не запоминаются
-    try {
-      sessionStorage.setItem('rpg_search', searchQuery);
-      localStorage.setItem('rpg_tag', selectedTag);
-      localStorage.setItem('rpg_sort', currentSort);
-      localStorage.setItem('rpg_status', statusFilter);
-      localStorage.setItem('rpg_langf', langFilter);
-      localStorage.setItem('rpg_list', listPick);
-    } catch { /* не запомнится — не страшно */ }
-  }, [searchQuery, selectedTag, currentSort, statusFilter, langFilter, listPick]);
+  useEffect(() => { try { sessionStorage.setItem('rpg_search', searchQuery); } catch { /* не запомнится — не страшно */ } }, [searchQuery]);
+  const ownPick = libPick.own || libPick.now;
+  useEffect(() => { savePick(ownPick); }, [ownPick]);
 
   // Фильтр библиотеки по тому, что нарисовано (сервер: gallery.js, libraryTags). Не запоминаем, как и поиск: разбор кадров идёт,
   // сводка меняется — поэтому и читаем её заново при каждом открытии панели. Только размеченные игры: про остальные нечего сказать
@@ -367,17 +350,12 @@ function App() {
 
   const filtersActive = !!searchQuery || selectedTag !== 'all' || statusFilter !== 'all' || langFilter !== 'all' || !!listFilter || picOn;
   const onlySearch = !!searchQuery && selectedTag === 'all' && statusFilter === 'all' && langFilter === 'all' && !listFilter && !picOn;
-  const resetFilters = () => {
-    resetPic();
-    setSearchQuery('');
-    setSelectedTag('all');
-    setStatusFilter('all');
-    setLangFilter('all');
-    setListFilter('');
-  };
+  // Всё отобранное снять, набранное в поиске оставить: «Показать все найденные»
+  const showFound = () => { resetPic(); pickOwn(NO_FILTERS); };
+  const resetFilters = () => { showFound(); setSearchQuery(''); };
 
   // Две страницы, как у Steam и Jellyfin: «Главная» — то, к чему возвращаются (продолжить, недавние,
-  // обновления, новые), «Библиотека» — все игры с поиском и фильтрами. Раньше всё шло одной лентой:
+  // не начатые, новые), «Библиотека» — все игры с поиском и фильтрами. Раньше всё шло одной лентой:
   // три полки по 12 обложек с повторами, а под ними ещё все игры — больше сотни обложек подряд.
   // «Найти» — третья страница: раньше она открывалась окном из меню «⋯», и о ней мало кто знал. «Галерея» — четвёртая (view
   // 'gallery'): раньше окно из меню; сами окна галереи (LibraryGallery) остались, но шапка над ними на месте, и вкладка подчёркнута
@@ -406,7 +384,25 @@ function App() {
   const shown = view === 'gallery' ? (trail.at(-1) || 'home') : view;
   // После перезагрузки — страница, а не галерея: из «Галереи» вернёмся туда, откуда в неё пришли (как было, пока галерея была окном)
   useEffect(() => { sessionStorage.setItem('rpg_view', shown); }, [shown]);
-  useEffect(() => { window.scrollTo(0, 0); }, [shown]);
+  // Библиотека ставит своё место сама (libraryPlace.js, ниже)
+  useEffect(() => { if (shown !== 'library' && shown !== 'home') window.scrollTo(0, 0); }, [shown]);
+  // Главная: «Назад» (leaveView) — туда, где с неё ушли: «Все» стоит под полкой внизу, и её пришлось бы искать заново. Вкладкой — с начала
+  const homeAt = useRef({ y: 0, back: false });
+  useLayoutEffect(() => {
+    if (shown !== 'home') return undefined;
+    const at = homeAt.current, top = at.back ? at.y : 0;
+    at.y = top;
+    at.back = false;
+    const put = () => window.scrollTo({ top, behavior: 'instant' });
+    put();
+    // Браузер на «Назад» ставит своё — запомненное уже после ухода, то есть ноль: тем же кадром ставим ещё раз
+    const frame = requestAnimationFrame(put);
+    const onScroll = () => { at.y = window.scrollY; };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('scroll', onScroll); };
+  }, [shown]);
+  // Разовый заход кончился на Главной. «Найти» и Галерея его не кончают: «Назад» возвращает ровно к тому, что было на экране
+  if (view === 'home' && libPick.own) setLibPick(leave);
   const mainRef = useRef(null);
   // Смена страницы (Главная, Библиотека, Галерея, Найти) — короткое проявление, а не подмена за кадр (tabInk.js)
   useFadeOnChange(mainRef, shown);
@@ -415,9 +411,10 @@ function App() {
     const rest = trailRef.current.slice(0, i);
     trailRef.current = rest;
     setTrail(rest);
+    homeAt.current.back = !rest.length;
     setView(rest.at(-1) || 'home');
   };
-  // Любой вход в галерею — на это место, с нужной вкладкой: «Все» под поиском, «Похожие» из кадра, стена героинь, шапка
+  // Любой вход в галерею — на это место, с нужной вкладкой: «Все» под поиском, «Похожие» из кадра, шапка
   // Первый вход с шапки ждёт ответ сервера — это нажатие (свой объект). Второе нажатие на «Галерею» в это время ничего не делает
   // (повторный n сбросил бы вкладку), а любой другой вход в галерею или другая вкладка шапки его отменяют: пришедший ответ тогда не
   // уводит человека обратно в галерею
@@ -449,42 +446,40 @@ function App() {
     window.addEventListener('rpg-pictures', open);
     return () => window.removeEventListener('rpg-pictures', open);
   }, [openGallery]);
-  // «Все» на полке главной и «Вся библиотека» — подборка целиком: прежние поиск и фильтры сбрасываем
-  const showLibrary = ({ sort, status = 'all' } = {}) => {
-    resetFilters();
-    setStatusFilter(status);
-    if (sort) setCurrentSort(sort);
+  // Разовый заход: «Все» на Главной, подборка и тег в окне игры. Прежние поиск и фильтры на это время сняты все: останься хоть один,
+  // Библиотека могла бы оказаться пустой по причине, которой не видно
+  const visitLibrary = (patch) => {
+    setSelectedGame(null);
+    resetPic();
+    setSearchQuery('');
+    setLibPick((s) => visit(s, patch));
     setView('library');
   };
   const showShelf = (key) => (key.startsWith('list:') ? openList(key.slice(5)) : showLibraryOf(key));
-  const openList = (name) => {
-    setSelectedGame(null);
-    resetFilters();
-    setListFilter(name);
-    setView('library');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const openList = (name) => visitLibrary({ list: name });
   // Переименовать (name) или удалить подборку. Сначала на экране, потом на сервере: не вышло — вернём только списки этих игр,
   // остальное за это время могло измениться. Имя существующей с другим регистром — та же подборка, как и при добавлении игры
   const changeList = async (from, name) => {
     const to = name && (allLists.find((x) => x !== from && x.toLowerCase() === name.toLowerCase()) || name);
     const before = new Map(games.filter((g) => g.lists?.includes(from)).map((g) => [g.id, g.lists]));
+    const was = libPick;
     const swap = (list) => [...new Set(list.flatMap((x) => (x === from ? (to ? [to] : []) : [x])))];
     setGames((prev) => prev.map((g) => (g.lists?.includes(from) ? { ...g, lists: swap(g.lists) } : g)));
-    setListFilter(to || '');
+    // Фильтр идёт за новым именем: и на экране, и в своём выборе, если он на этой же подборке
+    setLibPick((s) => swapPick(s, 'list', from, to || ''));
     try {
       const res = await fetch('/api/games/lists/change', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(to ? { from, to } : { from }) });
       if (!res.ok) throw new Error(String(res.status));
     } catch {
       setGames((prev) => prev.map((g) => (before.has(g.id) ? { ...g, lists: before.get(g.id) } : g)));
-      setListFilter(from);
+      setLibPick((s) => ({ ...s, now: { ...s.now, list: was.now.list }, own: s.own && { ...s.own, list: (was.own || was.now).list } }));
       showToast(t.lists_err, 'error');
     }
   };
   const deleteList = async (name) => {
     if (await confirmDialog({ title: t.lists_delete_q(name), text: t.lists_delete_text, confirmLabel: t.lists_delete })) changeList(name);
   };
-  const showLibraryOf = (key) => showLibrary({ played: { sort: 'recent' }, unplayed: { status: 'new' }, added: { sort: 'newest' } }[key]);
+  const showLibraryOf = (key) => visitLibrary({ played: { sort: 'recent' }, unplayed: { status: 'new', sort: 'newest' }, added: { sort: 'newest' } }[key]);
   // Искать начинают и с главной — найденное показывает библиотека
   const search = (query) => {
     setSearchQuery(query);
@@ -510,6 +505,14 @@ function App() {
   };
     // Вошёл ли пользователь: виджеты, которым нужен вход, показываем только после него
   const [isAuthed, setIsAuthed] = useState(false);
+  // Главная показана — догружаем окна, что открывают чаще всего: игра, запуск, «Вместе». Не раньше: до неё они делили бы сеть и
+  // процессор с тем, чего человек ждёт
+  useEffect(() => {
+    if (!isAuthed) return undefined;
+    const go = () => { for (const View of [GameModal, GameFrame, TogetherView, InviteSheet, JdLinkPanel]) View.load().catch(() => {}); };
+    const timer = setTimeout(go, 400);
+    return () => clearTimeout(timer);
+  }, [isAuthed]);
   // Заперли или вышли, пока открыта галерея: окна без входа не рисуются, а вкладка осталась бы подчёркнутой над пустотой
   useEffect(() => { if (!isAuthed && view === 'gallery') setView(trailRef.current.at(-1) || 'home'); }, [isAuthed, view]);
   // Кто вошёл, сервер сказал раньше списка игр (me.js): шапка с «Главная / Библиотека / Найти», «Добавить игру» и знаком человека
@@ -579,7 +582,9 @@ function App() {
 
   // Фильтры поменялись — снова с первой страницы. Сверяем при отрисовке, а не эффектом: эффект
   // сначала показал бы прежнюю страницу и только следом — первую
-  const filterKey = [searchQuery, selectedTag, currentSort, statusFilter, langFilter, listFilter, ...picYes, '', ...picNo, wordsRes ? `words ${wordsRes.n}` : ''].join('\u0000');
+  // Группировка меняет порядок так же, как сортировка. Номер захода — чтобы «Все» с Главной каждый раз открывало начало
+  const look = useLibraryLook(games.length, picYes.length > 0 || !!wordsRes);
+  const filterKey = [searchQuery, selectedTag, currentSort, statusFilter, langFilter, listFilter, ...picYes, '', ...picNo, wordsRes ? `words ${wordsRes.n}` : '', look.group, libPick.own ? libPick.n : ''].join('\u0000');
   // Ушли из библиотеки — панель «Теги картинок» закрываем: иначе при возврате она откроется сама
   const [picView, setPicView] = useState(view);
   if (picView !== view) {
@@ -591,6 +596,7 @@ function App() {
     setPageFilters(filterKey);
     setPage(1);
   }
+  useLibraryPlace({ on: shown === 'library' && isAuthed && !loading && !loadingShown && !prv.locked, key: filterKey, own: !libPick.own, page, setPage });
 
   // action — кнопка в тосте («Отменить»): с ним тост висит дольше, чтобы успеть нажать.
   // background — тост пришёл сам, не в ответ на нажатие (ход проверки по сокету): мимик на него не дрожит
@@ -608,9 +614,9 @@ function App() {
     window.addEventListener('mimikin-help', help);
     return () => window.removeEventListener('mimikin-help', help);
   }, []);
-  // «Играть» забирает игру с другого устройства (takeOverGame): пока ждём, строка тем же текстом, что у «Играть здесь»
+  // «Играть» забирает игру с другого устройства (takeOverGame): пока ждём (до 10 с), строка тем же текстом, что у «Играть здесь». Уберёт её «готово»
   useEffect(() => {
-    const wait = () => showToast(t.handoff.taking, 'info');
+    const wait = () => showToast(t.handoff.taking, 'info', null, { ms: 12000 });
     // Тост из глубины окна (теги картинок: «Скрыто везде» с «Отменить»): детали — { message, type, action }
     const say = (e) => {
       const { message, type = 'success', action } = e.detail || {};
@@ -705,7 +711,7 @@ function App() {
   // Страницу открыли с «?play=<игра>» (обновили её во время игры) — открыть игру снова, когда список
   // загрузится. Ключ игры выдаётся заново: старый адрес рамки после выхода из библиотеки не годится.
   // С того же места, что «Продолжить» (самый свежий сейв, момент или «Где вышли»), а не с титула: так Safari на iPhone
-  // возвращает выгруженную вкладку — открывает её заново по этому адресу
+  // возвращает выгруженную вкладку — открывает её заново по этому адресу. За это время могли играть на компьютере — игру забираем оттуда
   const playParamRef = useRef(new URLSearchParams(window.location.search).get('play'));
   useEffect(() => {
     const id = playParamRef.current;
@@ -716,7 +722,7 @@ function App() {
     params.delete('play');
     window.history.replaceState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}`);
     const game = games.find((g) => g.id === id);
-    if (game) loadResume(game.id).then((data) => launchGame(game, undefined, launchPoint(latestOf(data, t)))).catch(() => {});
+    if (game) takeOverGame(game).then(() => loadResume(game.id)).then((data) => launchGame(game, undefined, launchPoint(latestOf(data, t)))).catch(() => {});
   }, [games]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const retryTimer = useRef(null);
@@ -726,7 +732,7 @@ function App() {
     // Тихое обновление — без индикатора: данные приехали сами, пользователь ничего не ждёт
     if (!silent) setLoading(true);
     try {
-      const statusRes = await fetch('/api/setup/status');
+      const statusRes = await early('/api/setup/status');
       const statusData = await statusRes.json().catch(() => null);
       // Сервер перезапускается или прокси не достучался — это не «библиотека не настроена»: экран создания владельца
       // показывать нельзя, спросим снова чуть позже
@@ -753,7 +759,7 @@ function App() {
       // вместе с играми и ждём до первой отрисовки сетки: иначе скрытые обложки на миг видны, а у человека без захода в
       // «Настройки» не прятались бы вовсе. Ждём не дольше 4 с: зависший ответ не держит библиотеку
       const hiddenP = Promise.race([loadHidden(), new Promise((r) => setTimeout(r, 4000))]);
-      const response = await fetch('/api/games');
+      const response = await early('/api/games');
       if (response.status === 401) {
         setAuthMode('login');
         setIsAuthed(false);
@@ -802,6 +808,8 @@ function App() {
         retryTimer.current = setTimeout(() => fetchGames({ silent: true }), retryDelay.current);
       }
     } finally {
+      // Просили до кода и не понадобилось (вышли раньше) — к следующему разу устареет: владельца завели в другой вкладке, а здесь отказ
+      forgetEarly();
       setLoading(false);
     }
   };
@@ -1140,7 +1148,7 @@ function App() {
   };
 
   // «Играть» с карточки или полки — сразу, без окна игры (время запуска отметит launchGame), с титула, как «Играть» в окне
-  // игры: продолжает только карточка «Продолжить» на главной (владелец, 2026-11-14). resume — продолжить с самого свежего
+  // игры: продолжает только карточка «Продолжить» на главной. resume — продолжить с самого свежего
   // сейва или момента: так возвращаются к игре, начатой на другом устройстве (HandoffBar, HandoffAway)
   // Второе нажатие, пока запуск идёт, игру ещё раз не запускает
   const launching = useRef(false);
@@ -1213,22 +1221,9 @@ function App() {
   };
   useEffect(() => { openByIdRef.current = handleOpenGameById; });
 
-  // Клик по тегу в окне игры. Заодно сбрасываем поиск и статус: иначе после клика
-  // библиотека может оказаться пустой по причине, которой не видно — например,
-  // остался фильтр «пройдено» или строка поиска от прошлого раза.
-  const handleTagClick = (tag) => {
-    setSelectedGame(null);
-    setSearchQuery('');
-    setStatusFilter('all');
-    setLangFilter('all');
-    setSelectedTag(tag);
-    setView('library');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-
   // Все теги игр библиотеки — для «Любимых тегов» в настройках
   const libraryTags = useMemo(() => [...new Set(games.flatMap((g) => g.tags || []).map((x) => String(x).toLowerCase()))], [games]);
+
   const availableTags = useMemo(() => {
     const tagCounts = {};
     games.forEach(g => {
@@ -1275,49 +1270,61 @@ function App() {
 
   // Последняя запущенная игра — первой на главной. Фильтры библиотеки главную не трогают. Игра с полки — не
   // «продолжить»: её файлов нет
-  // Берём последнюю, в которую играли по-настоящему (gameStatus.js): короткие запуски идут отдельной строкой.
-  // Настоящей игры ещё нет (только что поставили и открыли) — последняя запущенная, иначе главная была бы пустой
+  // Берём последнюю, в которую играли по-настоящему (gameStatus.js): открытые на пару минут остаются в «Не начато».
+  // Настоящей игры ещё нет (только что поставили и открыли) — последняя запущенная, иначе главная была бы пустой. Пройденную и брошенную
+  // продолжать не зовём, пока есть другая: она — первой в «Недавно играли»
   const continueGame = useMemo(() => {
     const launched = [...libGames].filter(g => g.lastPlayed && !g.shelf).sort((a, b) => b.lastPlayed - a.lastPlayed);
-    return launched.find(playedForReal) || launched[0] || null;
+    const played = launched.filter(playedForReal);
+    return played.find((g) => g.status !== 'done' && g.status !== 'dropped') || played[0] || launched[0] || null;
   }, [libGames]);
 
   // Игры с файлами: подборки главной и «Что играть?» — только из них, игру с полки сразу не запустить
   const onDisk = useMemo(() => libGames.filter((g) => !g.shelf), [libGames]);
+  // Пять щелчков по мимику в шапке: он выплёвывает игру, и открывается подбор — уже на ней (pickerStart)
+  const spitGame = () => {
+    // Код окна грузим уже на пятом щелчке, пока летит обложка: иначе в первый раз за вкладку после неё пусто
+    loadPicker();
+    // Те же игры, что в окне подбора: с файлами и не скрытые. Оценённую он не предлагает (recommend.js, isCandidate): человек её уже знает
+    const pool = onDisk.filter((g) => ['new', 'wish'].includes(effectiveStatus(g)) && !g.rating);
+    if (!pool.length) return;
+    const id = pool[Math.floor(Math.random() * pool.length)].id;
+    const open = () => { setPickerStart(id); setPickerOpen(true); };
+    clearTimeout(spitTimer.current);
+    // Обложка летит из рта 320–480 мс, потом окно; «уменьшить движение» и вкладка в фоне — сразу окно
+    const ms = mood.spit();
+    if (ms) spitTimer.current = setTimeout(open, ms); else open();
+  };
   // Ряд «Недавно играли» под сценой: те, во что играли до последней, — шесть, как на полке «Что дальше» под ним
   const recentGames = useMemo(
     () => onDisk.filter((g) => g.lastPlayed && playedForReal(g) && g.id !== continueGame?.id).sort((a, b) => b.lastPlayed - a.lastPlayed).slice(0, 6),
     [onDisk, continueGame],
   );
+  // Игра, открытая на другом устройстве этого человека. Спрашиваем вместе со списком игр (signedIn), а не после него: ответ почти
+  // всегда приходит раньше первой отрисовки. Та же игра, что в «Продолжить», — говорит сама сцена, другая — полоса под сценой
+  const [elsewhere, clearElsewhere] = useHandoffNow(signedIn && shown === 'home');
+  const inScene = !!elsewhere && elsewhere.game === continueGame?.id;
+  const joinOwn = (g) => { primeGuestVideo(); setJoining({ own: g.id }); };
 
   // Поиск, язык и жанр — отдельно от статуса: по ним же считаются числа на чипах статусов, и видно,
   // сколько игр даст каждый статус при нынешних фильтрах
-  const searchedGames = useMemo(() => {
-    let result = libGames;
-    // «Своими словами»: найденные нейросетью, лучшие первыми, вместо поиска по названию. Игры, которой уже нет в списке, просто нет
+  const found = useMemo(() => {
+    // «Своими словами»: найденные нейросетью, лучшие первыми, вместо поиска по названию. Игры, которой уже нет в списке, просто нет.
+    // Нашли по смыслу — набранное в поле и есть тот запрос: по буквам его не отсеиваем, иначе оплаченный результат пропал бы
     if (wordsRes) {
       const byId = new Map(libGames.map((g) => [g.id, g]));
-      result = wordsRes.items.map((x) => byId.get(x.id)).filter(Boolean);
+      return { list: wordsRes.items.map((x) => byId.get(x.id)).filter(Boolean) };
     }
-    // Нашли по смыслу — набранное в поле и есть тот запрос: по буквам его не отсеиваем, иначе оплаченный результат пропал бы
-    if (searchQuery && !wordsRes) {
-      const query = prepare(searchQuery);
-      // Скрытая игра находится только названием целиком: так ничего не потеряно, а по части слова или тегу она не всплывёт
-      const whole = query.raw.trim();
-      const gone = libGames === games ? null : hiddenIn;
-      result = games.filter(game => {
-        if (gone?.has(game.id)) return [game.displayTitle, game.originalTitle, game.title, game.id].some((s) => plain(s).trim() === whole);
-        // Ищем и по показанному названию, и по исходному: японское, версия и имя папки
-        // тоже находят игру
-        const matchTitle = [game.displayTitle, game.originalTitle, game.title, game.id]
-          .some(s => hit(s, query));
-        const matchTags = game.tags?.some(tag => hit(tag, query));
-        // Студия тоже ищется: помнят часто её, а не название. И своя заметка: человек помнит, что написал
-        return matchTitle || matchTags || hit(game.developer, query) || hit(game.notes, query);
-      });
-    }
-    return result;
+    if (!searchQuery) return { list: libGames };
+    const query = prepare(searchQuery);
+    // Скрытая игра находится только названием целиком: так ничего не потеряно, а по части слова или тегу она не всплывёт
+    const list = findGames(games, query, libGames === games ? null : hiddenIn);
+    if (list.length) return { list, query };
+    // Ни одной — забыли раскладку или опечатались: похожие, и строка над сеткой об этом говорит. Скрытых среди них нет
+    const near = nearGames(libGames, searchQuery);
+    return { ...near, near: near.list.length > 0 };
   }, [games, libGames, hiddenIn, searchQuery, wordsRes]);
+  const searchedGames = found.list;
   // Жанр, язык и подборка поверх найденного. Отдельной функцией: лист «Фильтры» на телефоне считает «Показать N» для ещё не применённого выбора
   const narrow = useCallback((list, tag, lang, listName) => {
     let result = list;
@@ -1378,6 +1385,9 @@ function App() {
   // «N скрыто» у чипов статусов: сколько игр убрал список «Не показывать»; найденная полным названием — уже не в счёт
   const hiddenCount = libGames === games ? 0 : hiddenIn.size - matchedGames.filter((g) => hiddenIn.has(g.id)).length;
 
+  // Набрали в поиске — сначала те, у кого это в названии, и лишь потом нашедшиеся по тегу или студии: иначе Enter открывал чужую игру.
+  // Внутри — выбранный порядок. В «Списке» с выбранным столбцом главный он: стрелка у столбца не должна врать
+  const byMatch = !!found.query && !picYes.length && !(look.shown === 'list' && currentSort !== 'newest');
   const processedGames = useMemo(() => {
     let result = matchedGames;
     // Фильтруем по статусу
@@ -1401,8 +1411,11 @@ function App() {
     const nameOf = (g) => g.displayTitle || g.title || g.id;
     const versionOf = (g) => g.version || '';
     const statusRank = (g) => STATUS_ORDER.indexOf(shownStatus(g)) + 1;
+    const ranks = byMatch && new Map(result.map((g) => [g.id, nameRank(g, found.query)]));
     result = [...result].sort((a, b) => {
       if (picYes.length) return picFrames(b) - picFrames(a) || byId(a, b);
+      const closer = ranks ? ranks.get(a.id) - ranks.get(b.id) : 0;
+      if (closer) return closer;
       switch (currentSort) {
         case 'newest':      return (b.addedAt || 0) - (a.addedAt || 0) || byId(a, b);
         case 'oldest':      return filled(a, b, (g) => g.addedAt, 1);
@@ -1419,16 +1432,14 @@ function App() {
         case 'size_desc':   return (b.size || 0) - (a.size || 0) || byId(a, b);
         case 'size_asc':    return filled(a, b, (g) => g.size, 1);
         case 'playtime':    return (b.playtime || 0) - (a.playtime || 0) || byId(a, b);
-        // Та же оценка, что на карточках; игры без неё — в конце, а не вперемешку с плохими
         default:            return 0;
       }
     });
     return result;
-  }, [matchedGames, currentSort, statusFilter, picYes, picOf, wordsRes]);
+  }, [matchedGames, currentSort, statusFilter, picYes, picOf, wordsRes, found, byMatch]);
 
   // Высчитываем, какие игры показывать на текущей странице
   const visibleGames = processedGames.slice(0, page * itemsPerPage);
-  const look = useLibraryLook(games.length, picYes.length > 0 || !!wordsRes);
   const groups = useMemo(() => (look.group === 'none' ? null : groupGames(processedGames, look.group, t)), [processedGames, look.group, t]);
   // Карточки подряд, как на экране: страницы считают их, а не игры. Свёрнутые не считаются, игра из двух подборок считается дважды
   const openGames = useMemo(() => (groups ? groups.flatMap((g) => (look.shut.includes(g.key) ? [] : g.games)) : processedGames), [groups, processedGames, look.shut]);
@@ -1529,6 +1540,10 @@ function App() {
           if (v !== 'gallery') galleryAsk.current = null;
           if (v === 'new') { if (view !== 'new') openCatalog(findStartTab({ wishEmpty: !wishlist.items.length })); return; }
           if (v === 'gallery') { if (view !== 'gallery') startGallery(); else closeOver((root) => !!root.querySelector(':scope > .gallery-head > .lib-tabs')); return; }
+          // Вкладка уже открыта — наверх, как в приложениях iPhone: с конца длинного списка не листать
+          if (v === view) { if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: reducedMotion() ? 'instant' : 'smooth' }); return; }
+          // Из «Найти» вкладкой — в свою Библиотеку; к разовому заходу возвращает «Назад»
+          if (v === 'library' && shown !== 'library') setLibPick(leave);
           setView(v);
         } : null}
         // Полная проверка ищет данные для всех игр — её полоса (ниже) заменяет значок сбора метаданных
@@ -1540,13 +1555,13 @@ function App() {
       />
       {isAuthed && owner && <DeployWait t={t} lang={lang} socket={socket} />}
       {check?.running && <CheckStrip check={check} t={t} onOpen={() => setLibraryTab('audit')} />}
-      {shown === 'library' && games.length > 0 && <LibraryMast games={libGames} start={continueGame} blurCovers={blurCovers} t={t} />}
+      {shown === 'library' && games.length > 0 && <LibraryMast games={libGames} t={t} />}
       <Toolbar 
-        hideBar={view === 'new' || view === 'gallery' || noGames} toolsEl={headerTools}
+        toolsEl={headerTools}
         searchEl={view === 'home' || view === 'library' ? headerSearch : null}
         barEl={view === 'library' ? barTools : null} chipsEl={view === 'library' ? chipsHost : null}
         noSearch={noGames} countWith={countWith}
-        // Человеку с правом загрузки плитки нет (emptyLibrary), кнопка у него единственная. Глаз без игр нужен, пока есть ряд популярного с Главной и «Найти»
+        // Человеку с правом загрузки плитки нет (emptyLibrary), кнопка у него единственная. Глаз без игр нужен, пока есть обложки в «Найти»
         showAdd={!(noGames && owner)} showEye={!noGames || view !== 'library' || blurCovers}
         blurCovers={blurCovers} setBlurCovers={setBlurCovers}
         searchQuery={searchQuery} setSearchQuery={search} filters={view === 'library' && !noGames}
@@ -1554,9 +1569,10 @@ function App() {
         availableLangs={availableLangs} langFilter={langFilter} setLangFilter={setLangFilter} lang={lang}
         openUploadRef={openUploadRef} onOpenSettings={setSettingsTab}
         onSearchEnter={(play) => {
-          const g = openGames[0];
+          // Самая подходящая: в группах первой на экране бывает и чужая. Свёрнутая группа — не в счёт
+          const g = processedGames.find((x) => openGames.includes(x));
           if (!g) return;
-          const from = flightFrom(document.querySelector('.library .game-card .card-cover img'));
+          const from = flightFrom(document.querySelector(`.library .game-card[data-game="${CSS.escape(g.id)}"] .card-cover img`));
           if (play && !g.shelf) playGame(g, from); else handleOpenGameById(g.id, undefined, from);
         }}
         onTargetPicked={() => setSelectedGame(null)}
@@ -1567,20 +1583,20 @@ function App() {
         canUpload={canUpload} authed={isAuthed}
         onOpenGame={handleOpenGameById}
         onOpenSpace={() => setLibraryTab('space')}
-        lists={allLists} listFilter={listFilter} setListFilter={setListFilter}
+        lists={allLists} listFilter={listFilter} setListFilter={setListFilter} setFilters={pickOwn}
         picRef={picBtn} picTags={picAny || picOn ? { n: picYes.length + picNo.length, open: picPanel, ordered: picYes.length > 0, onClick: () => setPicPanel((on) => !on), reset: resetPic } : null}
         words={wordsRes ? { ordered: true } : null}
       />
       {view === 'library' && picPanel && picIndex && (
         <Suspense fallback={null}>
-          <TagPanel t={t} anchor={picBtn} counts={picCounts.counts} total={picCounts.total} picked={picYes} not={picNo} onPick={pickPic} onNot={notPic} onReset={resetPic} result={t.lib_pic_games} none={t.lib_pic_none} cats={PIC_CATS} under wide onClose={() => setPicPanel(false)} />
+          <TagPanel t={t} anchor={picBtn} counts={picCounts.counts} total={picCounts.total} picked={picYes} not={picNo} onPick={pickPic} onNot={notPic} onReset={resetPic} result={t.lib_pic_games} none={t.lib_pic_none} under wide onClose={() => setPicPanel(false)} />
         </Suspense>
       )}
       
       {trail.map((v, i) => <ViewLayer key={i} onClose={() => leaveView(i)} />)}
       <main className={`content view-${shown}`} ref={mainRef}>
         {shown === 'new' && signedIn ? (
-          // Код «Найти» догружается: до него — те же заготовки карточек, что потом в «Все игры», а не пустое место под шапкой
+          // Код «Найти» догружается: до него — те же заготовки карточек, что потом в выдаче, а не пустое место под шапкой
           <Suspense fallback={<section className="catalog-page catalog-content catalog-boot" aria-busy="true">
             <div className="catalog-boot-head" />
             <div className="shelf-row find-open">{Array.from({ length: 12 }, (_, i) => <div key={i} className="shelf-card hot-skeleton" aria-hidden="true"><div className="shelf-cover" /></div>)}</div>
@@ -1615,32 +1631,31 @@ function App() {
             </>
           ) : (
             <>
-              {/* Игра открыта на другом устройстве этого человека — «Играть здесь» (api/src/routes/handoff.js) */}
-              {isAuthed && <HandoffBar games={games} t={t} onPlay={(g) => resumeGame(g)} onJoin={(g) => { primeGuestVideo(); setJoining({ own: g.id }); }} />}
               {/* Сцена во всю ширину, под ней ряд «Недавно играли» — та же карточка, что у «Что дальше»: на Главной одна большая
-                  картинка и ряды обложек одного вида (library.css, .home-wide) */}
-              {continueGame && (
+                  картинка и ряды обложек одного вида (library.css, .home-wide). Ещё ничего не запускали — на месте
+                  сцены выбор «Во что поиграть?», и пилюля с тем же вопросом у полки не нужна */}
+              {continueGame ? (
                 <div className="home-top home-wide">
                   <div className="home-continue">
                     <ContinueCard
                       game={continueGame}
                       t={t} lang={lang}
+                      elsewhere={inScene ? elsewhere : null} onJoin={joinOwn}
                       onUpdateGame={(updated) => setGames(prev => prev.map(g => g.id === updated.id ? updated : g))}
                       showToast={showToast}
                       onOpen={(g, initial, from) => handleOpenGameById(g.id, initial, from)}
                     />
                   </div>
                 </div>
+              ) : (
+                <PickScene games={onDisk} t={t} lang={lang} onOpen={(g, initial, from) => handleOpenGameById(g.id, initial, from)} onPlay={playGame} onShowAll={() => showShelf('unplayed')} />
               )}
+              {isAuthed && <HandoffBar now={inScene ? null : elsewhere} games={games} t={t} onTaken={clearElsewhere} onPlay={(g) => resumeGame(g)} onJoin={joinOwn} />}
               {continueGame && recentGames.length > 0 && (
                 <RecentShelf games={recentGames} t={t} lang={lang}
                   onOpen={(g, from) => handleOpenGameById(g.id, undefined, from)} onPlay={playGame} onShowAll={() => showShelf('played')} />
               )}
-              {/* Ещё ничего не запускали — на месте сцены выбор «Во что поиграть?», и пилюля с тем же вопросом у полки не нужна */}
-              {!continueGame && (
-                <PickScene games={onDisk} t={t} lang={lang} onOpen={(g, initial, from) => handleOpenGameById(g.id, initial, from)} onPlay={playGame} onShowAll={() => showShelf('unplayed')} />
-              )}
-              <Shelves games={onDisk} t={t} lang={lang}
+              <Shelves games={onDisk} onStage={continueGame?.id} t={t} lang={lang}
                 onOpen={(g, from, initial) => handleOpenGameById(g.id, initial, from)} onPlay={playGame} onShowAll={showShelf} onRandom={continueGame ? () => setPickerOpen(true) : undefined} />
             </>
           )
@@ -1652,7 +1667,7 @@ function App() {
               </div>
             )}
             {games.length > 0 && (
-              <div className="library-bar lib-top">
+              <div className={`library-bar lib-top${filtersActive && !onlySearch ? ' chosen' : ''}`}>
                 {/* Телефон: короткая строка вместо шапки со сводкой (library.css); на компьютере счёт стоит в шапке страницы */}
                 <span className="lib-top-count">{t.lib_count(libGames.length, libHours)}</span>
                 <StatusChips value={statusFilter} onChange={setStatusFilter} t={t} shelf={statusPresent.shelf} counts={statusCounts} present={statusPresent} />
@@ -1660,15 +1675,16 @@ function App() {
                 {/* Что искать (фильтры, порядок) и как показывать (вид, «Выбрать»): три значка. Первые два кладёт сюда Toolbar */}
                 <div className="lib-ctl">
                   <div className="lib-actions" ref={setBarTools} />
-                  <LookSwitch look={look} t={t} group={{ value: look.groupPick, onChange: (v) => { look.setGroup(v); setPage(1); }, locked: picYes.length > 0, lists: allLists.length > 0 }} select={isAuthed ? select : null} />
+                  <LookSwitch look={look} t={t} group={{ value: look.groupPick, onChange: look.setGroup, locked: picYes.length > 0, lists: allLists.length > 0 }} select={isAuthed ? select : null} />
                 </div>
               </div>
             )}
             {/* Платный поиск по смыслу: мало нашлось по названию — предложение, нашлось по смыслу — итог и «Сбросить» */}
-            {/* found — по поиску без чипов статуса и фильтров: «из N» — вся библиотека, и «2 из 120» не должно врать, когда чип что-то отсёк */}
+            {/* found — по поиску без чипов статуса и фильтров: «из N» — вся библиотека, и «2 из 120» не должно врать, когда чип что-то отсёк.
+                Отсёк всё — строки нет: «Найдено 3» над пустой сеткой только сбивало бы, о скрытом говорит пустой экран */}
             {games.length > 0 && (
               <div className="lib-words-host">
-                <WordsLine words={words} t={t} query={searchQuery.trim()} found={searchedGames.length} total={libGames.length} />
+                <WordsLine words={words} t={t} query={searchQuery.trim()} found={processedGames.length ? searchedGames.length : 0} near={found.near} total={libGames.length} />
               </div>
             )}
             {/* Выбранное в «Фильтрах» — чипами под рядом кнопок, а не над ним: ряд не уезжает из-под курсора, когда чип появился */}
@@ -1680,12 +1696,13 @@ function App() {
                 </Suspense>
               </div>
             )}
-            {(currentSort === 'name' || currentSort === 'name_desc') && !picYes.length && !groups && processedGames.length >= 30 && look.shown !== 'feat' && (
+            {/* Найденное стоит по совпадению — алфавит в нём начинается заново несколько раз, и буква вела бы не ко всем своим играм */}
+            {(currentSort === 'name' || currentSort === 'name_desc') && !picYes.length && !byMatch && !groups && processedGames.length >= 30 && look.shown !== 'feat' && (
               <LibraryLetters games={processedGames} onJump={jumpToGame} t={t} />
             )}
             <div ref={libraryEl} className={`${look.className}${select.on ? ' picking' : ''}`} style={listColumns ? { '--list-cols': listTemplate(listColumns) } : undefined}>
               {look.shown === 'list' && processedGames.length > 0 && (
-                <ListHead sort={currentSort} setSort={setCurrentSort} locked={picYes.length > 0 || !!wordsRes} t={t} cols={listColumns} />
+                <ListHead sort={currentSort} setSort={setCurrentSort} locked={picYes.length > 0 || !!wordsRes} byMatch={byMatch} t={t} cols={listColumns} />
               )}
               {gridItems.map((item) => {
                 if (item.group) {
@@ -1704,7 +1721,7 @@ function App() {
                 const { game, n: index } = item;
                 return (
                   <GameCard 
-                    key={item.key} game={game} index={index} look={look.shown}
+                    key={item.key} game={game} index={index} look={look.shown} big={look.big}
                     onClick={(from) => setSelectedGame({ game, index, from })} 
                     onRate={handleRateGame}
                     onPlay={playGame}
@@ -1713,7 +1730,7 @@ function App() {
                     why={wordsRes ? wordsWhy.get(game.id) : undefined}
                     picking={select.on} picked={select.isPicked(game.id)} onPick={select.toggle}
                     part={seriesOf.get(game.id)}
-                    canFind={owner} cols={listColumns || undefined}
+                    cols={listColumns || undefined}
                   />
                 );
               })}
@@ -1721,7 +1738,7 @@ function App() {
               {look.shown === 'grid' && !groups && canUpload && games.length > 0 && games.length <= 12 && !filtersActive && (
                 <button type="button" className="lib-add-tile" onClick={() => openUploadRef.current?.()}>{t.add_game}</button>
               )}
-              {/* Сбой загрузки — не «пусто»: приглашение добавить первую игру при 114 играх на сервере сбивает с толку */}
+              {/* Сбой загрузки — не «пусто»: приглашение добавить первую игру, когда на сервере их полно, сбивает с толку */}
               {processedGames.length === 0 && games.length === 0 && !filtersActive && (
                 gamesError
                   ? <StateView kind="error" title={t.games_error_title} hint={t.games_error_hint} onRetry={() => fetchGames()} retryLabel={t.retry} />
@@ -1730,8 +1747,13 @@ function App() {
               {/* Поиск по смыслу идёт или ничего не нашёл — это говорит строка над сеткой (одно сообщение вместо двух); нашли, но всё отсеяли фильтры — как обычно */}
               {processedGames.length === 0 && (games.length > 0 || filtersActive) && !gamesError && !words.busy && !(wordsRes && !wordsRes.items.length) && (
                 /* Одна строка и действия кнопками в ряд — без тупика: какой из фильтров всё отсеял, вспоминать не надо.
-                   Набран только поиск — сбрасывать нечего, кроме него самого */
-                <StateView title={t.not_found}>
+                   Набран только поиск — сбрасывать нечего, кроме него самого. Игра нашлась, но её прячет чип или фильтр — так и говорим:
+                   показать найденное можно даром, поэтому платного поиска здесь нет */
+                searchQuery.trim() && searchedGames.length > 0 ? (
+                  <StateView title={t.found_hidden}>
+                    <div className="state-actions"><button type="button" className="btn2 empty-reset" onClick={showFound}>{t.found_show(searchedGames.length)}</button></div>
+                  </StateView>
+                ) : <StateView title={t.not_found}>
                   <div className="state-actions">
                     {/* Название не нашлось — вторая попытка по смыслу, с ценой. Только когда поиск по смыслу разрешён этому человеку */}
                     {words.shown && searchQuery.trim() && !wordsRes && !words.busy && (
@@ -1763,8 +1785,8 @@ function App() {
       </main>
       </>)}
       
-      {/* Общая граница — для того, что грузится сразу (окно игры и прочее). У каждого окна, чей код догружается (вход, библиотека,
-          подбор, настройки), — своя: иначе пока он грузится, React прятал всё в этой границе, и открытое окно игры исчезало */}
+      {/* Общая граница — для того, что грузится сразу (окно игры и прочее: laterView.jsx границы не просит). У каждого окна, чей код
+          догружается (вход, библиотека, подбор, настройки), — своя: иначе пока он грузится, React прятал всё в этой границе, и открытое окно игры исчезало */}
       <Suspense fallback={null}>
       {/* Пока неизвестно, кто вошёл, а код входа ещё грузится, шапка библиотеки мелькала на 0,2 с: вместо неё — тёмный экран со знаком */}
       {!prv.locked && !signedIn && !authMode && !gamesError && bootScreen}
@@ -1774,6 +1796,7 @@ function App() {
           onSuccess={async () => {
             // Другой человек за тем же браузером: прежнее запомненное (поиск, подборка, вид) ему не показываем
             const was = currentMe();
+            forgetEarly();
             await loadMe();
             // Сессия кончилась, вошёл другой человек: кэши страницы (подбор, вишлист, любимые теги) прежнего ему не нужны
             if (was?.id && currentMe()?.id && was.id !== currentMe().id) { forgetPreferences(); window.location.reload(); return; }
@@ -1875,7 +1898,7 @@ function App() {
           onShelve={handleShelveGame}
           onRestoreShelf={(key) => restoreFromTrash(key, t.shelf_restored)}
           onShelfMatch={handleShelfMatch}
-          onTagClick={handleTagClick}
+          onTagClick={(tag) => visitLibrary({ tag })}
           lists={allLists} onListOpen={openList}
           series={seriesOf.get(selectedGame.game.id)} onOpenGame={handleOpenGameById} onSeries={changeSeries}
           onUploadNewVersion={(g) => openUploadRef.current?.({ id: g.id, title: g.displayTitle || g.title })}

@@ -1,8 +1,8 @@
 import { clipCount, clipView } from './animTiming.js';
 import { eventOfAlbum } from './foundScenes.js';
 
-// Анимация той же сцены в CG и «Сценах» (владелец 12.12: поцелуи Dusk River лежали только в «Анимациях», а в CG и «Сценах»
-// были неподвижным кадром без значка, и он их не нашёл). Анимация — покадровый альбом (anim) вкладки «Анимации»: не ролик-петля,
+// Анимация той же сцены в CG и «Сценах» (иначе она лежит только в «Анимациях», а в CG и «Сценах»
+// стоит неподвижный кадр без значка, и её не находят). Анимация — покадровый альбом (anim) вкладки «Анимации»: не ролик-петля,
 // не набор Spine и не модель Live2D. Связь — то же событие (album.ev ↔ ключ «scenes/<событие>/…») или те же кадры
 
 const CG = '@cg/';
@@ -32,7 +32,7 @@ function stillOf(a, byFile) {
         // ключ теперь его, а сценарий сервер ищет по ключу
         const { script, scenes, sum, ev, title, clips, ...anim } = v; // eslint-disable-line no-unused-vars
         return { ...anim, key: a.key, kind: 'cg', anim: true, cover: a.cover || a.files[0], of: x.key,
-          ...(a.ev ? { ev: a.ev } : {}), ...(a.title ? { title: a.title } : {}), ...(a.script ? { script: a.script, ...(a.sum ? { sum: a.sum } : {}) } : {}) };
+          ...(a.ev ? { ev: a.ev } : {}), ...(a.title ? { title: a.title } : {}), ...(a.label ? { label: a.label } : {}), ...(a.script ? { script: a.script, ...(a.sum ? { sum: a.sum } : {}) } : {}) };
       }
     }
   }

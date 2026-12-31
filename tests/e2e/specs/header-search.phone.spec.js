@@ -53,6 +53,50 @@ test.describe('телефон: поиск в шапке', () => {
     expect(Math.round((await header.boundingBox()).height)).toBe(59);
   });
 
+  test('лупа ещё раз — строка прячется: и пустая с курсором в поле, и с текстом (он стирается, список целый); третье нажатие снова открывает', async ({ page }) => {
+    await openLibrary(page);
+    const all = await page.locator('.library > .game-card').count();
+    const header = async () => Math.round((await page.locator('header').boundingBox()).height);
+    await findBtn(page).tap();
+    await expect(field(page)).toBeFocused();
+    await findBtn(page).tap();
+    await expect(field(page)).toBeHidden();
+    expect(await header()).toBe(59);
+    await expect(findBtn(page)).toHaveAttribute('aria-expanded', 'false');
+    await findBtn(page).tap();
+    await field(page).fill('zzzzzz-нет-такой');
+    await expect(page.locator('.library > .game-card')).toHaveCount(0);
+    await findBtn(page).tap();
+    await expect(field(page)).toBeHidden();
+    await expect(field(page)).toHaveValue('');
+    await expect(page.locator('.library > .game-card')).toHaveCount(all);
+    expect(await header()).toBe(59);
+    // Текст остался, а клавиатуру уже убрали («Готово») — то же самое
+    await findBtn(page).tap();
+    await field(page).fill('Star');
+    await field(page).evaluate((el) => el.blur());
+    await findBtn(page).tap();
+    await expect(field(page)).toBeHidden();
+    await expect(field(page)).toHaveValue('');
+    // Набрали на Главной, перешли в Библиотеку: строка видна из-за текста — прячется с первого нажатия
+    await page.locator('.nav-tab', { hasText: 'Главная' }).tap();
+    await findBtn(page).tap();
+    await field(page).fill('Star');
+    await page.locator('.nav-tab', { hasText: 'Библиотека' }).tap();
+    await expect(field(page)).toHaveValue('Star');
+    await findBtn(page).tap();
+    await expect(field(page)).toBeHidden();
+    await expect(page.locator('.library > .game-card')).toHaveCount(all);
+    // В «Галерее» поле своё, лупа та же
+    await page.locator('.nav-tab', { hasText: 'Галерея' }).tap();
+    await findBtn(page).tap();
+    await expect(field(page)).toBeFocused();
+    await findBtn(page).tap();
+    await expect(field(page)).toBeHidden();
+    await findBtn(page).tap();
+    await expect(field(page)).toBeFocused();
+  });
+
   test('запрос в Библиотеке: на Главную и обратно — строка видна с текстом', async ({ page }) => {
     await openLibrary(page);
     const input = await pageSearch(page);

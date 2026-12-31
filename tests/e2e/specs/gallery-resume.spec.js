@@ -1,6 +1,6 @@
 import { test, expect, openLibrary, openGame, galleryTab } from '../fixtures.js';
 import { mockGallery, openTrio } from '../galleryMock.js';
-import { mockScene, openAlbum, openScene } from '../scene.js';
+import { mockScene, openAlbum, openScene, sceneRow, pressRow } from '../scene.js';
 
 // Удобство просмотра галереи: сетка возвращается к кадру, где закрыли; миниатюра под любым кадром; F и Enter; галерея и сцена
 // продолжаются с места (viewResume.js). Сервер подменён: в демо-библиотеке своих картинок нет
@@ -101,13 +101,14 @@ test.describe('галерея и сцены продолжаются с мест
     await expect(page.locator('.gallery-resume')).toBeHidden();
   });
 
-  test('сцену закрыли посреди — в следующий раз она с той же реплики, рядом «Сначала»', async ({ page }) => {
+  test('сцену закрыли посреди — в следующий раз она с той же реплики, в «⋯» — «Сначала»', async ({ page }) => {
     await mockScene(page, { scene: () => ({ files: ['pic0.png'], steps: [{ k: 'pic', i: 0 }, ...lines(6)] }) });
     await openScene(page);
     const text = page.locator('.scene-text');
     await expect(text).toHaveText('Line 1');
-    await expect(page.locator('.scene-bar .gallery-play', { hasText: 'Сначала' })).toHaveCount(0);
-    await page.locator('.scene-bar .gallery-play', { hasText: 'Текст сразу' }).click();
+    await expect(await sceneRow(page, 'Сначала')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await pressRow(page, 'Текст сразу');
     for (let i = 2; i <= 4; i++) {
       await page.keyboard.press('ArrowRight');
       await expect(text).toHaveText(`Line ${i}`);
@@ -116,11 +117,12 @@ test.describe('галерея и сцены продолжаются с мест
     await expect(page.locator('.scene')).toHaveCount(0);
     await page.locator('.gallery-play', { hasText: 'Смотреть сцену' }).click();
     await expect(text).toHaveText('Line 4');
-    const again = page.locator('.scene-bar .gallery-play', { hasText: 'Сначала' });
-    await expect(again).toBeVisible();
-    await again.click();
+    // Первой строкой «⋯»: сцена продолжилась с середины
+    await expect((await sceneRow(page, /./)).first()).toHaveText('Сначала');
+    await pressRow(page, 'Сначала');
     await expect(text).toHaveText('Line 1');
-    await expect(again).toHaveCount(0);
+    await expect(await sceneRow(page, 'Сначала')).toHaveCount(0);
+    await page.keyboard.press('Escape');
     // С начала — и забыто: закрыли сразу, в следующий раз снова с первой
     await page.keyboard.press('Escape');
     await page.locator('.gallery-play', { hasText: 'Смотреть сцену' }).click();
@@ -131,7 +133,7 @@ test.describe('галерея и сцены продолжаются с мест
     await mockScene(page, { scene: () => ({ files: ['pic0.png'], steps: [{ k: 'pic', i: 0 }, ...lines(3)] }) });
     await openScene(page);
     const text = page.locator('.scene-text');
-    await page.locator('.scene-bar .gallery-play', { hasText: 'Текст сразу' }).click();
+    await pressRow(page, 'Текст сразу');
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await expect(text).toHaveText('Line 3');

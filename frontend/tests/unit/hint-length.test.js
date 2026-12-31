@@ -77,6 +77,15 @@ for (const [lang, t] of Object.entries(LANGS)) {
   });
 }
 
+// «Место»: непринятые архивы и копии библиотеки — у каждого раздела одно предложение, что с этим можно сделать; у копий — строка под именем
+for (const [lang, t] of Object.entries(LANGS)) {
+  test(`${lang}: «Место» — подписи непринятых архивов и копий короткие`, () => {
+    assert.ok(t.space_failed && t.space_parts.failed && t.space_parts.backups && t.space_backups(2).includes('2'), 'нет текстов');
+    check(lang, '', [['space_failed_hint', t.space_failed_hint]], (s) => typeof s === 'string' && s.includes('_inbox/_failed') && s.length <= NOTE_MAX && !/[.!?]\s+\S/.test(s), 'длинная подсказка');
+    check(lang, '', [['space_backups_when', t.space_backups_when]], (s) => typeof s === 'string' && !!s && s.length <= TIP_POPUP_MAX, 'длинная строка');
+  });
+}
+
 // «Для других»: подсказки под полем и переключателем — одно предложение, не длиннее NOTE_MAX; всплывающая подсказка пункта меню — до 75 знаков
 for (const [lang, t] of Object.entries(LANGS)) {
   test(`${lang}: подсказки «Для других» — одно предложение, не длиннее ${NOTE_MAX} знаков`, () => {

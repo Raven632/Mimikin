@@ -99,7 +99,7 @@ test.describe('кто есть кто: перевод мест и условий
   test('пока идёт перевод, окно спрашивает само: «Места», «Где встретить» и «Дальше с ней» встают на языке человека без нового открытия; перевод готов — опрос кончился', async ({ page }) => {
     const tl = { on: false };
     const place = () => (tl.on ? 'Постоялый двор' : '宿屋');
-    const flag = () => (tl.on ? { name: 'Шун отравлен', orig: '④－シュンが毒を喰らい中', spoil: { who: ['a1'] } } : { name: '④－シュンが毒を喰らい中' });
+    const flag = () => (tl.on ? { name: 'Шун отравлен', orig: '⑦－シュンが道に迷い中', spoil: { who: ['a1'] } } : { name: '⑦－シュンが道に迷い中' });
     const state = await mockPeople(page, {
       list: () => ({ people: [ivena()], places: [{ id: 'm2', maps: [2], src: '宿屋', name: place(), line: 'Тихий двор у дороги.', scenes: 1, found: 1, people: ['a1'], visited: true, rank: 1 }],
         ...(tl.on ? { words: 1764000000000 } : { wordsPending: true, words: 0 }) }),
@@ -113,7 +113,7 @@ test.describe('кто есть кто: перевод мест и условий
     await panel.getByRole('tab', { name: /Люди/ }).click();
     const dialog = await openAura(page, panel);
     const next = dialog.locator('.wh-next');
-    await expect(next).toContainText('宿屋: «④－シュンが毒を喰らい中» включено');
+    await expect(next).toContainText('宿屋: «⑦－シュンが道に迷い中» включено');
     await dialog.getByRole('tab', { name: 'Где встретить' }).click();
     const route = dialog.locator('.wh-route li');
     await expect(route).toHaveText(['宿屋, вы были здесьвпервые: Встреча']);
@@ -262,7 +262,7 @@ test.describe('кто есть кто: перевод мест и условий
     const words = await mockWords(page, {
       tl: { lang: 'en', state: 'done', done: 300, total: 300, failed: 0, engine: '', error: '', engines: ['deepl'] },
       words: [word({ src: 'イヴェナ', text: 'Ivena', kind: 'name', gender: 'f' }), word({ src: '宿屋', text: 'Inn', kind: 'place' })],
-      who: [{ src: '宿屋', kind: 'place', text: 'Постоялый двор', from: 'machine' }, { src: '④－シュンが毒を喰らい中', kind: 'flag', text: 'Шун отравлен', from: 'machine' }],
+      who: [{ src: '宿屋', kind: 'place', text: 'Постоялый двор', from: 'machine' }, { src: '⑦－シュンが道に迷い中', kind: 'flag', text: 'Шун отравлен', from: 'machine' }],
     });
     // Окну игры список людей нужен лишь для вкладки; ответ пустой
     await page.route(/\/api\/people\/Starfall_Inn(\?.*)?$/, (route) => route.fulfill({ json: { people: [], places: [], links: [], started: true, state: 'idle', done: 0, total: 0, engine: null, made: null, stale: false } }));

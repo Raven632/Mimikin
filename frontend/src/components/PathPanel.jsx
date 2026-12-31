@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatPlaytime } from '../formatUnits';
+import { useFadeEdges } from '../fadeEdges';
 import { IconBattle, IconCheck, IconChoice, IconEnding, IconImage, IconPin, IconPlay, IconScene } from './icons';
 import StateView from './StateView';
 import MetaLine from './MetaLine';
@@ -136,6 +137,11 @@ const PathPanel = ({ game, t, lang, shots, shared = false, onPlay, onStatus }) =
   const dismissed = asked.id === game.id ? asked.yes : readAsked(game.id);
   const lines = runs.id === game.id ? runs.data : null;
   const picker = switcherOf(lines);
+  // На телефоне оба ряда листаются вбок: затухание края подсказывает, что там есть ещё
+  const runsRef = useRef(null);
+  const chipsRef = useRef(null);
+  useFadeEdges(runsRef, [items, lines]);
+  useFadeEdges(chipsRef, [items]);
   const roomData = room.id === game.id && room.data && room.data.total > 0 ? room.data : null;
   // Строки «Ещё не видели» — те, что известны; блок есть, если известна хоть одна или есть комната
   const u = unseen.id === game.id && unseen.data ? unseen.data : null;
@@ -196,14 +202,14 @@ const PathPanel = ({ game, t, lang, shots, shared = false, onPlay, onStatus }) =
     if (e.kind === 'choice') {
       return (
         <>
-          «{e.label || '…'}»{e.answer || e.cancel ? <> — <em>{e.cancel ? t.path_cancel : e.answer}</em></> : null}
+          {t.quote(e.label || '…')}{e.answer || e.cancel ? <> — <em>{e.cancel ? t.path_cancel : e.answer}</em></> : null}
           <MetaLine as="small" parts={[e.map, timeOf(e.at, lang)]} />
         </>
       );
     }
     if (e.kind === 'battle') return <>{t.path_battle(e.label || '—', e.count || 1)}<MetaLine as="small" parts={[e.map, timeOf(e.at, lang)]} /></>;
     if (e.kind === 'shot') return <>{e.label || t.path_shot}<MetaLine as="small" parts={[t.path_shot, e.map, timeOf(e.at, lang)]} /></>;
-    return <>{e.label ? `«${e.label}»` : t.path_scene}<MetaLine as="small" parts={[e.map, again(e), timeOf(e.at, lang)]} /></>;
+    return <>{e.label ? t.quote(e.label) : t.path_scene}<MetaLine as="small" parts={[e.map, again(e), timeOf(e.at, lang)]} /></>;
   };
   const pic = (e) => {
     if ((e.kind === 'scene' || e.kind === 'ending') && e.thumb) return <img className="path-thumb" src={journalThumbUrl(game.id, e.id)} alt="" loading="lazy" onError={(ev) => { ev.currentTarget.style.display = 'none'; }} />;
@@ -219,7 +225,7 @@ const PathPanel = ({ game, t, lang, shots, shared = false, onPlay, onStatus }) =
     <div className="path">
       <div className="path-top">
         {picker && (
-          <div className="path-runs" role="group" aria-label={t.path_runs}>
+          <div ref={runsRef} className="path-runs" role="group" aria-label={t.path_runs}>
             <button type="button" className="path-run" aria-pressed={sel === 'now'} onClick={() => { setPick({ id: game.id, sel: 'now' }); setOlder(false); }}>{t.path_run_now}</button>
             <button type="button" className="path-run" aria-pressed={sel === 'all'} onClick={() => { setPick({ id: game.id, sel: 'all' }); setOlder(false); }}>{t.path_run_all}</button>
             {picker.others.map((l) => (
@@ -237,7 +243,7 @@ const PathPanel = ({ game, t, lang, shots, shared = false, onPlay, onStatus }) =
           <span><b>{stats.choices}</b>{t.path_choices(stats.choices)}</span>
           {stats.endings > 0 && <span><b>{stats.endings}</b>{t.path_endings(stats.endings)}</span>}
         </div>
-        <div className="path-chips" role="group" aria-label={t.shots_filter}>
+        <div ref={chipsRef} className="path-chips" role="group" aria-label={t.shots_filter}>
           {FILTERS.map((f) => (
             <button key={f} type="button" className={`chip${filter === f ? ' active' : ''}`} aria-pressed={filter === f} onClick={() => setFilter(f)}
               disabled={f !== 'all' && !count(f)}>

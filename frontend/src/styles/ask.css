@@ -8,7 +8,6 @@
   flex: 1; min-width: 0; padding: 8px 0; font: inherit; font-size: var(--fs-md); color: var(--text); border: 0; border-bottom: 1px solid var(--line-field); border-radius: 0;
   background: transparent linear-gradient(var(--gold-light), var(--gold-light)) no-repeat left bottom / 0 2px;
 }
-.ask-input::placeholder { color: var(--text-dim); }
 .ask-input:focus { outline: none; border-bottom-color: var(--gold); background-size: 28px 2px; }
 .ask-send {
   flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: var(--btn-h); height: var(--btn-h); padding: 0;
@@ -19,7 +18,6 @@
 @media (hover: hover) { .ask-send:not(:disabled):hover { border-color: var(--gold); background: var(--surface-btn-hover); } }
 .ask-send:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .ask-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 10px; }
-.ask-bar .ask-stuck { padding: 4px 12px; min-height: 0; font-size: var(--fs-xs); }
 .ask-bar .set-toggle { gap: 10px; font-size: var(--fs-sm); color: var(--text-dim); }
 .ask-price { margin-left: auto; color: var(--gold-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .ask-why { margin: 8px 0 0; }
@@ -40,7 +38,7 @@
 .ask-source-text { margin: 2px 0 0; color: var(--text-dim); font-size: var(--fs-xs); line-height: 1.45; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .ask-source.later .ask-source-n { color: var(--gold-dim); }
-.ask-open { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; }
+.ask-open { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 0 -8px; } /* -8px — поле тихой кнопки: слова на линии текста над ними */
 .ask-open svg { width: 12px; height: 12px; }
 .ask-more { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 10px 0 0; color: var(--text-dim); font-size: var(--fs-sm); }
 .ask-cost { margin: 8px 0 0; color: var(--text-dim); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }

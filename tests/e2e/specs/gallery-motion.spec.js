@@ -15,7 +15,7 @@ test.describe('галерея: смена кадра', () => {
     await page.keyboard.press('ArrowRight');
     await expect(img(page)).toHaveAttribute('src', /p2\.png/);
     await expect(page.locator('.gallery-layer')).toHaveCount(0);
-    // Варианты одного CG меняются сразу и на месте, без наплыва (G2): копии прежнего кадра нет вовсе
+    // Варианты одного CG меняются сразу и на месте, без наплыва: копии прежнего кадра нет вовсе
     const seen = await layers(page);
     expect(seen.added).toBe(0);
     expect(await img(page).evaluate((el) => getComputedStyle(el).opacity)).toBe('1');

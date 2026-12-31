@@ -29,7 +29,7 @@ test.describe('разбор картинок', () => {
     status.now = { on: false, state: 'off' };
     await row.locator('.set-toggle').click();
     await expect(row.getByRole('switch')).not.toBeChecked();
-    await expect(row.locator('.set-status')).toContainText('Выключено');
+    await expect(row.locator('.set-status')).toHaveText('Новые картинки в поиск и ленту не попадают.');
     expect(asked).toEqual([{ name: 'picture_analysis', value: false }]);
 
     // Включить: скачивание с ходом, потом разбор — сами, пока окно открыто

@@ -78,7 +78,7 @@ test('сейвы: FS.close ядра обёрнут, с защитой от по�
 });
 
 // Файлы по запросу не поднялись (оглавление или стартовый набор) — запасной пакет. Но пакет ограничен 500 МБ, а файлы по запросу —
-// 8 ГБ: большая игра получала 413 «Игра — 1944 МБ, в браузере до 500 МБ», хотя «Играть» её пустил (проверка 11.12). Теперь наверх
+// 8 ГБ: большая игра получала 413 «Игра — 1944 МБ, в браузере до 500 МБ», хотя «Играть» её пустил. Теперь наверх
 // уходит отказ файлов по запросу — какой файл не дошёл
 test('loadGame: отказ файлов по запросу — пакет; пакет «слишком большой» — настоящая причина, а не его предел', async (t) => {
   const real = globalThis.fetch;
@@ -274,6 +274,21 @@ test('страница: «Жду файл…» — и когда ожидани�
   const first = /function onFirstPicture\(\) \{[^}]*\}/.exec(page);
   assert.ok(first && /showWait\(\)/.test(first[0]));
   assert.match(page, /function onWait\(info\) \{\s*waitNow = info \|\| null;\s*showWait\(\);/);
+});
+
+// Дом стоит там, где у игр MV ⚙: во время игры он спрашивает, а упавшая игра и просьба рамки уходят без вопроса. Само поведение —
+// tests/e2e/specs/play.rgss.spec.js; здесь — что слова есть на трёх языках и помещаются, а белых подписей поверх тёплой палитры нет
+test('страница: вопрос перед выходом и строка «Скрыто» для телефона — на трёх языках; цвета кнопок — из палитры библиотеки', () => {
+  const page = readFileSync(new URL('./page.js', import.meta.url), 'utf8');
+  for (const key of ['unsaved', 'hide_back_touch']) {
+    const texts = [...page.matchAll(new RegExp(`^    ${key}: '([^']+)',$`, 'gm'))].map((m) => m[1]);
+    assert.strictEqual(new Set(texts).size, 3, key);
+    for (const s of texts) assert.ok(s.length <= 40, s);
+  }
+  const home = page.slice(page.indexOf("home.addEventListener('click'"));
+  assert.match(home, /^home\.addEventListener\('click', \(e\) => \{\s*if \(crashed\) \{ toLibrary\(\); return; \}/);
+  const css = readFileSync(new URL('./page.css', import.meta.url), 'utf8').replace(/\/\*[^]*?\*\//g, '');
+  assert.doesNotMatch(css, /rgba\(255, ?255, ?255|#fff\b|#0d0d10/i);
 });
 
 // JS-библиотека ядра сборки 3 (tools/rgss-core-kit/kit/jspi) на поддельном ядре: «кадр» — async-функция, как кадр из

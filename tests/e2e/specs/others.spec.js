@@ -188,7 +188,7 @@ test('для других: блокировка — обоих призрако�
     const pick = second.locator('[data-others=pick] .meta-status-btn', { hasText: '#1' });
     await expect(pick).toHaveCount(1);
     await pick.click();
-    await expect(second.locator('.confirm-title')).toHaveText('Заблокировать #1?');
+    await expect(second.locator('.confirm-title')).toHaveText('Заблокировать человека «#1»?');
     await second.locator('.confirm-ok').click();
     await expect(second.locator('[data-others=blocked] .others-row')).toHaveCount(1);
     await expect.poll(async () => (await ghosts(mine)).length, { timeout: 5_000 }).toBe(0);

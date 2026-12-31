@@ -62,7 +62,7 @@ test.describe('искать по смыслу', () => {
     // Найденное — ответ на тот запрос: поменяли текст в поиске — оно сбрасывается
     await go.click();
     await expect(cards(page)).toHaveCount(2);
-    await search(page).fill('frosty');
+    await search(page).fill('frost zzz');
     await expect(page.locator('.card-why')).toHaveCount(0);
     await expect(line).toHaveCount(0);
   });
@@ -123,6 +123,51 @@ test.describe('искать по смыслу', () => {
       return route.fulfill({ response: res, json });
     });
   };
+
+  test('нашлось, но прячет чип: «Среди выбранного нет» и одна бесплатная кнопка — она снимает чип, а не набранное; после платного поиска так же', async ({ page }) => {
+    const found = { ...FOUND, items: FOUND.items.slice(0, 1) };
+    await page.route(/\/api\/library-search(\?lang=ru)?$/, (route) => route.fulfill({ json: route.request().method() === 'POST' ? found : PRICE }));
+    await openLibrary(page);
+    const chip = (name) => page.locator('.status-chips .chip', { hasText: name });
+    const show = page.getByRole('button', { name: 'Показать все найденные: 1' });
+    await chip('Пройдено').click();
+    await search(page).fill('frost');
+    await expect(page.getByText('Среди выбранного нет')).toBeVisible();
+    await expect(page.getByText('Ничего не найдено')).toHaveCount(0);
+    // «Найдено 1 из 16» над пустой сеткой и платные кнопки рядом с бесплатной только путали
+    await expect(page.locator('.words-line, .words-go')).toHaveCount(0);
+    await expect(page.locator('.state-actions button')).toHaveCount(1);
+    await show.click();
+    await expect(cards(page).locator('.card-title')).toHaveText(['Ember & Frost']);
+    await expect(search(page)).toHaveValue('frost');
+    await expect(chip('Все')).toHaveClass(/active/);
+    // Заплатили, а найденное отсёк тот же чип: оплаченное не теряется
+    await chip('Пройдено').click();
+    await search(page).fill('космический корабль');
+    await expect(page.getByText('Ничего не найдено')).toBeVisible();
+    await page.locator('.state-actions .words-go').click();
+    await show.click();
+    await expect(page.locator('.card-why')).toHaveText(FOUND.items[0].why);
+    await expect(page.locator('.words-text')).toContainText('По смыслу: 1 из');
+  });
+
+  test('опечатка и чужая раскладка: похожие игры и строка об этом, и без ключа нейросети; скрытая игра среди них не показывается', async ({ page }) => {
+    let tags = [];
+    await page.route(/\/api\/hide-tags$/, (route) => route.fulfill({ json: { tags, mode: 'hide', of: { 'story rich': 'story rich' } } }));
+    await openLibrary(page);
+    const titles = cards(page).locator('.card-title');
+    for (const [typed, title] of [['frots', 'Ember & Frost'], ['акщые', 'Ember & Frost'], ['крестальный', 'Кристальный прилив']]) {
+      await search(page).fill(typed);
+      await expect(titles).toHaveText([title]);
+      await expect(page.locator('.words-text')).toHaveText('Точно такого нет, похожие: 1');
+    }
+    await search(page).fill('жираф');
+    await expect(page.getByText('Ничего не найдено')).toBeVisible();
+    tags = ['story rich'];
+    await page.reload();
+    await search(page).fill('frots');
+    await expect(page.getByText('Ничего не найдено')).toBeVisible();
+  });
 
   test('порог: ровно 3 находки — строка с предложением, 4 — нет, 0 — кнопка на пустом экране; чип статуса числа не искажает', async ({ page }) => {
     await page.route(/\/api\/library-search(\?lang=ru)?$/, (route) => route.fulfill({ json: PRICE }));

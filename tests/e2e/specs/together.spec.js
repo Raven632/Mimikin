@@ -1,5 +1,5 @@
 import { devices } from '@playwright/test';
-import { test, expect, USER, openLibrary, openGame, menu, openSettingsTab, morePeople } from '../fixtures.js';
+import { test, expect, USER, openLibrary, openGame, menu, openSettingsTab, morePeople, onStage } from '../fixtures.js';
 
 // «Играть вместе» (api/src/routes/together.js, api/public/together-host.js, frontend together.js, TogetherPanel, TogetherView):
 // два браузера. Хозяин — компьютер с игрой в рамке, гость — телефон (iPhone 13) другого человека или того же. Демо-игра — не
@@ -44,6 +44,8 @@ async function fakeEngine(page) {
         const st = window.Input._currentState;
         for (const name of ['right', 'ok', 'escape']) if (st[name]) window.__seen[name]++;
       },
+      // Кадр сцены: за него держатся пауза и «ввод — раз за кадр» (rpg-fixes, holdHook) — поверх них встаёт и хук комнаты
+      updateScene() {},
     };
     // Клавиатура хозяина — как у движка: keydown/keyup на документе ставят состояние кнопки
     const own = (down) => (e) => { const n = window.Input.keyMapper[e.keyCode]; if (n) window.Input._currentState[n] = down; };
@@ -52,6 +54,7 @@ async function fakeEngine(page) {
     let t = 0;
     const loop = () => {
       window.SceneManager.updateInputData();
+      window.SceneManager.updateScene();
       g.fillStyle = 'rgb(200,40,160)';
       g.fillRect(0, 0, W, H);
       g.fillStyle = '#fff';
@@ -84,6 +87,14 @@ async function hostGame(page) {
   await expect(panel.locator('.tg-code')).toHaveAttribute('data-code', /^[A-HJ-NP-Z2-9]{6}$/, { timeout: 10_000 });
   return { frame, panel, code: await panel.locator('.tg-code').getAttribute('data-code') };
 }
+// Как играем, меню игры для гостей и проверка связи — шагом «Настройки комнаты»: открыть, сделать, вернуться к гостям
+async function roomSettings(panel, act) {
+  await panel.locator('.tg-more').click();
+  await expect(panel.locator('.tg-back')).toHaveText('Настройки комнаты');
+  await act();
+  await panel.locator('.tg-back').click();
+  await expect(panel.locator('.tg-code')).toBeVisible();
+}
 
 // Человек со своим паролем: создаёт владелец (API), первый вход меняет временный пароль. games — какие игры ему открыты (null — все)
 async function person(page, browser, baseURL, name, games = null, extra = {}) {
@@ -101,21 +112,25 @@ async function person(page, browser, baseURL, name, games = null, extra = {}) {
   return ctx;
 }
 
-// Кадры у гостя: сколько пришло за ms и цвет точки картинки вдали от движущегося квадрата. Первую секунду после входа не считаем:
-// сжатие у хозяина ещё разгоняется (оценка канала начинается с малого)
-async function frames(guest, ms) {
+// Картинка у гостя идёт: белый квадрат на холсте игры едет (fakeEngine), ждём его на пяти разных местах. Кадры за секунду не считаем: на
+// занятой машине их мало, и это скорость стенда, а не потока. Застывшая картинка — одно место, сколько бы раз её ни прислали
+async function pictureMoves(guest) {
   await expect.poll(() => guest.evaluate(() => document.querySelector('.tg-video')?.videoWidth || 0), { timeout: 10_000 }).toBeGreaterThan(0);
-  await guest.waitForTimeout(1000);
-  return countFrames(guest, ms);
+  const places = new Set();
+  await expect.poll(async () => {
+    places.add(await guest.evaluate(() => {
+      const v = document.querySelector('.tg-video');
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth; c.height = v.videoHeight;
+      const g = c.getContext('2d');
+      g.drawImage(v, 0, 0);
+      const row = g.getImageData(0, Math.floor(c.height * 320 / 624), c.width, 1).data;
+      return row.findIndex((x, n) => n % 4 === 1 && x > 150);
+    }));
+    return places.size;
+  }, { timeout: 15_000, message: 'картинка едет' }).toBeGreaterThanOrEqual(5);
 }
-const countFrames = (guest, ms) => guest.evaluate((ms) => new Promise((resolve) => {
-  const v = document.querySelector('.tg-video');
-  let n = 0;
-  const end = performance.now() + ms;
-  const step = () => { n++; if (performance.now() < end) v.requestVideoFrameCallback(step); else resolve(n); };
-  v.requestVideoFrameCallback(step);
-  setTimeout(() => resolve(n), ms + 1000);
-}), ms);
+// Цвет точки картинки вдали от движущегося квадрата
 const pixel = (guest) => guest.evaluate(() => {
   const v = document.querySelector('.tg-video');
   const c = document.createElement('canvas');
@@ -159,7 +174,10 @@ test.describe('играть вместе', () => {
     test.setTimeout(150_000);
     const name = testInfo.retry ? `Ира${testInfo.retry}` : 'Ира';
     const { frame, panel, code } = await hostGame(page);
-    await expect(page.locator('.tg-panel .tg-warn')).toHaveText('Не сворачивайте вкладку — у гостей картинка встанет');
+    // Пока никого — просьба не сворачивать вкладку ни о чём; первый экран короткий, остальное за «Настройками комнаты»
+    await expect(panel.locator('.tg-warn')).toHaveCount(0);
+    await expect(panel.locator('.tg-modes')).toHaveCount(0);
+    await expect(panel.locator('.tg-more')).toHaveText('Настройки комнатыВместе');
 
     const guestCtx = await person(page, browser, baseURL, name, null, { ...devices['iPhone 13'] });
     const strangerCtx = await person(page, browser, baseURL, testInfo.retry ? `Тим${testInfo.retry}` : 'Тим', []);
@@ -184,11 +202,30 @@ test.describe('играть вместе', () => {
       await expect(knock).toBeVisible({ timeout: 10_000 });
       await knock.getByRole('button', { name: 'Пустить' }).click();
       await expect(panel.locator('.tg-item[data-guest]')).toContainText(name, { timeout: 10_000 });
+      await expect(panel.locator('.tg-warn')).toHaveText('Не сворачивайте вкладку — у гостей картинка встанет');
+      // Щёлкнул мышью в панели — клавиши снова у игры, и на шаге «Настройки комнаты» тоже
+      await expect(page.locator(FRAME)).toBeFocused();
+      await panel.locator('.tg-more').click();
+      await expect(panel.locator('.tg-back')).toBeVisible();
+      await expect(page.locator(FRAME)).toBeFocused();
+      const moved = (await seen(frame)).right;
+      await page.keyboard.press('ArrowRight', { delay: 100 });
+      await expect.poll(async () => (await seen(frame)).right).toBeGreaterThan(moved);
+      // Дошёл клавишей Tab и нажал Enter — фокус остаётся в панели; Backspace открывает перемотку, и клавиши — ей
+      await panel.locator('.tg-back').focus();
+      await page.keyboard.press('Enter');
+      await panel.locator('.tg-more').focus();
+      await page.keyboard.press('Enter');
+      await expect(panel.locator('.tg-back')).toBeFocused();
+      await page.keyboard.press('Backspace');
+      await expect(page.locator(FRAME)).toBeFocused();
+      // Клавиша доходит до игры не сразу: закрываем, когда перемотка уже открылась, иначе она осталась бы поверх панели
+      await expect.poll(() => frame.evaluate(() => window.__rpgRewindShut())).toBe(true);
+      await panel.locator('.tg-back').click();
 
-      // Картинка идёт (больше 20 кадров за 3 с), цвет — как у холста игры, звук есть
+      // Картинка идёт, цвет — как у холста игры, звук есть
       await expect(guest.locator('.tg-bar-control')).toHaveText('Вместе', { timeout: 15_000 });
-      await expect.poll(() => guest.evaluate(() => document.querySelector('.tg-video')?.videoWidth || 0), { timeout: 10_000 }).toBeGreaterThan(0);
-      expect(await frames(guest, 3000)).toBeGreaterThanOrEqual(20);
+      await pictureMoves(guest);
       const [r, g, b] = await pixel(guest);
       expect(Math.abs(r - 200) + Math.abs(g - 40) + Math.abs(b - 160), `цвет ${r},${g},${b}`).toBeLessThan(60);
       expect(await loudness(guest)).toBeGreaterThan(0.001);
@@ -201,36 +238,51 @@ test.describe('играть вместе', () => {
       // В середину картинки: по краям — поля (object-fit: contain), там касание игре не уходит
       await guest.locator('.tg-stage').tap();
       await expect.poll(async () => (await seen(frame)).taps, { timeout: 5_000 }).toBeGreaterThan(before.taps);
-      // Меню игры (Esc на карте) другому человеку закрыто…
+      // Меню игры (Esc на карте) другому человеку закрыто — и кнопки «Меню» нет…
+      await expect(guest.locator('.tg-pad .tg-a')).toBeVisible();
+      await expect(guest.locator('.tg-menu')).toHaveCount(0);
       const esc0 = (await seen(frame)).escape;
       await guest.keyboard.press('Escape');
       await guest.waitForTimeout(600);
       expect((await seen(frame)).escape).toBe(esc0);
       // …пока хозяин не разрешит
-      await panel.locator('.tg-toggle input').check();
-      await guest.waitForTimeout(300);
+      await roomSettings(panel, () => panel.locator('.tg-toggle input').check());
+      await expect(guest.locator('.tg-menu')).toBeVisible();
       await guest.keyboard.press('Escape');
       await expect.poll(async () => (await seen(frame)).escape, { timeout: 5_000 }).toBeGreaterThan(esc0);
+      // У хозяина открыта карточка человека или «Рядом» (место П): Escape гостя — игре, а не им, событие клавиши их закрыло бы
+      await frame.evaluate(() => {
+        window.__fired = 0;
+        window.addEventListener('keydown', (e) => { if (!e.isTrusted) window.__fired++; }, true);
+        window.__rpgPanel.open({ owner: 'whois-card', leave: () => {}, over: () => true });
+      });
+      // Прошлое нажатие игра ещё держит несколько кадров
+      await guest.waitForTimeout(600);
+      const esc1 = (await seen(frame)).escape;
+      await guest.keyboard.press('Escape');
+      await expect.poll(async () => (await seen(frame)).escape, { timeout: 5_000 }).toBeGreaterThan(esc1);
+      expect(await frame.evaluate(() => window.__fired)).toBe(0);
+      await frame.evaluate(() => window.__rpgPanel.close());
 
-      // «Только смотреть»: нажатия гостя игра не слышит, экранные кнопки тусклые
-      await panel.getByRole('radio', { name: 'Только смотреть' }).click();
+      // «Только смотреть»: нажатия гостя игра не слышит, вместо пульта — строка
+      await roomSettings(panel, () => panel.getByRole('radio', { name: 'Только смотреть' }).click());
+      await expect(panel.locator('.tg-more b')).toHaveText('Только смотреть');
       await expect(guest.locator('.tg-bar-control')).toHaveText('Только смотреть');
-      await expect(guest.locator('.tg-pad')).toHaveClass(/off/);
+      await expect(guest.locator('.tg-pad')).toHaveCount(0);
+      await expect(guest.locator('.tg-pad-off')).toHaveText('Только смотреть');
       const watch = (await seen(frame)).right;
       await guest.keyboard.press('ArrowRight');
       await guest.waitForTimeout(600);
       expect((await seen(frame)).right).toBe(watch);
 
       // «По очереди»: управляет хозяин → передать гостю → гость жмёт → забрать
-      await panel.getByRole('radio', { name: 'По очереди' }).click();
+      await roomSettings(panel, () => panel.getByRole('radio', { name: 'По очереди' }).click());
       await expect(panel.locator('.tg-holder')).toHaveText('Управляете вы');
       await expect(guest.locator('.tg-bar-control')).toHaveText('Управляет #1');
-      // Строка сверху прячется через 3 с — движение её возвращает
-      // Строка прячется по таймеру от прошлого касания — он мог сработать между движением и щелчком: двигаем и щёлкаем заново
-      await expect(async () => {
-        await guest.locator('.tg-view').dispatchEvent('pointermove');
-        await guest.getByRole('button', { name: 'Попросить управление' }).click({ timeout: 2000 });
-      }).toPass({ timeout: 30_000 });
+      // На телефоне просьба — на месте пульта и на виду всегда, а не в строке сверху, которая прячется через 3 с
+      await expect(guest.locator('.tg-pad-off p')).toContainText('Управляет #1');
+      await guest.getByRole('button', { name: 'Попросить управление' }).tap();
+      await expect(guest.locator('.tg-pad-off button')).toHaveText('Попросили');
       const asking = panel.locator('.tg-plate', { hasText: `${name} просит управление` });
       await expect(asking).toBeVisible();
       await asking.getByRole('button', { name: 'Дать' }).click();
@@ -260,7 +312,13 @@ test.describe('играть вместе', () => {
       await expect(stranger.locator('.tg-stage-plate[data-phase="not-found"]')).toContainText('Не найдено', { timeout: 10_000 });
       await expect(panel.locator('.tg-plate', { hasText: 'хочет присоединиться' })).toHaveCount(0);
 
-      // Хозяин вышел из игры — у гостя «Игра закончилась»
+      // Первое «назад» сворачивает панель: комната и гость на месте. Второе — хозяин вышел из игры, у гостя «Игра закончилась»
+      await page.goBack();
+      await expect(panel).toHaveCount(0);
+      await expect(page.locator('.tg-badge')).toHaveAttribute('aria-label', 'Играть вместе. Смотрят: 1');
+      await expect(page.locator('.tg-badge')).toHaveText('1');
+      await expect(page.locator('.game-frame')).toHaveCount(1);
+      await expect(guest.locator('.tg-stage-plate')).toHaveCount(0);
       await page.goBack();
       await expect(page.locator('.game-frame')).toHaveCount(0, { timeout: 12_000 });
       await expect(guest.locator('.tg-stage-plate')).toContainText('Игра закончилась', { timeout: 10_000 });
@@ -312,6 +370,7 @@ test.describe('играть вместе', () => {
       const phone = await phoneCtx.newPage();
       const toGame = [];
       phone.on('request', (r) => { if (r.url().includes(GAME_PORT)) toGame.push(r.url()); });
+      await onStage(phone, 'Starfall_Inn');
       await phone.goto('/');
       const bar = phone.locator('.handoff-bar');
       await expect(bar).toContainText('Сейчас на компьютере:', { timeout: 10_000 });
@@ -319,7 +378,7 @@ test.describe('играть вместе', () => {
       // Без стука: у хозяина — «Телефон подключён» и гость в списке
       await expect(panel.locator('.tg-plate-own')).toHaveText('Телефон подключён', { timeout: 10_000 });
       await expect(phone.locator('.tg-bar-control')).toHaveText('Вместе', { timeout: 15_000 });
-      expect(await frames(phone, 3000)).toBeGreaterThanOrEqual(20);
+      await pictureMoves(phone);
       // Меню игры своему устройству открыто всегда
       const esc0 = (await seen(frame)).escape;
       await phone.locator('.tg-menu').dispatchEvent('pointerdown');
@@ -334,12 +393,13 @@ test.describe('играть вместе', () => {
       await expect.poll(async () => (await seen(frame)).ok, { timeout: 5_000 }).toBeGreaterThan(ok0);
 
       // Гость вышел; «Позвать» свои устройства — у телефона внизу приглашение, «Присоединиться» — снова без стука
-      await phone.locator('.tg-view').dispatchEvent('pointermove');
+      await phone.touchscreen.tap(195, 20);
       await phone.locator('.tg-leave').click();
       await expect(phone.locator('.tg-view')).toHaveCount(0);
       await expect(panel.locator('.tg-item[data-guest]')).toHaveCount(0, { timeout: 10_000 });
-      await expect(panel.locator('.tg-sec', { hasText: 'Мои устройства' }).getByRole('button', { name: 'Позвать' })).toBeVisible({ timeout: 20_000 });
-      await panel.locator('.tg-sec', { hasText: 'Мои устройства' }).getByRole('button', { name: 'Позвать' }).click();
+      const own = panel.locator('.tg-item[data-own]');
+      await expect(own).toContainText('Телефон', { timeout: 20_000 });
+      await own.getByRole('button', { name: 'Позвать' }).click();
       const invite = phone.locator('.tg-invite');
       await expect(invite).toContainText('Ваше устройство зовёт:');
       await expect(invite.locator('.handoff-game')).toHaveText('Ember & Frost');
@@ -356,16 +416,27 @@ test.describe('играть вместе', () => {
       await frame.evaluate(() => window.__rpgPanic.set(false));
       await expect(phone.locator('.tg-stage-plate')).toHaveCount(0, { timeout: 5_000 });
 
-      // Свернуть панель — золотой значок «Смотрят: 1»; в игре меню ⚙ → «Играть вместе» раскрывает её снова
+      // Свернуть панель — круг с числом гостей; в игре меню ⚙ → «Играть вместе» раскрывает её снова
       await panel.getByRole('button', { name: 'Свернуть панель' }).click();
-      await expect(page.locator('.tg-badge')).toHaveText('Смотрят: 1');
+      await expect(page.locator('.tg-badge')).toHaveText('1');
       await page.frameLocator(FRAME).locator('#_sys_btn').click();
       await page.frameLocator(FRAME).locator('#_sys_together').click();
       await expect(page.locator('.tg-panel')).toBeVisible();
 
-      // «Закончить» — у гостя «Игра закончилась», игра у хозяина остаётся
-      await panel.getByRole('button', { name: 'Закончить' }).click();
-      await page.locator('.tg-end-q').getByRole('button', { name: 'Закончить' }).click();
+      // «Закончить» спрашивает; «Нет» — кнопка снова на месте. Согласились — у гостя «Игра закончилась», игра у хозяина остаётся
+      const stop = panel.locator('.tg-head').getByRole('button', { name: 'Закончить' });
+      const ask = panel.getByRole('alertdialog', { name: 'Закончить игру вместе?' });
+      await stop.click();
+      await expect(stop).toHaveCount(0);
+      // С вопросом и гостем окно самое длинное: на невысоком экране оно всё равно не ложится на реплику (нижние 29 % игры)
+      const size = page.viewportSize();
+      await page.setViewportSize({ width: size.width, height: 600 });
+      await expect.poll(async () => { const b = await panel.boundingBox(); return b.y + b.height; }).toBeLessThanOrEqual(600 * 0.715);
+      await page.setViewportSize(size);
+      await ask.getByRole('button', { name: 'Нет' }).click();
+      await expect(ask).toHaveCount(0);
+      await stop.click();
+      await ask.getByRole('button', { name: 'Закончить' }).click();
       await expect(phone.locator('.tg-stage-plate')).toContainText('Игра закончилась', { timeout: 10_000 });
       await expect(page.locator('.game-frame')).toHaveCount(1);
       expect(toGame, 'гость не ходит на сервер игр').toEqual([]);
@@ -381,7 +452,7 @@ test.describe('играть вместе', () => {
     await say({ type: 'rpg:panel', open: true, right: 440, bottom: 0 });
     await expect(panel).toHaveCount(0);
     const badge = page.locator('.tg-dock.placed .tg-badge');
-    await expect(badge).toHaveText('Вместе: пока никого');
+    await expect(badge).toHaveAttribute('aria-label', 'Играть вместе. Пока никого');
     // Полоса 440 справа заняла угол ⚙: значок — в 12 точках от неё и от верха
     let b = await badge.boundingBox();
     expect(Math.round(1440 - (b.x + b.width))).toBe(452);
@@ -400,16 +471,162 @@ test.describe('играть вместе', () => {
     b = await badge.boundingBox();
     expect(Math.round(1440 - (b.x + b.width))).toBe(12);
     expect(Math.round(b.y)).toBe(64);
+    // Столбик сообщений рядом, но одному значку не мешает — он не опускается; задел сам угол — встаёт под ним
+    await say({ type: 'rpg:col', on: true, left: 820, right: 1200, bottom: 160 });
+    await page.waitForTimeout(150);
+    expect(Math.round((await badge.boundingBox()).y)).toBe(64);
+    await say({ type: 'rpg:col', on: true, left: 1020, right: 1400, bottom: 160 });
+    await expect.poll(async () => Math.round((await badge.boundingBox()).y)).toBe(168);
+    await say({ type: 'rpg:col', on: false });
     // Значок нажали, пока П открыта, — панель комнаты открывается (человек сам попросил)
     await badge.click();
     await expect(page.locator('.tg-panel.placed')).toBeVisible();
+  });
+
+  test('слой над игрой: Escape и «назад» сворачивают панель, а не выходят; «Скрыть», «Без текста», меню ⚙ и перемотка прячут его, комната та же; заголовок панели не уезжает', async ({ page }) => {
+    const { frame, panel, code } = await hostGame(page);
+    const badge = page.locator('.tg-badge');
+    const say = (data) => frame.evaluate((d) => window.parent.postMessage(d, '*'), data);
+    // Escape, пока клавиатура у игры: панель свёрнута, а игра своего меню не открыла. Второй — уже ей
+    const esc0 = (await seen(frame)).escape;
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    expect((await seen(frame)).escape).toBe(esc0);
+    await page.keyboard.press('Escape', { delay: 100 });
+    await expect.poll(async () => (await seen(frame)).escape).toBeGreaterThan(esc0);
+    // Escape, пока клавиатура у самой панели
+    await badge.click();
+    await panel.locator('.tg-code').click();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    // «Назад»: первое сворачивает, игра и комната живы
+    await badge.click();
+    await expect(panel).toBeVisible();
+    await page.goBack();
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator('.game-frame')).toHaveCount(1);
+    await badge.click();
+    await expect(panel.locator('.tg-code')).toHaveAttribute('data-code', code);
+    // Escape и «назад» из «Настроек комнаты» — шаг назад, к гостям, а не сразу в значок
+    for (const back of [() => page.keyboard.press('Escape'), () => page.goBack()]) {
+      await panel.locator('.tg-more').click();
+      await expect(panel.locator('.tg-modes')).toBeVisible();
+      await back();
+      await expect(panel.locator('.tg-modes')).toHaveCount(0);
+      await expect(panel.locator('.tg-code')).toBeVisible();
+    }
+    // Прокручивается только середина: шапка со стрелкой остаётся наверху
+    await page.setViewportSize({ width: 667, height: 320 });
+    await panel.locator('.tg-more').click();
+    await panel.locator('.tg-body').evaluate((el) => { el.scrollTop = 9999; });
+    expect(await panel.evaluate((el) => { const x = el.querySelector('.tg-x').getBoundingClientRect(), p = el.getBoundingClientRect(); return el.querySelector('.tg-body').scrollTop > 20 && x.top >= p.top && x.bottom < p.top + 60; })).toBe(true);
+    await panel.locator('.tg-back').click();
+    // Спрятан вместе с игрой — и вернулся тем же
+    for (const type of ['rpg:quiet', 'rpg:clean', 'rpg:menu', 'rpg:rewind']) {
+      await say({ type, on: true });
+      await expect(panel, type).toBeHidden();
+      await say({ type, on: false });
+      await expect(panel, type).toBeVisible();
+    }
+    await expect(panel.locator('.tg-code')).toHaveAttribute('data-code', code);
+    // Второе «назад» — уже из игры
+    await page.goBack();
+    await expect(panel).toHaveCount(0);
+    await page.goBack();
+    await expect(page.locator('.game-frame')).toHaveCount(0, { timeout: 12_000 });
+  });
+
+  test('новая версия, пока играют: плашка под ⚙, прячется вместе с игрой; «Позже» — больше не напоминает', async ({ page }) => {
+    await openLibrary(page);
+    await openGame(page, 'Ember & Frost');
+    await page.locator('#modal-play-btn').click();
+    await expect(page.frameLocator(FRAME).locator('#demo-game')).toContainText('Ember & Frost', { timeout: 15_000 });
+    const game = await (await page.locator(FRAME).elementHandle()).contentFrame();
+    const say = (data) => game.evaluate((d) => window.parent.postMessage(d, '*'), data);
+    const out = () => page.evaluate(() => window.dispatchEvent(new Event('rpg-new-version')));
+    const plate = page.locator('.game-stale');
+    await out();
+    await expect(plate).toContainText('Вышла новая версия Mimikin');
+    const gear = await page.frameLocator(FRAME).locator('#_sys_btn').boundingBox();
+    const b = await plate.boundingBox();
+    expect(b.y, 'под ⚙').toBeGreaterThanOrEqual(gear.y + gear.height);
+    expect(b.y, 'а не внизу, на реплике').toBeLessThan(200);
+    for (const type of ['rpg:quiet', 'rpg:clean', 'rpg:menu']) {
+      await say({ type, on: true });
+      await expect(plate, type).toBeHidden();
+      await say({ type, on: false });
+      await expect(plate, type).toBeVisible();
+    }
+    await plate.getByRole('button', { name: 'Позже' }).click();
+    await expect(plate).toHaveCount(0);
+    await out();
+    await page.waitForTimeout(300);
+    await expect(plate).toHaveCount(0);
+  });
+
+  test('гость с телефона: крестовина ведёт за пальцем; строка сверху не выскакивает от касаний игры; два пальца прячут свой экран и до игры не доходят', async ({ page, browser, baseURL }) => {
+    test.setTimeout(90_000);
+    const { frame, panel } = await hostGame(page);
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], baseURL, locale: 'ru-RU', reducedMotion: 'reduce' });
+    try {
+      expect((await ctx.request.post('/api/login', { data: USER })).ok()).toBeTruthy();
+      const phone = await ctx.newPage();
+      await onStage(phone, 'Starfall_Inn');
+      await phone.goto('/');
+      await phone.locator('.handoff-bar').getByRole('button', { name: 'Подключиться' }).click();
+      await expect(panel.locator('.tg-plate-own')).toBeVisible({ timeout: 15_000 });
+      await expect(phone.locator('.tg-cross')).toBeVisible({ timeout: 15_000 });
+      const cdp = await ctx.newCDPSession(phone);
+      const fingers = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i + 1 })) });
+      const held = () => frame.evaluate(() => Object.keys(window.Input._currentState).filter((k) => window.Input._currentState[k]).sort());
+      const c = await phone.locator('.tg-cross').boundingBox();
+      const x = c.x + c.width / 2, y = c.y + c.height / 2;
+      // Лёг на «вверх», съехал вправо, ушёл за край крестовины; угол — тоже сторона
+      await fingers('touchStart', [x, y - 50]);
+      await expect.poll(held).toEqual(['up']);
+      await fingers('touchMove', [x + 30, y - 20]);
+      await fingers('touchMove', [x + 100, y - 10]);
+      await expect.poll(held).toEqual(['right']);
+      await fingers('touchEnd');
+      await expect.poll(held).toEqual([]);
+      await fingers('touchStart', [x + 60, y + 50]);
+      await expect.poll(held).toEqual(['right']);
+      await fingers('touchEnd');
+      await expect.poll(held).toEqual([]);
+      // Строка ушла сама и от касания картинки и кнопок не возвращается; край экрана сверху её зовёт
+      const bar = phone.locator('.tg-view.bar');
+      await expect(bar).toHaveCount(0, { timeout: 8_000 });
+      const taps = (await seen(frame)).taps;
+      await phone.locator('.tg-stage').tap();
+      await expect.poll(async () => (await seen(frame)).taps).toBe(taps + 1);
+      await phone.locator('.tg-a').tap();
+      await phone.waitForTimeout(300);
+      await expect(bar).toHaveCount(0);
+      await phone.touchscreen.tap(195, 20);
+      await expect(bar).toHaveCount(1);
+      // Два пальца по картинке
+      const v = phone.viewportSize(), my = v.height / 2, one = [v.width / 2 - 40, my], two = [v.width / 2 + 40, my];
+      // Разом, не дожидаясь ответа страницы на каждое: занятая видео страница отвечает за сотни миллисекунд, и касание вышло бы долгим
+      const both = () => Promise.all([fingers('touchStart', one), fingers('touchStart', one, two), fingers('touchEnd', two), fingers('touchEnd')]);
+      await both();
+      await expect(phone.locator('.tg-hide')).toHaveText('Экран скрыт — касание вернёт');
+      // Второе касание сразу следом — «скрыть» ещё раз, наверняка: картинку оно не возвращает
+      await both();
+      await phone.waitForTimeout(700);
+      await expect(phone.locator('.tg-hide')).toHaveCount(1);
+      expect((await seen(frame)).taps).toBe(taps + 1);
+      await both();
+      await expect(phone.locator('.tg-hide')).toHaveCount(0);
+    } finally {
+      await ctx.close();
+    }
   });
 
   test('настройки → Связь → «Играть вместе»: свой STUN открыт, как открыть порт — ссылкой в README; 60 кадров — в «О программе → Для проверки»; сервер-посредник — адрес виден, секрет нет', async ({ page }) => {
     await page.goto('/');
     await menu(page, 'Настройки');
     await openSettingsTab(page, 'Играть вместе');
-    // Часть раздела «Связь» под своим заголовком (12.12.2026): работающий STUN — строкой в части, а не под «Связью» в оглавлении —
+    // Часть раздела «Связь» под своим заголовком: работающий STUN — строкой в части, а не под «Связью» в оглавлении —
     // там только загрузки и ошибки
     const row = page.locator('[data-section="together"]');
     await expect(page.locator('.settings-tab.active')).toContainText('Связь');
@@ -496,6 +713,7 @@ test.describe('играть вместе', () => {
       await expect(panel.locator('.tg-item[data-guest] .tg-q')).toHaveText('не подключился', { timeout: 20_000 });
       await expect(panel.locator('.tg-why[data-why="none"]')).toHaveText('Напрямую пока не вышло, и посредника нет');
       // «Через интернет» в панели: без посредника проверять нечего — результат сразу
+      await panel.locator('.tg-more').click();
       await panel.locator('[data-check-sec] [data-check-run]').click();
       await expect(panel.locator('[data-check="none"]')).toHaveText('Посредника нет: гости из интернета, скорее всего, не подключатся');
       // Хозяин пропал (вкладка закрыта): сервер ждёт 20 с, потом гостю — своя плашка

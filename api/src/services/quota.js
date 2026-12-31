@@ -73,6 +73,14 @@ class QuotaService {
         return { ...out, at };
     }
 
+    // Строка «Настроек»: DeepL отвечает и называет остаток, а переводить отказывается (отметка translate.js стоит) — так и сказать.
+    // Лишнего запроса нет: deeplBack берёт этот же ответ
+    async deeplState(now) {
+        const out = await this.deepl();
+        if (!out.ok || !(await this.translate.exhausted('deepl', now)) || (await this.translate.deeplBack(now))) return out;
+        return { ...out, exhausted: true };
+    }
+
     async deeplAsk() {
         const key = secret('deepl');
         if (!key) return { key: false };
@@ -172,7 +180,7 @@ class QuotaService {
             const gen = this.generation;
             const run = (async () => {
                 const [deepl, microsoft, google, libre, llm, scraper, telegram] = await Promise.all([
-                    this.deepl(), this.counted('microsoft', now), this.counted('google', now), this.libre(),
+                    this.deeplState(now), this.counted('microsoft', now), this.counted('google', now), this.libre(),
                     this.llmState(now, fresh).catch(() => ({ key: true, ok: null })), this.scraperapi(now), this.telegramState(),
                 ]);
                 const result = { at: now, services: { deepl, microsoft, google, libre, llm, scraper, telegram } };

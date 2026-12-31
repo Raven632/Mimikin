@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Проверка скрипта выкладки: настоящий git, поддельные docker и curl.
-# Всё — во временной папке, прод и настоящие службы скрипты не видят. Запуск: tests/deploy/test.sh
+# Всё — во временной папке, настоящую установку и службы скрипты не видят. Запуск: tests/deploy/test.sh
 set -Eeuo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 T=$(mktemp -d)
@@ -13,12 +13,13 @@ check() { if eval "$2"; then echo "  ok: $1"; else echo "  ПРОВАЛ: $1"; fa
 # Поддельные команды пишут вызовы в журнал; DOCKER_MODE: fail — сборка не вышла, kill — сборку убили вместе со скриптом,
 # kill-up — убили при запуске новой версии (после снимка базы), fail-kill — сборка не вышла и убили откат;
 # GATE_MODE=wait — приложение отвечает «в библиотеке играют, подождите»; NEWDB — слово, которое «новая версия» пишет в базу
-# при первом запуске (так видно, чья база осталась на месте после отката)
+# при первом запуске (так видно, чья база осталась на месте после отката); SECURITY — что docker info говорит о защите (SELinux)
 cat > "$T/bin/docker" <<'FAKE'
 #!/usr/bin/env bash
 echo "docker $*" >> "$LOG"
 case "$*" in
   "compose config --images") echo proj-rpg-library ;;
+  *SecurityOptions*) echo "${SECURITY:-}" ;;
   "compose exec"*) [ "${GATE_MODE:-}" != wait ] || echo wait ;;
   "compose build"*)
     [ "${DOCKER_MODE:-}" != kill ] || kill -9 "$PPID"
@@ -173,12 +174,36 @@ DOCKER_MODE=kill GATE_MODE=wait DEPLOY_WAIT_MAX=0 deploy
 GATE_MODE=wait deploy
 check 'убитую сборку доделывает, не спрашивая' '[ "$(git rev-parse HEAD)" = "$sha" ] && [ ! -e "$STATE_DIR/building" ] && [ "$(calls "compose exec")" = 0 ]'
 
+echo "выкладка: метки SELinux читаются заранее"
+line() { grep -n -- "$1" "$LOG" | head -n1 | cut -d: -f1; }
+cat > "$T/bin/find" <<'FAKE'
+#!/usr/bin/env bash
+echo "find $*" >> "$LOG"
+case "${FIND_MODE:-}" in hang) exec sleep 60 ;; fail) exit 1 ;; esac
+FAKE
+chmod +x "$T/bin/find"
+sha=$(next warm-one); : > "$LOG"
+SECURITY='[name=seccomp,profile=builtin name=selinux]' deploy
+check 'после сборки и до остановки, по папке данных и с метками' '[ "$(line "compose build")" -lt "$(line "find $DATA_DIR/ .*%Z")" ] && [ "$(line "^find")" -lt "$(line "compose stop")" ]'
+sha=$(next warm-two); : > "$LOG"; t=$SECONDS
+FIND_MODE=hang DEPLOY_WARM_MAX=1 SECURITY='[name=selinux]' deploy
+check 'обход завис — предел времени, выкладка прошла' '[ "$(calls "^find")" = 1 ] && [ $((SECONDS - t)) -lt 30 ] && [ "$(git rev-parse HEAD)" = "$sha" ] && [ ! -e "$STATE_DIR/building" ] && [ ! -e "$STATE_DIR/failed" ]'
+sha=$(next warm-three); : > "$LOG"
+FIND_MODE=fail SECURITY='[name=selinux]' deploy
+check 'обход упал — выкладка прошла' '[ "$(calls "^find")" = 1 ] && [ "$(git rev-parse HEAD)" = "$sha" ] && [ ! -e "$STATE_DIR/building" ] && [ ! -e "$STATE_DIR/failed" ]'
+sha=$(next warm-four); : > "$LOG"
+SECURITY='[name=seccomp,profile=builtin]' deploy
+check 'Docker без SELinux — диск не читаем' '[ "$(calls "^find")" = 0 ] && [ "$(git rev-parse HEAD)" = "$sha" ]'
+sha=$(next warm-five); : > "$LOG"
+DEPLOY_WARM_MAX=0 SECURITY='[name=selinux]' deploy
+check 'DEPLOY_WARM_MAX=0 — не читаем' '[ "$(calls "^find")" = 0 ] && [ "$(git rev-parse HEAD)" = "$sha" ]'
+rm -f "$T/bin/find"
+
 echo "база: снимок перед запуском новой версии"
 rm -rf "$STATE_DIR"/db-failed-*; echo old > "$DATA_DIR/library.db"; echo walold > "$DATA_DIR/library.db-wal"
 back=$(git rev-parse HEAD); sha=$(next db-one); : > "$LOG"
 deploy
 check 'снимок: база, журнал и коммит отката' '[ "$(cat "$STATE_DIR/db-before/library.db")" = old ] && [ "$(cat "$STATE_DIR/db-before/library.db-wal")" = walold ] && [ "$(cat "$STATE_DIR/db-before/for")" = "$back" ]'
-line() { grep -n -- "$1" "$LOG" | head -n1 | cut -d: -f1; }
 check 'порядок: сборка, остановка, запуск без сборки' '[ "$(line "compose build")" -lt "$(line "compose stop")" ] && [ "$(line "compose stop")" -lt "$(line "compose up -d --no-build")" ]'
 check 'снимок закрыт для чужих, метка запуска убрана' '[ "$(stat -c %a "$STATE_DIR/db-before")" = 700 ] && [ ! -e "$STATE_DIR/started" ] && [ ! -e "$STATE_DIR/db-before.part" ]'
 rm -f "$DATA_DIR/library.db-wal"
@@ -262,6 +287,9 @@ check 'пауза без новых архивов: семь дневных це
 
 # README не обещает файлов, которых нет в репозитории: Dockerfile.* и файлы .github/workflows
 check 'README упоминает только существующие Dockerfile.* и workflow' 'for f in $(grep -ohE "Dockerfile\.[a-z]+|\.github/workflows/[a-z-]+\.yml" "$ROOT"/README.md "$ROOT"/README.ru.md "$ROOT"/README.de.md | sort -u); do [ -f "$ROOT/$f" ] || { echo "нет файла $f"; exit 1; }; done'
+
+# Образ службы текста CI не собирает (модели качаются минутами), поэтому смотрим в сам Dockerfile
+check 'служба текста прочтёт свой код и после umask 077: права заданы в COPY' 'grep -qE "^COPY --chmod=644 .*server\.py" "$ROOT/ocr/Dockerfile"'
 
 if [ "$failures" -gt 0 ]; then
     echo "Провалов: $failures. Вывод скриптов:"; tail -n 40 "$T/out"

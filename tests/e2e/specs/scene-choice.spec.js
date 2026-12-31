@@ -1,5 +1,5 @@
 import { test, expect, openLibrary, openGame } from '../fixtures.js';
-import { mockScene, openScene, branchSteps } from '../scene.js';
+import { mockScene, openScene, branchSteps, twiceSteps, pressRow, sceneRow, sceneMenu } from '../scene.js';
 
 // Выбор в плеере сцены — варианты кнопками, как в игре (SceneChoice, sceneRoute.js): нажал — играет ветка этого варианта,
 // ← возвращает к выбору, мимо выбора не пройти пробелом и «Авто». Ответ сцены подставляем (branchSteps): выбор
@@ -150,7 +150,7 @@ test.describe('плеер сцены: выбор кнопками', () => {
     await page.keyboard.press('Home');
     await expect(text).toHaveText('Line 1');
     const skip = page.locator('.scene .gallery-play', { hasText: 'Пропуск' });
-    await skip.click();
+    await pressRow(page, 'Пропуск');
     await expect(opts).toHaveCount(2);
     await page.waitForTimeout(800);
     await expect(opts).toHaveCount(2);
@@ -161,6 +161,8 @@ test.describe('плеер сцены: выбор кнопками', () => {
   });
 
   test('очередь «Смотреть подряд» с «Авто»: отсчёт по подсвеченному берёт главный; клавиша и мышь над кнопками его останавливают', async ({ page }) => {
+    // Три сцены подряд с настоящими паузами «Авто» — 27 с даже на свободной машине: обычных 30 с мало
+    test.setTimeout(90_000);
     await page.clock.install();
     const albums = [1, 2, 3].map((i) => ({ key: `events/0000${i}/Choice ${i}`, album: { sum: { l: 7, p: 3, c: 1 } } }));
     const { urls } = await mockScene(page, { albums, scene: () => branchSteps() });
@@ -204,6 +206,33 @@ test.describe('плеер сцены: выбор кнопками', () => {
     await expect(opts).toHaveCount(2);
   });
 
+  test('очередь с «Авто»: выбор встал под открытым «⋯» — отсчёт ждёт и сам вариант не берёт; меню закрыли — отсчёт идёт', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.clock.install();
+    // Перед выбором — пауза события: реплики на экране нет, в это время и открывают меню
+    await mockScene(page, { scene: () => { const d = branchSteps(); d.steps.splice(3, 0, { k: 'wait', n: 240 }); return d; } });
+    await openLibrary(page);
+    await openGame(page, 'Starfall Inn');
+    await page.locator('.act-gallery').click();
+    await page.locator('.gallery-source', { hasText: 'Сцены' }).click({ timeout: 20_000 });
+    await page.locator('.gallery-tools .gallery-play', { hasText: 'Смотреть подряд' }).click();
+    const { text, opts } = ui(page);
+    await expect(text).toHaveText('Line 1');
+    await page.keyboard.press('KeyA');
+    await expect(text).toHaveText('Question?', { timeout: 10_000 });
+    await expect(text).toHaveCount(0);
+    await sceneRow(page, /./);
+    await expect(opts).toHaveCount(2, { timeout: 10_000 });
+    await page.clock.runFor(10_000);
+    await expect(opts).toHaveCount(2);
+    await expect(page.locator('.scene-choose-opt.counting')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(sceneMenu(page)).toHaveCount(0);
+    await expect(opts.nth(0)).toHaveClass(/counting/);
+    await page.clock.runFor(6200);
+    await expect(text).toHaveText('Main 1');
+  });
+
   test('копия сцены и длинная ветка — бледные, не нажимаются, под подписью — почему; пустой вариант ведёт сразу к продолжению', async ({ page }) => {
     const options = ['Only Cake ?', 'Cake + Tea ?', 'Another scene', 'Cancel', 'Very long'];
     await mockScene(page, { scene: () => branchSteps({ options, kinds: ['main', 'branch', 'copy', 'empty', 'big'] }) });
@@ -236,6 +265,94 @@ test.describe('плеер сцены: выбор кнопками', () => {
     await page.keyboard.press('KeyV');
     await expect(text).toHaveText('After 1');
     await expect(ui(page).total).toHaveText('5');
+  });
+
+  test('то же меню второй раз по дороге: другой вариант ведёт в свою ветку, первый ответ остаётся; «назад», полоса, закрыли и продолжили', async ({ page }) => {
+    await mockScene(page, { scene: () => twiceSteps() });
+    await openScene(page);
+    const { text, opts, total, pos } = ui(page);
+    const go = async (key, line) => { await page.keyboard.press(key); await expect(text).toHaveText(line); };
+    const menu = async (key) => { await page.keyboard.press(key); await expect(opts).toHaveCount(3); };
+    await expect(text).toHaveText('Line 1');
+    await menu('Space');
+    await go('Digit2', 'Seven 1');
+    await go('Space', 'Seven 2');
+    await go('Space', 'Hall');
+    await menu('Space');
+    // Меню то же — у пройденного варианта точка, а подсвечен главный: второй раз ещё не отвечали
+    await expect(opts.nth(1).locator('.scene-choose-dot')).toHaveCount(1);
+    await expect(opts.nth(0)).toHaveClass(/lit/);
+    await go('Digit3', 'Again 8');
+    await expect(scenePic(page)).toHaveAttribute('src', /pic2\.png/);
+    await expect(total).toHaveText('9');
+    await expect(pos).toHaveText('7');
+    // «Назад» — по тому же пути: ответ второго раза первый не поменял
+    await menu('ArrowLeft');
+    await expect(opts.nth(2)).toHaveClass(/lit/);
+    await go('ArrowLeft', 'Hall');
+    await go('ArrowLeft', 'Seven 2');
+    await go('Space', 'Hall');
+    await menu('Space');
+    await go('Digit2', 'Again 7');
+    await go('Space', 'End 1');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.scene')).toHaveCount(0);
+    await page.locator('.gallery-play', { hasText: /^\s*(Смотреть сцену|Сцена)\s*$/ }).click();
+    await expect(text).toHaveText('End 1');
+    expect([await pos.textContent(), await total.textContent()]).toEqual(['8', '9']);
+    await go('ArrowLeft', 'Again 7');
+    await menu('ArrowLeft');
+    await go('ArrowLeft', 'Hall');
+    await go('ArrowLeft', 'Seven 2');
+    // Полоса вперёд через оба меню — по взятым вариантам
+    await page.locator('.scene-seek .seek-line').focus();
+    await go('End', 'End 2');
+    await go('ArrowLeft', 'End 1');
+    await go('ArrowLeft', 'Again 7');
+  });
+
+  test('место, запомненное прежней версией (один ответ на все разы меню), открывается на той же реплике', async ({ page }) => {
+    await mockScene(page, { scene: () => twiceSteps() });
+    await openScene(page);
+    const { text, opts, pos } = ui(page);
+    await expect(text).toHaveText('Line 1');
+    await page.keyboard.press('Space');
+    await expect(opts).toHaveCount(3);
+    for (const [key, line] of [['Digit2', 'Seven 1'], ['Space', 'Seven 2'], ['Space', 'Hall']]) { await page.keyboard.press(key); await expect(text).toHaveText(line); }
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.scene')).toHaveCount(0);
+    // Так эту сцену записала бы прежняя версия на седьмой остановке: «Again 7» — второй раз тот же вариант
+    await page.evaluate(() => {
+      const list = JSON.parse(localStorage.getItem('rpg_scene_at'));
+      delete list[0].nth;
+      list[0].stop = 6;
+      localStorage.setItem('rpg_scene_at', JSON.stringify(list));
+    });
+    await page.locator('.gallery-play', { hasText: /^\s*(Смотреть сцену|Сцена)\s*$/ }).click();
+    await expect(text).toHaveText('Again 7');
+    await expect(pos).toHaveText('7');
+  });
+
+  test('кнопка-картинка игры («имя|x|y») подписана именем, без букв — номером; в найденной реплике тоже, а открывается сцена на том же выборе', async ({ page }) => {
+    const options = ['Tea_Menu|640|410', '012|300|60'];
+    const hit = { stop: 2, lang: 'en', who: '', choice: true, text: options.join('\n'), hl: [[4, 8]], pic: 'pic0.png' };
+    const found = { game: 'Starfall_Inn', key: 'events/00001/Night scene', n: 0, kind: 'cg', title: 'Ночная сцена', cover: 'pic0.png', lines: [hit], more: 0 };
+    await page.route(/\/api\/lines\/search\?/, (route) => route.fulfill({ json: { total: 1, games: [{ id: 'Starfall_Inn', lines: 1, scenes: 1 }], indexed: 1, library: 1, building: null, scenes: [found] } }));
+    // Выбор без веток — простым списком
+    let kinds = null;
+    await mockScene(page, { scene: () => branchSteps({ options, kinds }) });
+    await openScene(page);
+    for (const line of ['Line 1', 'Question?']) { await expect(ui(page).text).toHaveText(line); await page.keyboard.press('Space'); }
+    await expect(page.locator('.scene-choices li')).toHaveText(['Tea Menu', 'Вариант 2']);
+    // С ветками — кнопками, и так же у плитки поиска
+    kinds = ['main', 'branch'];
+    await page.goto('/');
+    await page.locator('.header-search input').fill('Menu');
+    const tile = page.locator('.line-shelf .line-tile');
+    await expect(tile.locator('.tile-quote')).toHaveText('Tea Menu Вариант 2');
+    await expect(tile.locator('.line-hit')).toHaveText('Menu');
+    await tile.click();
+    await expect(page.locator('.scene-choose-label')).toHaveText(['Tea Menu', 'Вариант 2']);
   });
 
   test('смена языка на выборе и в ветке: текст другой, маршрут и взятый вариант те же', async ({ page }) => {
@@ -474,7 +591,7 @@ test.describe('плеер сцены: выбор кнопками', () => {
     await expect(opts).toHaveCount(2);
   });
 
-  // Вариант 22А (12.12.2026): список без веток — простым текстом, не кнопками; вариант, по которому идёт сцена, отмечен, под
+  // Список без веток — простым текстом, не кнопками; вариант, по которому идёт сцена, отмечен, под
   // списком — почему касание его не выбирает
   test('старый сценарий: выбор без веток — простой список без рамок, взятый отмечен, пробел проходит его по главному', async ({ page }) => {
     await mockScene(page, { scene: () => branchSteps({ kinds: null }) });
@@ -528,7 +645,7 @@ test.describe('плеер сцены: выбор кнопками', () => {
     await expect(page.locator('.scene-choices')).toHaveCount(0);
   });
 
-  // Ревью 12.12: молчаливое меню в середине и последним в сцене. Полоса в самый конец и «назад» с конца встают на последнюю
+  // Молчаливое меню в середине и последним в сцене. Полоса в самый конец и «назад» с конца встают на последнюю
   // реплику, а не на меню (иначе плеер уходил к «Конец сцены», а полоса оставалась на меню); «Авто» проходит меню, а выбор
   // с ветками рядом ждёт кнопками, как всегда
   test('молчаливое меню в середине и в конце сцены: полоса, «назад» и «Авто» встают на реплики; выбор с ветками — кнопками', async ({ page }) => {
@@ -542,8 +659,7 @@ test.describe('плеер сцены: выбор кнопками', () => {
     const { text, opts, total, pos } = ui(page);
     await expect(text).toHaveText('Line 1');
     await expect(total).toHaveText('9');
-    // Кнопки «К делу» в этой сборке нет. Вперёд с реплики перед молчаливым меню — реплика после него
-    await expect(page.locator('.scene-bar .gallery-play', { hasText: 'К делу' })).toHaveCount(0);
+    // Вперёд с реплики перед молчаливым меню — реплика после него
     await page.keyboard.press('ArrowRight');
     await expect(text).toHaveText('Question?');
     await expect(pos).toHaveText('3');

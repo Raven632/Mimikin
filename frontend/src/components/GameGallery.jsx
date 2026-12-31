@@ -1,12 +1,19 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { useLayer } from '../layers';
+import { useKeydown } from '../useKeydown';
 import { useCoversHidden } from '../coversHidden';
 import { errorText, httpError } from '../apiError';
+import { saveFav } from '../favSave';
+import { Lost, loadPicture, usePictureRetry, whyNot } from '../galleryNet';
+import { uniqueKeys } from '../uniqueKeys';
+import { reloadOnce } from '../chunkReload';
+import PictureNote from './PictureNote';
 import StateView from './StateView';
 import MimicLoader from './MimicLoader';
 import { hiddenTagOf, useHidden, veilOf } from '../hiddenTags';
 import RetryImg from './RetryImg';
+import BrandMark from './BrandMark';
 import DeviceThumb from './DeviceThumb';
 import SoundRoom from './SoundRoom';
 import SceneView from './SceneView';
@@ -16,26 +23,27 @@ import { VideoSeek, FrameSeek } from './VideoSeek';
 import { useVideoControl } from '../videoControl';
 import SceneList from './SceneList';
 import SceneCast from './SceneCast';
+import LookPick from './LookPick';
+import { lookErrText, lookSets, useLookPick } from '../lookPick';
 import { TagStrip, TagPanel, TagPicked } from './PictureTags';
 import { useRigCovers } from './rigCapture';
 import { HelpMark } from './Help';
 import { useHelp } from '../useHelp';
-import { IconClose, IconChevronLeft, IconChevronRight, IconHeart, IconHeartLine, IconExpand, IconSound, IconMute, IconPlay, IconPause, IconShuffle, IconTalk, IconFilm, IconLoop, IconFork, IconTag, IconSimilar, IconFillHeight, IconScene, IconSlides, IconDrift, IconSend, IconClock, IconBan } from './icons';
+import { IconClose, IconChevronLeft, IconChevronRight, IconHeart, IconHeartLine, IconExpand, IconSound, IconMute, IconPlay, IconPause, IconShuffle, IconTalk, IconFilm, IconLoop, IconFork, IconTag, IconSimilar, IconFillHeight, IconScene, IconHanger, IconSlides, IconDrift, IconSend, IconClock, IconBan, IconSearch, IconSliders } from './icons';
 import { CANVAS_PIC, hasSound, SPEEDS, readSpeed, writeSpeed, STEPS, readStep, writeStep, shuffled, useZoom, useGalleryImage, readSpineCover, sceneRows, readTagsOn, writeTagsOn, useTagIndex, rowFiles, hasTags, tagCounts, similarPictures, useAutoHide, pixelFit, useFill } from '../galleryView';
-import { readGalleryAt, writeGalleryAt } from '../viewResume';
+import { readGalleryAt, writeGalleryAt, albumAt, frameOf } from '../viewResume';
 import { containIn } from '../sceneFold';
 import { keyName, TECH_NAME } from '../keyName';
 import { flash } from '../pulse';
-import { galleryUrl, rigCoverUrl } from '../apiUrl';
 import { useFoundEvents, rowEvent, useNoSpoilers, useGameLock, setGameSpoil } from '../foundScenes';
 import { castGroups, lockOf, switchOf } from '../peopleView';
-import BrandMark from './BrandMark';
 import { reducedMotion } from '../windowFly';
 import { useSceneTitles, sceneMatches } from '../sceneTitles';
 import { isOwner } from '../me';
 import { openRigLibs } from '../rigLibs';
 import { confirmDialog } from '../confirm';
 import SearchBox from './SearchBox';
+import { FiltersSheet } from './FindFilters';
 import { tipOf } from '../richTip';
 import useDone from '../useDone';
 import DoneMark from './DoneMark';
@@ -55,15 +63,19 @@ import { flyIn, flyOut, tileRect } from '../viewerFly';
 import { useTabInk, useFadeOnChange } from '../tabInk';
 import { playLength, frameAt, delayAt, posOf, timingOf, clipCount, clipView, clipOf, RETRY_MS } from '../animTiming';
 import { enterAt, stepTo, playsAt } from '../galleryStep';
-import { showToastNow } from './toastStore';
-import { deviceOn, useDeviceViewer, rememberGame, makeStill, deviceFailed, markFailed, useDeviceStill, makePlayer, asPicture } from '../galleryDevice';
+import { live, deviceOn, useDeviceViewer, rememberGame, makeStill, deviceFailed, markFailed, useDeviceStill, makePlayer, asPicture } from '../galleryDevice';
 import { bakeAhead } from '../blurBake';
 import { animLinks, animCover, cgHidden } from '../animStill';
+import { nearMap, stackTiles, wallAt } from '../nearStack';
+import { galleryUrl, rigCoverUrl } from '../apiUrl';
 // Набор Spine играет рантайм самой игры в рамке на адресе игр (rigFrame.js): мост грузится, только когда открыли такую анимацию
-// Файл не открылся (заблокирован, сайт обновили, а вкладка старая) — пустое поле вместо белого экрана
-const SpineView = lazy(() => import('./SpineView').catch(() => ({ default: () => null })));
-// Модель Live2D — так же: проигрыватель игры в своей рамке, мост грузится, когда открыли такой альбом
-const Live2DView = lazy(() => import('./Live2DView').catch(() => ({ default: () => null })));
+// Модель Live2D — так же: проигрыватель игры в своей рамке, мост грузится, когда открыли такой альбом.
+// Файл не открылся (пропала сеть, сайт обновили, а вкладка старая) — не белый экран, а строка с кнопкой: RigLost сообщает просмотру.
+// lazy помнит и неудачу — «Ещё раз» заводит новые (rigParts)
+const RigLost = ({ onFail }) => { useEffect(() => { onFail('chunk'); }, []); return null; }; // eslint-disable-line react-hooks/exhaustive-deps
+const rigLoad = { spine: () => import('./SpineView'), live2d: () => import('./Live2DView') };
+const rigParts = () => ({ spine: lazy(() => rigLoad.spine().catch(() => ({ default: RigLost }))), live2d: lazy(() => rigLoad.live2d().catch(() => ({ default: RigLost }))) });
+let rigNow = rigParts();
 // «Дальше похожие» — слой поверх просмотра, и кадр, на котором его остановили, открывается в альбоме своей игры: тем же окном
 // (сам себя ленивым импортом: модуль уже загружен, а цикла импортов нет)
 const DriftView = lazy(() => import('./DriftView'));
@@ -75,6 +87,10 @@ const PAGE = 48;
 const SCENE_TABS = ['scenes', 'dialogue'];
 const PIC_TABS = ['cg', 'animation', 'video', 'portrait', 'backdrop', 'all', 'engine'];
 const FPS = 8;
+// Телефон, стоя и лёжа: шапка — одной строкой. Лёжа узнаём по пальцу: низкое окно на компьютере остаётся как было
+const HEAD_PHONE = `${BAR_PHONE}, (max-height: 500px) and (pointer: coarse)`;
+// Ширина затухания у края ряда разделов — та же, что в gallery.css (.gallery-row .gallery-sources)
+const TAB_FADE = 28;
 const NO_ROWS = [];
 // Сколько кадров анимации грузим вперёд. Раньше было 24: сотни PNG, которые сервер склеивает из слоёв, разом вешали
 // вкладку на секунды; 8 при темпе игры — запас больше секунды
@@ -113,7 +129,7 @@ const sceneName = keyName;
 const isRig = (a) => !!(a.spine || a.live2d);
 // Событие сцены для «Как открыть» (UnlockHint): у альбома события — со страницей (m12e3p1), иначе как в «Пути»
 const EV = /^(?:m\d+e\d+(?:p\d+)?|ce\d+)$/;
-const unlockOf = (r) => (rowEvent(r) ? (EV.test(r.album.ev || '') ? r.album.ev : rowEvent(r)) : '');
+const unlockOf = (r) => { const ev = rowEvent(r); const full = r.album.scenes?.[r.n]?.ev || r.album.ev; return ev && EV.test(full || '') ? full : ev; };
 // Поле поиска по сценам — когда их столько, что глазами уже не найти, или есть названия, по которым искать
 const SEARCH_FROM = 12;
 
@@ -126,7 +142,7 @@ const api = galleryUrl;
 // вариантами и кадрами: листается подряд, за последним кадром — следующий альбом; кадры можно
 // проиграть, как анимацию. Сетка догружается сама при прокрутке. Сердечко — в «Избранное» (FavoritesGallery):
 // лучшее из разных игр одним альбомом.
-// Подпись клетки в сетке движений Live2D: число из имени (emotion_103 — «103», m-17 — «17», idle_01_70 — «01_70»),
+// Подпись клетки в сетке движений Live2D: число из имени (emotion_120 — «120», m-17 — «17», idle_02_50 — «02_50»),
 // а если цифр в имени нет — само имя
 const motionCell = (name) => (name.match(/\d[\w-]*$/) || [name])[0];
 // Поле поиска нужно только моделям со словесными именами (angry, happy, idle): у номерных поиск — это набор цифр, а сетка
@@ -134,7 +150,6 @@ const motionCell = (name) => (name.match(/\d[\w-]*$/) || [name])[0];
 const wordMotions = (motions) => motions.length > 12 && motions.filter((m) => !/\d/.test(m[0])).length * 2 > motions.length;
 
 // from — плитка в Ленте или Поиске, с которой открыт кадр (direct): просмотр вырастает из неё и уходит обратно (viewerFly.js).
-
 // initialScene — пришли из поиска по репликам: { key, n, stop, text, lang } — плеер сразу на этой реплике (SceneView, at0).
 // initialWho — пришли из ленты сцен человека в «Кто есть кто» (PeoplePanel): { cast: [его подписи в ряду «Кто в сцене»], row?, play? } —
 // раздел «Сцены» с ним в ряду; row («ключ альбома\nn») — ещё и плеер этой сцены, как нажатие её плитки; play — «Смотреть подряд» сразу.
@@ -171,10 +186,12 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   // Плеер сцены (SceneView) поверх просмотра: { album, n } — альбом и номер сцены (у альбомов со сценами-гостями их несколько).
   // Из вкладок «Сцены» и «Диалоги» — ещё title и, если «Смотреть подряд», at: номер строки (конец сцены ведёт к следующей)
   const [scene, setScene] = useState(null);
-  // Выбор сцены: { at, list } — у какого кадра открыли и список [{ t, n }]; сменился альбом или кадр — выбор уже не наш
+  // Выбор сцены: { at, anim, list } — у какого кадра открыли и список [{ t, n }]; сменился альбом или кадр — выбор уже не наш.
+  // Анимация меняет кадры сама, и список закрывался бы, не успев показаться: у неё место — альбом и круг
   const [picked, setPicked] = useState(null);
-  const pick = picked && view && picked.at === `${view.album}:${view.index}` ? picked.list : null;
-  const setPick = (list) => setPicked(list && { at: `${view.album}:${view.index}`, list });
+  const pickAt = (anim) => `${view.album}:${view.clip || 0}:${anim ? '' : view.index}`;
+  const pick = picked && view && picked.at === pickAt(picked.anim) ? picked.list : null;
+  const setPick = (list, anim = false) => setPicked(list && { at: pickAt(anim), anim, list });
   // Кадр или альбом сменился (стрелки, показ, перемешивание): выбор закрыт насовсем, а не прячется до возврата на тот же кадр
   if (picked && !pick) setPicked(null);
   const watchRef = useRef(null);
@@ -201,19 +218,23 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   const [seconds, setSeconds] = useState(readStep);
   const pickSeconds = (s) => { setSeconds(s); writeStep(s); };
   const more = useRef(null);
+  const [onView, setOnView] = useState('');       // открытый кадр уже на экране (файл или canvas:альбом): только теперь очередь соседей
   // Картинки готовит это устройство (Настройки, galleryDevice.js) — выбор на всё время окна
   const [dev] = useState(deviceOn);
   useDeviceViewer(dev);
   // Анимации, которые плеер устройства не доиграл: их кадры идут по одному, как без холста
   const [animBroken, setAnimBroken] = useState(() => new Set());
+  // Анимация (или показ вариантов) встала: кадры не приходят — { of: на каком месте, why } (galleryNet.js). Место сменилось — уже не о нём
+  const [animLost, setAnimLost] = useState(null);
   const [, setRedo] = useState(0);                  // картинка устройства не открылась: отрисовать заново — уже с сервера
   // Модель Live2D в просмотре: повтор движения, выражение (-1 — без него; у каждой модели свои), не открылась ли
   const [l2dLoop, setL2dLoop] = useState(true);
   const [l2dExp, setL2dExp] = useState({ key: '', i: -1 });
   const [modelFailed, setModelFailed] = useState('');
-  const [rigWhy, setRigWhy] = useState(''); // почему набор Spine или модель Live2D не играет (rigFrame.js): none — проигрывателя нет ни в игре, ни среди загруженных, isolation — игры без своего адреса
+  const [rigWhy, setRigWhy] = useState(''); // почему набор Spine или модель Live2D не играет (rigFrame.js): none — проигрывателя нет ни в игре, ни среди загруженных, isolation — игры без своего адреса, chunk — не загрузился наш мост (RigLost)
+  const [rigs, setRigs] = useState(rigNow);
   // Что выбрал человек: раздел. Пока не выбрал — сам (см. section ниже)
-  const [secPick, setSecPick] = useState(null);
+  const [secPick, setSecPick] = useState(memo?.sec || null);
   const [fullSrc, setFullSrc] = useState('');     // адрес картинки, которая в просмотре догрузилась целиком
   // Оглавление: строится при первом открытии — спрашиваем, пока не будет готово
   const jumped = useRef(false);
@@ -315,6 +336,10 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   const lead = top && top !== 'cg' && chips.includes('cg') && count('cg') * 1.5 >= count(top) ? 'cg' : top;
   const current = section === 'sounds' ? 'sounds' : `${chips.find((k) => k === tab) || lead || chips.at(0) || 'all'}`;
   const inScenes = section === 'scenes';
+  // Телефон: разделы и закрыть — одной липкой строкой (headRow). У «Сцен» в ней ещё лупа и «Фильтры», а всё остальное — в листе (headList):
+  // шапка занимала 60 % экрана. У других разделов их ряды стоят под строкой, как раньше
+  const phoneHead = useMedia(HEAD_PHONE);
+  const sheetHead = phoneHead && inScenes;
   // Кто в сценах (ряд имён над плитками): отдельным запросом, когда оглавление готово и сцены есть. Нет ответа — ряда нет,
   // подписи плиток — из оглавления
   const hasScenes = sceneChips.length > 0;
@@ -411,14 +436,13 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   const foundN = foundShown ? sceneTabs.scenes.filter((r) => foundSet.has(rowEvent(r))).length : 0;
   const foundOf = foundShown ? (r) => { const ev = rowEvent(r); return ev ? foundSet.has(ev) : null; } : null;
   // Закрыта ли плитка «Без спойлеров»: у неё не видно ни названия, ни строки о сцене, и поиск её не находит. Открыта только
-  // встреченная: у гостей альбома и альбомов без события не узнать, видел ли человек сцену, — их названия тоже спойлер
+  // встреченная: у альбомов без события не узнать, видел ли человек сцену, — их названия тоже спойлер
   const veiledRow = (r) => locked && !!foundOf && foundOf(r) !== true && !revealed.has(`${r.album.key}\n${r.n}`);
   // Поиск по сценам вкладки: своё у каждой вкладки, как выбранное имя
   const [findOf, setFindOf] = useState({ at: '', q: '' });
   if (findOf.at && findOf.at !== whoAt) setFindOf({ at: '', q: '' });
   const find = findOf.at === whoAt ? findOf.q : '';
   const q = find.trim().toLowerCase();
-  // У картинок сайта — свои теги (сервер: webPictures.js): у пары с кадром игры — теги её кадра, у новой — из разбора, детская убрана
   const ownTags = useTagIndex(game.id, ready);
   const tagIndex = ownTags;
   // «Не показывать» (hiddenTags.js) в галерее игры: кадр скрыт, если разметчик видит на нём тег из списка человека, сцена — если
@@ -452,8 +476,17 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   const openRowFrom = (from) => { for (let i = Math.max(0, from); i < rows.length; i++) if (!rowClosed(rows[i])) return i; return -1; };
   // Ряд — от двух имён; с одним — только когда в нём выбирали (пришли из «Кто есть кто»): иначе часть сцен скрыта, а вернуть «Все» нечем.
   // Нажали «Все» — ряд остаётся до ухода с вкладки, чтобы не прыгал под рукой
+  // В листе «Фильтры» видны первые две строки имён, остальные за «Ещё N»: первыми — у кого сцен больше (склеенный из двух подписей чип
+  // стоит в ряду на месте первой из них). castAt — номер чипа → номер в groups
+  const castAt = useMemo(() => {
+    const list = (groups || NO_ROWS).map((_, i) => i);
+    return sheetHead ? list.sort((a, b) => groups[b].n - groups[a].n) : list;
+  }, [groups, sheetHead]);
+  // Один и тот же массив, пока ряд тот же: по новому SceneCast меряет чипы заново, одной строкой, — раскрытый список в листе на миг становится
+  // коротким, и лист прыгал бы к началу от каждого выбранного имени
+  const castNames = useMemo(() => castAt.map((i) => [groups[i].name, groups[i].n]), [castAt, groups]);
   const castRow = groups?.length >= 2 || (groups?.length && whoOf.at === whoAt)
-    ? <SceneCast key={whoAt} names={groups.map((g) => [g.name, g.n])} total={sceneTabs[current].length} value={whoChips?.length ? whoChips : null} onChange={pickWho} t={t} /> : null;
+    ? <SceneCast key={whoAt} names={castNames} total={sceneTabs[current].length} value={whoChips?.length ? whoChips.map((i) => castAt.indexOf(i)) : null} onChange={(k) => pickWho(k === null ? null : castAt[k])} t={t} lines={sheetHead ? 2 : 1} /> : null;
   // «Её страница» у ряда: выбрано одно имя, и это человек «Кто есть кто» (подписи чипа ведут к одному ключу, whoBy). Невстреченного
   // «Без спойлеров» не выдаём — ссылки нет. Переход на другой экран — строка со «›», а не кнопка в рамке
   const pagePid = onPerson && whoChips?.length === 1 ? whoBy?.[castTab?.names?.[groups[whoChips[0]].idx[0]]?.[0]] : '';
@@ -469,6 +502,8 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   const baseAlbums = useMemo(() => {
     // Файлы игры — в порядке, как прислал сервер (как в игре)
     let base = ready && !inScenes ? tabAlbums(data.albums, current) : [];
+    // Альбом без части кадров. all — все его кадры: по их номерам записано, какие кадры у какой сцены (scenes[].f)
+    const cut = (a, files) => ({ ...a, files, all: a.all || a.files, cover: files.includes(a.cover) ? a.cover : files[0] });
     // Выбранные теги: в CG — только кадры, где есть все, обложка — первый такой кадр. Кадр анимации в CG (animStill.js) играет её
     // целиком: остаётся или уходит целиком, по тегам всех её кадров. На других вкладках у альбома размечены не все кадры (у ролика —
     // первый), он остаётся или уходит целиком
@@ -477,7 +512,7 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
         if (current !== 'cg') return hasTags(a.files, tagSel, tagIndex, tagNot) ? a : null;
         if (a.anim) return hasTags(a.files, tagSel, tagIndex, tagNot) ? a : null;
         const files = a.files.filter((f) => hasTags([f], tagSel, tagIndex, tagNot));
-        return files.length ? { ...a, files, cover: files.includes(a.cover) ? a.cover : files[0] } : null;
+        return files.length ? cut(a, files) : null;
       }).filter(Boolean);
     }
     // «Не показывать» при «убирать»: по тем же правилам, что исключённый тег, — в CG уходят кадры, на других вкладках альбом целиком
@@ -486,7 +521,7 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
         if (current !== 'cg') return hiddenIn(a.files) ? null : a;
         if (a.anim) return hiddenIn(a.files) ? null : a;
         const files = a.files.filter((f) => !hiddenIn([f]));
-        return files.length === a.files.length ? a : files.length ? { ...a, files, cover: files.includes(a.cover) ? a.cover : files[0] } : null;
+        return files.length === a.files.length ? a : files.length ? cut(a, files) : null;
       }).filter(Boolean);
     }
     if (!order) return base;
@@ -499,13 +534,43 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
     const open = view ? baseAlbums[view.album] : null;
     return open && clipCount(open) ? baseAlbums.map((a, i) => (i === view.album ? clipView(open, view.clip || 0) : a)) : baseAlbums;
   }, [baseAlbums, view?.album, view?.clip]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Плитки сетки: у альбома из нескольких кругов — плитка на каждый круг (владелец 10.12: все анимации видно сразу, а не одной
+  // Плитки сетки: у альбома из нескольких кругов — плитка на каждый круг (все анимации видно сразу, а не одной
   // плиткой «45 анимаций»). Плитка открывает альбом на своём круге, дальше ←/→ идут по кругам, как и было
-  const tiles = useMemo(() => baseAlbums.flatMap((a, i) => {
-    const n = clipCount(a);
-    return n ? Array.from({ length: n }, (_, k) => ({ a, i, k, n, v: clipView(a, k) })) : [{ a, i }];
-  }), [baseAlbums]);
-  const tileOf = (album, clip) => Math.max(0, tiles.findIndex((x) => x.i === album && (x.k === undefined || x.k === (clip || 0))));
+  const tiles = useMemo(() => {
+    const list = baseAlbums.flatMap((a, i) => {
+      const n = clipCount(a);
+      return n ? Array.from({ length: n }, (_, k) => ({ a, i, k, n, v: clipView(a, k) })) : [{ a, i }];
+    });
+    const ids = uniqueKeys(list.map((x) => (x.v ? `${x.a.key}\n${x.k}` : x.a.key)));
+    return list.map((x, j) => ({ ...x, id: ids[j] }));
+  }, [baseAlbums]);
+  // Похожие подряд — в стопке (nearStack.js); openStacks — раскрытые. Вперемешку похожие рядом уже не стоят — там стопок нет
+  const stackOf = useMemo(() => (ready && !inScenes && !order ? nearMap(data.near, data.albums) : new Map()), [data, ready, inScenes, order]);
+  const [openStacks, setOpenStacks] = useState(() => new Set());
+  const wallOf = (open) => stackTiles(tiles, stackOf, open, (x) => albumClosed(x.a, x.k));
+  const wall = useMemo(() => wallOf(openStacks), [tiles, stackOf, openStacks, hid, tagIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Куда поставить фокус, когда стена перестроится: { key — ключ альбома, fold — свернули }
+  const stackFocus = useRef(null);
+  const flipStack = (id, run, byKeys) => {
+    const opening = !openStacks.has(id);
+    setOpenStacks((s) => { const next = new Set(s); if (opening) next.add(id); else next.delete(id); return next; });
+    // Плиток стало больше — столько же и показываем: иначе конец показанной сетки пропал бы и догружался заново
+    if (opening) setShown((n) => n + run.length - 1);
+    stackFocus.current = opening ? (byKeys ? { key: run[0].a.key } : null) : { fold: id };
+  };
+  // Свернули снизу — ряд короче на экран-другой: к стопке подводим сами, до отрисовки, и только если её не видно
+  useLayoutEffect(() => {
+    const to = stackFocus.current;
+    stackFocus.current = null;
+    const el = to && gridRef.current?.querySelector(to.fold ? `[data-stack="${CSS.escape(to.fold)}"]` : `[data-akey="${CSS.escape(to.key)}"]`);
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    const r = el.getBoundingClientRect();
+    // Сверху плитку закрывает строка шапки: на компьютере узкая, на телефоне — с разделами
+    if (r.top < (rootRef.current?.querySelector('.gallery-mini-here, .gallery-row')?.offsetHeight || 0) || r.bottom > window.innerHeight) el.scrollIntoView({ block: 'center', behavior: 'auto' });
+  }, [wall]);
+  // Где в сетке начинаются враги и крупные лица (-1 — их нет, они первые или плитки перемешаны): перед ними заголовок
+  const extraAt = current === 'portrait' && !order && !wall[0]?.a.extra ? wall.findIndex((x) => x.a.extra) : -1;
   // «N скрыто» над сеткой: сцен на вкладках сцен, кадров в CG (у кадра анимации — одна плитка: она уходит целиком, cgHidden),
   // альбомов на остальных — то, что убрал список, без учёта панели «Теги»
   const hiddenHere = useMemo(() => {
@@ -535,11 +600,12 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   const [fresh, setFresh] = useState(() => new Map());
   // Обложка плитки: этот браузер → сервер (rigCover — её там уже видели) → пусто, тогда её снимет фон (useRigCovers)
   const spineCover = (a) => covers.get(a.key) || fresh.get(`${game.id}/${a.key}`) || (a.rigCover ? rigCoverUrl(game.id, a.key) : undefined);
-  // Подпись плитки: «Без сцены», имя модели, имя сцены; у «Персонажей» и «Фонов» — всегда, именем папки. Служебные имена
-  // (EV010s, a3) не показываем: человеку они ничего не говорят
+  // Подпись плитки: «Без сцены», имя модели, название сцены, где картинки альбома показывают (label, с сервера), имя сцены; у
+  // «Персонажей» и «Фонов» — всегда, именем папки. Служебные имена (EV014s, a3) не показываем: человеку они ничего не говорят
   const tileName = (a) => {
     if (a.loose) return t.gallery_loose;
     if (a.live2d?.name) return a.live2d.name;
+    if (a.label) return a.label;
     const n = sceneName(a.key).replace(/\.(?:png|jpe?g|webp|gif)$/i, '');
     if (TECH_NAME.test(n) || EV.test(n)) return '';
     return a.kind === 'portrait' || a.kind === 'backdrop' || /^(scenes|events)\//.test(a.key) || isRig(a) || /\s/.test(n) ? n : '';
@@ -551,8 +617,8 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   // Фоновая съёмка — только для плиток на экране и пока нет просмотра и плеера сцены (у них свой холст WebGL)
   const shownRigs = useMemo(() => {
     const seen = new Set();
-    return (inScenes ? rows.slice(0, shown).map((r) => r.album) : tiles.slice(0, shown).map((x) => x.a)).filter((a) => isRig(a) && !seen.has(a.key) && seen.add(a.key));
-  }, [tiles, rows, inScenes, shown]);
+    return (inScenes ? rows.slice(0, shown).map((r) => r.album) : wall.slice(0, shown).map((x) => x.a)).filter((a) => isRig(a) && !seen.has(a.key) && seen.add(a.key));
+  }, [wall, rows, inScenes, shown]);
   useRigCovers(game.id, ready ? shownRigs.filter((a) => !spineCover(a)) : [], !!view || !!scene, (key, url) => setFresh((m) => new Map(m).set(`${game.id}/${key}`, url)));
 
   // Избранное этой игры: какие файлы отмечены сердечком
@@ -564,23 +630,10 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
     return () => { alive = false; };
   }, [game.id]);
   // anim — покадровая анимация целиком: { frames, fps }
-  // Запрос идёт — второе нажатие (P два раза подряд) ждёт ответа, иначе оба прочли бы старое состояние и поставили бы дважды
-  const favBusy = useRef(false);
+  // Не приняли (анимация длиннее 2000 кадров, нет связи) — скажет тост; второе P, пока ответа нет, ничего не шлёт (favSave.js)
   const toggleFav = async (file, kind, anim) => {
-    if (favBusy.current) return;
-    favBusy.current = true;
-    try { await toggleFavRequest(file, kind, anim); } finally { favBusy.current = false; }
-  };
-  const toggleFavRequest = async (file, kind, anim) => {
     const on = !favs.has(file);
-    const r = await fetch(on ? '/api/favorites' : `/api/favorites?game=${encodeURIComponent(game.id)}&f=${encodeURIComponent(file)}`, on
-      ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: game.id, file, kind, ...anim }) }
-      : { method: 'DELETE' }).catch(() => null);
-    if (!r?.ok) {
-      // Сервер не принял (например, анимация длиннее 2000 кадров): человек должен узнать, а не гадать, почему сердечко не встало
-      if (r) showToastNow(errorText(t, httpError(r, await r.json().catch(() => null))), 'error');
-      return;
-    }
+    if (!(await saveFav(t, on, { game: game.id, file, kind, ...anim })).ok) return;
     setFavs((prev) => { const next = new Set(prev); if (on) next.add(file); else next.delete(file); return next; });
   };
 
@@ -602,7 +655,7 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
     }, { rootMargin: '600px' });
     io.observe(el);
     return () => io.disconnect();
-  }, [albums, shown, rows]);
+  }, [albums, shown, rows, wall]);
 
   // Шаг стрелки — одно «место» (galleryStep.js): анимация из кадров целиком, круг, файл или вариант CG. enter — первое место альбома,
   // куда попадаем, листая в сторону dir (назад — последнее; анимация — с первого кадра)
@@ -615,7 +668,6 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   const dirRef = useRef(1);
   const step = (dir) => {
     dirRef.current = dir;
-    // Набор кружка кончился — дальше первая картинка следующего набора на полке
     const to = view && target(view, dir);
     // Дальше некуда — ничего: лишнее нажатие у края не ставит анимацию на паузу
     if (!to) return;
@@ -634,40 +686,42 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   // Кадры, которые браузер уже загрузил: анимация идёт по ним и ждёт, если следующий ещё не готов (кадр из слоёв сервер
   // склеивает не сразу, а в анимации их бывают сотни — без ожидания она бы мигала пустыми кадрами)
   const loaded = useRef(new Set());
-  const asked = useRef(new Set());
+  // Не пришли и после повторов: анимация идёт мимо них (прежний кадр стоит за них)
+  const lost = useRef(new Lost());
   const kept = useRef([]);
   // Режим «это устройство»: файл → адрес blob: готовой картинки (для ленты свайпа — соседние кадры)
   const devUrls = useRef(new Map());
-  useEffect(() => { loaded.current = new Set(); asked.current = new Set(); kept.current = []; devUrls.current = new Map(); }, [game.id]);
-  const decodeIn = (url, key) => {
-    const img = new Image();
-    img.src = url;
-    // Готов — когда раскодирован: показ тогда не ждёт декодера. Объекты Image держим (kept): раскодированное
-    // живёт, пока жив элемент
-    kept.current.push(img);
-    if (kept.current.length > 24) kept.current.shift();
-    return (img.decode ? img.decode() : new Promise((ok, no) => { img.onload = ok; img.onerror = no; }))
-      // Под H соседний кадр сразу и размыт (blurBake.js): копия в ленте свайпа берёт готовое, а не размывает на ходу
-      .then(() => { loaded.current.add(key); bakeAhead(img, viewRef.current?.querySelector(':scope > img:not(.gallery-layer)')); })
-      // Не загрузился — не ждём его вечно: пропустим, а в следующий раз попросим снова
-      .catch(() => { loaded.current.add(key); asked.current.delete(key); });
-  };
-  const preload = (f) => {
+  useEffect(() => { loaded.current = new Set(); lost.current = new Lost(); kept.current = []; devUrls.current = new Map(); }, [game.id]);
+  // Что грузится заранее прямо сейчас: ключ → отмена. Ушли дальше раньше, чем оно загрузилось, — обрываем (preloadAll): быстрое
+  // листание иначе копило старые запросы, и открытая картинка ждала за ними
+  const flying = useRef(new Map());
+  useEffect(() => { const all = flying.current; return () => { for (const ctl of all.values()) ctl.abort(); all.clear(); }; }, []);
+  // frames — кадры анимации: сбой сети повторяем. Соседнюю картинку, которая не пришла, спросят ещё раз, когда откроют
+  const preload = (f, frames) => {
     const key = loadKey(f);
-    if (devHere && !deviceFailed(game.id, f)) {
-      // Каждый раз заново: готовый адрес отвечает сразу, а свежий — не вытеснен из памяти страницы, пока кадр рядом
-      makeStill(game.id, f, { priority: 'low' }).then((url) => {
-        devUrls.current.set(f, url);
-        if (!asked.current.has(key)) { asked.current.add(key); decodeIn(url, key); }
-      }, () => {
-        // Не вышло на устройстве — этот кадр как раньше, с сервера
-        if (!asked.current.has(key)) { asked.current.add(key); decodeIn(src('image', f), key); }
-      });
-      return;
-    }
-    if (asked.current.has(key)) return;
-    asked.current.add(key);
-    decodeIn(src('image', f), key);
+    if (flying.current.has(key) || lost.current.early(key)) return;
+    const here = devHere && !deviceFailed(game.id, f);
+    // На устройстве — каждый раз заново: готовый адрес отвечает сразу, а свежий — не вытеснен из памяти страницы, пока кадр рядом
+    if (!here && loaded.current.has(key)) return;
+    const ctl = new AbortController();
+    const { signal } = ctl;
+    flying.current.set(key, ctl);
+    (here ? makeStill(game.id, f, { priority: 'low', signal }).then((url) => { devUrls.current.set(f, url); return url; },
+      // Не вышло на устройстве — этот кадр как раньше, с сервера
+      (err) => { if (err?.name === 'AbortError') throw err; return src('image', f); }) : Promise.resolve(src('image', f)))
+      // Готов — когда раскодирован: показ тогда не ждёт декодера. Объекты Image держим (kept): раскодированное живёт, пока жив элемент
+      .then((url) => (loaded.current.has(key) ? null : loadPicture(url, { signal, waits: frames ? undefined : [], keep: (img) => { kept.current.push(img); if (kept.current.length > 24) kept.current.shift(); } })))
+      // Под H соседний кадр сразу и размыт (blurBake.js): копия в ленте свайпа берёт готовое, а не размывает на ходу
+      .then((img) => { loaded.current.add(key); lost.current.delete(key); if (img) bakeAhead(img, viewRef.current?.querySelector(':scope > img:not(.gallery-layer)')); })
+      // Не загрузился — не ждём его вечно: пропустим, а в следующий раз попросим снова
+      .catch((err) => { if (err?.name !== 'AbortError') lost.current.add(key, err?.why); })
+      .finally(() => { if (flying.current.get(key) === ctl) flying.current.delete(key); });
+  };
+  // Заранее — только files; остальное, что ещё грузится, обрываем, кроме открытой: её теперь ждёт экран
+  const preloadAll = (files, frames) => {
+    const want = new Set([...files, file].filter(Boolean).map(loadKey));
+    for (const [key, ctl] of flying.current) if (!want.has(key)) { ctl.abort(); flying.current.delete(key); }
+    files.forEach((f) => preload(f, frames));
   };
 
   // Перейти к первому кадру соседнего альбома (↑/↓, вертикальный свайп): в альбоме на 90 кадров стрелками
@@ -703,21 +757,38 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
     if (len < 2) return undefined;
     const wait = (pos) => delayAt(a, pos, fpsOf(a), len) / speed;
     let timer = 0;
+    // Кадр не пришёл и после повторов: на его время на экране остаётся прежний. held — показ, под которым он стоит (of — что было
+    // открыто: перемотали — счёт от нового места), и row — какие пропали подряд
+    let held = null;
+    // Начали заново — и пропавшие из-за сети просим заново
+    lost.current.again();
+    const keyAt = (pos) => loadKey(files[frameAt(a, pos % len)]);
     const tick = () => {
       const v = viewNow.current;
       if (!v || v.album !== view.album) return;
-      const pos = posOf(a, v.index, v.pos);
+      const pos = held?.of === v ? held.pos : posOf(a, v.index, v.pos);
       // Вкладка в фоне — анимация стоит: кадры всё равно никто не видит
       const again = () => { timer = setTimeout(tick, Math.min(wait(pos), RETRY_MS)); };
       if (document.hidden) { again(); return; }
       // Ждём, пока раскодированы следующие LEAD кадров (а не один): без запаса любая задержка сервера — стоп-кадр
       for (let k = 0; k < Math.min(LEAD, len); k++) {
         const f = files[frameAt(a, (pos + 1 + k) % len)];
-        if (!isVideo(f) && !loaded.current.has(loadKey(f))) { again(); return; }
+        if (!isVideo(f) && !loaded.current.has(loadKey(f)) && !lost.current.has(loadKey(f))) { preload(f, true); again(); return; }
       }
       // Круг, который игра показывает один раз: отыграл последний показ — стоим на нём
       if (a.once && pos >= len - 1) { setPlaying(false); return; }
       const next = (pos + 1) % len;
+      if (lost.current.has(keyAt(next))) {
+        // Пропало подряд столько, сколько просим заранее, — это не кадр, а связь: стоим и говорим об этом. Считаем пройденные, а не
+        // «впереди нет ни одного»: пока идём, впереди всегда есть только что спрошенный, и длинная анимация молчала бы
+        const row = [...(held?.of === v ? held.row : []), keyAt(next)];
+        if (row.length >= Math.min(len, PRELOAD) - 1) { setPlaying(false); setAnimLost({ of: v, why: lost.current.why(row) }); return; }
+        held = { of: v, pos: next, row };
+        // Показ не сменился — следующие кадры просим здесь, все разом: по одному каждый ждал бы своих повторов
+        for (let k = 1; k < Math.min(len, PRELOAD); k++) { const f = files[frameAt(a, (next + k) % len)]; if (!isVideo(f)) preload(f, true); }
+        timer = setTimeout(tick, wait(next));
+        return;
+      }
       const moved = { ...v, index: frameAt(a, next), pos: next };
       viewNow.current = moved;
       // Кадр сменили полосой или стрелкой, пока шёл таймер, — этот шаг не делаем: следующий пойдёт от выбранного кадра
@@ -732,7 +803,7 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   // кадры с «Дальше похожие» не в счёт: у них свой порядок
   const [last, setLast] = useState(memo?.at || null);
   // Кадр сменился — запоминаем (во время отрисовки, как велит React: эффект с setState даёт лишний проход)
-  const lastNow = openedPlain && view && !inScenes && !inSounds && album ? { tab: current, key: album.key, i: view.index, ...(view.clip ? { c: view.clip } : {}) } : null;
+  const lastNow = openedPlain && view && !inScenes && !inSounds && album ? { tab: current, key: album.key, ...(album.ev ? { ev: album.ev } : {}), i: view.index, f: album.files[view.index], ...(view.clip ? { c: view.clip } : {}) } : null;
   if (lastNow && (last?.tab !== lastNow.tab || last.key !== lastNow.key || last.i !== lastNow.i || (last.c || 0) !== (lastNow.c || 0))) setLast(lastNow);
   // Раздел, чип и этот кадр — в хранилище: при каждом новом кадре и при закрытии галереи (вкладку без выбора человека не пишем)
   const keep = useRef(null);
@@ -741,7 +812,7 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   useEffect(() => () => { if (keep.current) writeGalleryAt(game.id, keep.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // «Дальше с кадра …»: альбом, на котором закрыли, ещё есть в этой вкладке
   // Строка занимает место и пока кадр открыт (тогда невидима): закрыли просмотр — плитки не сдвигаются под глазом
-  const resumeAt = last && !inScenes && !inSounds && last.tab === current ? albums.findIndex((a) => a.key === last.key) : -1;
+  const resumeAt = last && !inScenes && !inSounds && last.tab === current ? albumAt(albums, last) : -1;
   // Выражение и ошибка помнят свой альбом: у другой модели выражение прежней не подходит, и ошибка была не о ней
   const expNow = album && l2dExp.key === album.key ? l2dExp.i : -1;
   const withSound = !!file && isVideo(file) && album.kind === 'animation' && hasSound(album.audio, file);
@@ -774,7 +845,7 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
 
   // «Как кино» и «Дальше похожие» (film.js, DriftView): годные кадры — из /film (строгий отбор сервера, strictFrames.js). Кадры сайтов,
   // анимации, ролики, наборы Spine и Live2D и закрытые «Не показывать» в отбор не входят: кино их пропускает.
-  // Отбора в этой версии нет (framePicks.js): /film не спрашиваем, filmMap остаётся null — ни кино, ни цепочки
+  // Строгий отбор выключен (framePicks.js): /film не спрашиваем, filmMap остаётся null — ни кино, ни цепочки
   const [filmMap, setFilmMap] = useState(null);       // { frames: Map файл → рамка лица, drift } или null — ещё не пришло
   useEffect(() => {
     if (!FRAME_PICKS) return undefined;
@@ -827,14 +898,17 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   // Кадры анимации сменяются сами — таймер показа от них не начинается заново
   const showAt = !view ? '' : album.anim || playing ? `${view.album}${clipCount(baseAlbums[view.album]) ? `.${view.clip || 0}` : ''}` : `${view.album}/${view.index}`;
 
-  // Следующие картинки — заранее; для анимации — следующие кадры по кругу (не весь альбом разом: в нём бывают сотни)
+  // Следующие картинки — заранее; для анимации — следующие кадры по кругу (не весь альбом разом: в нём бывают сотни).
+  // Сначала — открытая: пока её нет на экране, соседей не просим вовсе, а прежних обрываем. У браузера шесть мест на адрес, соседи
+  // занимали их все, и открытая ждала (на медленной сети — секунду вместо четверти)
   useEffect(() => {
-    if (!album) return;
+    if (!album) { preloadAll([]); kept.current = []; return; }
+    if (!playing && file && !isVideo(file) && !isRig(album) && onView !== (onCanvas ? `${CANVAS_PIC}${album.key}` : file)) { preloadAll([]); return; }
     // Кадры анимации на холсте готовит плеер сам — заранее здесь только следующий альбом
     // Альбом из кругов: следом идёт следующий круг — его первые кадры
     const clipNext = clipCount(baseAlbums[view.album]) ? target(view, 1) : null;
     const ahead = clipNext && clipNext.album === view.album ? clipView(baseAlbums[view.album], clipNext.clip).files.slice(0, LEAD) : [];
-    if (onCanvas) { const after = albums[view.album + 1]?.files[0]; [after, ...ahead].filter((f) => f && !isVideo(f) && !/\.json#/.test(f)).forEach(preload); return; }
+    if (onCanvas) { const after = albums[view.album + 1]?.files[0]; preloadAll([after, ...ahead].filter((f) => f && !isVideo(f) && !/\.json#/.test(f))); return; }
     const dir = dirRef.current;
     const fileOf = (to) => (to ? fileAtTo(to) : null);
     const one = target(view, dir);
@@ -843,13 +917,14 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
     const next = more ? [albums[more.album].files[more.index], fileOf(one), fileOf(two)]
       // Играет — кадры по кругу и первый кадр следующего места: стрелка ведёт туда, а не к следующему кадру
       : playing
-      ? [...Array.from({ length: Math.min(album.files.length, PRELOAD) }, (_, k) => album.files[(view.index + k) % album.files.length]), ...ahead, fileOf(one)].filter(Boolean)
+      // Кадры — в порядке показа (seq): таймер ждёт именно их
+      ? [...Array.from({ length: Math.min(album.files.length, PRELOAD) }, (_, k) => album.files[frameAt(album, (posOf(album, view.index, view.pos) + k) % playLength(album, album.files.length))]), ...ahead, fileOf(one)].filter(Boolean)
         // Два вперёд по ходу листания и один назад; открытый CG — со всеми вариантами сразу (они идут подряд)
         // Ближние — первыми: браузер и сервер отвечают по очереди, и следующая картинка не ждёт десяток дальних.
         // В кольце kept за раз не больше 4 + 12 вариантов < 24 — ближние в нём остаются
         : [fileOf(one), fileOf(two), fileOf(target(view, -dir)), albums[view.album + dir]?.files[0], ...(album.kind === 'cg' ? near(album.files, view.index, VARIANTS, dir) : [])].filter(Boolean);
-    next.filter((f) => !isVideo(f) && !/\.json#/.test(f)).forEach(preload);
-  }, [album, view, playing, albums, game.id, filmActive, onCanvas]); // eslint-disable-line react-hooks/exhaustive-deps
+    preloadAll(next.filter((f) => !isVideo(f) && !/\.json#/.test(f)), playing);
+  }, [album, view, playing, albums, game.id, filmActive, onCanvas, onView]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Раскадровка анимации из событий играет сама, как GIF
   const open = (i, clip) => { setModelFailed(''); setShow(false); setPlaying(!!albums[i]?.anim); setView({ album: i, index: 0, ...(clip !== undefined ? { clip } : {}) }); };
@@ -868,11 +943,15 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
     // Фокус и прокрутка — к плитке кадра, на котором закрыли (не на «Показ» и не на ту, с которой открыли): у плитки подсказки нет
     const key = view && albums[view.album]?.key;
     const clipNow = view && clipCount(baseAlbums[view.album]) ? view.clip || 0 : undefined;
-    const at = view ? tileOf(view.album, view.clip) : 0;
+    // Кадр внутри закрытой стопки — раскрываем её: вернуться надо к нему самому
+    const inStack = view && wall[wallAt(wall, view.album, view.clip)]?.stackId;
+    const stacks = inStack ? new Set(openStacks).add(inStack) : openStacks;
+    const at = view ? Math.max(0, wallAt(inStack ? wallOf(stacks) : wall, view.album, view.clip)) : 0;
     setPlaying(false); setShow(false); setPicked(null); setView(null);
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     if (direct) onClose();
     else if (key !== undefined) {
+      if (inStack) setOpenStacks(stacks);
       // Плитка дальше подгруженных (листали кадрами далеко за первые PAGE) — сетку догружаем до неё
       if (at >= shown) setShown(Math.ceil((at + 1) / PAGE) * PAGE);
       // Два кадра: сначала слой возвращает фокус тому, кто открыл просмотр, потом (после догрузки плиток) ставим свой
@@ -890,17 +969,21 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
     setModelFailed(''); setShow(false); setPlaying(!!a.anim);
     // Альбом из кругов: кадр last.i — в круге last.c
     const clip = clipCount(a) ? Math.min(last.c || 0, clipCount(a) - 1) : undefined;
-    const size = clip === undefined ? a.files.length : clipView(a, clip).files.length;
-    setView({ album: resumeAt, index: Math.min(last.i, size - 1), ...(clip ? { clip } : {}) });
+    const at = clip === undefined ? a : clipView(a, clip);
+    setView({ album: resumeAt, index: Math.min(frameOf(at, last), at.files.length - 1), ...(clip ? { clip } : {}) });
   };
   // «Смотреть сцену»: у альбома со сценами-гостями — те, где играют ролик, который сейчас на экране (нет таких — все); одна —
   // сразу, несколько — выбор над кнопкой. Нажать ещё раз — убрать выбор
   const watch = (a) => {
     if (pick) { setPick(null); return; }
     const all = (a.scenes || [{ t: '', f: [] }]).map((s, n) => ({ ...s, n }));
-    const mine = all.filter((s) => s.f.includes(view.index));
+    // У анимации кадр на экране — случайный миг: сцены — все, что играют её (у альбома из кругов — круг на экране). Номера кадров у сцен — по
+    // всему альбому (all — часть кадров убрал отбор), а у круга кадры свои
+    const now = new Set(a.anim ? a.files : [a.files[view.index]]);
+    const files = baseAlbums[view.album].all || baseAlbums[view.album].files;
+    const mine = all.filter((s) => s.f.some((i) => now.has(files[i])));
     const list = mine.length ? mine : all;
-    if (list.length > 1) { setPick(list); return; }
+    if (list.length > 1) { setPick(list, !!a.anim); return; }
     startScene(a, list[0].n);
   };
   const startScene = (a, n) => {
@@ -965,7 +1048,7 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
     if (!to) return null;
     const a = albums[to.album];
     const f = fileAtTo(to);
-    return isVideo(f) || isRig(a) ? '' : devHere ? devUrls.current.get(f) || thumbOf(f) : src('image', f);
+    return isVideo(f) || isRig(a) ? '' : devHere ? live(devUrls.current.get(f)) || thumbOf(f) : src('image', f);
   };
   const { shown: imgSrc, swipe, took } = useGalleryImage(wantSrc, viewRef, {
     // Кадры анимации сменяются как в GIF, без наплыва; варианты одного CG — тоже: они уже загружены и сравнивают их на глаз
@@ -975,6 +1058,28 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
     go: step,
     blocked: () => zoom.blocks(),
   });
+  // Открытая картинка с сервера не пришла — ещё попытки, потом строка «Ещё раз» (galleryNet.js). У играющей анимации пропавший кадр
+  // таймер обходит сам
+  const fullUrl = stillFile && !playing ? src('image', stillFile) : '';
+  const picTry = usePictureRetry(fullUrl && imgSrc === fullUrl ? fullUrl : '', () => setOnView(stillFile));
+  const picWhy = picTry.why || (view && !playing && animLost?.of === view ? animLost.why : '');
+  // «Ещё раз»: картинку — заново; то, что листалось само, — снова пускаем, и снова на этом устройстве, если шло на нём
+  const picAgain = () => {
+    if (picTry.why) { picTry.again(); return; }
+    setAnimBroken((set) => { const next = new Set(set); next.delete(`${game.id}\n${album.key}`); return next; });
+    setPlaying(true);
+  };
+  // Мост к проигрывателю Spine или Live2D не загрузился (RigLost): пробуем ещё раз. Браузер помнит, что файла не было, и отвечает
+  // отказом сразу — тогда помогает только перезагрузка страницы; сервер молчит — перезагружать нечего. Поверх игры страницу не
+  // перезагружаем (chunkReload.js), там о новой версии скажет строка рамки
+  const rigAgain = async () => {
+    const { key } = album;
+    setModelFailed('');
+    const ok = await rigLoad[album.spine ? 'spine' : 'live2d']().then(() => true, () => false);
+    if (ok) { rigNow = rigParts(); setRigs(rigNow); return; }
+    if ((await whyNot('/')) === 'bad') reloadOnce(Date.now(), { getItem: () => null, setItem() {} });
+    setModelFailed(key);
+  };
   // Мелкий пиксель-арт — целым множителем без сглаживания (pixelFit); нарисованный кадр остаётся гладким. src — чей это размер;
   // nat и win — настоящий размер кадра и окна: по ним «Заполнить» знает, есть ли что увеличивать
   const [pix, setPix] = useState({ src: '', box: null, nat: null, win: null });
@@ -999,6 +1104,7 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   const phone = useMedia(BAR_PHONE);
   const brokenMark = useBrokenMark();
   const moreBtn = useRef(null);
+  const [moreOpen, setMoreOpen] = useState(false);   // открыто «⋯»: показ ждёт
 
   // Экран не гаснет, пока идёт показ (keepAwake.js); у показа есть свой звук только в «Как кино» со звуком
   useKeepAwake(show && !!file, !(filmActive && sound));
@@ -1007,9 +1113,11 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
     if (!show || !file || (isVideo(file) && !loop)) return undefined;
     // Скрыли (H, два пальца) или увеличили — показ в кино стоит, вернули — идёт с полного шага
     if (filmActive && (hidden || zoom.zoomed)) return undefined;
+    // «Кадр собран неправильно» и другие строки «⋯» — про этот кадр: сменись он под меню, пометили бы следующий
+    if (moreOpen) return undefined;
     const timer = setTimeout(advance, seconds * 1000);
     return () => clearTimeout(timer);
-  }, [show, showAt, seconds, filmActive, hidden, zoom.zoomed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [show, showAt, seconds, filmActive, hidden, zoom.zoomed, moreOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // Нажатие на картинку листает вперёд, и быстрые нажатия всегда листают (так смотрят CG). Двойного нажатия для увеличения нет:
   // увеличивают Ctrl+колесо, щипок и «+»/«−». Исключение — уже увеличенная картинка: нажатие её не листает, а два подряд
   // возвращают «вписать»
@@ -1052,7 +1160,7 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
       onEnd: () => setPlaying(false),
       onFrame: (i, pos) => {
         drawnAt.current = i;
-        if (first) { first = false; setPainted(a.key); measure(c, pic); }
+        if (first) { first = false; setPainted(a.key); setOnView(pic); measure(c, pic); }
         const v = viewNow.current;
         if (!v || v.album !== at || (v.index === i && v.pos === pos)) return;
         viewNow.current = { ...v, index: i, pos };
@@ -1060,8 +1168,8 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
       },
       // Кадры такого альбома и по одному — с сервера: на устройстве они уже не вышли (кадр больше холста iPhone, нет слоя)
       onError: (err) => {
-        // Галерею ещё не собрали (/work без версии) — кадры не виноваты: альбом сейчас играет сервер, но кадры не помечаем
-        if (!err?.notBuilt) for (const f of a.files) markFailed(game.id, f);
+        // Галерею ещё не собрали (/work без версии) или пропала сеть — кадры не виноваты: альбом сейчас играет сервер, но кадры не помечаем
+        if (!err?.notBuilt && !err?.net) for (const f of a.files) markFailed(game.id, f);
         setAnimBroken((set) => new Set(set).add(`${game.id}\n${a.key}`));
       },
     });
@@ -1096,31 +1204,27 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   };
   // Стрелки и пробел — по открытой картинке. Escape закрывает сначала картинку, потом галерею:
   // это делает стопка слоёв (layers.js), слои — ниже
-  useEffect(() => {
-    const onKey = (e) => {
-      // Плеер сцены поверх: стрелки и пробел — его
-      if (scene || pick || drift || landed) return;
-      // Выбор Live2D (BarChoose и его список) разбирает клавиши сам: ←/→ и пробел не листают альбом. В меню «Ещё» пробел и Enter — его строк
-      if (e.target instanceof Element && e.target.closest('.bar-choose, .scene-pick, .viewer-more .modal-more-list')) return;
-      // Полоса перемотки ролика разбирает ←/→ и пробел сама (у петли полосы нет — листаем)
-      if (e.target instanceof Element && e.target.closest('.vseek')) return;
-      if (view && (e.ctrlKey || e.metaKey || e.altKey)) return;
-      if (view && e.key === 'ArrowRight') step(1);
-      else if (view && e.key === 'ArrowLeft') step(-1);
-      else if (view && (e.key === 'Home' || e.key === 'End')) { e.preventDefault(); jump(e.key === 'End'); }
-      else if (view && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); stepAlbum(e.key === 'ArrowDown' ? 1 : -1); }
-      // Пробел у ролика — пауза его плеера, у картинок и анимаций — проиграть кадры
-      else if (view && e.key === ' ' && plain) { e.preventDefault(); vid.toggle(); }
-      else if (view && e.key === ' ' && canPlay) { e.preventDefault(); togglePlay(); }
-      // F — весь экран и обратно, как в плеере сцены; там, где браузер так не умеет (iPhone), клавиши нет
-      else if (view && e.code === 'KeyF' && !e.repeat && document.fullscreenEnabled) { e.preventDefault(); fullscreen(); }
-      // Enter на кадре со сценой — «Смотреть сцену». На кнопке, ссылке и в поле Enter — их: нажатие и так сработает
-      else if (view && e.key === 'Enter' && !e.repeat && album.script && !(e.target instanceof Element && e.target.closest('button, a, input, select, textarea, [role="button"]'))) { e.preventDefault(); watch(album); }
-      // P — сердечко, как «запомнить момент» в игре; по коду клавиши, чтобы работало и в русской раскладке
-      else if (view && e.code === 'KeyP' && !e.repeat && !isRig(album) && !albumClosed(baseAlbums[view.album], view.clip)) { e.preventDefault(); toggleFavNow(); }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+  useKeydown((e) => {
+    // Плеер сцены поверх: стрелки и пробел — его
+    if (scene || pick || drift || landed) return;
+    // Выбор Live2D (BarChoose и его список) разбирает клавиши сам: ←/→ и пробел не листают альбом. В меню «Ещё» пробел и Enter — его строк
+    if (e.target instanceof Element && e.target.closest('.bar-choose, .scene-pick, .viewer-more .modal-more-list')) return;
+    // Полоса перемотки ролика разбирает ←/→ и пробел сама (у петли полосы нет — листаем)
+    if (e.target instanceof Element && e.target.closest('.vseek')) return;
+    if (view && (e.ctrlKey || e.metaKey || e.altKey)) return;
+    if (view && e.key === 'ArrowRight') step(1);
+    else if (view && e.key === 'ArrowLeft') step(-1);
+    else if (view && (e.key === 'Home' || e.key === 'End')) { e.preventDefault(); jump(e.key === 'End'); }
+    else if (view && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); stepAlbum(e.key === 'ArrowDown' ? 1 : -1); }
+    // Пробел у ролика — пауза его плеера, у картинок и анимаций — проиграть кадры
+    else if (view && e.key === ' ' && plain) { e.preventDefault(); vid.toggle(); }
+    else if (view && e.key === ' ' && canPlay) { e.preventDefault(); togglePlay(); }
+    // F — весь экран и обратно, как в плеере сцены; там, где браузер так не умеет (iPhone), клавиши нет
+    else if (view && e.code === 'KeyF' && !e.repeat && document.fullscreenEnabled) { e.preventDefault(); fullscreen(); }
+    // Enter на кадре со сценой — «Смотреть сцену». На кнопке, ссылке и в поле Enter — их: нажатие и так сработает
+    else if (view && e.key === 'Enter' && !e.repeat && album.script && !(e.target instanceof Element && e.target.closest('button, a, input, select, textarea, [role="button"]'))) { e.preventDefault(); watch(album); }
+    // P — сердечко, как «запомнить момент» в игре; по коду клавиши, чтобы работало и в русской раскладке
+    else if (view && e.code === 'KeyP' && !e.repeat && !isRig(album) && !albumClosed(baseAlbums[view.album], view.clip)) { e.preventDefault(); toggleFavNow(); }
   });
 
   useLayer(rootRef, onClose);
@@ -1138,7 +1242,27 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   // Золотая черта под разделом переезжает, а сетка новой вкладки коротко проявляется (tabInk.js)
   const sourcesRef = useRef(null);
   const gridRef = useRef(null);
-  useTabInk(sourcesRef, section);
+  // phoneHead в ключе: телефон повернули или окно сузили — ряд разделов уже другой элемент
+  useTabInk(sourcesRef, `${section}${phoneHead ? '|' : ''}`);
+  useFadeEdges(sourcesRef, [sections.length, phoneHead]);
+  // Телефон: разделов четыре, а место есть на три — открытый раздел целиком на виду, вне затухания края. Он и так виден — ряд стоит на месте
+  useEffect(() => {
+    const bar = sourcesRef.current;
+    const tab = phoneHead && bar?.querySelector('[aria-selected="true"]');
+    if (!tab) return;
+    const [from, to] = [tab.offsetLeft - TAB_FADE, tab.offsetLeft + tab.offsetWidth + TAB_FADE];
+    const left = from < bar.scrollLeft ? from : to > bar.scrollLeft + bar.clientWidth ? to - bar.clientWidth : bar.scrollLeft;
+    if (left !== bar.scrollLeft) bar.scrollTo({ left, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  }, [section, sections.length, phoneHead]);
+  // Телефон: строка под рукой и посреди списка — новый раздел, отбор и запрос показываем с начала. Чипы «Картинок» — не в строке, а в самом
+  // списке: от их нажатия ряд уезжал бы из-под пальца
+  const listAt = `${inScenes ? whoAt : section}|${who}|${q}|${tagSel}|${tagNot}`;
+  const listWas = useRef(listAt);
+  useLayoutEffect(() => {
+    if (listWas.current === listAt) return;
+    listWas.current = listAt;
+    if (phoneHead) rootRef.current?.scrollTo({ top: 0 });
+  }, [listAt, phoneHead]);
   useFadeOnChange(gridRef, `${section}/${current}`);
   // «Назвать сцены — около $X»: кнопка владельца, цена на ней (как у перевода); пока идёт — «Называю сцены: 34 из 120». Без ключа
   // нейросети (engine null) и когда всё названо — ничего. Не вышло — строка почему (нет ключа, кончились деньги, служба занята)
@@ -1156,21 +1280,46 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
     setTitleErr({ id: game.id, why: r?.error || '' });
   };
   const titleWhy = (titleErr.id === game.id && titleErr.why) || titles.error;
-  const titleTool = inScenes && current === 'scenes' && owner ? (
+  const canName = !!est?.engine && est.todo > 0 && !!est.usd;
+  // Сказать и предложить нечего — null: от пустого места в ряду оставался бы зазор, а без имён и поиска — целый пустой ряд
+  const titleTool = inScenes && current === 'scenes' && owner && (titles.running || canName || titleWhy) ? (
     titles.running ? <span className="titles-progress" role="status">{T.running(titles.done, titles.total)}</span>
       : (
         <>
-          {est?.engine && est.todo > 0 && est.usd && <button type="button" className="gallery-play titles-go" disabled={titleBusy} aria-busy={titleBusy || undefined} data-done={toolDone === 'titles' ? '' : undefined} onClick={nameScenes}
+          {canName && <button type="button" className="gallery-play titles-go" disabled={titleBusy} aria-busy={titleBusy || undefined} data-done={toolDone === 'titles' ? '' : undefined} onClick={nameScenes}
             {...tipOf(T.ask_go, t.feel.tip.g_titles, { paid: t.feel.paid(t.feel.usd(est.usd)) })}><DoneMark done={toolDone === 'titles'} word>{T.go(est.usd)}</DoneMark></button>}
           {titleWhy && <span className="titles-error" role="status">{T.why[titleWhy] || T.why.busy}</span>}
         </>
       )
   ) : null;
+  const [findOn, setFindOn] = useState(false);   // фокус в поле поиска (компьютер и планшет)
   const searchRow = inScenes && ready && (sceneTabs[current].length >= SEARCH_FROM || !!titles.rows && Object.keys(titles.rows).length > 0) ? (
-    <div className="gallery-scene-search">
+    <div className="gallery-scene-search" onFocus={() => setFindOn(true)} onBlur={() => setFindOn(false)}>
       <SearchBox value={find} onChange={(v) => { setFindOf({ at: whoAt, q: v }); setShown(PAGE); }} placeholder={T.search} clearLabel={t.search_clear} maxLength={60} />
     </div>
   ) : null;
+  // Лист «Фильтры» телефона (headList). Окно стало широким или раздел другой — он закрыт и сам не откроется
+  const [sheet, setSheet] = useState(false);
+  const sheetBtn = useRef(null);
+  if (sheet && !sheetHead) setSheet(false);
+  // Телефон: лупа ставит поле на место разделов; ищем, пока открыта та же вкладка (findAt — она). «Отмена», Escape и «назад» возвращают
+  // разделы и стирают запрос: без поля на экране не понять, почему сцен мало
+  // Вкладку меняют и в листе, открытом поверх поиска: поиск уходит вместе с листом. Раньше него нельзя: своя запись «назад» у листа выше, и
+  // браузер снял бы обе — следующее «назад» закрыло бы лист вместе с галереей
+  const findRef = useRef(null);
+  const [findAt, setFindAt] = useState('');
+  if (findAt && findAt !== whoAt && !sheet) setFindAt('');
+  const finding = sheetHead && !!findAt && (!!searchRow || sheet);
+  // Поле — сразу в этом же нажатии, потом focus(): iPhone открывает клавиатуру только так (как в Header.jsx)
+  const startFind = () => { flushSync(() => setFindAt(whoAt)); findRef.current?.focus({ preventScroll: true }); };
+  const stopFind = () => { setFindAt(''); setFindOf({ at: '', q: '' }); };
+  useLayer(rootRef, stopFind, { active: finding, focus: '.gallery-row input', modal: false });
+  const offerRow = offerShown && (
+    <div className="gallery-found gallery-offer">
+      <span>{t.scene_list.offer}</span>
+      <button type="button" className="tag-reset" onClick={() => setLockedByHand(true)}>{t.scene_list.offer_go}</button>
+    </div>
+  );
   // Кнопки раздела — справа от чипов, на одном месте; на телефоне — значками (подпись остаётся для чтения с экрана). Подсказки при
   // наведении у них нет: на компьютере подпись видна. Кроме «Вперемешку»: на телефоне это значок-переключатель, результата не видно,
   // и строка HelpLine говорит, что он включился, — словами из тех же атрибутов
@@ -1210,6 +1359,33 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
   ) : null;
   // Кнопка ушла (вкладка без тегов) — панель закрыта и сама не откроется, когда вернёмся
   if (tagPanel && !tagTool) setTagPanel(false);
+  // «Внешность» (LookPick): только у игры, где настройка нашлась (data.looks). Новое оглавление отличается обложками сцен, места плиток те же;
+  // галерею тем временем пересобрали, а кадр уже открыт — не трогаем: он держится за номер альбома
+  const [lookPanel, setLookPanel] = useState(false);
+  const lookBtn = useRef(null);
+  const look = useLookPick(game.id, (looks) => setData((d) => d && { ...d, looks }), (d) => {
+    rememberGame(game.id, d);
+    setData((was) => (viewOpen.current && was?.builtAt !== d.builtAt ? was : d));
+  });
+  const lookTool = inScenes && ready && data.looks?.length > 0 ? (
+    <button ref={lookBtn} type="button" className="gallery-play look-tool" aria-haspopup="dialog" aria-expanded={lookPanel} onClick={() => setLookPanel((on) => !on)} aria-label={t.look.title}>
+      <IconHanger /><span className="tool-label">{t.look.title}</span>
+    </button>
+  ) : null;
+  if (lookPanel && !lookTool) setLookPanel(false);
+  // Образцы — кадры одной из сцен. Ни одной открытой сцены с таким кадром нет («Без спойлеров») или на нём тег из «Не показывать» — размыты.
+  // Самих образцов в альбомах может не быть, поэтому судим и по кадру альбома, с которого они сняты (like)
+  const lookShut = (s) => {
+    const files = [s.like, ...s.options.map((o) => o.file)].filter(Boolean);
+    if (revealed.has(`look\n${s.id}`)) return false;
+    if (hiddenIn(files)) return hid.mode === 'blur' || !hiddenShown;
+    const met = (r) => foundSet.has(rowEvent(r)) || revealed.has(`${r.album.key}\n${r.n}`);
+    return locked && !!foundSet && sceneTabs.scenes.some(rowEvent) && !sceneTabs.scenes.some((r) => met(r) && rowFiles(r).some((f) => files.includes(f)));
+  };
+  // Окно уже закрыли, а выбор не сохранился — скажет тост
+  useEffect(() => {
+    if (look.err && !lookPanel) window.dispatchEvent(new CustomEvent('rpg-toast', { detail: { message: lookErrText(t, look.err), type: 'error', action: { label: t.retry, onClick: look.again } } }));
+  }, [look.err]); // eslint-disable-line react-hooks/exhaustive-deps
   // Числа — только когда их показывают: панель открыта или теги выбраны
   const tagNums = useMemo(() => (tagIndex && (tagPanel || tagN) ? tagCounts(tagItems, tagSel, tagNot, tagIndex) : null), [tagItems, tagSel, tagNot, tagIndex, tagPanel, tagN]);
   // Подсказка — одна строка: что делает нажатие и где то же самое в другом виде; вторая половина — только на компьютере
@@ -1232,7 +1408,7 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
     </p>
   );
 
-  // Нижняя панель просмотра (владелец 12.12, вариант A): слева — чем смотреть (сцена, пауза анимации, показ и его секунды), справа на
+  // Нижняя панель просмотра: слева — чем смотреть (сцена, пауза анимации, показ и его секунды), справа на
   // постоянных местах — «Заполнить» или звук, сердце, на компьютере «На весь экран», «Ещё» крайней. Редкое — строками «Ещё» (ViewerMore),
   // клавиши те же. На телефоне в панели не больше пяти кнопок: что не влезло слева, уходит в «Ещё» (fitBar). Заглушек, которые держали
   // место, больше нет: правая группа прижата к краю и не сдвигается, когда «Заполнить» пропадает
@@ -1296,65 +1472,140 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
     <p className="gallery-paused"><IconPause />{t.gallery_paused(paused?.name || '', paused?.line || '')}</p>
   ) : null;
 
+  const toTop = () => rootRef.current?.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  const sourcesRow = (
+    <div className="gallery-sources" role="tablist" aria-label={t.gallery_title} ref={sourcesRef}>
+      {sections.map((x) => (
+        <button key={x.key} type="button" role="tab" aria-selected={section === x.key} className={`gallery-source${section === x.key ? ' active' : ''}`}
+          onClick={() => {
+            // Телефон, прокрутили вниз: открытый раздел возвращает наверх, а не сбрасывает чип (на компьютере это делает узкая строка .gallery-mini)
+            if (phoneHead && scrolled && section === x.key) { toTop(); return; }
+            setSecPick(x.key); setTab(null); setView(null); setPlaying(false); setShown(PAGE);
+          }}>
+          {t.gallery_sections[x.key]}{x.n ? <span className="gallery-source-count"> {x.n}</span> : null}
+        </button>
+      ))}
+      <span className="tabs-ink" aria-hidden="true" />
+    </div>
+  );
+  // Телефон: строка шапки. Число у «Фильтров» — сколько человек отобрал сам: диалоги, имя, теги
+  const name = game.displayTitle || game.title;
+  const pickedN = (current !== chips[0] ? 1 : 0) + (whoChips?.length || only ? 1 : 0) + tagN;
+  const headRow = (
+    <div className={`gallery-row${finding ? ' finding' : ''}`}>
+      <h2 className="sr-only">{t.gallery_title}, {name}</h2>
+      {sourcesRow}
+      {finding && <SearchBox value={find} onChange={(v) => { setFindOf({ at: whoAt, q: v }); setShown(PAGE); }} placeholder={T.search_short} clearLabel={t.search_clear} maxLength={60} inputRef={findRef} onEnter={() => {}} />}
+      {sheetHead && searchRow && !finding && <button type="button" className="row-ic" onClick={startFind} aria-label={T.search}><IconSearch /></button>}
+      {sheetHead && (
+        <button ref={sheetBtn} type="button" className={`row-ic row-filters${pickedN ? ' set' : ''}`} aria-haspopup="dialog" aria-expanded={sheet} aria-label={pickedN ? `${t.filters}: ${pickedN}` : t.filters} onClick={() => setSheet(true)}>
+          <IconSliders />{pickedN > 0 && <span className="tag-tool-n">{pickedN}</span>}
+        </button>
+      )}
+      {finding ? <button type="button" className="row-cancel" onClick={stopFind}>{t.cancel}</button>
+        : <button type="button" className="gallery-close" onClick={onClose} aria-label={t.close}><IconClose /></button>}
+    </div>
+  );
+  // Лист «Фильтры»: всё, что было в шапке «Сцен». Отбор действует сразу, «Показать N» его закрывает. Кнопки, которые уводят из списка
+  // («Смотреть подряд», «Случайная», «Теги», «Внешность»), лист закрывают сами; «Назвать сцены» — нет: ход и отказ видны здесь же
+  const helpMark = hintBody && <HelpMark help={help} t={t} />;
+  // Компьютер и планшет: над плитками «Сцен» два ряда, а не четыре. Сверху вкладки, «Без спойлеров» со счётом и
+  // кнопки, ниже — кто в сцене слева и поиск справа. Имён в игре нет — их место занимает «Без спойлеров»; слева сверху пусто — туда встаёт
+  // поиск. Пока имена не пришли, считаем, что они есть: иначе переключатель и поле прыгали бы из ряда в ряд у каждой игры
+  const castHere = !!castRow || (inScenes && hasScenes && cast?.id !== game.id);
+  const foundRow = foundShown && (
+    <div className="gallery-found">
+      <label className="set-toggle">
+        <span className="set-label">{t.scene_list.nospoil}</span>
+        {/* Переключатель — этой игры: выключили — защита снята только с неё, остальные игры закрыты как были */}
+        <input type="checkbox" role="switch" checked={sw.checked} onChange={(e) => setGameSpoil(game.id, e.target.checked, { noSpoil, started })} />
+      </label>
+      <span>{t.scene_list.found_short(foundN, sceneTabs.scenes.length)}</span>
+    </div>
+  );
+  // Имена и счёт приходят позже плиток. Поле, в котором уже печатают, из ряда в ряд не уходит: потерялись бы буквы и фокус
+  const topFree = !chipRow && !(castHere && foundRow);
+  const [searchTop, setSearchTop] = useState(topFree);
+  if (searchTop !== topFree && !findOn && !find) setSearchTop(topFree);
+  // Без имён «Без спойлеров» уходит вниз, только чтобы пустить наверх поиск; поиска нет (сцен мало) — второй ряд ни к чему
+  const foundTop = castHere || !searchRow;
+  const headTools = tools || tagTool || lookTool || helpMark;
+  const headList = sheet && (
+    <FiltersSheet t={t} over name={name} count={rows.length} applyLabel={current === 'dialogue' ? '' : t.gallery_tags_apply(t.lines_scenes(rows.length))}
+      onApply={() => setSheet(false)} onClose={() => setSheet(false)} onReset={() => { setTab(null); pickWho(null); if (tagN) resetTags(); }}>
+      <div className="head-list">
+        {chipRow && (
+          <fieldset className="find-fgroup">
+            <legend>{t.scenes_lib.show_what}{helpMark}</legend>
+            <div className="find-fchips" role="tablist">{chipRow}</div>
+          </fieldset>
+        )}
+        {help.open && hintBody}
+        {castRow && <fieldset className="find-fgroup"><legend>{t.scene_list.cast}{pageLink}</legend>{castRow}</fieldset>}
+        {foundShown && (
+          <label className="catalog-check find-fmine">
+            <span>{t.scene_list.nospoil}<span className="find-fsub">{t.scene_list.found(foundN, sceneTabs.scenes.length)}</span></span>
+            <input type="checkbox" role="switch" checked={sw.checked} onChange={(e) => setGameSpoil(game.id, e.target.checked, { noSpoil, started })} />
+          </label>
+        )}
+        {offerRow}
+        <div className="gallery-tools" onClick={(e) => { if (e.target.closest('.gallery-play:not(.titles-go)')) setSheet(false); }}>{tools}{tagTool}{lookTool}{titleTool}{!chipRow && helpMark}</div>
+      </div>
+    </FiltersSheet>
+  );
+
   return createPortal(
     // Окно нарисовано в body, но события React идут по дереву компонентов — до фона окна игры, а
     // нажатие по фону его закрывает. Поэтому дальше галереи нажатия не пускаем
-    <div ref={rootRef} className={`gallery${overGame ? ' over-game' : ''}${pending ? ' gallery-pending' : ''}${direct && initialFile && (file || scene || pending) ? ' gallery-direct' : ''}${hidden ? ' covers-hidden' : ''}`} role="dialog" aria-modal="true" aria-label={t.gallery_title} tabIndex={-1} onClick={(e) => e.stopPropagation()} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 150)}>
-      <div className={`gallery-mini${scrolled ? ' on' : ''}`}>
-        <button type="button" className="gallery-mini-here" tabIndex={scrolled ? 0 : -1} aria-label={t.gallery_to_top}
-          onClick={() => rootRef.current?.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' })}>
+    <div ref={rootRef} className={`gallery${overGame ? ' over-game' : ''}${pending ? ' gallery-pending' : ''}${direct && initialFile && (file || scene || pending) ? ' gallery-direct' : ''}${hidden ? ' covers-hidden' : ''}${phoneHead ? ' one-row' : ''}`} role="dialog" aria-modal="true" aria-label={t.gallery_title} tabIndex={-1} onClick={(e) => e.stopPropagation()} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 150)}
+      // Нашли и листаем — клавиатура телефона уходит и не закрывает половину сцен; запрос остаётся
+      onTouchMove={finding ? (e) => { if (!e.target.closest('.gallery-row')) findRef.current?.blur(); } : undefined}>
+      {!phoneHead && <div className={`gallery-mini${scrolled ? ' on' : ''}`}>
+        <button type="button" className="gallery-mini-here" tabIndex={scrolled ? 0 : -1} aria-label={t.gallery_to_top} onClick={toTop}>
           <span className="gallery-mini-game">{game.displayTitle || game.title}</span>
           <span className="gallery-mini-where">{t.gallery_sections[section]}{(section === 'pics' || section === 'scenes') && chips.length > 1 && <span className="gallery-mini-chip">{t.gallery_tabs[current]}</span>}</span>
         </button>
         <button type="button" className="gallery-mini-close" tabIndex={scrolled ? 0 : -1} onClick={onClose} aria-label={t.close} data-tip={t.close}><IconClose /></button>
-      </div>
+      </div>}
       {pending && (
         <div ref={ghostRef} className="gallery-view gallery-ghost" role="dialog" aria-modal="true" aria-label={t.gallery_viewer} onClick={close}>
           <img src={ghostThumb} alt="" />
           <button type="button" className="lightbox-close gallery-view-close" onClick={(e) => { e.stopPropagation(); close(); }} aria-label={t.gallery_back}><IconClose /></button>
         </div>
       )}
-      <div className="gallery-head">
-        <h2 className="stats-title">{t.gallery_title}<span className="gallery-game">{game.displayTitle || game.title}</span></h2>
-        {pausedLine}
-        <button type="button" className="gallery-close" onClick={onClose} aria-label={t.close} data-tip={t.close}><IconClose /></button>
-        <div className="gallery-sources" role="tablist" aria-label={t.gallery_title} ref={sourcesRef}>
-          {sections.map((x) => (
-            <button key={x.key} type="button" role="tab" aria-selected={section === x.key} className={`gallery-source${section === x.key ? ' active' : ''}`}
-              onClick={() => { setSecPick(x.key); setTab(null); setView(null); setPlaying(false); setShown(PAGE); }}>
-              {t.gallery_sections[x.key]}{x.n ? <span className="gallery-source-count"> {x.n}</span> : null}
-            </button>
-          ))}
-          <span className="tabs-ink" aria-hidden="true" />
-        </div>
-        {(chipRow || tools || tagTool || hintBody || castRow || foundShown || offerShown || titleTool || searchRow) && (
+      {phoneHead && headRow}
+      {/* У «Сцен» на телефоне под строкой ничего нет (всё в листе), кроме «Игра на паузе» над игрой */}
+      {(!sheetHead || pausedLine) && <div className="gallery-head">
+        {phoneHead ? pausedLine || <p className="gallery-game">{name}</p> : (
+          <>
+            <h2 className="stats-title">{t.gallery_title}<span className="gallery-game">{name}</span></h2>
+            {pausedLine}
+            <button type="button" className="gallery-close" onClick={onClose} aria-label={t.close} data-tip={t.close}><IconClose /></button>
+            {sourcesRow}
+          </>
+        )}
+        {!sheetHead && (chipRow || headTools || castHere || foundRow || offerRow || titleTool || searchRow) && (
           <div className="gallery-lv2">
             {chipRow && <div ref={chipsRef} className="gallery-tabs" role="tablist">{chipRow}</div>}
-            {(tools || tagTool || hintBody || titleTool) && <div className="gallery-tools">{titleTool}{tools}{tagTool}{hintBody && <HelpMark help={help} t={t} />}</div>}
-            {pageLink ? <div className="gallery-cast-line">{castRow}{pageLink}</div> : castRow}
-            {searchRow}
-            {offerShown && (
-              <div className="gallery-found gallery-offer">
-                <span>{t.scene_list.offer}</span>
-                <button type="button" className="tag-reset" onClick={() => setLockedByHand(true)}>{t.scene_list.offer_go}</button>
+            {searchTop && searchRow}
+            {foundTop && foundRow}
+            {headTools && <div className="gallery-tools">{tools}{tagTool}{lookTool}{helpMark}</div>}
+            {(castRow || (!foundTop && foundRow) || titleTool || (!searchTop && searchRow)) && (
+              <div className="gallery-cast-line">
+                {castRow}{!foundTop && foundRow}{pageLink}
+                {titleTool && <div className="gallery-tools">{titleTool}</div>}
+                {!searchTop && searchRow}
               </div>
             )}
-            {foundShown && (
-              <div className="gallery-found">
-                <span>{t.scene_list.found(foundN, sceneTabs.scenes.length)}</span>
-                <label className="set-toggle">
-                  <span className="set-label">{t.scene_list.nospoil}</span>
-                  {/* Переключатель — этой игры: выключили — защита снята только с неё, остальные игры закрыты как были */}
-                  <input type="checkbox" role="switch" checked={sw.checked} onChange={(e) => setGameSpoil(game.id, e.target.checked, { noSpoil, started })} />
-                </label>
-              </div>
-            )}
+            {offerRow}
           </div>
         )}
         {/* Телефон: кнопки раздела там значками — строка под ними говорит, что включилось, и даёт выключить */}
         {(tools || tagTool) && <HelpLine scope=".gallery-lv2" t={t.feel} className="gallery-help" />}
-        {help.open && hintBody}
-      </div>
+        {!sheetHead && help.open && hintBody}
+      </div>}
+      {/* Над игрой — в рамке игры: рамка бывает на весь экран, и лист в body был бы под ней */}
+      {headList && createPortal(headList, container || document.body)}
       {tagN > 0 && !inSounds && ready && tagNums && (
         <TagPicked t={t} picked={tagSel} not={tagNot} count={tagResult(tagNums.total)} hidden={tagHidden || tagIndex.hidden} onPick={pickTag} onNot={notTag} onReset={resetTags} onHidden={setTagHidden} />
       )}
@@ -1383,7 +1634,11 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
 
       {inScenes && ready && <SceneList rows={rows.slice(0, shown)} t={t} src={src} spineCover={spineCover} foundOf={foundOf} veiledOf={veiledRow} onOpen={(i) => { const r = rows[i]; if (r && veiledRow(r)) setRevealed((v) => new Set(v).add(`${r.album.key}\n${r.n}`)); else playRow(i, false); }} game={game} unlockOf={unlockOf} lock={locked} met={persons ? (pid) => !!persons.get(pid)?.met : null} />}
       {tagPanel && tagTool && tagNums && (
-        <TagPanel t={t} anchor={tagBtn} counts={tagNums.counts} total={tagNums.total} picked={tagSel} not={tagNot} onPick={pickTag} onNot={notTag} onReset={resetTags} result={tagResult} none={t.gallery_tags_none} onClose={() => setTagPanel(false)} />
+        <TagPanel t={t} anchor={sheetHead ? sheetBtn : tagBtn} counts={tagNums.counts} total={tagNums.total} picked={tagSel} not={tagNot} onPick={pickTag} onNot={notTag} onReset={resetTags} result={tagResult} none={t.gallery_tags_none} onClose={() => setTagPanel(false)} />
+      )}
+      {lookPanel && lookTool && (
+        <LookPick t={t} sets={lookSets(t, data.looks, look.want)} busy={look.busy} err={look.err} ar={data.screen?.w && data.screen.h ? `${data.screen.w} / ${data.screen.h}` : undefined} src={(f) => src('thumb', f)}
+          anchor={sheetHead ? sheetBtn : lookBtn} shut={lookShut} onShow={(s) => setRevealed((v) => new Set(v).add(`look\n${s.id}`))} onPick={look.choose} onAgain={look.again} onClose={() => setLookPanel(false)} />
       )}
       {resumeAt >= 0 && !tagN && (
         <p className="hid-count hid-count-line gallery-resume" style={view ? { visibility: 'hidden' } : undefined} inert={view ? true : undefined}>
@@ -1393,14 +1648,19 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
       {ready && !inSounds && !inScenes && (
         // CG — в форме экрана игры, кадр целиком; размер плитки известен до загрузки картинки, сетка не прыгает (gallery.css)
         <div ref={gridRef} className="gallery-grid" data-tab={current} style={current === 'cg' && data?.screen?.w && data.screen.h ? { '--tile-ar': `${data.screen.w} / ${data.screen.h}` } : undefined}>
-          {tiles.slice(0, shown).map(({ a, i, k, n, v }, j) => {
+          {wall.slice(0, shown).flatMap(({ a, i, k, n, v, id, stack, stackId, pile }, j) => {
             // Плитка круга: обложка — первый кадр круга, сердечко — если в избранном что-то из его кадров. У анимации, что начинается
             // сырой основой под склейками-окнами, — первая склейка (animCover): иначе плитка — полоска на чёрном
             const pic = v ? animCover(v.files) : a.anim ? animCover(a.files, a.cover || a.files[0]) : a.cover || a.files[0];
-            const own = v ? v.files : a.files;
-            return (
-            <div key={v ? `${a.key}\n${k}` : a.key} className="tile-cell">
-            <button type="button" data-akey={a.key} data-clip={v ? k : undefined} className={`gallery-tile ${a.kind}`} aria-label={v ? `${tileName(a) || t.gallery_tabs.animation} ${i + 1}, ${t.gallery_clip_of(k + 1, n)}` : tileLabel(a, i)} onClick={() => open(i, k)} {...(isRig(a) ? null : veilOf(hid, hiddenIn([veilKey(a, k)[0]]), veilKey(a, k)[1], t))}>
+            const own = v ? v.files : stack ? stack.flatMap((x) => x.a.files) : a.files;
+            // Плитка стопки остаётся той же кнопкой и той же картинкой, когда стопку раскрыли (key — её альбома)
+            // С клавиатуры (detail 0) фокус встаёт на первую; от мыши и пальца рамки фокуса на картинке не остаётся
+            const flip = (e) => { if (e.detail) e.currentTarget.blur(); flipStack(stackId, stack, !e.detail); };
+            // «Персонажи»: перед первым врагом — заголовок группы (extra — свои враги и крупные лица, они в конце). Список плоский
+            // (flatMap): плитку в своём списке React привязал бы к месту, и отбор по тегам грузил бы все картинки заново
+            return [j === extraAt && <h3 key="extra" className="gallery-part">{t.gallery_extra}</h3>, (
+            <div key={id} className={`tile-cell${stack ? ' near-stack' : pile ? ' near-open' : ''}`}>
+            <button type="button" data-akey={a.key} data-clip={v ? k : undefined} data-stack={stackId} aria-expanded={stack ? false : undefined} className={`gallery-tile ${a.kind}`} aria-label={v ? `${tileName(a) || t.gallery_tabs.animation} ${i + 1}, ${t.gallery_clip_of(k + 1, n)}` : stack ? `${tileLabel(a, i)}, ${t.near_count(stack.length)}` : tileLabel(a, i)} onClick={stack ? flip : () => open(i, k)} {...(isRig(a) ? null : veilOf(hid, hiddenIn([veilKey(a, k)[0]]), veilKey(a, k)[1], t))}>
               {/* Миниатюру сервер делает по запросу и может не успеть сразу — ещё попытки (RetryImg) */}
               {/* У набора Spine и модели Live2D — кадр с первого просмотра (galleryView.js), пока его нет — пустая плитка с названием */}
               {isRig(a) ? (spineCover(a) ? <img src={spineCover(a)} alt="" className="loaded" /> : <span className="gallery-tile-empty rig" aria-hidden="true"><BrandMark size={48} /></span>)
@@ -1408,7 +1668,7 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
                   // Режим «это устройство»: готовая миниатюра сервера, а её нет — плитку собирает браузер (DeviceThumb)
                   ? <DeviceThumb game={game.id} file={pic} v={String(data?.wv || data?.builtAt || '')} alt="" loading={j < FIRST ? undefined : 'lazy'} fallback={<span className="gallery-tile-empty" aria-hidden="true" />} />
                   : <RetryImg src={src('thumb', pic)} alt="" loading={j < FIRST ? undefined : 'lazy'} fallback={<span className="gallery-tile-empty" aria-hidden="true" />} />}
-              {/* Имя сцены — если оно человеческое («Finn x Alice Picnic», папка сцены), а не «eva_c132» */}
+              {/* Имя сцены — если оно человеческое («Finn x Alice Picnic», папка сцены), а не «ada_c118» */}
               {/* Альбом события и сцена — с названием из игры (реплика, имя события); у альбома по имени файла — только человеческое */}
               {/* «Отдельные картинки» — картинки, которым не нашлось сцены: одним альбомом в конце */}
               {own.some((f) => favs.has(f)) && <span className="gallery-fav-badge" aria-label={t.favs_in}><IconHeart /></span>}
@@ -1420,16 +1680,31 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
                 </span>
               )}
             </button>
-            {/* Название и число кадров — под плиткой, а не на картинке (TileCap) */}
-            <TileCap name={tileName(a)} count={v ? t.gallery_clip_of(k + 1, n) : a.files.length > 1 ? countOf(a) : ''} />
+            {/* Стопка: из-под плитки видны нижние края двух следующих картинок. Закрытую («Не показывать») и край не показывает */}
+            {stack && (
+              <span className="near-edges" aria-hidden="true">
+                {stack.filter((x) => x.a !== a).slice(0, 2).map((x) => {
+                  const f = x.a.cover || x.a.files[0];
+                  return <span key={x.id} className="near-edge">{!albumClosed(x.a, x.k) && (devHere ? <DeviceThumb game={game.id} file={f} v={String(data?.wv || data?.builtAt || '')} alt="" loading="lazy" /> : <RetryImg src={src('thumb', f)} alt="" loading="lazy" />)}</span>;
+                })}
+              </span>
+            )}
+            {/* Название и число кадров — под плиткой, а не на картинке (TileCap). У стопки — сколько в ней; «Свернуть» — под первой и последней */}
+            {stack ? <span className="tile-cap near-cap"><span className="near-n">{t.near_count(stack.length)}</span></span>
+              : pile && (pile.at === 0 || pile.at === pile.n - 1) ? (
+                <span className="tile-cap near-cap">
+                  {pile.at === 0 && <span className="near-n">{t.near_count(pile.n)}</span>}
+                  <button type="button" className="near-fold" aria-expanded="true" onClick={() => flipStack(pile.id)}>{t.near_fold}</button>
+                </span>
+              ) : <TileCap name={tileName(a)} count={v ? t.gallery_clip_of(k + 1, n) : a.files.length > 1 ? countOf(a) : ''} />}
             </div>
-            );
+            )];
           })}
         </div>
       )}
-      {scene && <SceneView key={`${scene.album.key}\n${scene.n}`} game={game} t={t} album={scene.album} n={scene.n} at0={scene.from} fromText={scene.fromText} lang0={scene.lang0} title={scene.title} gist={scene.gist} speed={speed} hidden={hidden} auto0={scene.chain && chainAuto} onAuto={scene.chain ? setChainAuto : null} fresh={!!scene.chain} onNext={nextRow} onClose={() => setScene(null)} />}
+      {scene && <SceneView key={`${scene.album.key}\n${scene.n}`} game={game} t={t} album={scene.album} n={scene.n} at0={scene.from} fromText={scene.fromText} lang0={scene.lang0} title={scene.title} gist={scene.gist} speed={speed} hidden={hidden} auto0={scene.chain && chainAuto} onAuto={scene.chain ? setChainAuto : null} fresh={!!scene.chain} look={Object.keys(look.want).length ? look.want : null} onNext={nextRow} onClose={() => setScene(null)} />}
       {sounds && <SoundRoom game={game} t={t} sounds={sounds} active={!!inSounds} hidden={hidden} />}
-      {(inScenes ? rows : tiles).length > shown && <div ref={more} className="gallery-more-sentinel" />}
+      {(inScenes ? rows : wall).length > shown && <div ref={more} className="gallery-more-sentinel" />}
 
       {file && (
         <div
@@ -1459,11 +1734,11 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
         >
           {album.live2d ? (
             // Модель играет на canvas, как скелет Spine ниже: касание листает к следующему движению, плеер сцены холст не делит
-            !scene && <Suspense fallback={null}><Live2DView key={album.key} game={game} album={album} file={file} speed={speed} hidden={hidden} loop={l2dLoop} exp={expNow} still={spineCover(album)} onFail={(why) => { setRigWhy(why); setModelFailed(album.key); }} onClick={(e) => { e.stopPropagation(); step(1); }} /></Suspense>
+            !scene && <Suspense fallback={null}><rigs.live2d key={album.key} game={game} album={album} file={file} speed={speed} hidden={hidden} loop={l2dLoop} exp={expNow} still={spineCover(album)} onFail={(why) => { setRigWhy(why); setModelFailed(album.key); }} onClick={(e) => { e.stopPropagation(); step(1); }} /></Suspense>
           ) : album.spine ? (
             // Скелет играет рантайм игры в рамке (SpineView); касание листает к следующей анимации, как у картинки. Пока открыт плеер
             // сцены, у которого своя рамка, эту убираем: контекстов WebGL в браузере считаные штуки
-            !scene && <Suspense fallback={null}><SpineView key={album.key} game={game} album={album} file={file} speed={speed} hidden={hidden} still={spineCover(album)} onFail={(why) => { setRigWhy(why); setModelFailed(album.key); }} onClick={(e) => { e.stopPropagation(); step(1); }} /></Suspense>
+            !scene && <Suspense fallback={null}><rigs.spine key={album.key} game={game} album={album} file={file} speed={speed} hidden={hidden} still={spineCover(album)} onFail={(why) => { setRigWhy(why); setModelFailed(album.key); }} onClick={(e) => { e.stopPropagation(); step(1); }} /></Suspense>
           ) : isVideo(file) ? (
             // key — новый плеер на каждый ролик: иначе браузер доигрывал бы прежний
             album.kind === 'animation'
@@ -1487,17 +1762,18 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
             />
           ) : (
             <img
-              key={imgSrc} src={imgSrc} alt="" {...zoom.props} data-pixel={album.pixel ? '1' : undefined}
+              key={picTry.n ? `${imgSrc}#${picTry.n}` : imgSrc} src={imgSrc} alt="" {...zoom.props} data-pixel={album.pixel ? '1' : undefined}
               // Пока кадр грузится целиком, под ним уже лежит его миниатюра: у обложки альбома она в кэше (сетка её показала), у кадра,
               // открытого из ленты, поиска или «Кто есть кто», — та, что показывал источник. У анимации — только обложка: её кадры
               // сменяются сами. Снимаем по загрузке: у прозрачной картинки миниатюра иначе просвечивала бы сквозь неё
               style={!playing && (!album.anim || (album.cover || album.files[0]) === file) && imgSrc === wantSrc && fullSrc !== imgSrc
                 ? { ...zoom.props.style, ...pixStyle, backgroundImage: `url("${thumbOf(file)}")`, backgroundPosition: 'center', backgroundSize: 'contain', backgroundRepeat: 'no-repeat' }
                 : { ...zoom.props.style, ...pixStyle }}
-              onLoad={(e) => { setFullSrc(imgSrc); if (imgSrc !== holder) measure(e.currentTarget, imgSrc); }}
-              onError={() => {
+              onLoad={(e) => { setFullSrc(imgSrc); if (imgSrc === ready1) setOnView(stillFile); if (imgSrc !== holder) measure(e.currentTarget, imgSrc); }}
+              onError={(e) => {
                 // Приготовленная устройством не открылась (браузер не разобрал файл) — этот кадр с сервера
                 if (devHere && imgSrc === devStill) { markFailed(game.id, stillFile); setRedo((n) => n + 1); return; }
+                picTry.failed(e.currentTarget);
               }}
               onClick={pictureClick}
             />
@@ -1506,12 +1782,14 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
               ним, а не поверх. Владельцу при «нет проигрывателя» — кнопка к своим файлам (Настройки → «Разбор» → «Spine и Live2D») */}
           {modelFailed === album.key && (
             <p className={`gallery-view-note${isRig(album) && spineCover(album) ? ' low' : ''}`} onClick={(e) => e.stopPropagation()}>
-              {album.spine ? (rigWhy === 'none' ? t.gallery_spine_none : rigWhy === 'isolation' ? t.gallery_spine_isolation : t.gallery_spine_error)
-                : (rigWhy === 'none' ? t.gallery_l2d_noplayer : rigWhy === 'isolation' ? t.gallery_l2d_isolation : t.gallery_l2d_error)}
+              {album.spine ? (rigWhy === 'chunk' ? t.gallery_rig_chunk : rigWhy === 'none' ? t.gallery_spine_none : rigWhy === 'isolation' ? t.gallery_spine_isolation : t.gallery_spine_error)
+                : (rigWhy === 'chunk' ? t.gallery_rig_chunk : rigWhy === 'none' ? t.gallery_l2d_noplayer : rigWhy === 'isolation' ? t.gallery_l2d_isolation : t.gallery_l2d_error)}
+              {rigWhy === 'chunk' && <button type="button" className="state-action" onClick={rigAgain}>{t.retry}</button>}
               {rigWhy === 'none' && isOwner() && <button type="button" className="state-action" onClick={() => openRigLibs()}>{t.gallery_rig_upload}</button>}
             </p>
           )}
-          {/* Дальше некуда — стрелки в эту сторону нет (как в PicViewer); за последней картинкой набора кружка — следующий набор */}
+          <PictureNote t={t} why={picWhy} onAgain={picAgain} />
+          {/* Дальше некуда — стрелки в эту сторону нет (как в PicViewer) */}
           {target(view, -1) && <button type="button" className="lightbox-nav prev" aria-label={t.shelf_prev} onClick={(e) => { e.stopPropagation(); step(-1); }}><IconChevronLeft /></button>}
           {target(view, 1) && <button type="button" className="lightbox-nav next" aria-label={t.shelf_next} onClick={(e) => { e.stopPropagation(); step(1); }}><IconChevronRight /></button>}
           {pick && <ScenePick t={t} list={pick} anchor={pickAnchor} onPick={(n) => startScene(album, n)} onClose={() => setPick(null)} />}
@@ -1568,8 +1846,7 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
               )}
               {/* «Заполнить» — где кадр оставляет поля сверху и снизу (телефон стоя); увеличили щипком — та же кнопка возвращает целиком */}
               {slot === 'fill' && <button type="button" className="gallery-play" aria-pressed={zoom.zoomed} aria-label={t.scene.fill} onClick={(e) => { e.stopPropagation(); e.currentTarget.blur(); fill.toggle(); }} {...tipOf(t.scene.fill, `${t.scene.fill_hint}.`)}><IconFillHeight /></button>}
-              {/* Склейка «@cg/…» — тоже в избранное: её адрес — по составу слоёв, после пересборки тот же. С сайта — пара с кадром игры и новая
-                  проверенная картинка; набор кружка и непроверенная — без сердечка */}
+              {/* Склейка «@cg/…» — тоже в избранное: её адрес — по составу слоёв, после пересборки тот же */}
               {heart && (
                 <button type="button" className={`gallery-play gallery-fav${favs.has(favFile) ? ' on' : ''}`} aria-pressed={favs.has(favFile)} onClick={toggleFavNow}
                   aria-label={favLabel} {...tipOf(favLabel, favs.has(favFile) ? t.feel.tip.v_unfav : t.feel.tip.v_fav)}>
@@ -1577,7 +1854,7 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
                 </button>
               )}
               {full && <button type="button" className="gallery-play" onClick={fullscreen} aria-label={t.favs_fullscreen} data-tip={t.favs_fullscreen} data-tip-key="F"><IconExpand /></button>}
-              <ViewerMore t={t} items={barItems} onPick={barAct} title={phone ? where : ''} btnRef={moreBtn} />
+              <ViewerMore t={t} items={barItems} onPick={barAct} title={phone ? where : ''} btnRef={moreBtn} onOpen={setMoreOpen} />
             </div>
           </div>
           {/* Счёт — тихо в углу и гаснет вместе с панелью; × остаётся (gallery.css). Объявляется скринридеру, в показе — нет */}
@@ -1586,7 +1863,8 @@ const GameGallery = ({ game, t, onClose, initialFile = '', initialAlbum = '', in
             ? <span className="gallery-where-pos gallery-counter film-hid">{window.matchMedia?.('(pointer: coarse)').matches ? t.film.hidden_touch : <>{sound ? t.film.hidden_sound : t.film.hidden} <b>H</b> {t.film.back}</>}</span>
             : <span className="gallery-where-pos gallery-counter" aria-live={show ? 'off' : 'polite'}>{
               // Счёт — по местам, как листает стрелка (galleryStep.js): у файлов, которые движутся сами (GIF/APNG, петли), — «анимация i из n»,
-              // у роликов — «ролик i из n»; у анимации из кадров — только альбом (кадр показывает полоса)
+              // у роликов — «ролик i из n»; у анимации из кадров — только альбом (кадр показывает полоса). Альбом один — о нём ни слова: «1 из 1»
+              // ничего не сообщает (слова — в locales)
               (isRig(album) || clipCount(baseAlbums[view.album]) || (album.kind === 'animation' && !album.anim) ? t.gallery_moves_position : isVideo(file) ? t.gallery_clips_position : t.gallery_position)(view.album + 1, albums.length, ...(clipCount(baseAlbums[view.album]) ? [(view.clip || 0) + 1, clipCount(baseAlbums[view.album])] : album.anim ? [1, 1] : [view.index + 1, album.files.length]))}</span>}
           <button type="button" className="lightbox-close gallery-view-close" onClick={(e) => { e.stopPropagation(); close(); }} aria-label={t.gallery_back} data-tip={t.gallery_back} data-tip-key="Esc"><IconClose /></button>
         </div>

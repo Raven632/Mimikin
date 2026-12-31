@@ -29,8 +29,8 @@ const util = require('util');
 const execFileP = util.promisify(require('child_process').execFile);
 const { SYSTEM_DIRS } = require('../config/index.js');
 const { isSafeSegment } = require('../utils/validate.js');
-const { VOLUME, setOf } = require('./inbox.js');
-const { otherEngine, RGSS_NAMES } = require('../utils/archive.js');
+const { VOLUME, setOf, failedName } = require('./inbox.js');
+const { otherEngine, RGSS_NAMES, getFolderSize } = require('../utils/archive.js');
 const rgssGame = require('../utils/rgssGame.js');
 const rgssCore = require('../rgss/core.js');
 const { newVersionMatches } = require('../utils/audit.js');
@@ -46,7 +46,7 @@ const MATCH_WAIT_MS = 30 * 60 * 1000;
 // Срок вышел, а человек как раз отвечает: через сколько таймер смотрит снова. Ответ держит замок миллисекунды
 const MATCH_RETRY_MS = 5 * 1000;
 // Сколько займёт распакованная игра на каждый байт архива — до начала загрузки, пока списка файлов ещё нет.
-// Замер на играх библиотеки (46 игр): медиана 1,14, p90 1,44 — 1,5 покрывает около 95% игр.
+// Обычно 1,14, у каждой десятой — 1,44 и больше: 1,5 покрывает почти все игры.
 // Ошибиться можно в обе стороны: точная проверка — при распаковке (checkArchive), оценка лишь не даёт начать безнадёжное
 const UNPACK_FACTOR = 1.5;
 const ARCHIVE = /\.(zip|7z|rar)$/i;
@@ -218,6 +218,20 @@ function planPatch(patchFiles, gameFiles) {
     return { plan, skipped, replaced: plan.filter((x) => x.replace).length, added: plan.filter((x) => !x.replace).length };
 }
 
+// Одинаковы ли файлы (или папки с томами) байт в байт. Размер не тот — не читаем. cmp — отдельный процесс с низким приоритетом: гигабайты через
+// поток сервера не идут. Любая ошибка — «разные»
+async function sameContent(a, b) {
+    const [x, y] = await Promise.all([a, b].map((f) => fsp.lstat(f).catch(() => null)));
+    if (x?.isDirectory() && y?.isDirectory()) {
+        const [m, n] = await Promise.all([a, b].map((d) => fsp.readdir(d).then((l) => l.sort())));
+        if (!m.length || m.join('/') !== n.join('/')) return false;
+        for (const f of m) if (!(await sameContent(path.join(a, f), path.join(b, f)))) return false;
+        return true;
+    }
+    if (!x?.isFile() || !y?.isFile() || x.size !== y.size) return false;
+    return execFileP('nice', ['-n', '19', 'cmp', '-s', a, b], { timeout: 30 * 60e3 }).then(() => true, () => false);
+}
+
 class UploadService {
     constructor() {
         this.dir = '';
@@ -272,6 +286,7 @@ class UploadService {
         // Игры библиотеки для вопроса «похоже на новую версию» у архива из «Входящих»: строки games. Не задано — вопроса нет
         this.libraryRows = async () => [];
         this.matchTimers = new Map();
+        this.moving = new Map();        // id → перенос в _inbox/_failed, который идёт (keepInbox)
         this.matchWaitMs = MATCH_WAIT_MS;
         // Архивы, на чей вопрос сейчас идёт ответ (answerMatch): таймер и кнопка не отвечают разом
         this.answering = new Set();
@@ -348,15 +363,21 @@ class UploadService {
         try { return (await fsp.stat(this.archivePath(id))).size; } catch (e) { return 0; }
     }
 
+    // false — архив из «Входящих» перенести не вышло, и он остался вместе с меткой: без неё следующая уборка сочла бы его старым временным файлом
+    // и стёрла. Уборка попробует снова
     async forget(id) {
         // Архив из «Входящих» (отменили, пока ждал пароля) — не стираем, а в _inbox/_failed: другой копии может не быть
         const meta = await this.readMeta(id).catch(() => null);
-        if (!meta?.inbox || await this.keepInbox(id, meta)) await this.dropArchive(id);
-        await fsp.rm(this.metaPath(id), { force: true });
+        const gone = !meta?.inbox || await this.keepInbox(id, meta);
+        if (gone) {
+            await this.dropArchive(id);
+            await fsp.rm(this.metaPath(id), { force: true });
+        }
         this.steps.delete(id);
         this.passwords.delete(id);
         clearTimeout(this.matchTimers.get(id));
         this.matchTimers.delete(id);
+        return gone;
     }
 
     checkId(id) {
@@ -457,9 +478,13 @@ class UploadService {
     // version и link — версия темы, откуда скачали, и сама тема: новой игре — своя версия и ссылка сразу (addGameToDB)
     // ask — архив пришёл по ссылке без цели (Telegram, «Добавить игру»): похож на новую версию игры из библиотеки — ждёт ответа
     // (state 'match', answerMatch); не ответили за MATCH_WAIT_MS — встаёт отдельной игрой, как раньше
-    async importFile(file, { target = '', version = '', passwords = [], link = '', ask = false } = {}) {
+    // as — имя архива, когда его знает загрузка (services/inbox.js, take): время в его начале — своё
+    async importFile(file, { as = '', target = '', version = '', passwords = [], link = '', ask = false } = {}) {
         const files = [].concat(file);
-        const name = path.basename(files[0]).normalize('NFC');
+        // Вернули из _failed как есть, со временем в имени: игре оно ни к чему, а повторный отказ искал бы прежний под другим именем. Имя
+        // файла целиком — в метке: загрузка знает архив по нему (inboxStatus)
+        const full = path.basename(files[0]).normalize('NFC');
+        const name = as.normalize('NFC') || failedName(full).name;
         if (target) {
             try { await this.checkTarget(target); } catch (e) {
                 console.warn(`[Upload] ${name}: обновить «${target}» нельзя (${e.message}) — встанет новой игрой`);
@@ -476,7 +501,7 @@ class UploadService {
         const match = ask && !target ? await this.versionMatch(await this.libraryRows().catch(() => []), { name, link }).catch(() => null) : null;
         const known = (Array.isArray(passwords) ? passwords : []).map((p) => String(p || '').slice(0, 200)).filter((p) => p && !p.includes('\0')).slice(0, 5);
         const parts = files.length > 1 ? files.map((f) => path.basename(f)) : null;
-        await this.writeMeta({ id, name, size: st.size, state: match ? 'match' : 'processing', createdAt: Date.now(), inbox: true, ...(match ? { match: { id: match.id, title: match.title, cover: match.cover } } : {}), ...(target ? { target } : {}), ...(version ? { expect: String(version).slice(0, 40) } : {}), ...(link && !target ? { link: String(link).slice(0, 300) } : {}), ...(known.length ? { passwords: known } : {}), ...(parts ? { parts } : {}) });
+        await this.writeMeta({ id, name, size: st.size, state: match ? 'match' : 'processing', createdAt: Date.now(), inbox: true, ...(full === name ? {} : { file: full }), ...(match ? { match: { id: match.id, title: match.title, cover: match.cover } } : {}), ...(target ? { target } : {}), ...(version ? { expect: String(version).slice(0, 40) } : {}), ...(link && !target ? { link: String(link).slice(0, 300) } : {}), ...(known.length ? { passwords: known } : {}), ...(parts ? { parts } : {}) });
         if (parts) {
             await fsp.mkdir(this.partsDir(id), { recursive: true });
             this.parts.set(id, path.join(this.partsDir(id), parts[0]));
@@ -544,22 +569,79 @@ class UploadService {
     }
 
     // Архив из «Входящих» — в _inbox/_failed, а не в никуда. Время в имени — прежний неудачный с тем же именем не
-    // затирается. true — перенесли или переносить нечего; false — не вышло, архив остаётся, где был
+    // затирается. true — перенесли или переносить нечего; false — не вышло, архив остаётся, где был.
+    // «Скрыть» нажали дважды или уборка пришла посреди долгой копии — перенос один на всех: второй стёр бы недописанное у первого
     async keepInbox(id, meta) {
+        if (!this.moving.has(id)) this.moving.set(id, this.toFailed(id, meta).finally(() => this.moving.delete(id)));
+        return this.moving.get(id);
+    }
+
+    async toFailed(id, meta) {
         if (!this.inboxDir) return false;
         const failed = path.join(this.inboxDir, '_failed');
-        // Тома — папкой с именем архива
-        const dest = path.join(failed, `${Date.now()}-${path.basename(meta.parts ? setOf(meta.name) : meta.name)}`);
+        // Тома — папкой с именем архива. Имя уже занято (другой архив с тем же именем убрали в ту же миллисекунду) — следующее: перенос молча
+        // записал бы новый поверх
+        const to = (at) => path.join(failed, `${at}-${path.basename(meta.parts ? setOf(meta.name) : meta.name)}`);
+        let at = Date.now();
+        while (await fsp.lstat(to(at)).then(() => true, () => false)) at++;
+        const dest = to(at);
         try {
             await fsp.mkdir(failed, { recursive: true });
             await fsp.rename(this.stored(id), dest);
         } catch (e) {
             if (e.code === 'ENOENT') return true;
             if (e.code !== 'EXDEV') { console.error(`[Upload] ${meta.name}: в _inbox/_failed не перенести — архив остаётся в ${this.dir}:`, e.message); return false; }
-            try { await execFileP('mv', [this.stored(id), dest]); } catch (err) { console.error(`[Upload] ${meta.name}:`, err.message); return false; }
+            // Другой диск — копией, под скрытым именем до самого конца: остановят сервер посередине — обрывок не примут за архив, а следующая
+            // попытка его сотрёт. Сорвалась — недописанное долой, а сам архив цел: его стирает тот, кто звал, после ответа true. Места мало —
+            // не начинаем: уборка каждый час забивала бы диск, на который качает JDownloader
+            const part = path.join(failed, `.${id}.part`);
+            try {
+                await fsp.rm(part, { recursive: true, force: true });
+                const free = await this.tools.freeSpace(failed);
+                if (free < meta.size + SPACE_MARGIN) throw new Error(`в _inbox/_failed нет места: нужно ${gb(meta.size + SPACE_MARGIN)}, свободно ${gb(free)}`);
+                await fsp.cp(this.stored(id), part, { recursive: true, preserveTimestamps: true });
+                await fsp.rename(part, dest);
+            } catch (err) {
+                await fsp.rm(part, { recursive: true, force: true }).catch(() => {});
+                // Архива уже нет: его только что унёс перенос, закончившийся перед этим
+                if (!(await fsp.lstat(this.stored(id)).catch(() => null))) return true;
+                console.error(`[Upload] ${meta.name}:`, err.message);
+                return false;
+            }
         }
         console.log(`[Upload] ${meta.name}: архив — в _inbox/_failed`);
+        // Сверка с прежними читает оба архива целиком (гигабайты) — ответа она не держит, по одной за раз
+        this.twins = (this.twins || Promise.resolve()).then(() => this.dropTwins(dest)).catch((e) => console.warn(`[Upload] ${meta.name}: сверка с прежним непринятым: ${e.message}`));
         return true;
+    }
+
+    // Тот же архив пришёл и не принят снова: прежний в _failed — лишняя копия, остаётся новый. Лишний — только с тем же именем и тем же
+    // содержимым, байт в байт; любое сомнение (не читается, не досчиталось, новый успели забрать) — остаются оба
+    async dropTwins(dest) {
+        const failed = path.dirname(dest);
+        const { name } = failedName(path.basename(dest));
+        for (const e of await fsp.readdir(failed)) {
+            const old = path.join(failed, e);
+            const f = failedName(e);
+            if (old === dest || !f.at || f.name !== name || !(await sameContent(old, dest)) || !(await fsp.lstat(dest).catch(() => null))) continue;
+            await fsp.rm(old, { recursive: true, force: true });
+            console.log(`[Upload] ${name}: такой же архив уже лежал в _inbox/_failed — прежний убран, остался новый`);
+        }
+    }
+
+    // Непринятые архивы из «Входящих» — для «Места» (services/space.js): имя без времени, размер, когда не приняли, dev — диск, на
+    // котором лежит («Входящие» бывают на другом). Новые первыми
+    async failed() {
+        const dir = this.inboxDir && path.join(this.inboxDir, '_failed');
+        const out = [];
+        for (const e of dir ? await fsp.readdir(dir, { withFileTypes: true }).catch(() => []) : []) {
+            if (e.name.startsWith('.') || !(e.isFile() || e.isDirectory())) continue;
+            const st = await fsp.stat(path.join(dir, e.name)).catch(() => null);
+            if (!st) continue;
+            const f = failedName(e.name);
+            out.push({ name: f.name, at: f.at || st.mtimeMs, size: e.isDirectory() ? await getFolderSize(path.join(dir, e.name)) : st.size, dev: st.dev });
+        }
+        return out.sort((a, b) => b.at - a.at);
     }
 
     // Занять загрузку под запись куска. Занята живым запросом — 409; молчащим — он уступает место
@@ -674,7 +756,8 @@ class UploadService {
         const meta = await this.readMeta(id);
         if (!meta) throw gone();
         this.seen.set(id, Date.now());
-        if (meta.state === 'processing' && !this.jobs.has(id)) this.finalize(id);
+        // Отменён и уже переносится в _failed (копия на другой диск — минуты) — распаковку не начинаем
+        if (meta.state === 'processing' && !this.jobs.has(id) && !this.moving.has(id)) this.finalize(id);
         return {
             id, name: meta.name, state: meta.state, received: await this.received(id), size: meta.size,
             step: this.steps.get(id) || '', folder: meta.folder || '', copy: !!meta.copy, same: !!meta.same, error: meta.error || '', reason: meta.reason || '', params: meta.params, target: meta.target || '',
@@ -724,8 +807,7 @@ class UploadService {
         if (this.queued(id)) {
             this.waiting.delete(id);
             this.jobs.delete(id);
-            await this.forget(id);
-            return { cancelled: true };
+            return this.discard(id);
         }
         if (this.jobs.has(id)) throw fail(409, 'Архив уже распаковывается — дождитесь конца', { state: 'processing' });
         const writer = this.writing.get(id);
@@ -735,8 +817,16 @@ class UploadService {
             // Оборванный кусок успел стать последним — распаковка уже началась
             if (this.jobs.has(id)) throw fail(409, 'Архив уже распаковывается — дождитесь конца', { state: 'processing' });
         }
-        await this.forget(id);
-        return { cancelled: true };
+        return this.discard(id);
+    }
+
+    // Отменённый архив «Входящих» — неудачный, с причиной, ещё до переноса: копия на другой диск идёт минутами, и за это время (или после
+    // перезапуска посреди неё) ни вопрос, ни «Повторить», ни пароль распаковку не начнут. Перенёсся — метки не станет; не перенести — причина
+    // уже верная, и места под игру он не держит
+    async discard(id) {
+        const { match, ...meta } = (await this.readMeta(id)) || {};
+        if (meta.inbox) await this.writeMeta({ ...meta, state: 'error', error: 'Архив остался на сервере: его не перенести в _inbox/_failed', reason: 'inbox-move', params: undefined });
+        return (await this.forget(id)) ? { cancelled: true } : { cancelled: false, reason: 'inbox-move' };
     }
 
     // Недогруженные, распаковывающиеся и неудачные — чтобы после перезагрузки страницы было видно,
@@ -769,7 +859,7 @@ class UploadService {
         for (const file of files) {
             const id = (file.match(/^([0-9a-f]{32})\.json$/) || [])[1];
             const meta = id && await this.readMeta(id);
-            if (meta?.inbox && names.includes(meta.name) && meta.createdAt >= since && (!best || meta.createdAt > best.createdAt)) best = meta;
+            if (meta?.inbox && [meta.name, meta.file].some((n) => names.includes(n)) && meta.createdAt >= since && (!best || meta.createdAt > best.createdAt)) best = meta;
         }
         return best && { state: best.state, error: best.error || '', reason: best.reason || '', params: best.params, game: best.target || best.folder || '', step: this.steps.get(best.id) || (this.queued(best.id) ? 'queued' : ''), ...(best.state === 'space' ? { need: best.need || 0, free: best.free || 0 } : {}) };
     }
@@ -878,8 +968,8 @@ class UploadService {
         return null;
     }
 
-    // Игра, которую обновляют: должна быть в библиотеке и быть настоящей папкой. В dev игры прода —
-    // ссылки только для чтения, их здесь не обновить. 'shelf' — игра на полке: папки нет, новая версия встанет на её
+    // Игра, которую обновляют: должна быть в библиотеке и быть настоящей папкой: игра-ссылка
+    // лежит в чужой папке, её здесь не обновить. 'shelf' — игра на полке: папки нет, новая версия встанет на её
     // место. Патч ложится на файлы игры — с полки его не поставить
     async checkTarget(target, { patch = false } = {}) {
         if (!isSafeSegment(target) || RESERVED.includes(target.toLowerCase())) throw fail(400, 'Непонятная игра');
@@ -1222,7 +1312,7 @@ class UploadService {
             const id = (file.match(/^([0-9a-f]{32})\.(?:json|archive|parts)$/) || [])[1];
             if (id && metas.has(id)) {
                 if (file !== `${id}.json` || now - st.mtimeMs <= maxAgeMs || this.jobs.has(id) || this.writing.has(id)) continue;
-                await this.forget(id).catch((e) => console.error(`[Cleanup] ${file}:`, e.message));
+                if (!(await this.forget(id).catch((e) => console.error(`[Cleanup] ${file}:`, e.message)))) continue;
                 console.log(`[Cleanup] Убрана старая загрузка: ${file}`);
                 removed++;
             } else if (now - st.mtimeMs > maxAgeMs) {

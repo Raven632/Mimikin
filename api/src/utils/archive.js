@@ -43,6 +43,21 @@ async function getFolderSize(dirPath) {
     }
 }
 
+// Сколько освободит удаление папки: прежняя версия игры делит с нынешней неизменённые файлы (жёсткие ссылки, services/uploads.js), копия
+// прежнего оглавления галереи — ещё не сменившиеся (gallery.js, setAside). Их удаление не освобождает, считаем только свои
+async function ownSize(dir) {
+    let total = 0;
+    for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) total += await ownSize(p);
+        else if (e.isFile()) {
+            const st = await fsp.stat(p).catch(() => null);
+            if (st && st.nlink === 1) total += st.size;
+        }
+    }
+    return total;
+}
+
 // Игра не на MV/MZ — на каком она движке, по её файлам: чтобы ошибка сказала прямо, а не «нет папки www».
 // null — не узнали. Смотрим сам архив и три уровня папок под ним: игра лежит в первой-второй.
 // VX Ace/VX/XP — и упакованные (.rgss3a), и открытые (Data/*.rvdata2, переводы и репаки)
@@ -72,4 +87,4 @@ async function otherEngine(dir, depth = 0) {
     return null;
 }
 
-module.exports = { spawnExtract, findGameFolder, getFolderSize, otherEngine, RGSS_NAMES };
+module.exports = { spawnExtract, findGameFolder, getFolderSize, ownSize, otherEngine, RGSS_NAMES };

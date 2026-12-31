@@ -17,8 +17,7 @@ const Bar = ({ label, value, max, text }) => (
   </div>
 );
 
-// Теги формата, а не содержания. В библиотеке игр на RPG Maker они есть почти у всех («2dcg» —
-// у 75 из 84) и в «Частых тегах» ничего не говорят. Убираем их оттуда, когда они у большинства игр,
+// Теги формата, а не содержания. В библиотеке игр на RPG Maker они есть почти у всех («2dcg») и в «Частых тегах» ничего не говорят. Убираем их оттуда, когда они у большинства игр,
 // и называем строкой под заголовком — чтобы ничего не пропадало молча
 
 // Вкладка «Статистика» окна «Статистика и ревизия» (LibraryModal): окно, крестик и Escape — там
@@ -50,6 +49,8 @@ const StatsPanel = ({ games, t, lang, onOpenGame }) => {
       bytes: games.reduce((a, g) => a + (g.shelf ? 0 : g.size || 0), 0),
       seconds: games.reduce((a, g) => a + (g.playtime || 0), 0),
       launched: games.filter(g => g.lastPlayed).length,
+      // Открыли посмотреть: в полосе статусов они «не начаты», и без этого числа «запускали 74» с ней не сходилось бы
+      peeked: games.filter(g => g.lastPlayed && effectiveStatus(g) === 'new').length,
       rated: games.filter(g => g.rating > 0),
       byStatus,
       byRating,
@@ -105,7 +106,7 @@ const StatsPanel = ({ games, t, lang, onOpenGame }) => {
             {s.topPlayed.map(g => (
               <Bar key={g.id} label={g.displayTitle || g.title} value={g.playtime} max={maxPlayed} text={formatPlaytime(g.playtime, t)} />
             ))}
-            <p className="stats-after">{t.stats_launched_line(s.launched, s.total)}</p>
+            <p className="stats-after">{t.stats_launched_line(s.launched, s.total, s.peeked)}</p>
           </>
         )}
 

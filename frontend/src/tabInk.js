@@ -10,26 +10,34 @@ export function useTabInk(barRef, key, sel = '[aria-selected="true"]') {
     const bar = barRef.current;
     const ink = bar?.querySelector(':scope > .tabs-ink');
     if (!bar || !ink) return undefined;
+    let at = '';
     const put = (move) => {
       const tab = bar.querySelector(sel);
-      if (!tab) { ink.style.opacity = '0'; return; }
-      ink.style.opacity = '';
+      if (!tab) { ink.style.opacity = '0'; at = ''; return; }
       const inset = parseFloat(getComputedStyle(ink).getPropertyValue('--ink-inset')) || 0;
+      const to = `translateX(${tab.offsetLeft + inset}px) scaleX(${Math.max(1, tab.offsetWidth - 2 * inset)})`;
+      // Вкладка стоит, где стояла, — черту не трогаем: первый вызов наблюдателя приходит сразу после observe и снял бы переезд, едва
+      // начавшийся. Пропускать его не глядя нельзя: бывает, что шрифт пришёл как раз перед ним, и черта оставалась шире слова
+      if (to === at) return;
+      at = to;
+      ink.style.opacity = '';
       ink.classList.toggle('still', !(move && placed.current));
       // Без перерасчёта класс still и новое положение попали бы в один кадр — и «ехать» было бы нечему
       void ink.offsetWidth;
-      ink.style.transform = `translateX(${tab.offsetLeft + inset}px) scaleX(${Math.max(1, tab.offsetWidth - 2 * inset)})`;
+      ink.style.transform = to;
       placed.current = true;
     };
     put(true);
-    // Первый вызов наблюдателя приходит сразу после observe: без пропуска он снимал бы переезд, едва начавшийся
-    let first = true;
-    const watch = new ResizeObserver(() => { if (first) { first = false; return; } put(false); });
+    const again = () => put(false);
+    const watch = new ResizeObserver(again);
     watch.observe(bar);
     // Вкладка вставилась перед выбранной (приходит «Кто есть кто»), а ширина ряда не изменилась: ResizeObserver молчит, сдвиг видит только состав ряда
-    const kids = new MutationObserver(() => put(false));
+    const kids = new MutationObserver(again);
     kids.observe(bar, { childList: true });
-    return () => { watch.disconnect(); kids.disconnect(); };
+    // И поздний шрифт меняет ширину слов, а не ряда, который растянут на всю строку
+    let alive = true;
+    document.fonts?.ready.then(() => { if (alive) again(); });
+    return () => { alive = false; watch.disconnect(); kids.disconnect(); };
   }, [barRef, key, sel]);
 }
 

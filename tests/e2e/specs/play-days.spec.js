@@ -132,6 +132,8 @@ test('дни игры: на широком экране снимок, весь �
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, { json });
   await page.locator('.days-sum').scrollIntoViewIfNeeded();
+  // «2026 г.» уже кончается точкой: второй после даты нет
+  await expect(page.locator('.stats-after', { hasText: 'Дни считаются с' })).toHaveText(/\d г\.$/);
   await imagesLoaded(page);
   await page.screenshot({ path: 'e2e/report/days-desktop.png' });
 });

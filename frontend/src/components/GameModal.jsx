@@ -86,7 +86,7 @@ import Reveal from './Reveal';
 import { useMedia } from '../useMedia';
 import { usePlaying } from '../ghosts';
 import PlayingNow from './PlayingNow';
-import { asset, galleryUrl } from '../apiUrl';
+import { galleryUrl, asset } from '../apiUrl';
 import { DEMO } from '../demoHooks';
 
 // Сколько тегов видно сразу. Раньше показывались все — по 27 крупных плашек, и
@@ -291,7 +291,7 @@ const GameModal = ({ game, index, initial, onClose, onUpdateGame, onPatch, onDel
   const myShots = useShots(game.id, askedTab === 'path' || askedTab === 'shots' ? askedTab : '', hold, lang);
   // У игры, которую не запускали, «Путь» и «Моменты» — только абзац о том, что будет потом. Сейвы тоже считаем: импорт из «⋯» даёт комнату
   // воспоминаний, а её читает «Путь». На полке кнопки «Играть» и сейвов не читаем, поэтому вкладки там не прячем
-  const hasPath = !!game.shelf || autoStatus(game) !== 'new' || (myShots.items || []).length > 0 || myShots.slots.length > 0;
+  const hasPath = !!(game.shelf || game.lastPlayed || game.playtime) || (myShots.items || []).length > 0 || myShots.slots.length > 0;
   // Игра на RPG Maker XP, VX или VX Ace (engine.js): кадры, моменты, «Путь», выборы, перевод и «Играть вместе» держатся на движке
   // MV/MZ (rpg-fixes) — их кнопок и вкладок у неё нет, вместо них одна тихая строка в сообщениях. Остаются «Играть», сейвы и файлы
   const rgss = isRgss(game);
@@ -314,8 +314,20 @@ const GameModal = ({ game, index, initial, onClose, onUpdateGame, onPatch, onDel
   // Пока список людей не пришёл, строки нет: иначе числа показались бы и тут же пропали, когда их забрал лист героини
   // Строка «Продолжить» уже говорит, когда играли и где остановились, — «Моя игра» этого не повторяет. Пока ответа нет, место под
   // строкой держит ContinueFrom (у игры с сейвом), так что и здесь считаем её уже стоящей
-  const continues = !game.shelf && !rgss && (myShots.items ? !!latestOf(pickResume(myShots.slots, myShots.items), t) : !!game.progress);
+  const resume = myShots.items ? latestOf(pickResume(myShots.slots, myShots.items), t) : null;
+  const continues = !game.shelf && !rgss && (myShots.items ? !!resume : !!game.progress);
+  // Наигранное строка называет только у сейва, и то если игра пишет в него своё время: у момента и «Где вышли» там, что это и когда
+  const resumeSlot = resume?.slot ? myShots.slots.find((s) => s.key === resume.slot) : null;
+  const playtimeAbove = continues && (!resume || !!formatPlaytime(resumeSlot?.current?.summary?.playtime, t));
   const heroine = !game.shelf && people.data === null ? [] : savedStats(game, lang, { skip: statsOfPeople(people.data?.people) });
+  // Свёрнутая «Моя игра» — по важности: что не влезло в строку, уходит с конца (.mine-fold-facts)
+  const mineFacts = [
+    !playtimeAbove && formatPlaytime(game.playtime, t) && <span key="time" className="mine-fold-time">{formatPlaytime(game.playtime, t)}</span>,
+    // Заметка свёрнута вместе со своим: без значка казалось бы, что она пропала
+    game.notes && <span key="note" className="mine-fold-note" role="img" aria-label={t.notes_label}><IconEdit /></span>,
+    // Состояние героини — два главных числа без сдвига: полностью оно под раскрытой строкой
+    heroine.length > 0 && <span key="stats" className="mine-fold-stats" data-tip={t.heroine_title}>{heroine.slice(0, 2).map((x) => `${x.name} ${x.value.toLocaleString(lang === 'en' ? 'en-US' : lang === 'de' ? 'de-DE' : 'ru-RU')}`).join(', ')}</span>,
+  ].filter(Boolean);
   // Временная вкладка «Перевод ×»: только владельцу и не на полке (как раньше вкладка); закрыть — вернуться на ту, откуда открыли
   const [tlOpenFor, setTlOpenFor] = useState(null);
   const tlTab = tlOpenFor === game.id && !game.shelf && owner;
@@ -1044,13 +1056,9 @@ const GameModal = ({ game, index, initial, onClose, onUpdateGame, onPatch, onDel
                 ))}
               </div>
               <button type="button" className="mine-fold" aria-expanded={mineOpen} aria-controls="modal-mine" onClick={() => setMineOpenFor(mineOpen ? null : game.id)}>
-                <span className="mine-fold-title">{t.mine_title}</span>
                 <span className="mine-fold-facts">
-                  {/* Заметка свёрнута вместе со своим: без значка казалось бы, что она пропала */}
-                  {game.notes && <span className="mine-fold-note" role="img" aria-label={t.notes_label}><IconEdit /></span>}
-                  {formatPlaytime(game.playtime, t) && <span>{formatPlaytime(game.playtime, t)}</span>}
-                  {/* Состояние героини — два главных числа без сдвига: полностью оно под раскрытой строкой */}
-                  {heroine.length > 0 && <span className="mine-fold-stats" data-tip={t.heroine_title}>{heroine.slice(0, 2).map((x) => `${x.name} ${x.value.toLocaleString(lang === 'en' ? 'en-US' : lang === 'de' ? 'de-DE' : 'ru-RU')}`).join(', ')}</span>}
+                  <span className="mine-fold-lead"><span className="mine-fold-title">{t.mine_title}</span>{mineFacts[0]}</span>
+                  {mineFacts.slice(1)}
                 </span>
                 <span className="mine-fold-caret" aria-hidden="true"><IconChevronDown /></span>
               </button>
@@ -1145,7 +1153,7 @@ const GameModal = ({ game, index, initial, onClose, onUpdateGame, onPatch, onDel
 
                     <GameSeries key={`series-${game.id}`} game={game} series={series} owner={owner} adding={seriesAddFor === game.id} setAdding={(on) => setSeriesAddFor(on ? game.id : null)} t={t} onOpen={onOpenGame} onChange={onSeries} />
 
-                    {/* Игра на XP, VX или VX Ace: кадры магазина остаются (они не из файлов игры), а входа в галерею — «Ещё от кружка» — нет.
+                    {/* Игра на XP, VX или VX Ace: кадры магазина остаются (они не из файлов игры), а входа в галерею нет.
                         Своих CG у неё сервер не найдёт (ищет img/ движка MV/MZ), так что и «Из игры» не встанет */}
                     <GameCardPics key={`pics-${game.id}`} game={game} t={t} shots={shots} landed={landed} hold={hold} onShot={setLightbox} onBad={markBad} onGallery={(f) => { setGalleryAt(f?.file ? f : null); setGalleryOpen(true); }} />
 

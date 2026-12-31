@@ -6,7 +6,7 @@ const { fork } = require('child_process');
 // Хозяин процесса сборки оглавления галереи (образец — helper/procs.js). Разбор сцен большой игры держит поток 40–100 с, и пока
 // он шёл в API, сервер не отвечал никому. Теперь считает отдельный процесс (galleryBuildChild.js), а API только переименовывает
 // готовые файлы (commitIndex).
-//   API → процесс: { op: 'build', id }
+//   API → процесс: { op: 'build', id } | { op: 'stale', id } (подсчёт ничьих картинок, galleryStale.js)
 //   процесс → API: { type: 'ready' } | { type: 'progress', done, total } | { type: 'done', … } | { type: 'error', message }
 // Один процесс — одна сборка: запустился, собрал, вышел. Простоя нет: память возвращается сразу, а старых кэшей игры в процессе не
 // остаётся (иначе forget() пришлось бы пересылать туда). Оглавление и склейки через IPC не идут — процесс кладёт их рядом как
@@ -21,8 +21,8 @@ class BuildError extends Error {
 }
 
 class BuildProcess {
-    constructor({ dirs, file = path.join(__dirname, 'galleryBuildChild.js'), heapMb = 2048, nice = 10, startMs = 30e3, quietMs = 15 * 60e3, maxMs = 60 * 60e3, execArgv = [], env = {}, log = console.warn }) {
-        Object.assign(this, { dirs, file, heapMb, nice, startMs, quietMs, maxMs, execArgv, extraEnv: env, log });
+    constructor({ dirs, op = 'build', file = path.join(__dirname, 'galleryBuildChild.js'), heapMb = 2048, nice = 10, startMs = 30e3, quietMs = 15 * 60e3, maxMs = 60 * 60e3, execArgv = [], env = {}, log = console.warn }) {
+        Object.assign(this, { dirs, op, file, heapMb, nice, startMs, quietMs, maxMs, execArgv, extraEnv: env, log });
         this.current = null;   // { id, child, pid, killed, done, error }
         this.started = 0;      // сколько процессов запускали
         this.alive = 0;        // сколько живых сейчас: больше одного быть не должно
@@ -37,10 +37,10 @@ class BuildProcess {
         return new Promise((resolve, reject) => {
             if (this.stopped) { reject(new BuildError('stopped')); return; }
             const { gamesDir, mediaDir } = this.dirs();
-            // env без WATCH_REPORT_DEPENDENCIES: на dev (`node --watch`) процесс иначе слал бы API сообщение на каждый require
+            // env без WATCH_REPORT_DEPENDENCIES: при разработке (`node --watch`) процесс иначе слал бы API сообщение на каждый require
             const env = { ...process.env, ...this.extraEnv, MIMIKIN_BUILD_GAMES: gamesDir, MIMIKIN_BUILD_MEDIA: mediaDir, MIMIKIN_BUILD_NICE: String(this.nice) };
             delete env.WATCH_REPORT_DEPENDENCIES;
-            // execArgv явный: по умолчанию fork берёт флаги родителя (на dev — --watch, в тестах — --test)
+            // execArgv явный: по умолчанию fork берёт флаги родителя (при разработке — --watch, в тестах — --test)
             const child = fork(this.file, [], {
                 execArgv: [`--max-old-space-size=${this.heapMb}`, ...this.execArgv], stdio: ['ignore', 'inherit', 'inherit', 'ipc'], detached: true, env,
             });
@@ -64,7 +64,7 @@ class BuildProcess {
                 if (!m || typeof m !== 'object') return;
                 if ('watch:require' in m) { this.watchMessages++; return; }
                 hear();
-                if (m.type === 'ready') child.send({ op: 'build', id });
+                if (m.type === 'ready') child.send({ op: this.op, id });
                 else if (m.type === 'progress') { if (job) { job.done = Number(m.done) || 0; job.total = Number(m.total) || 0; } }
                 else if (m.type === 'done') cur.done = m;
                 else if (m.type === 'error') cur.error = String(m.message || '').slice(0, 300);
@@ -100,7 +100,7 @@ class BuildProcess {
 
     async sweep(id, pid) {
         const { mediaDir } = this.dirs();
-        for (const name of ['gallery.json', 'gallery-scenes.json', 'gallery-thumbs.json']) await fsp.rm(path.join(mediaDir, id, `${name}.${pid}.next`), { force: true }).catch(() => {});
+        for (const name of ['gallery.json', 'gallery-scenes.json', 'gallery-thumbs.json', 'gallery-moved.json']) await fsp.rm(path.join(mediaDir, id, `${name}.${pid}.next`), { force: true }).catch(() => {});
     }
 
     // SIGKILL группе: ffmpeg/ffprobe процесса умирают вместе с ним и не досчитывают свои до 10 с

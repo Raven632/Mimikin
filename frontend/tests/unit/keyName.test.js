@@ -18,6 +18,6 @@ test('пометки сервера из букв срезаются, имя с�
 });
 
 test('подпись плитки прячет служебные имена, в том числе «#693», и оставляет человеческие', () => {
-  for (const n of ['EV010s', 'a3', 'pic_12', keyName('scenes/m1e33/#693'), keyName('events/00012/#12#par')]) assert.ok(TECH_NAME.test(n), n);
+  for (const n of ['EV014s', 'a3', 'pic_12', keyName('scenes/m1e33/#693'), keyName('events/00012/#12#par')]) assert.ok(TECH_NAME.test(n), n);
   for (const n of ['Bath', keyName('scenes/ce1/Bath#par'), 'Ada-Walk', 'Сцена', '#693 Bath']) assert.ok(!TECH_NAME.test(n), n);
 });

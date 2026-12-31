@@ -1,7 +1,7 @@
 import { shownStatus } from '../gameStatus';
 import { formatPlaytime, fmtSize, fmtVersion } from '../formatUnits';
 
-import { getCoverUrl } from '../coverUrl';
+import { fitWide, getCoverUrl } from '../coverUrl';
 import { bannerOn, fitBanner } from '../bannerFit';
 import { languageKey, languageShort, languageLine } from '../formatLanguage';
 import { flashStars } from '../pulse';
@@ -14,6 +14,7 @@ import CoverPreview from './CoverPreview';
 import { hiddenTagOf, useHidden, veilOf } from '../hiddenTags';
 import { usePlaying } from '../ghosts';
 import PlayingNow from './PlayingNow';
+import GameScore from './GameScore';
 
 // Откуда лететь окну и «Играть»: обложка этой карточки (windowFly.js)
 const coverFrom = (card) => flightFrom(card.querySelector('.card-cover img'));
@@ -24,7 +25,8 @@ const coverFrom = (card) => flightFrom(card.querySelector('.card-cover img'));
 // picking — режим выбора (librarySelect.js): нажатие отмечает игру, а не открывает её; picked — отмечена ли эта
 // part — её место в серии (gameSeries.js): { at, of }
 // why — почему игра подошла под запрос «Своими словами» (libraryWords.js): строка нейросети
-const GameCard = ({ game, onClick, onRate, onPlay, t, lang, usualLang, frames, look, picking, picked, onPick, part, why, cols }) => {
+// big — карточка крупная (libraryLook.js): копии в 360 точек ей мало
+const GameCard = ({ game, onClick, onRate, onPlay, t, lang, usualLang, frames, look, big, picking, picked, onPick, part, why, cols }) => {
   // Тег из списка «Не показывать» (hiddenTags.js), из-за которого игра скрыта: при «размывать» обложка закрыта до «Показать»;
   // при «убирать» карточка здесь только потому, что игру нашли названием целиком, — и говорит почему
   const hid = useHidden();
@@ -34,7 +36,7 @@ const GameCard = ({ game, onClick, onRate, onPlay, t, lang, usualLang, frames, l
   const playing = usePlaying(game.id);
   // «Описание» на широком окне растягивает обложку в баннер: копия в 360 точек стала бы мылом — берём картинку как есть (width 0)
   const banner = look === 'feat' && bannerOn();
-  const coverUrl = getCoverUrl(game, banner ? 0 : undefined);
+  const coverUrl = getCoverUrl(game, banner ? 0 : big ? 720 : undefined);
   const name = game.displayTitle || game.title;
   // Пустая строка означает «меньше минуты» — тогда не рисуем даже значок
   const played = formatPlaytime(game.playtime, t);
@@ -91,7 +93,7 @@ const GameCard = ({ game, onClick, onRate, onPlay, t, lang, usualLang, frames, l
               <span 
                 key={star} 
                 className={`star ${star <= (game.rating || 0) ? 'active' : ''}`}
-                onClick={(e) => { e.stopPropagation(); flashStars(e.currentTarget.parentElement, '.star', game.rating || 0, star); onRate(game.id, star); }}
+                onClick={(e) => { e.stopPropagation(); flashStars(e.currentTarget.parentElement, '.star', game.rating || 0, star); onRate(game.id, game.rating === star ? 0 : star); }}
               >
                 <IconStarSolid />
               </span>
@@ -103,7 +105,8 @@ const GameCard = ({ game, onClick, onRate, onPlay, t, lang, usualLang, frames, l
           <img
             src={coverUrl} alt={name} loading="lazy"
             // Подгрузилась при прокрутке — проявляется, а не вспыхивает целиком (.loaded, index.css)
-            onLoad={(e) => { e.currentTarget.classList.add('loaded'); if (look === 'feat') fitBanner(e); }}
+            // Мерим при любом виде: картинка загрузится один раз, а вид потом сменят. Где показывать целиком, решает CSS
+            onLoad={(e) => { e.currentTarget.classList.add('loaded'); fitWide(e, 1); if (look === 'feat') fitBanner(e); }}
             onError={(e) => e.currentTarget.classList.add('loaded')}
           />
         ) : (
@@ -129,27 +132,33 @@ const GameCard = ({ game, onClick, onRate, onPlay, t, lang, usualLang, frames, l
           с каждой новой игрой, — и «Подробнее →», хотя открывает игру вся карточка.
           Теперь под названием то, что полезно видеть в сетке: версия, статус, время */}
       <div className="card-info">
-        {look === 'list'
-          ? <div className="card-titlecell">{title}<PlayingNow n={playing} t={t} /></div>
-          : title}        {/* Название только японское — известное латиницей тихой второй строкой (сервер: utils/title.js, latinTitleOf). В списке —
-            только подсказкой: там у строки свои столбцы */}
-        {game.latinTitle && look !== 'list' && <p className="card-title-latin" lang="en">{game.latinTitle}</p>}
-        <div className="card-meta">
-          {/* Кто-то сейчас играет: первым в строке. В «Списке» на широком окне строки сведений нет — там то же стоит у названия */}
-          <PlayingNow n={playing} t={t} />
-          {shelf && <span className="card-shelf"><IconShelf /> {t.shelf_label}</span>}
-          {game.version && <span className="card-version">{fmtVersion(game.version)}</span>}
-          {/* Значок — вписанный статус или «Играю», найденный сам. «Не начата» не показываем:
-              висел бы на половине карточек */}
-          {badge && <span className={`status-badge ${badge}`}>{t[`status_${badge}`]}</span>}
-          {played && <span className="card-playtime"><IconClock /> {played}</span>}
-          {/* Своя оценка — залитая золотая звезда с числом */}
-          {game.rating > 0 && <span className="card-score mine" data-tip={t.card_my_rating(game.rating)} aria-label={t.card_my_rating(game.rating)}><IconStarSolid /> {game.rating}</span>}
-          {!game.scraped && <span className="card-pending" data-tip={t.meta_line_new}><IconHourglass /></span>}
+        {/* Две обёртки нужны только «Сетке»: название и сведения встают в строки, общие со всем рядом (library.css, subgrid).
+            В остальных видах их как будто нет (display: contents) */}
+        <div className="card-name">
+          {look === 'list'
+            ? <div className="card-titlecell">{title}<PlayingNow n={playing} t={t} /></div>
+            : title}
+          {/* Название только японское — известное латиницей тихой второй строкой (сервер: utils/title.js, latinTitleOf). В списке —
+              только подсказкой: там у строки свои столбцы */}
+          {game.latinTitle && look !== 'list' && <p className="card-title-latin" lang="en">{game.latinTitle}</p>}
         </div>
-        {part && look && look !== 'wall' && <span className="card-part">{t.series_part(part.at, part.of)}</span>}
-        {why && <p className="card-why">{why}</p>}
-        {hiddenBy && hid.mode === 'hide' && <p className="card-why card-hidden"><IconEyeOff /> {t.hidden_game_note(hiddenBy)}</p>}
+        <div className="card-facts">
+          <div className="card-meta">
+            {/* Кто-то сейчас играет: первым в строке. В «Списке» на широком окне строки сведений нет — там то же стоит у названия */}
+            <PlayingNow n={playing} t={t} />
+            {shelf && <span className="card-shelf"><IconShelf /> {t.shelf_label}</span>}
+            {game.version && <span className="card-version">{fmtVersion(game.version)}</span>}
+            {/* Значок — вписанный статус или «Играю», найденный сам. «Не начата» не показываем:
+                висел бы на половине карточек */}
+            {badge && <span className={`status-badge ${badge}`}>{t[`status_${badge}`]}</span>}
+            {played && <span className="card-playtime"><IconClock /> {played}</span>}
+            <GameScore game={game} t={t} />
+            {!game.scraped && <span className="card-pending" data-tip={t.meta_line_new}><IconHourglass /></span>}
+          </div>
+          {part && look && look !== 'wall' && <span className="card-part">{t.series_part(part.at, part.of)}</span>}
+          {why && <p className="card-why">{why}</p>}
+          {hiddenBy && hid.mode === 'hide' && <p className="card-why card-hidden"><IconEyeOff /> {t.hidden_game_note(hiddenBy)}</p>}
+        </div>
         {look === 'feat' && game.description && <p className="card-desc">{game.description}</p>}
         {look === 'feat' && onPlay && !shelf && !picking && (
           <button type="button" className="btn2 card-feat-play" tabIndex={-1} aria-hidden="true"

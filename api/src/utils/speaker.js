@@ -1,14 +1,14 @@
 // Кто говорит в реплике — один разбор подписи для прохода людей (people.messagesIn), плеера сцен и «Кто в сцене» (galleryScenes.speech).
 // Раньше их было два, и каждый пропускал свои формы: проход не знал «Имя: текст» и кодов перед подписью, плеер — «\n <Имя>» и имени
-// строкой без кавычки, а «【Имя】текст» брал всегда. Имена ряда «Кто в сцене» без человека в списке — 404 в 19 играх (замер 25.11).
+// строкой без кавычки, а «【Имя】текст» брал всегда. Имена ряда «Кто в сцене» без человека в списке были сотни.
 //
 // Подпись — начало первой строки после любых кодов (\F[kiri_smile], \AA[1], \>, \m[2]).
 // - Однозначные формы — подпись всегда: окно имени MZ; «\n<…>» (и «\nc<>», «\nr<>», с пробелом после \n, до 40 знаков); «Имя:» одной
 //   строкой; «【Имя】» одной строкой; имя строкой над репликой в кавычках; «Имя「» в латинском и кириллическом тексте.
 // - Неоднозначные — «Имя: текст», «【Имя】текст», «Имя「» в японском и китайском, имя строкой без кавычки ниже: так пишут и не подпись
-//   («Side Quest accepted: X», «【当前目标】前往…», «获得了「海报1」»). Подпись — только по словарю игры (dict, learn): имя игра знает
+//   («Extra Task accepted: X», «【当前目标】前往…», «获得了「灯笼7」»). Подпись — только по словарю игры (dict, learn): имя игра знает
 //   (сказано в однозначной форме где-то в игре или это герой Actors.json) или так пишет сама игра — у семьи формы не меньше STYLE_SHARE
-//   реплик. Порог стоит в разрыве: у игр «так пишет» 0,23–0,98, у остальных не больше 0,072 (замер по 106 играм dev).
+//   реплик. Порог стоит в разрыве: у игр «так пишет» 0,23–0,98, у остальных не больше 0,072 .
 // - Значения кодов — по порядку команд (eachSay): \V[n] — строка из 122, поставленная раньше в том же списке, иначе одно значение
 //   по всей игре (gameVars); 320 «Сменить имя» действует только у героя-ячейки (gameRenames).
 // Перевод (gametext.labelOnly, speakerOf) этот разбор не трогает: от него зависят ключи оплаченных переводов
@@ -30,7 +30,7 @@ const QUOTE_START = /^[ 　]*[「『"“'‘(（【[]/u;
 const MARK = /^[◆◇■□●○★☆▼▽]+[ 　]*/u;
 // Имя-заглушка «??？» — подпись без человека
 const UNKNOWN = /^[?？・]{1,6}$/u;
-// Знаки предложения и разметки: в имени их нет («Learn Skill:\I[..] Dragon's Blessing?», «Lily's HP (1/3)», «Hah...hah»)
+// Знаки предложения и разметки: в имени их нет («Learn Skill:\I[..] Baker's Patience?», «Mira's HP (2/5)», «Hah...hah»)
 const PUNCT = /[.,!?…。、！？，:：「」『』【】"“”（）()♡♥~～*※[\]{}<>/\\|=+#%&@^;；]/u;
 const CJK_LETTER = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u;
 const CJK_INNER = /[、。，．！？!?…‥「」『』“”（）()]/u;
@@ -54,7 +54,7 @@ const DICT_V = 1;
 
 // Служебное слово вместо имени: подпись так выглядит, а человека нет («View: …», «Correct:», «Unlock Condition» ⏎ «…», «For TEST»).
 // Один общий список для защиты имени здесь и для «не человек» прохода (people.js, NOT_PERSON) — не исключения под игру. Имя из таких
-// слов целиком (и служебных «for», «of»…) — не имя; «Quest Receptionist» с обычным словом — имя. Слов, что бывают и ролью человека
+// слов целиком (и служебных «for», «of»…) — не имя; «Quest Innkeeper» с обычным словом — имя. Слов, что бывают и ролью человека
 // («Guide» — проводник, «Глава» — глава деревни), здесь нет
 const SERVICE_WORDS = new Set(`view viewing correct incorrect wrong right condition conditions unlock unlocked unlocks lock locked test tests testing
 tips tip hint hints tutorial result results status choice choices select selection menu option options setting settings config system info
@@ -85,13 +85,13 @@ const hasText = (s) => /[\p{L}\p{N}]/u.test(strip(s));
 const keyOf = (name) => (sceneCast.norm(name) || String(name ?? '').trim()).toLowerCase();
 const blank = (v) => v === undefined || v === null;
 
-// Похоже на имя: до 24 знаков и трёх слов, буква, без знаков предложения, слова латиницей — с заглавной («Side Quest accepted», «Hours
+// Похоже на имя: до 24 знаков и трёх слов, буква, без знаков предложения, слова латиницей — с заглавной («Extra Task accepted», «Hours
 // of operation», «Lost to the Goblin» — не имена), японская строка — не фраза (cjkPhrase), не заголовок (NOT_NAME) и не служебное слово.
-// lower — слова со строчной можно: роль «Male student 1», «Female teacher» (так пишет Ember_Lighthouse — сотни реплик); такое имя — подпись
+// lower — слова со строчной можно: роль «Male sailor 1», «Female baker» (так пишет Ember_Lighthouse — сотни реплик); такое имя — подпись
 // только по словарю игры
-// Сокращение с точкой — часть имени, не конец фразы: «Dr. Sherry», «Mr. Smith», «Cow No.196»
+// Сокращение с точкой — часть имени, не конец фразы: «Dr. Sherry», «Mr. Smith», «Sheep No.42»
 const ABBR = /\b(Mr|Mrs|Ms|Dr|St|Lt|Sgt|Capt|Col|Gen|No|Nr|Prof|Jr|Sr|Lv)\.(?=\s|\d|$)/giu;
-// Двое и трое в одной подписи («Kaede & Maria», «Yui, Erin, Kaori», «Sena/Kaede») — имя, если имя каждый (людей делит sceneCast.split)
+// Двое и трое в одной подписи («Tsurumi & Maria», «Yui, Erin, Hisame», «Sena/Tsurumi») — имя, если имя каждый (людей делит sceneCast.split)
 const JOIN = /\s*(?:[&＆,，、/／+]|\s(?:and|und|и)\s)\s*/u;
 function nameLike(name, { lower = false } = {}) {
     const s = String(name ?? '').trim().replace(ABBR, '$1');
@@ -120,7 +120,7 @@ function fillV(t, env, unknown) {
 }
 const fill = (t, env = {}, unknown = '?') => fillV(fillN(t, env), env, unknown);
 
-// Имя из окна или подписи: «\V[n]» одно — значение переменной (имя кладёт событие: «\V[382]» ⇐ 122 «`Simon`»), а рядом с буквами —
+// Имя из окна или подписи: «\V[n]» одно — значение переменной (имя кладёт событие: «\V[214]» ⇐ 122 «`Edmund`»), а рядом с буквами —
 // украшение (звание, уровень: «\V[30] Gwendolyn», «Commander (lv.\V[13])») и выпадает: человек — тот, кто назван буквами. Неизвестное
 // значение — пусто, а не «?»: «?» стал бы частью имени
 function nameOf(raw, env) {
@@ -178,7 +178,7 @@ function parse(box, lines, env = {}) {
                 // ниже — не число («■Результат броска костей:» ⏎ «4 или ниже = …» — таблица, не реплика)
                 if (name && /\p{L}/u.test(name) && name.split(' ').length <= 3 && name.split(' ').every((x) => [...x].length <= 16)
                     && !/[\\【】「」『』()（）。！？!?…]/u.test(name) && !sceneCast.notName(name) && !serviceName(name) && !digit(next)) {
-                    // Слово со строчной после пробела («Well then:», «Male student 1:») — и начало фразы, и роль: подпись, только если ниже
+                    // Слово со строчной после пробела («Well then:», «Male sailor 1:») — и начало фразы, и роль: подпись, только если ниже
                     // реплика в кавычках и так пишет игра (словарь)
                     // Ниже ничего нет — подписывать нечего: «Мужу скажи:», «Слушай:» — сама реплика (плеер так и показывал); подпись,
                     // только если имя знает игра (словарь)
@@ -193,7 +193,7 @@ function parse(box, lines, env = {}) {
         }
         if (!how && (m = new RegExp(`^((?:${CODE_BR}|${CODE_1}|[^\\\\\\s「『:：【】"“])+?)(?=[「『])`).exec(body))) {
             // «Имя「…」»: в латинском и кириллическом тексте 「 — только кавычка реплики, имя перед ней — подпись всегда (Edda);
-            // в японском и китайском так пишут и посреди фразы («获得了「海报1」») — по словарю игры
+            // в японском и китайском так пишут и посреди фразы («获得了「灯笼7」») — по словарю игры
             const name = nameOf(m[1], env);
             if ([...name].length <= 12 && nameLike(name) && (!CJK_LETTER.test(name) || accept('glued', name))) { who = name; how = 'glued'; rows[0] = body.slice(m[1].length); }
         }
@@ -204,7 +204,7 @@ function parse(box, lines, env = {}) {
             const quoted = QUOTE_START.test(strip(next));
             if (name && next && !digit(next) && (strict || (quoted && nameLike(name, { lower: true })))) {
                 // Имя строкой и реплика в кавычках ниже — подпись всегда (bareLabel, QUOTE_ROW); без кавычек или со строчной в имени
-                // («Female student» ⏎ «"…"») — по словарю игры («\C[3]Marta\C[0]» ⏎ «We're having dinner here?», «\F[kiri_smile]\AA[1]Kiri» ⏎ «Hehehe.»)
+                // («Female student» ⏎ «"…"») — по словарю игры («\C[3]Marta\C[0]» ⏎ «We are staying here tonight?», «\F[kiri_smile]\AA[1]Kiri» ⏎ «Hehehe.»)
                 if (strict && quoted) { who = name; how = 'bare-quote'; rows.shift(); label = true; }
                 else if (accept('bare', name)) { who = name; how = 'bare'; rows.shift(); label = true; }
             }
@@ -291,8 +291,8 @@ function gameVars(lists) {
     }
     return out;
 }
-// Общий герой-ячейка: 320 «Сменить имя» даёт ему три и больше разных имени, кроме своего и «？？？» («Generic Character Name 1» →
-// «Авантюрист», «Старик», «Бандит»… — cinder hearth; «Generic Name 1», «Mob Name» — Hollow Spire). Его имя — то, что событие дало перед
+// Общий герой-ячейка: 320 «Сменить имя» даёт ему три и больше разных имени, кроме своего и «？？？» («Placeholder Name 1» →
+// «Авантюрист», «Старик», «Бандит»… — cinder hearth; «Sample Name 1», «Extra Name» — Hollow Spire). Его имя — то, что событие дало перед
 // репликой; вне такого события — никто. Остальные герои: 320 прячет имя до знакомства («Тони» → «？？» → «Тони»), пишет его по-японски
 // или меняет облик («Nils» → «Nilsa») — это тот же человек, его имя — из Actors.json, как раньше. → { номер героя: имя в Actors.json }
 function gameRenames(lists, actorName = new Map()) {

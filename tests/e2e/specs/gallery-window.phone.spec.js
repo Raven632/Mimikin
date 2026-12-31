@@ -58,7 +58,7 @@ test('телефон: «Кадры» игры из ленты — × на мес
   const kadry = page.locator('.gallery:not(.feed)');
   await page.locator('.feed-all').first().tap();
   await expect(kadry.locator('.gallery-tile').first()).toBeVisible();
-  await expect(kadry.locator('.gallery-head > .gallery-close')).toBeVisible();
+  await expect(kadry.locator('.gallery-row > .gallery-close')).toBeVisible();
   await expect(page.locator('.gallery.feed .gallery-head > .gallery-close')).toBeHidden();
   await page.locator('.nav-tab', { hasText: 'Галерея' }).tap();
   await expect(kadry).toHaveCount(0);
@@ -66,7 +66,7 @@ test('телефон: «Кадры» игры из ленты — × на мес
   await expect(page.locator('.nav-tab.active')).toHaveText('Галерея');
   // И × тоже ведёт в ленту, а не из галереи
   await page.locator('.feed-all').first().tap();
-  await kadry.locator('.gallery-head > .gallery-close').tap();
+  await kadry.locator('.gallery-row > .gallery-close').tap();
   await expect(kadry).toHaveCount(0);
   await expect(page.locator('.gallery.feed .feed-frame').first()).toBeVisible();
   await expect(page.locator('.nav-tab.active')).toHaveText('Галерея');

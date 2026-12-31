@@ -46,7 +46,6 @@ export default function register(r) {
 
   r.off('GET', '/api/backup', 'download');
   r.off('POST', '/api/backup/restore', 'files');
-  r.rec('GET', '/api/storage');
   r.rec('GET', '/api/check');
   r.off('POST', '/api/check', 'check');
   r.off('POST', '/api/check/cancel', 'check');

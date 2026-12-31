@@ -28,16 +28,21 @@ const LibraryLetters = ({ games, onJump, t }) => {
       const root = document.documentElement;
       const stuck = parseFloat(getComputedStyle(root).getPropertyValue('--sticky-total')) || 0;
       const bar = parseFloat(getComputedStyle(root).getPropertyValue('--select-bar')) || 0;
-      const top = Math.max(stuck + 8, mast ? mast.getBoundingClientRect().bottom + 8 : 0);
-      setPlace((was) => (was && was.top === Math.round(top) ? was : { top: Math.round(top), max: Math.max(120, window.innerHeight - top - 16 - bar) }));
+      const mastEnd = mast ? mast.getBoundingClientRect().bottom + 8 : 0;
+      const top = Math.max(stuck + 8, mastEnd);
+      const room = (from) => Math.max(120, Math.round(window.innerHeight - from - 16 - bar));
+      const next = { top: Math.round(top), max: room(top), low: room(Math.max(stuck + 8, mastEnd + window.scrollY)) };
+      setPlace((was) => (was && Object.keys(next).every((k) => was[k] === next[k]) ? was : next));
     };
     check();
     window.addEventListener('scroll', check, { passive: true });
     window.addEventListener('resize', check);
     return () => { window.removeEventListener('scroll', check); window.removeEventListener('resize', check); };
   }, []);
+  // В низком окне буквы ниже, чтобы алфавит был виден весь: столбец обрывался на середине, а что он листается, не видно. Высоту считаем по
+  // месту в начале страницы, под шапкой: дальше места больше, и буквы росли бы под рукой
   return (
-    <nav className="lib-letters" aria-label={t.lib_letters} style={place ? { top: place.top, maxHeight: place.max } : undefined}>
+    <nav className="lib-letters" aria-label={t.lib_letters} style={place ? { top: place.top, maxHeight: place.max, '--letter-h': `${Math.min(22, Math.max(15, Math.floor(place.low / letters.length)))}px` } : undefined}>
       {letters.map(([letter, index]) => (
         <button key={letter} type="button" aria-label={letter === '…' ? t.lib_letter_other : t.lib_letter(letter)} onClick={() => onJump(index)}>{letter}</button>
       ))}

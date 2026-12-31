@@ -263,7 +263,7 @@ test.describe('люди', () => {
     await anna.keyboard.press('Escape');
 
     await anna.route(/\/api\/pictures\/status/, (route) => route.fulfill({ json: { state: 'off', analysis: { on: true, state: 'done' }, tagged: true, faved: true } }));
-    // Остальное: подбор и «Галерея» со всеми вкладками (лента, избранное, сцены, героини) и поиском по картинкам. Отказы ловит общая проверка ниже.
+    // Остальное: подбор и «Галерея» со всеми вкладками (лента, избранное, сцены) и поиском по картинкам. Отказы ловит общая проверка ниже.
     // Подбор — пятью нажатиями на знак: в меню его нет, а кубик на Главной есть только у того, кто уже играл и у кого не начатых от 10
     const settle = async () => { await anna.waitForLoadState('networkidle').catch(() => {}); await anna.waitForTimeout(500); };
     for (let i = 0; i < 5; i += 1) await anna.locator('.brand').click();

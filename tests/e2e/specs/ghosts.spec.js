@@ -93,8 +93,9 @@ test('призраки: два человека на одной карте ви�
     // Видят друг друга: ник — имя аккаунта, клетка там, где стоит другой, прозрачность призрака
     await expect.poll(async () => (await ghosts(mine)).map((g) => g.name), { timeout: 8_000 }).toEqual(['Анна']);
     await expect.poll(async () => (await ghosts(hers)).map((g) => g.name), { timeout: 8_000 }).toHaveLength(1);
+    // Лист героини проверяется отдельным запросом: до ответа картинка у призрака пустая
+    await expect.poll(async () => { const g = (await ghosts(mine))[0]; return g && [g.x, g.y, g.sprite]; }).toEqual([9, 6, 'Actor2']);
     const seen = (await ghosts(mine))[0];
-    expect([seen.x, seen.y, seen.sprite]).toEqual([9, 6, 'Actor2']);
     expect(seen.opacity).toBeLessThan(255);
     expect((await ghosts(hers))[0].name.length).toBeGreaterThan(0);
 
@@ -310,7 +311,7 @@ test('призраки: в игре без листа шаров «Рядом» 
   expect(await off.evaluate(() => typeof window.__rpgGhostsApi)).toBe('undefined');
 });
 
-test('призраки: на телефоне — круглая кнопка «Рядом» рядом с ⚙ (строки в ⚙ нет), шторка на всю ширину; лёжа 844×390 и 667×375 — не выше 45% экрана', async ({ browser, baseURL, page }) => {
+test('призраки: на телефоне — круглая кнопка «Рядом» рядом с ⚙ (строки в ⚙ нет), шторка на всю ширину; лёжа 844×390 и 667×375 шары и фразы — не выше 45% экрана', async ({ browser, baseURL, page }) => {
   test.setTimeout(120_000);
   await switchGhosts(page, true);
   const ctx = await browser.newContext({ baseURL, locale: 'ru-RU', reducedMotion: 'reduce', viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, storageState: await page.context().storageState() });
@@ -331,6 +332,12 @@ test('призраки: на телефоне — круглая кнопка «
     const sheet = frameOf.locator('#_near');
     await expect(sheet).toBeVisible();
     expect(await mine.evaluate(() => document.getElementById('_near').classList.contains('_sheet'))).toBe(true);
+    // «Назад» закрывает шторку, а не игру
+    await ph.goBack();
+    await expect(sheet).toBeHidden();
+    await expect(ph.locator('.game-frame')).toHaveCount(1);
+    await btn.tap();
+    await expect(sheet).toBeVisible();
     const box = await sheet.boundingBox();
     expect(box.width).toBeGreaterThan(380);
     await ph.screenshot({ path: `${SHOT}/near-phone.png` });
@@ -374,8 +381,6 @@ test('призраки: на телефоне — круглая кнопка «
       expect(new Set(lp.tops).size, `фразы ${w}`).toBe(2);
       expect(lp.sheet).toBeLessThanOrEqual(lp.vh * 0.45);
       await ph.screenshot({ path: `${SHOT}/near-phone-landscape-phrases-${w}.png` });
-      await reopen('people');
-      expect((await measure('#_near ._n_tab')).sheet).toBeLessThanOrEqual(land.vh * 0.45);
       await frameOf.locator('#_near_btn').tap();
       await expect(sheet).toBeHidden();
     }
@@ -429,7 +434,7 @@ test('призраки: передача предмета — выбор из с
     expect(await mine.evaluate(() => [...document.querySelectorAll('#_trade ._t_name')].map((e) => e.textContent))).toEqual(['Зелье', '<b>Эликсир</b>', 'Меч']);
     expect(await mine.evaluate(() => document.querySelectorAll('#_trade ._t_name b').length)).toBe(0);
     expect(await mine.evaluate(() => [...document.querySelectorAll('#_trade ._t_h')].map((e) => e.textContent))).toEqual(['Предметы', 'Оружие']);
-    expect(await mine.evaluate(() => Math.min(...[...document.querySelectorAll('#_trade ._t_row, #_trade ._t_x')].map((e) => e.getBoundingClientRect().height)))).toBeGreaterThanOrEqual(44);
+    expect(await mine.evaluate(() => Math.min(...[...document.querySelectorAll('#_trade ._t_row')].map((e) => e.getBoundingClientRect().height)))).toBeGreaterThanOrEqual(44);
     await rows.first().click();
     await frameOf.locator('#_trade ._t_qty ._t_btn').last().click();
     await expect(frameOf.locator('#_trade ._t_qn')).toHaveText('2');
@@ -449,7 +454,7 @@ test('призраки: передача предмета — выбор из с
     await expect.poll(() => inv(mine), { timeout: 8_000 }).toMatchObject({ i: { 1: 3, 2: 1, 3: 2, 4: 1 } });
     await expect.poll(() => inv(hers), { timeout: 8_000 }).toMatchObject({ i: { 1: 3 } });
     await expect(frameOf.locator('#_trade_card')).toContainText('Передано, Анна: Зелье ×2');
-    await expect(hf.locator('#_trade_card')).toContainText(`Получено от ${owner}: Зелье ×2`);
+    await expect(hf.locator('#_trade_card')).toContainText(`Получено, ${owner}: Зелье ×2`);
     await expect(frameOf.locator('#_trade_card')).toHaveCount(0, { timeout: 9_000 });
 
     // Отказ: Аня «Не нужно» — сумки те же, у дарителя итог
@@ -458,7 +463,7 @@ test('призраки: передача предмета — выбор из с
     await f2.locator('#_trade ._t_row', { hasText: 'Меч' }).click();
     await f2.locator('#_trade ._t_go').click();
     await hf.locator('#_trade_card ._t_btn', { hasText: 'Не нужно' }).click();
-    await expect(f2.locator('#_trade_card')).toContainText('Анна не взял предмет');
+    await expect(f2.locator('#_trade_card')).toContainText('Анна: спасибо, не нужно');
     expect(await inv(mine)).toEqual(before);
     expect((await inv(hers)).w).toEqual({});
 
@@ -517,7 +522,7 @@ test('призраки: передача — у получателя нет ме
     expect(await hers.evaluate(() => Math.min(...[...document.querySelectorAll('#_trade_card ._t_btn')].map((e) => e.getBoundingClientRect().height)))).toBeGreaterThanOrEqual(44);
     await hf.locator('#_trade_card ._t_btn', { hasText: 'Взять' }).tap();
     await expect(hf.locator('#_trade_card')).toContainText('В сумке не помещается');
-    await expect(f2.locator('#_trade_card')).toContainText('У Анна не помещается');
+    await expect(f2.locator('#_trade_card')).toContainText('Анна: в сумке нет места');
     expect((await inv(mine)).i[1]).toBe(5);
     expect((await inv(hers)).i[1]).toBe(98);
 
@@ -531,7 +536,7 @@ test('призраки: передача — у получателя нет ме
     await expect(ov).toBeVisible();
     expect(await hers.evaluate(() => document.getElementById('_trade').classList.contains('_sheet'))).toBe(true);
     expect((await hf.locator('#_trade ._t_panel').boundingBox()).width).toBeGreaterThan(380);
-    expect(await hers.evaluate(() => Math.min(...[...document.querySelectorAll('#_trade ._t_row, #_trade ._t_x')].map((e) => e.getBoundingClientRect().height)))).toBeGreaterThanOrEqual(44);
+    expect(await hers.evaluate(() => Math.min(...[...document.querySelectorAll('#_trade ._t_row, #_trade ._mk_x')].map((e) => e.getBoundingClientRect().height)))).toBeGreaterThanOrEqual(44);
     await ph.screenshot({ path: `${SHOT}/trade-sheet-phone.png` });
     // Стоя шторка прижата к низу экрана и во всю ширину
     const panelBox = () => hers.evaluate(() => { const r = document.querySelector('#_trade ._t_panel').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width, vw: innerWidth, vh: innerHeight }; });
@@ -540,7 +545,7 @@ test('призраки: передача — у получателя нет ме
     expect(Math.abs(pBox.width - pBox.vw)).toBeLessThanOrEqual(1);
     // Лёжа (на обычном и самом низком телефоне) окно — центральная панель: не выше экрана, кнопка «Передать» достижима
     for (const [w, h] of [[844, 390], [667, 375]]) {
-      await hf.locator('#_trade ._t_x').tap();
+      await hf.locator('#_trade ._mk_x').tap();
       await expect(ov).toHaveCount(0);
       await ph.setViewportSize({ width: w, height: h });
       await expect.poll(() => hers.evaluate(() => innerHeight), { timeout: 4_000 }).toBe(h);
@@ -559,8 +564,10 @@ test('призраки: передача — у получателя нет ме
       expect(go.y + go.height).toBeLessThanOrEqual(h);
       await ph.screenshot({ path: `${SHOT}/trade-sheet-phone-${w}.png` });
     }
-    await hf.locator('#_trade ._t_x').tap();
+    // «Назад» телефона — тоже закрыть
+    await ph.goBack();
     await expect(ov).toHaveCount(0);
+    await expect(ph.locator('.game-frame')).toHaveCount(1);
     // Карточка просьбы лёжа: прижата к верху и не выше экрана (внутри прокрутка)
     const f4 = await openTrade(page, mine);
     await f4.locator('#_trade ._t_row', { hasText: 'Зелье' }).click();
@@ -795,8 +802,11 @@ test('призраки: «Заблокировать» в списке «Люд�
     await expect.poll(async () => (await ghosts(mine)).length, { timeout: 8_000 }).toBe(1);
     await expect.poll(async () => (await ghosts(hers)).length, { timeout: 8_000 }).toBe(1);
     const frameOf = await openNear(page, mine, 'people');
+    // В покое — «⋯» с понятным именем для диктора; Анна в трёх шагах — в раскрытой строке есть и «Передать предмет»
+    await expect(frameOf.locator('#_near ._n_blk')).toHaveAttribute('aria-label', 'Заблокировать, Анна');
     await frameOf.locator('#_near ._n_blk').click();
-    await expect(frameOf.locator('#_near ._n_ask')).toContainText('перестанете видеть друг друга');
+    await expect(frameOf.locator('#_near ._n_row ._n_give')).toHaveText('Передать предмет');
+    await expect(frameOf.locator('#_near ._n_ask')).toContainText(/Вы и .+ перестанете видеть друг друга/);
     await expect(frameOf.locator('#_near ._n_ask')).toContainText('Для других');
     await page.screenshot({ path: `${SHOT}/block-confirm.png` });
     // Отмена — ничего не случилось
@@ -804,7 +814,7 @@ test('призраки: «Заблокировать» в списке «Люд�
     await expect(frameOf.locator('#_near ._n_blk')).toBeVisible();
     expect((await ghosts(mine)).length).toBe(1);
     await frameOf.locator('#_near ._n_blk').click();
-    await frameOf.locator('#_near ._n_bar button._main').click();
+    await frameOf.locator('#_near ._n_bar button', { hasText: 'Заблокировать' }).click();
     await expect(frameOf.locator('#_near ._n_row')).toHaveCount(0, { timeout: 6_000 });
     await expect.poll(async () => (await ghosts(mine)).length, { timeout: 6_000 }).toBe(0);
     await expect.poll(async () => (await ghosts(hers)).length, { timeout: 6_000 }).toBe(0);
@@ -814,6 +824,257 @@ test('призраки: «Заблокировать» в списке «Люд�
     if (annaId) await page.request.delete(`/api/account/blocks/${annaId}`).catch(() => {});
     await anna.close();
   }
+});
+
+// ---- Окна слоя поверх игры: нажатие мимо, «назад», просьба рядом с запиской и панелью сбоку ----
+// Соседей показываем сообщениями рамки, как их шлёт библиотека: второй человек для этого не нужен
+const ANNA = { id: 'p1', name: 'Анна', x: 7, y: 6, d: 4, m: 0, a: 0, c: 'Actor2', i: 0 };
+async function withAnna(page, opts) {
+  const frame = await play(page, { me: 'владелец', x: 5, y: 6, ...opts });
+  await expect.poll(() => frame.evaluate(() => !!window.__rpgGhosts && !!window.__rpgGhosts.fp && !window.__rpgGhosts.joining && window.__rpgGhostsApi.nearAvail()), { timeout: 10_000 }).toBe(true);
+  const say = (m) => page.evaluate((msg) => document.querySelector('.game-frame iframe').contentWindow.postMessage({ type: 'rpg:gh', ...msg }, '*'), m);
+  // Сервер мог в ту же секунду прислать свой, пустой список (вход в комнату) — повторяем, пока Анна не встанет на карту
+  const come = () => expect.poll(async () => { await say({ what: 'peers', list: [ANNA] }); await say({ what: 'roster', l: [['k1', 'Анна', 'h', 'p1']] }); return (await ghosts(frame)).length; }).toBe(1);
+  // Что дошло до игры: движок слушает document и холст
+  const hits = async () => frame.evaluate(() => {
+    if (!window.__hits) { window.__hits = []; for (const t of ['pointerdown', 'mousedown', 'touchstart', 'click']) document.addEventListener(t, (e) => { if (e.target.id === 'stub-map') window.__hits.push(t); }); }
+    return window.__hits.splice(0);
+  });
+  return { frame, say, come, hits, ui: page.frameLocator(FRAME) };
+}
+// Просьба Анны: на экране видна, кнопка под пальцем — она сама, а не то, что легло сверху
+const askShown = (frame) => frame.evaluate(() => {
+  const b = document.querySelector('#_trade_card ._t_btn');
+  if (!b || getComputedStyle(b).visibility !== 'visible') return 'не видно';
+  const r = b.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  return t === b ? 'видна' : `закрыта: ${t && (t.closest('[id]') || t).id}`;
+});
+
+test('«Рядом» на компьютере: нажатие мимо и крестик закрывают панель, нажатие мимо до игры не доходит; «назад» снимает панель и окно передачи, а игра остаётся', async ({ page }) => {
+  test.setTimeout(90_000);
+  await switchGhosts(page, true);
+  const { frame, come, hits, ui } = await withAnna(page, { map: 51 });
+  await come();
+  await openNear(page, frame, 'people');
+  await hits();
+  await page.mouse.click(200, 560);
+  await expect(ui.locator('#_near')).toBeHidden();
+  expect(await hits()).toEqual([]);
+  // Следующее нажатие — снова игре
+  await page.waitForTimeout(500);
+  await page.mouse.click(200, 560);
+  expect(await hits()).toContain('mousedown');
+  await openNear(page, frame, 'people');
+  await ui.locator('#_near ._mk_x').click();
+  await expect(ui.locator('#_near')).toBeHidden();
+
+  await openNear(page, frame, 'give');
+  await page.goBack();
+  await expect(ui.locator('#_near')).toBeHidden();
+  await expect(page.locator('.game-frame')).toHaveCount(1);
+  await openNear(page, frame, 'give');
+  await ui.locator('#_near ._n_go').click();
+  await expect(ui.locator('#_trade')).toBeVisible();
+  await page.goBack();
+  await expect(ui.locator('#_trade')).toHaveCount(0);
+  await expect(page.locator('.game-frame')).toHaveCount(1);
+
+  // «Играть вместе» рамки стоит в том же углу: под «Рядом» она — круг слева от окошка, крестик свободен; закрыли «Рядом» — снова открыта
+  const room = page.locator('.tg-panel');
+  await ui.locator('#_sys_btn').click();
+  await ui.locator('#_sys_together').click();
+  await expect(room.locator('.tg-code')).toBeVisible({ timeout: 10_000 });
+  await openNear(page, frame, 'people');
+  await expect(room).toHaveCount(0);
+  const [near, badge] = [await ui.locator('#_near').boundingBox(), await page.locator('.tg-badge').boundingBox()];
+  expect(badge.x + badge.width).toBeLessThanOrEqual(near.x);
+  await ui.locator('#_near ._mk_x').click();
+  await expect(ui.locator('#_near')).toBeHidden();
+  await expect(room).toBeVisible();
+  expect(await frame.evaluate(() => [window.__stubError || '', window.__rpgGhosts.broken, window.__rpgGhosts.errors])).toEqual(['', false, 0]);
+});
+
+test('«Рядом» на телефоне стоя берёт место под картинкой, лёжа лежит поверх; касание мимо закрывает и до игры не доходит, двумя пальцами — «скрыть»; имена не мельче 11 px', async ({ page, browser, baseURL }) => {
+  test.setTimeout(120_000);
+  await switchGhosts(page, true);
+  const phone = await browser.newContext({ baseURL, locale: 'ru-RU', reducedMotion: 'reduce', viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, storageState: await page.context().storageState() });
+  try {
+    const ph = await phone.newPage();
+    const { frame, come, hits, ui } = await withAnna(ph, { map: 52 });
+    // «Касания по игре» включены: тогда касания холста идут движку, и видно, дошло ли лишнее
+    await frame.evaluate(() => { if (!window.__rpgTouchEnabled) window.__toggleRpgTouchMode(); });
+    await come();
+    const place = () => frame.evaluate(() => { const c = document.documentElement; return { sheet: c.classList.contains('_rpg_psheet'), strip: c.classList.contains('_rpg_pstrip'), h: parseFloat(c.style.getPropertyValue('--rpg-ph')) || 0, near: Math.round(document.getElementById('_near').getBoundingClientRect().height) }; });
+    await ui.locator('#_near_btn').tap();
+    await expect(ui.locator('#_near')).toBeVisible();
+    const low = await place();
+    expect(low.sheet).toBe(true);
+    expect(Math.abs(low.h - low.near)).toBeLessThanOrEqual(1);
+    await ui.locator('#_near ._n_tab[data-tab="p"]').tap();
+    const high = await place();
+    expect(high.near).toBeGreaterThan(low.near);
+    expect(Math.abs(high.h - high.near)).toBeLessThanOrEqual(1);
+    await hits();
+    await ph.touchscreen.tap(200, 260);
+    await expect(ui.locator('#_near')).toBeHidden();
+    expect((await place()).sheet).toBe(false);
+    await ph.waitForTimeout(500);
+    expect(await hits()).toEqual([]);
+
+    // Два пальца при открытой панели — всё та же «скрыть»
+    await ui.locator('#_near_btn').tap();
+    await expect(ui.locator('#_near')).toBeVisible();
+    const cdp = await phone.newCDPSession(ph);
+    const send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i + 1 })) });
+    await send('touchStart', [[150, 260]]); await send('touchStart', [[150, 260], [230, 260]]); await send('touchEnd', [[230, 260]]); await send('touchEnd', []);
+    await expect.poll(() => frame.evaluate(() => window.__rpgPanic.isOn())).toBe(true);
+    await frame.evaluate(() => window.__rpgPanic.set(false));
+    // Вернулись — слой входит в комнату заново; пока входит, «Рядом» закрыта
+    await ph.waitForTimeout(1000);
+    await expect.poll(() => frame.evaluate(() => window.__rpgGhostsApi.nearAvail())).toBe(true);
+
+    // Имя над призраком: кегль в точках игры вырос настолько, чтобы на экране было не меньше 11 px
+    const seen = () => frame.evaluate(() => { const c = document.getElementById('stub-map'); return Math.round(window.__stub.ghosts()[0].labelSize * c.getBoundingClientRect().width / c.width); });
+    await come();
+    await expect.poll(seen).toBeGreaterThanOrEqual(11);
+
+    // Лёжа — прежняя низкая полоса поверх: игра под ней не двигается
+    await ph.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(() => frame.evaluate(() => innerHeight)).toBe(390);
+    await ui.locator('#_near_btn').tap();
+    await expect(ui.locator('#_near')).toBeVisible();
+    expect(await place()).toMatchObject({ sheet: false, strip: false, h: 0 });
+    await ph.goBack();
+    await expect(ui.locator('#_near')).toBeHidden();
+    await expect(ph.locator('.game-frame')).toHaveCount(1);
+    expect(await frame.evaluate(() => [window.__stubError || '', window.__rpgGhosts.broken, window.__rpgGhosts.errors])).toEqual(['', false, 0]);
+  } finally {
+    await phone.close();
+  }
+});
+
+test('«Рядом» на телефоне лёжа: шары — низкой полосой поверх игры, «Люди», «Передать», «Записка» — полосой справа, картинка рядом; вкладка и записка не теряются, поворот и любое закрытие возвращают картинку; просьба нажимается, не закрывая полосу', async ({ page, browser, baseURL }) => {
+  test.setTimeout(120_000);
+  await switchGhosts(page, true);
+  const phone = await browser.newContext({ baseURL, locale: 'ru-RU', reducedMotion: 'reduce', viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, storageState: await page.context().storageState() });
+  try {
+    const ph = await phone.newPage();
+    const { frame, say, come, hits, ui } = await withAnna(ph, { map: 54 });
+    await frame.evaluate(() => { if (!window.__rpgTouchEnabled) window.__toggleRpgTouchMode(); });
+    await come();
+    const look = () => frame.evaluate(() => {
+      const box = (e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; };
+      const html = document.documentElement, n = document.getElementById('_near'), t = n && n.querySelector('[aria-selected="true"]');
+      return { game: box(document.getElementById('stub-map')), near: n && box(n), side: html.classList.contains('_rpg_pstrip'), sheet: html.classList.contains('_rpg_psheet'), h: Math.round(parseFloat(html.style.getPropertyValue('--rpg-ph')) || 0), tab: t && t.dataset.tab, note: (document.querySelector('#_near ._n_pv') || {}).textContent };
+    });
+    const tab = (id) => ui.locator(`#_near ._n_tab[data-tab="${id}"]`).tap();
+    const reopen = async (id) => { await ui.locator('#_near_btn').tap(); await tab(id); };
+    const home = (await look()).game;
+
+    // Шары — снизу, картинка не двигается; «Люди» — справа, картинка рядом, а не под полосой
+    await reopen('b');
+    const low = await look();
+    expect(low).toMatchObject({ side: false, game: home, near: { x: 0, w: 844 } });
+    expect(low.near.y + low.near.h).toBe(390);
+    await tab('people');
+    const side = await look();
+    expect(side).toMatchObject({ side: true, near: { x: 524, y: 0, w: 320, h: 390 } });
+    expect(side.game.x + side.game.w).toBeLessThanOrEqual(524);
+    // Туда-обратно подряд: место у игры то же, что у выбранной вкладки
+    for (const id of ['b', 'people', 'b', 'people', 'b']) await tab(id);
+    expect(await look()).toMatchObject({ tab: 'b', side: false, game: home });
+    // Двойное касание вкладки: окно от первого уехало вправо, второе пришлось на картинку — панель остаётся, до игры не дошло
+    const at = await ui.locator('#_near ._n_tab[data-tab="people"]').boundingBox();
+    const poke = () => ph.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+    await hits();
+    await Promise.all([poke(), poke()]);
+    await ph.waitForTimeout(500);
+    expect(await look()).toMatchObject({ tab: 'people', side: true });
+    expect(await hits()).toEqual([]);
+    // Записка набрана — и цела после шаров и поворота; стоя место берёт шторка, её настоящей высоты
+    await tab('note');
+    await ui.locator('#_near ._n_chip', { hasText: /^Осторожно$/ }).tap();
+    await tab('b');
+    await tab('note');
+    expect(await look()).toMatchObject({ side: true, note: 'Осторожно: …' });
+    await tab('give');
+    await ph.setViewportSize({ width: 390, height: 780 });
+    await expect.poll(async () => { const l = await look(); return [l.sheet, l.side, l.tab, Math.abs(l.h - l.near.h) <= 1, l.near.w]; }).toEqual([true, false, 'give', true, 390]);
+    await tab('note');
+    expect((await look()).note).toBe('Осторожно: …');
+    await ph.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(async () => { const l = await look(); return [l.side, l.sheet, l.tab, l.near.x, l.note]; }).toEqual([true, false, 'note', 524, 'Осторожно: …']);
+
+    // Крестик, «назад», Esc, касание мимо — картинка на месте, до игры не дошло
+    const ways = [() => ui.locator('#_near ._mk_x').tap(), () => ph.goBack(), () => ph.keyboard.press('Escape'), () => ph.touchscreen.tap(200, 200)];
+    for (const [i, go] of ways.entries()) {
+      if (i) await reopen('people');
+      expect((await look()).side).toBe(true);
+      await hits();
+      await go();
+      await expect(ui.locator('#_near')).toBeHidden();
+      expect(await look()).toMatchObject({ side: false, game: home });
+      await ph.waitForTimeout(500);
+      expect(await hits()).toEqual([]);
+    }
+    await expect(ph.locator('.game-frame')).toHaveCount(1);
+
+    // Просьба посередине картинки, пока открыта полоса: касание — кнопке. Закройся полоса, картинка увезла бы кнопку из-под пальца
+    await reopen('people');
+    await say({ what: 'offered', offerId: 'o1', name: 'Анна', k: 'i', id: 1, n: 1 });
+    await expect(ui.locator('#_trade_card')).toContainText('Анна предлагает: Зелье');
+    expect(await askShown(frame)).toBe('видна');
+    await ui.locator('#_trade_card ._t_btn', { hasText: 'Не нужно' }).tap();
+    await expect(ui.locator('#_trade_card')).toHaveCount(0);
+    expect(await look()).toMatchObject({ side: true, tab: 'people' });
+    // Один палец на списке, второй задел картинку: движку это «отмена», и открылось бы меню игры
+    const cdp = await phone.newCDPSession(ph), send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const [list, game] = [{ x: 684, y: 250, id: 1 }, { x: 250, y: 200, id: 2 }];
+    await hits();
+    await send('touchStart', [list]);
+    // Первый палец уже лежит: два разом — это «Скрыть»
+    await ph.waitForTimeout(250);
+    await send('touchStart', [list, game]); await send('touchEnd', [game]); await send('touchEnd', []);
+    expect(await hits()).not.toContain('touchstart');
+    expect(await look()).toMatchObject({ side: true, tab: 'people' });
+    // Крестик — круглый 44, в 12 от края, как у остальных панелей; у окна передачи тот же
+    const cross = (q) => frame.evaluate((sel) => { const p = document.querySelector(sel).getBoundingClientRect(), x = document.querySelector(`${sel} ._mk_x`), r = x.getBoundingClientRect(); return [r.width, r.height, Math.round(p.right - r.right), getComputedStyle(x).borderTopLeftRadius]; }, q);
+    expect(await cross('#_near')).toEqual([44, 44, 12, '50%']);
+    await tab('give');
+    await ui.locator('#_near ._n_go').tap();
+    await expect(ui.locator('#_trade')).toBeVisible();
+    expect(await cross('#_trade ._t_panel')).toEqual([44, 44, 13, '50%']);
+    expect(await look()).toMatchObject({ side: false, game: home });
+    expect(await frame.evaluate(() => [window.__stubError || '', window.__rpgGhosts.broken, window.__rpgGhosts.errors])).toEqual(['', false, 0]);
+  } finally {
+    await phone.close();
+  }
+});
+
+test('просьба о передаче: чужая записка и «тоже в этой игре» на «Взять» не ложатся; видна и при открытой сбоку панели', async ({ page }) => {
+  test.setTimeout(90_000);
+  await switchGhosts(page, true);
+  // Записка на клетке героя: карточка с «Помогло» в том же столбике
+  await page.route(/\/notes\/[^/]+\/[^/?]+\?fp=/, (route) => route.fulfill({ json: { notes: [{ id: 'n1', x: 5, y: 6, t: 2, w: 6, n: 3, me: false, mine: false, by: '' }] } }));
+  const { frame, say, come, ui } = await withAnna(page, { map: 53 });
+  await expect(ui.locator('#_map_note')).toBeVisible({ timeout: 10_000 });
+  await say({ what: 'offered', offerId: 'o1', name: 'Анна', k: 'i', id: 1, n: 1 });
+  await expect(ui.locator('#_trade_card')).toContainText('Анна предлагает: Зелье');
+  await come();
+  await page.waitForTimeout(1200);
+  expect(await askShown(frame)).toBe('видна');
+  await expect(ui.locator('#_map_note')).toBeHidden();
+  await expect(ui.locator('#_game_note', { hasText: 'тоже в этой игре' })).toBeHidden();
+  // Полоса сбоку (читы, «Подсказки», «Кто есть кто») прячет меню ⚙ — просьба остаётся на экране, посередине того, что осталось игре
+  await frame.evaluate(() => window.__rpgPanel.open({ owner: 'проверка' }));
+  await expect(ui.locator('#_sys_btn')).toBeHidden();
+  expect(await askShown(frame)).toBe('видна');
+  await frame.evaluate(() => window.__rpgPanel.close());
+  // Ответили — записка вернулась на место, под итог
+  await ui.locator('#_trade_card ._t_btn', { hasText: 'Не нужно' }).click();
+  await expect(ui.locator('#_trade_card')).toHaveCount(0);
+  await expect(ui.locator('#_map_note')).toBeVisible();
+  expect(await frame.evaluate(() => [window.__stubError || '', window.__rpgGhosts.broken, window.__rpgGhosts.errors])).toEqual(['', false, 0]);
 });
 
 // ---- Записки на карте: вкладка «Записка» в «Рядом», знак на клетке в четырёх клетках, карточка рядом, «Помогло», «Без спойлеров», H ----

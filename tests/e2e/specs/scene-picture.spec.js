@@ -1,9 +1,9 @@
 import zlib from 'node:zlib';
 import { test, expect } from '../fixtures.js';
-import { mockScene, openScene, watchAudio, audios } from '../scene.js';
+import { mockScene, openScene, watchAudio, audios, pressRow } from '../scene.js';
 
 // Картинка в плеере сцены (SceneView): анимация не ждёт все кадры, «Сначала» начинает с чистого экрана и тишины, холст анимации
-// устройства не остаётся поверх анимации с сервера, «Сцена не открылась» — с «Ещё раз». Причины «картинка зависла» (12.12.2026)
+// устройства не остаётся поверх анимации с сервера, «Сцена не открылась» — с «Ещё раз». Причины «картинка зависла»
 
 const ID = 'Starfall_Inn';
 const KEY = '0123456789abcdef0123456789abcdef';
@@ -63,7 +63,7 @@ test.describe('плеер сцены: картинка', () => {
     await openScene(page);
     const text = page.locator('.scene-text');
     await expect(text).toHaveText('Intro 1');
-    await page.locator('.scene-bar .gallery-play', { hasText: 'Текст сразу' }).click();
+    await pressRow(page, 'Текст сразу');
     for (const want of ['Intro 2', 'Line 3', 'Line 4']) {
       await page.keyboard.press('ArrowRight');
       await expect(text).toHaveText(want);
@@ -74,7 +74,7 @@ test.describe('плеер сцены: картинка', () => {
     await expect(page.locator('.scene-stage')).toHaveClass(/animating/, { timeout: 5000 });
     const playing = async (f) => (await audios(page)).filter((a) => a.f === f && a.on).length;
     await expect.poll(() => playing('bgm/A')).toBe(1);
-    await page.locator('.scene-bar .gallery-play', { hasText: 'Сначала' }).click();
+    await pressRow(page, 'Сначала');
     await expect(text).toHaveText('Intro 1');
     await page.waitForTimeout(400);
     await expect(page.locator('.scene-anim').first()).not.toHaveAttribute('src', /./);
@@ -83,7 +83,7 @@ test.describe('плеер сцены: картинка', () => {
     expect(await playing('bgm/A')).toBe(0);
   });
 
-  // Вариант 21А (12.12.2026): до первой CG — не тусклый кадр (казалось, картинка зависла), а чёрный экран, тихая строка и кнопка;
+  // До первой CG — не тусклый кадр (казалось, картинка зависла), а чёрный экран, тихая строка и кнопка;
   // на полосе реплик — засечка там, где CG начинается. С места и «Сначала» — так же
   test('начало без CG: чёрный экран, «CG с реплики 6» и «К картинке»; засечка на полосе; кнопка — к первой CG; с места и «Сначала»', async ({ page }) => {
     const say = (text) => ({ k: 'say', who: '', text });
@@ -126,7 +126,7 @@ test.describe('плеер сцены: картинка', () => {
     await page.locator('.gallery-play', { hasText: 'Смотреть сцену' }).click();
     await expect(text).toHaveText('Intro 4');
     await expect(intro.locator('p')).toHaveText('CG с реплики 6');
-    await page.locator('.scene-bar .gallery-play', { hasText: 'Сначала' }).click();
+    await pressRow(page, 'Сначала');
     await expect(text).toHaveText('Intro 1');
     await expect(intro).toBeVisible();
   });

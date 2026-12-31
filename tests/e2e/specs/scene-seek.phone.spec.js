@@ -2,9 +2,9 @@ import { test, expect, openLibrary } from '../fixtures.js';
 import { mockScene, touch } from '../scene.js';
 
 // Телефон: полоса реплик плеера сцены тянется пальцем (касания через CDP), касание полосы не листает сцену, панель
-// остаётся в два ряда, и вся строка полосы влезает без прокрутки вбок
+// остаётся в один ряд, и вся строка полосы влезает без прокрутки вбок
 test.describe('телефон: полоса реплик сцены', () => {
-  test('палец тянет полосу — строка и картинка меняются; касание полосы не листает; панель в два ряда', async ({ page }) => {
+  test('палец тянет полосу — строка и картинка меняются; касание полосы не листает; панель в один ряд', async ({ page }) => {
     const scene = () => ({ files: ['pic0.png', 'pic1.png'], steps: [{ k: 'pic', i: 0 },
       ...Array.from({ length: 12 }, (_, i) => [...(i === 8 ? [{ k: 'pic', i: 1 }] : []), { k: 'say', who: '', text: `Line ${i + 1}` }]).flat()] });
     await mockScene(page, { albums: [{ key: 'events/00001/Night scene', album: { sum: { l: 12, p: 2 } } }], scene });
@@ -31,9 +31,9 @@ test.describe('телефон: полоса реплик сцены', () => {
     await expect(text).toHaveText('Line 1');
     await page.waitForTimeout(500);
     await expect(text).toHaveText('Line 1');
-    // Панель — два ряда кнопок по 44 px (не выше 104 px), полоса над ней и шириной с рамку реплики; прокрутки вбок нет
+    // Панель — один ряд кнопок по 44 px (не выше 60 px), полоса над ней и шириной с рамку реплики; прокрутки вбок нет
     const panel = await page.locator('.scene-bar').boundingBox();
-    expect(panel.height).toBeLessThanOrEqual(104);
+    expect(panel.height).toBeLessThanOrEqual(60);
     const row = await page.locator('.scene-seek').boundingBox();
     const box = await page.locator('.scene-box').boundingBox();
     expect(row.y + row.height).toBeLessThanOrEqual(panel.y);

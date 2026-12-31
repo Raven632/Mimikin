@@ -23,14 +23,17 @@ export default defineConfig({
     // Анимации окон по 200 мс — тесты не ждут, пока они доиграют
     reducedMotion: 'reduce',
   },
-  projects: process.env.VISUAL
+  // VISUAL=readme — картинки README и сайта (specs/readme.visual.js). Входа нет: учётную запись заводит засев (run.sh)
+  projects: process.env.VISUAL === 'readme' ? [
+    { name: 'readme', testMatch: /readme\.visual\.js$/, timeout: 120_000, use: { launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } } },
+  ] : process.env.VISUAL
     // VISUAL=1 — только снимки экранов (specs/visual.js): эталон до переделки стилей и сравнение после.
     //   VISUAL=1 tests/e2e/run.sh --update-snapshots   — снять эталон
     //   VISUAL=1 tests/e2e/run.sh                      — сравнить с ним
     // В CI их нет: эталон зависит от шрифтов и браузера той машины, где его сняли
     ? [
       { name: 'first-run', testMatch: /first-run\.setup\.js/ },
-      { name: 'visual', testMatch: /visual\.js$/, dependencies: ['first-run'] },
+      { name: 'visual', testMatch: /\/visual\.js$/, dependencies: ['first-run'] },
     ]
     : [
       { name: 'first-run', testMatch: /first-run\.setup\.js/ },

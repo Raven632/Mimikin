@@ -2,7 +2,7 @@
 // цепляется режим (api/public/together-host.js), кладём в страницу игры сами, с теми же именами и правилами, что в rpg_objects.js:
 // Game_Follower/Game_Followers (chaseCharacter, updateMove, synchronize, gather), Game_Player (canMove, moveStraight), события с
 // «кнопкой действия», сообщение с двумя страницами, переход на другую карту, бой с командой по героям и BattleManager.actor().
-// Настоящие MV и MZ этим не проверяются — см. tests/compat/check-coop.mjs. Функция самодостаточна: её запускает frame.evaluate
+// Настоящие MV и MZ этим не проверяются. Функция самодостаточна: её запускает frame.evaluate
 export function installCoopEngine(opts) {
   const TS = 48, VW = 17, VH = 13, MW = opts.width || 30;
   const W = VW * TS, H = VH * TS;

@@ -896,7 +896,7 @@ async function spriteAlbums(root, { screen, sizeOf, tile = 48, mz = false, log =
         u.i = u.c.loop ? nLoops++ : nScenes++;
     }
     // Название петли — имя листа её первого клипа без папки, «!$» и разметки плагинов кадров («[8 8 8 8]», «%(8)»): у Copper Brook это
-    // поза («Rin(Dance1)»), а карта у десятка петель подряд одна. Меньше трёх букв («$士樱») — как у сцен
+    // поза («Rin(Dance1)»), а карта у десятка петель подряд одна. Меньше трёх букв («$士兰») — как у сцен
     const sheetTitle = (name) => {
         let t = String(name).split('/').pop().replace(/^[!$]+/, '').replace(MCF, '');
         if (rule && rule.galv) t = t.replace(rule.galv.re, '');

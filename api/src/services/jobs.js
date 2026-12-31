@@ -7,8 +7,6 @@ const dbService = require('../db/database.js');
 // Строки живут 30 дней и не больше ROWS_MAX. Журнал только для показа: нет базы или сбой записи — задача на этом не останавливается
 const KEEP_MS = 30 * 86400e3;
 const ROWS_MAX = 5000;
-const STATES = ['ok', 'partial', 'error', 'skipped', 'interrupted'];
-const BYS = ['timer', 'manual', 'check', 'event'];
 // Что из ответа службы попадает в итог: только числа из этого списка (имена — ключи подписей в locales, set_jobs.sum)
 const SUM_KEYS = ['checked', 'updates', 'asked', 'found', 'covers', 'fresh', 'errors', 'resumed', 'removed', 'indexed', 'galleries', 'sent', 'steps', 'made'];
 const PAGE = 30;
@@ -32,6 +30,7 @@ const CATALOG = {
     trash: { group: 'service', mode: 'none' },
     tlc: { group: 'service', mode: 'none' },
     tmp: { group: 'service', mode: 'none' },
+    pics: { group: 'service', mode: 'none' },
 };
 
 const sched = {};       // id → { every, first, t0 }: чем ставил таймер сам сервис; t0 — когда
@@ -302,4 +301,4 @@ function begin(id, by, opts = {}) {
     return { end: (result, err) => { if (err) fail(err); else done(result); return p; } };
 }
 
-module.exports = { markInterrupted, track, wrap, schedule, runner, setInfo, setPolls, nextAt, gate, runNow, prune, report, history, info, begin, summarize, CATALOG, STATES, BYS, SUM_KEYS, ROWS_MAX, KEEP_MS };
+module.exports = { markInterrupted, track, wrap, schedule, runner, setInfo, setPolls, nextAt, gate, runNow, prune, report, history, info, begin, summarize, CATALOG, SUM_KEYS, ROWS_MAX, KEEP_MS };

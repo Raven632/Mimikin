@@ -13,7 +13,7 @@ const { FrameError } = require('./procs.js');
 async function composeJob(job, { cache, dir, seq, timeoutMs = 60 * 1000, signal }) {
     const recipe = job.compose;
     if (!recipe || !Array.isArray(recipe.layers) || !recipe.layers.length || !recipe.screen || !recipe.thumb) throw new FrameError('compose', 'в задании нет рецепта');
-    const layers = recipe.layers.map((l) => ({ rel: l.s, x: l.x, y: l.y, zx: l.zx, zy: l.zy, op: l.op, o: l.o }));
+    const layers = recipe.layers.map(sceneCompose.unwire);
     // Окно врезки сервер считает у первого слоя, как в graph
     if (recipe.crop) layers[0].crop = recipe.crop;
     const g = sceneCompose.graph([{ thumb: true, layers }], recipe.screen);

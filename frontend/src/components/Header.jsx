@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import HeaderMenu from './HeaderMenu';
 import BrandMark from './BrandMark';
@@ -17,14 +17,13 @@ import { useTabInk } from '../tabInk';
 // searchRef — место поля поиска (.header-search, на любой странице одно): страницы кладут туда SearchBox порталом, App раздаёт узел по view.
 // От 1100 поле стоит в строке шапки справа; ниже — лупа в .header-side открывает его строкой под рядом разделов, и оно видно, пока
 // открыто, пока в нём есть текст или фокус. Лупы нет, пока страница поля не дала (слот пуст)
-// newsCount — новости «Хочу поиграть» (новая версия, скидка): точкой с числом у вкладки «Найти»
 // queue — { count, paused, label, onOpen }: значок очереди поиска данных игр (нет очереди — null)
 // person — кто вошёл ({ id, name, avatar, isOwner }): его знак — кнопка меню. onPerson — открыть «Мой профиль». here — кто сейчас
 // здесь: число на знаке (HeaderMenu), сам список — в окне «Вместе»
 // onSecret — пятый щелчок по знаку за 2 с (см. mimicMood.click): App выплёвывает обложку и открывает «Во что поиграть?»
 // Мимик живой (mimicMood.js): мышь на знаке 160 мс — крышка вверх, над шапкой — глаза к курсору; фокус с клавиатуры
 // и палец — сразу. Сторону считаем от середины места знака (.brand-slot), а не от svg с запасом клеток
-const Header = ({ t, menuItems, onMenuOpen, onLogout, person = null, onPerson, here, view, onView, onWarm, onSecret, onDropGame, newsCount = 0, queue = null, side, toolsRef, searchRef }) => {
+const Header = ({ t, menuItems, onMenuOpen, onLogout, person = null, onPerson, here, view, onView, onWarm, onSecret, onDropGame, queue = null, side, toolsRef, searchRef }) => {
   const slot = useRef(null);
   const navRef = useRef(null);
   // Золотая черта под разделом одна и переезжает при смене (tabInk.js)
@@ -37,6 +36,7 @@ const Header = ({ t, menuItems, onMenuOpen, onLogout, person = null, onPerson, h
   const setOpen = useCallback((on) => setOpenFor(on ? view : null), [view]);
   const [hasField, setHasField] = useState(false);
   const [filled, setFilled] = useState(false);
+  const [focused, setFocused] = useState(false);
   // Слоту нужны оба: свой узел (следить за ним, ставить фокус) и отдача наружу — App держит его в состоянии, чтобы страницы перерисовались
   const setFound = useCallback((el) => { found.current = el; searchRef?.(el); }, [searchRef]);
   // Над знаком тащат обложку: золотая рамка (.drop-over) и поднятая крышка. swallowing — глотает, второй бросок не нужен
@@ -52,13 +52,33 @@ const Header = ({ t, menuItems, onMenuOpen, onLogout, person = null, onPerson, h
     const watch = new MutationObserver(look);
     watch.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     // Фокус ушёл из слота, а поле пустое — строка закрывается (✕, Escape, «Готово» на клавиатуре). Не сразу: React ещё стирает текст
+    // «Ушёл» для ряда над играми (ниже) — через 0,3 с: касание карточки снимает фокус раньше щелчка, и вернувшийся ряд увёл бы её из-под пальца
+    let gone = 0;
+    const into = () => { clearTimeout(gone); setFocused(true); };
     const out = (e) => {
+      clearTimeout(gone);
+      gone = setTimeout(() => setFocused(false), 300);
       if (e.relatedTarget && (el.contains(e.relatedTarget) || e.relatedTarget.closest?.('.header-find-btn'))) return;
       setTimeout(() => { if (!el.matches(':focus-within') && !el.querySelector('.search-box.has-value')) setOpenFor(null); }, 0);
     };
+    el.addEventListener('focusin', into);
     el.addEventListener('focusout', out);
-    return () => { watch.disconnect(); el.removeEventListener('focusout', out); };
+    return () => { clearTimeout(gone); watch.disconnect(); el.removeEventListener('focusin', into); el.removeEventListener('focusout', out); };
   }, []);
+  // Телефон, пока печатают: клавиатура закрывает пол-экрана, и ряд со счётом и чипами уступает место найденному (toolbar.css, .head-typing).
+  // Ряд прячется и возвращается над списком: насколько тот сдвинулся, на столько двигаем прокрутку — место под окном игры не уезжает
+  const typing = focused && filled;
+  useLayoutEffect(() => {
+    const flip = (on) => {
+      const list = document.querySelector('.library');
+      const was = list?.getBoundingClientRect().top;
+      document.documentElement.classList.toggle('head-typing', on);
+      if (list && window.scrollY > 0) window.scrollBy({ top: list.getBoundingClientRect().top - was, behavior: 'instant' });
+    };
+    if (!typing) return undefined;
+    flip(true);
+    return () => flip(false);
+  }, [typing]);
 
   // Порядок «показать, потом focus()» нужен для iOS — не переставлять. Открыть строку и поставить фокус. На iOS клавиатура открывается, только если focus() вызван в том же жесте, а в скрытое поле (display: none)
   // фокус не встаёт: сначала показываем строку синхронно. Страница без поля — null (Toolbar берёт это для ввода буквами на узком экране)
@@ -66,7 +86,8 @@ const Header = ({ t, menuItems, onMenuOpen, onLogout, person = null, onPerson, h
     if (!found.current?.querySelector('.search-box input')) return null;
     if (isNarrow()) flushSync(() => setOpen(true));
     const input = found.current.querySelector('.search-box input');
-    input?.focus();
+    // Без прокрутки: шапка и так на экране, а браузер, показывая поле, сдвигал список на экран вверх
+    input?.focus({ preventScroll: true });
     return input;
   }, [setOpen]);
   useEffect(() => { setHeaderSearchOpener(openRow); return () => setHeaderSearchOpener(null); }, [openRow]);
@@ -85,12 +106,15 @@ const Header = ({ t, menuItems, onMenuOpen, onLogout, person = null, onPerson, h
     return () => document.removeEventListener('keydown', onKey);
   }, [openRow]);
 
-  // Лупа: строка видна из-за текста или уже открыта пустой — как повезёт: с текстом только фокус, пустую закрываем, закрытую открываем
-  const toggleFind = () => {
-    if (filled || !open) openRow();
-    else setOpen(false);
-  };
+  // Лупа: закрытую строку открывает, открытую прячет вместе с текстом, как ✕: останься он в спрятанном поле, было бы не понять, куда делись
+  // игры. Фокус снимаем сами: пока он в поле, строка видна и без .open (перешли на другую вкладку, а он остался)
   const rowOn = open || filled;
+  const toggleFind = () => {
+    if (!rowOn && !found.current.matches(':focus-within')) { openRow(); return; }
+    found.current.querySelector('.search-clear')?.click();
+    found.current.querySelector('.search-box input')?.blur();
+    setOpen(false);
+  };
   return (
     <header
       data-app-head
@@ -150,7 +174,6 @@ const Header = ({ t, menuItems, onMenuOpen, onLogout, person = null, onPerson, h
                 {/* Значок — только на телефоне (header.css): на компьютере разделы текстом */}
                 <span className="nav-icon" aria-hidden="true">{icon}</span>
                 <span className="nav-label">{label}</span>
-                {key === 'new' && newsCount > 0 && <span className="nav-count nav-news" data-tip={t.nav_new_news(newsCount)}>{newsCount}</span>}
               </button>
             ))}
             <span className="tabs-ink" aria-hidden="true" />

@@ -1,5 +1,6 @@
 import { test, expect, openHome, openLibrary, noHot, pageSearch, settled } from '../fixtures.js';
 import { stubLibraryGenres } from './tag-groups.helpers.js';
+import { LONG, LATIN, stubTitles, gridRows } from './library-rows.helpers.js';
 
 test.describe('телефон', () => {
   test('нет прокрутки вбок; «Добавить игру» — в меню; «Играть» на сцене — с подписью, рядом значки; разделы в шапке', async ({ page }) => {
@@ -30,7 +31,9 @@ test.describe('телефон', () => {
       if (route.request().method() !== 'GET') return route.continue();
       const res = await route.fetch();
       const games = await res.json();
-      return route.fulfill({ response: res, json: games.map((g, i) => (i < 5 ? { ...g, lastPlayed: Date.now() - i * 3600e3, playtime: 1800 } : g)) });
+      // Рядом в первых двух карточках — длинное название и короткое японское: одна строка его обрывала бы, а иероглифы ниже латиницы
+      const NAMES = ['', 'The Clockmaker of Misty Valley', '月影キャラバン'];
+      return route.fulfill({ response: res, json: games.map((g, i) => (i < 5 ? { ...g, status: '', displayTitle: NAMES[i] || g.displayTitle, lastPlayed: Date.now() - i * 3600e3, playtime: 1800 } : g)) });
     });
     await openHome(page);
     const row = page.locator('section.shelf[aria-label="Недавно играли"]');
@@ -38,6 +41,13 @@ test.describe('телефон', () => {
     await expect(tiles.first()).toBeVisible();
     await expect(row.locator('.shelf-title')).toBeVisible();
     await expect(row.locator('.shelf-all')).toBeVisible();
+    // «Все» — во всю ширину пальца
+    expect((await row.locator('.shelf-all').boundingBox()).width).toBeGreaterThanOrEqual(44);
+    // Название — до двух строк: подсказки с полным на телефоне нет. Строка под ним у всего ряда на одной линии
+    const long = tiles.first().locator('.shelf-name');
+    expect(await long.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth && el.clientHeight > 30)).toBe(true);
+    const notes = await tiles.locator('.shelf-note').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
+    expect(Math.max(...notes) - Math.min(...notes)).toBeLessThan(0.5);
     const [a, b, next] = await Promise.all([tiles.nth(0).boundingBox(), tiles.nth(1).boundingBox(),
       page.locator('section.shelf[aria-label="Что дальше"] .shelf-card').first().boundingBox()]);
     expect(a.y).toBe(b.y);
@@ -45,6 +55,10 @@ test.describe('телефон', () => {
     // Та же карточка, что у «Что дальше»: обложка и подписи под ней, а не плашка со строкой
     expect(Math.abs(a.width - next.width)).toBeLessThanOrEqual(1);
     expect(await row.locator('.shelf-row').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    // Ряд уходит за край экрана, а не обрывается перед ним; первая обложка — на линии заголовка
+    const [strip, head] = await Promise.all([row.locator('.shelf-row').boundingBox(), row.locator('.shelf-title').boundingBox()]);
+    expect(Math.round(strip.x + strip.width)).toBe(page.viewportSize().width);
+    expect(Math.abs(a.x - head.x)).toBeLessThanOrEqual(1);
     // Сверху вниз: сцена, ряд «Недавно играли», «Что дальше»
     const tops = await Promise.all(['.continue-strip', 'section.shelf[aria-label="Недавно играли"]', 'section.shelf[aria-label="Что дальше"]'].map(async (sel) => (await page.locator(sel).first().boundingBox()).y));
     expect(tops).toEqual([...tops].sort((x, y) => x - y));
@@ -158,9 +172,9 @@ test.describe('телефон', () => {
     const row = sheet.locator('.look-row');
     await expect(row.getByRole('button', { name: 'Выбрать игры', exact: true })).toBeVisible();
     const left = (q) => sheet.locator(q).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
-    // Виды — строки одним столбцом, размер 4 в ряд, способов группировки четыре (есть подборка) — два на два
+    // Виды — строки одним столбцом, размер 3 в ряд («Средне» здесь нет: то же, что «Авто»), способов группировки четыре (есть подборка) — два на два
     expect(new Set(await left('.g-view .look-opt')).size).toBe(1);
-    expect(new Set(await left('.g-size .look-opt')).size).toBe(4);
+    expect(new Set(await left('.g-size .look-opt')).size).toBe(3);
     expect(new Set(await left('.g-group .look-opt')).size).toBe(2);
     for (const el of await row.locator('.look-opt').all()) expect((await el.boundingBox()).height).toBeGreaterThanOrEqual(44);
     for (const g of await row.locator('.look-grp').all()) {
@@ -179,6 +193,8 @@ test.describe('телефон', () => {
     await page.locator('.library > .game-card .card-title').first().click();
     await page.locator('.mine-quick .mine-fold').click();
     await page.locator('.game-list-add').scrollIntoViewIfNeeded();
+    // Маленькая кнопка: 40 на вид, зона касания 44
+    expect(await page.locator('.game-list-add').evaluate((el) => [el.getBoundingClientRect().height, getComputedStyle(el, '::after').height])).toEqual([40, '44px']);
     await page.locator('.game-list-add').click();
     const panel = await page.locator('.game-list-panel').boundingBox();
     const width = page.viewportSize().width;
@@ -247,6 +263,8 @@ test.describe('телефон', () => {
     expect(first.x).toBeGreaterThanOrEqual(play.x + play.width);
     expect(Math.abs((first.y + first.height / 2) - (play.y + play.height / 2))).toBeLessThanOrEqual(2);
     expect(last.x + last.width).toBeLessThanOrEqual(box.x + box.width);
+    // Ряд кнопок — во всю сцену: справа только её поле (12), а не пустая треть
+    expect(box.x + box.width - (last.x + last.width)).toBeLessThanOrEqual(13);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await more.first().tap();
     await expect(page.locator('.gallery')).toBeVisible();
@@ -311,7 +329,7 @@ test.describe('телефон', () => {
   test('галерея: кнопки панели просмотра — одна строка в экране, название альбома — шапкой листа «Ещё»', async ({ page }) => {
     await page.route(/\/api\/gallery\/Starfall_Inn$/, (route) => route.fulfill({ json: {
       state: 'ready', v: 4, screen: { w: 816, h: 624 }, counts: { cg: 1 },
-      albums: [{ key: 'events/00001/sisuta-kattoinn 1#parts', kind: 'cg', w: 816, h: 624, files: ['a1.png', 'a2.png', 'a3.png'], cover: 'a1.png' }],
+      albums: [{ key: 'events/00001/hanabi-scene 1#parts', kind: 'cg', w: 816, h: 624, files: ['a1.png', 'a2.png', 'a3.png'], cover: 'a1.png' }],
     } }));
     await page.route(/\/api\/gallery\/Starfall_Inn\/(thumb|image|video)\?/, (route) => route.fulfill({ status: 404, body: '' }));
     await openLibrary(page);
@@ -320,7 +338,7 @@ test.describe('телефон', () => {
     await page.locator('.gallery-tile').first().tap({ timeout: 20_000 });
     const bar = page.locator('.gallery-bar');
     await expect(bar).toBeVisible();
-    // Строки с названием над кнопками на телефоне нет (владелец 12.12): панель — один ряд
+    // Строки с названием над кнопками на телефоне нет: панель — один ряд
     await expect(page.locator('.gallery-where')).toBeHidden();
     const btns = await bar.locator('.bar-btns > button, .bar-btns > .viewer-more > button').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
     expect(btns.length).toBeGreaterThan(1);
@@ -329,14 +347,15 @@ test.describe('телефон', () => {
     expect(new Set(btns.map((b) => Math.round(b.y))).size).toBe(1);
     for (const b of btns) { expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.w).toBeLessThanOrEqual(390); }
     expect(await bar.locator('.bar-btns').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-    await expect(page.locator('.gallery-where-pos')).toContainText('Альбом 1 из 1, кадр 1 из 3');
+    // Альбом один — в счёте только кадры
+    await expect(page.locator('.gallery-where-pos')).toHaveText('Кадр 1 из 3');
     // Название — шапкой листа «Ещё»
     await bar.getByRole('button', { name: 'Ещё' }).tap();
-    await expect(page.locator('.viewer-more-title')).toHaveText('sisuta-kattoinn 1');
+    await expect(page.locator('.viewer-more-title')).toHaveText('hanabi-scene 1');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
-  test('галерея: шапка на телефоне — разделы поровну, чипы переносятся, кнопки значками; сетка в две колонки; пилюля сцены влезает', async ({ page }) => {
+  test('галерея: шапка на телефоне — разделы и × одной строкой, чипы под ней, кнопки значками; сетка в две колонки; пилюля сцены влезает', async ({ page }) => {
     const { mockScene } = await import('../scene.js');
     await mockScene(page, {
       albums: [
@@ -381,7 +400,7 @@ test.describe('телефон', () => {
     await expect(page.locator('.scene')).toBeVisible();
   });
 
-  test('галерея: «Кто в сцене» на телефоне — одной лентой с прокруткой и затуханием края; выбор работает', async ({ page }) => {
+  test('галерея: «Кто в сцене» на телефоне — в листе «Фильтры»: две строки имён и «Ещё N», кнопки листа на экране; выбор работает и виден', async ({ page }) => {
     const { mockScene } = await import('../scene.js');
     const names = Array.from({ length: 14 }, (_, i) => [`Персонаж ${i + 1}`, 14 - i]);
     await mockScene(page, {
@@ -393,22 +412,39 @@ test.describe('телефон', () => {
     await page.locator('.library > .game-card', { hasText: 'Starfall Inn' }).tap();
     await page.locator('.act-gallery').tap();
     await page.locator('.gallery-source', { hasText: 'Сцены' }).tap({ timeout: 20_000 });
-    const row = page.getByRole('group', { name: 'Кто в сцене' });
-    // Все имена в ленте, без «Ещё»; лента одной строкой, листается, справа затухает
-    await expect(row.locator('.chip:visible')).toHaveCount(15);
-    await expect(row.locator('.cast-more')).toBeHidden();
-    const first = await row.locator('.chip').first().boundingBox();
-    const last = await row.locator('.chip:visible').last().boundingBox();
-    expect(Math.abs(last.y - first.y)).toBeLessThan(2);
-    await expect(row).toHaveAttribute('data-fade', 'right');
-    await row.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
-    await expect(row).toHaveAttribute('data-fade', 'left');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await row.evaluate((el) => { el.scrollLeft = 0; });
-    await row.locator('.chip', { hasText: 'Персонаж 1' }).first().tap();
-    await expect(page.locator('.gallery-tile.scene-tile')).toHaveCount(1);
-    await row.locator('.chip', { hasText: 'Персонаж 2' }).tap();
+    // В шапке ряда нет — он в листе
     await expect(page.locator('.gallery-tile.scene-tile')).toHaveCount(2);
+    await expect(page.locator('.gallery-cast')).toHaveCount(0);
+    const sheet = page.locator('.find-fsheet');
+    await page.locator('.gallery-row .row-filters').tap();
+    const row = sheet.locator('.gallery-cast');
+    const shown = row.locator('.chip:not(.cast-more):visible');
+    // Считаем опросом: нажатый чип утоплен на точку, пока держится :active, и сошёл бы за свою строку
+    const lines = () => row.locator('.chip:visible').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().y))).size);
+    // Первые по числу сцен — в двух строках, остальные за «Ещё N»: вместе с «Все» на экране столько же, сколько не ушло за «Ещё»
+    const more = row.locator('.cast-more');
+    await expect(more).toHaveText(/^Ещё \d+$/);
+    const rest = Number((await more.innerText()).match(/\d+/)[0]);
+    expect(await shown.count()).toBe(1 + 14 - rest);
+    await expect.poll(lines).toBe(2);
+    await expect(sheet.locator('.gallery-tools .gallery-play').first()).toBeInViewport({ ratio: 1 });
+    // Скрытое имя выбирают из полного списка; свернули — оно осталось на виду, строк по-прежнему две
+    await more.tap();
+    await expect(shown).toHaveCount(15);
+    await more.tap();
+    await expect.poll(lines).toBe(2);
+    await shown.filter({ hasText: 'Персонаж 1' }).first().tap();
+    await expect(page.locator('.gallery-tile.scene-tile')).toHaveCount(1);
+    await more.tap();
+    await shown.filter({ hasText: 'Персонаж 14' }).tap();
+    await more.tap();
+    await expect(shown.filter({ hasText: 'Персонаж 14' })).toHaveClass(/active/);
+    await expect.poll(lines).toBe(2);
+    await shown.filter({ hasText: 'Персонаж 2' }).tap();
+    await expect(page.locator('.gallery-tile.scene-tile')).toHaveCount(2);
+    await sheet.getByRole('button', { name: 'Показать 2 сцены' }).tap();
+    await expect(sheet).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
   test('окно игры на 320, 360 и 390: «Играть» и значки в ряд; «Продолжить» и под ней ссылка «Другое место…» (цель от 44 px); шапка не уходит вбок', async ({ page }) => {
@@ -458,5 +494,70 @@ test.describe('телефон', () => {
     await page.setViewportSize({ width: 320, height: 844 });
     const [line, lead] = await Promise.all([what.boundingBox(), what.locator('b').boundingBox()]);
     expect(line.width - lead.width, 'место под название на 320').toBeGreaterThanOrEqual(40);
+  });
+
+  test('вторая строка названия — только в ряду, где она нужна: телефон и планшет без мыши; сведения ряда на одной линии', async ({ page }) => {
+    await stubTitles(page, ['Starfall Inn', LONG, 'Ashen Crown', 'Tidecaller', LATIN, 'Seven Keys']);
+    await openLibrary(page);
+    for (const [width, height] of [[390, 844], [360, 740], [844, 390], [768, 1024]]) {
+      await page.setViewportSize({ width, height });
+      const rows = await gridRows(page);
+      expect(rows[0].need, `${width}: длинное название — в две строки`).toBe(2);
+      expect(rows.some((r) => r.need === 1)).toBe(true);
+      for (const r of rows) {
+        expect(Math.abs(r.room - r.need), `${width}: строк под название ${r.room}, нужно ${r.need}`).toBeLessThan(0.4);
+        expect(new Set(r.meta).size, `${width}: сведения на одной линии`).toBe(1);
+      }
+    }
+  });
+
+  test('«Стена»: на обложках ничего не лежит, «Названия всегда» — одной строкой; размеров три: «Средне» здесь то же, что «Авто»', async ({ page }) => {
+    await stubTitles(page, [LONG, 'Starfall Inn', LATIN]);
+    await page.addInitScript(() => localStorage.setItem('rpg_libview', 'wall'));
+    await openLibrary(page);
+    // Какую долю обложки закрывает плашка с названием; меньше нуля — она вся за нижним краем, вместе со своей золотой чертой
+    const closed = () => page.locator('.library > .game-card').evaluateAll((els) => Math.max(...els.slice(0, 9).map((el) => {
+      const c = el.querySelector('.card-cover').getBoundingClientRect(), i = el.querySelector('.card-info').getBoundingClientRect();
+      return (c.bottom - Math.max(c.top, i.top)) / c.height;
+    })));
+    await expect.poll(closed).toBeLessThan(-0.01);
+    // Обложки скрыли: плитки одинаково серые, и без названия игру не найти; вернули — снова одни обложки
+    const hide = () => page.keyboard.press('h');
+    await hide();
+    await expect(page.locator('.app-container')).toHaveClass(/covers-hidden/);
+    const names = () => page.locator('.library > .game-card').evaluateAll((els) => els.slice(0, 9).filter((el) => {
+      const t = el.querySelector('.card-title').getBoundingClientRect(), c = el.getBoundingClientRect();
+      return t.height > 0 && t.top >= c.top && t.bottom <= c.bottom + 1;
+    }).length);
+    await expect.poll(names).toBe(9);
+    expect(await closed(), 'и тогда одна строка').toBeLessThan(0.36);
+    await hide();
+    await expect.poll(closed).toBeLessThan(-0.01);
+    await page.locator('.look-btn').tap();
+    const row = page.locator('.look-row');
+    await expect(row.locator('.g-size .look-opt')).toHaveText(['Авто', 'Мельче', 'Крупнее']);
+    await row.getByRole('button', { name: 'Названия всегда', exact: true }).tap();
+    await expect.poll(closed).toBeGreaterThan(0.2);
+    expect(await closed(), 'одна строка').toBeLessThan(0.36);
+  });
+
+  test('крупная карточка — чёткая: «Крупнее» и «Описание» берут копию 720, сетка в две колонки — 360', async ({ page }) => {
+    await openLibrary(page);
+    const src = () => page.locator('.library .card-cover img').first().getAttribute('src');
+    expect(await src()).toMatch(/\?w=360$/);
+    const pick = async (group, name) => { await page.locator('.look-btn').tap(); await page.locator(`.look-row .${group}`).getByRole('button', { name, exact: true }).tap(); };
+    await pick('g-view', 'Описание');
+    await expect.poll(src).toMatch(/\?w=720$/);
+    await pick('g-view', 'Стена');
+    await expect.poll(src).toMatch(/\?w=360$/);
+    await pick('g-view', 'Сетка');
+    await pick('g-size', 'Крупнее');
+    await expect.poll(src).toMatch(/\?w=720$/);
+  });
+
+  test('японское название с латиницей — в две строки, как остальные: под коротким соседом нет дыры', async ({ page }) => {
+    await stubTitles(page, [{ displayTitle: '時計塔の夜想曲 ～止まった街と銀の鍵～と星の渡し守', latinTitle: 'Tokeitou no Nocturne' }, 'Starfall Inn']);
+    await openLibrary(page);
+    expect((await gridRows(page))[0].room).toBeLessThan(2.2);
   });
 });

@@ -143,6 +143,17 @@ wait_for_idle() {
     return 1
 }
 
+# Docker при запуске контейнера сверяет метку SELinux у каждого файла папки игр (том с «:z» в docker-compose.yml). Файлов — до миллиона и
+# больше: с диска это 15–30 секунд, и всё это время библиотеки нет, а из памяти — около пяти. Поэтому читаем те же метки заранее, пока ещё
+# работает прежняя версия. Именно метки (%Z): прочитать одни имена почти не помогает. Это только ускорение: не успело или упало — выкладка
+# идёт дальше. Docker без SELinux файлы не сверяет — и нам ходить по диску незачем. DEPLOY_WARM_MAX=0 —
+# не читать: у timeout ноль значит «без предела»
+warm_labels() {
+    [ "${DEPLOY_WARM_MAX:-180}" -gt 0 ] || return 0
+    case "$(docker info --format '{{.SecurityOptions}}' 2>/dev/null || true)" in *selinux*) ;; *) return 0 ;; esac
+    timeout -k 5 "${DEPLOY_WARM_MAX:-180}" nice -n 10 find "$(data_dir)/" -printf '%Z' >/dev/null 2>&1 || true
+}
+
 main() {
     cd "$REPO_DIR"
 
@@ -255,6 +266,7 @@ main() {
         rollback "не собралось"
         return 0
     fi
+    warm_labels
     docker compose stop rpg-library || true
     snapshot_db "$back_sha"
     touch "$STATE_DIR/started"

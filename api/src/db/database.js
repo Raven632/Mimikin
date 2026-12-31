@@ -253,7 +253,7 @@ class DatabaseService {
             "tg_chat TEXT NOT NULL DEFAULT ''", "tg_name TEXT NOT NULL DEFAULT ''", "tg_lang TEXT NOT NULL DEFAULT ''"]) {
             try { await this.db.exec(`ALTER TABLE users ADD COLUMN ${col}`); } catch (e) {}
         }
-        // Запросы игр (их экрана в этой сборке нет, но копии и корзина таблицу знают — services/personal.js, trash.js, routes/backup.js). status: pending | held | approved | declined | failed | done; auto — нажато с
+        // Запросы игр: таблица нужна копиям и корзине (services/personal.js, trash.js, routes/backup.js). status: pending | held | approved | declined | failed | done; auto — нажато с
         // правом скачивать; job — ключ загрузки, пусто при approved — ищем или ждём файл; seen = 0 — ответ человек ещё не видел.
         // Внешних ключей нет, как у остальных user_*: строки переживают и игру, и убранного человека
         await this.db.exec(`CREATE TABLE IF NOT EXISTS user_requests (
@@ -287,7 +287,12 @@ class DatabaseService {
             user_id TEXT NOT NULL, game_id TEXT NOT NULL, file TEXT NOT NULL, kind TEXT NOT NULL DEFAULT '',
             at INTEGER NOT NULL DEFAULT 0, anim TEXT NOT NULL DEFAULT '', PRIMARY KEY (user_id, game_id, file))`);
 
-        // «Не учитывать» в профиле «Для вас» (services/forMe.js): тег или автор, которые человек убрал из своего вкуса.
+        // «Внешность» героини в сценах игры (services/lookPick.js): что человек выбрал — строка на настройку игры. user_id 'owner' —
+        // владелец. Внешних ключей нет, как у user_*: сменилась игра и настройки больше нет — строку просто не замечаем
+        await this.db.exec(`CREATE TABLE IF NOT EXISTS gallery_looks (user_id TEXT NOT NULL, game_id TEXT NOT NULL, setting TEXT NOT NULL,
+            value TEXT NOT NULL, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, game_id, setting))`);
+
+        // «Не учитывать»: тег или автор, которые человек убрал из своего вкуса.
         // kind — tag | author; user_id 'owner' — владелец. Внешних ключей нет, как у user_*
         await this.db.exec(`CREATE TABLE IF NOT EXISTS user_taste_excludes (
             user_id TEXT NOT NULL, kind TEXT NOT NULL, value TEXT NOT NULL, at INTEGER NOT NULL DEFAULT 0,
@@ -418,7 +423,8 @@ class DatabaseService {
         await this.db.exec(`CREATE TABLE IF NOT EXISTS helper_work (
             helper_id TEXT NOT NULL, game TEXT NOT NULL, key TEXT NOT NULL, kinds INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (game, key))`);
-        await this.db.exec('CREATE INDEX IF NOT EXISTS helper_work_key ON helper_work (key)');
+        // Прежний индекс по одному ключу кадра не брал ни один запрос, а запись ответов помощника он замедлял
+        await this.db.exec('DROP INDEX IF EXISTS helper_work_key');
         await this.db.exec('CREATE INDEX IF NOT EXISTS helper_work_at ON helper_work (helper_id, at)');
         await require('../services/jobs.js').markInterrupted(this.db).catch(() => {});
         await require('../services/jobs.js').prune(Date.now(), this.db).catch(() => {});

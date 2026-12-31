@@ -1,6 +1,7 @@
 import { test, expect, openLibrary, openGame } from '../fixtures.js';
+import { mockScene } from '../scene.js';
 
-// Анимация той же сцены в CG и «Сценах» (владелец 12.12: поцелуи Dusk River были только в «Анимациях», в CG — неподвижным
+// Анимация той же сцены в CG и «Сценах» (поцелуи Dusk River были только в «Анимациях», в CG — неподвижным
 // кадром без значка). Подменяем оглавление «Starfall Inn»: петля события ce341 — сырая основа k0 и склейки-окна k1…k3 (старое
 // оглавление: основа ещё в альбоме), её кадр k2 — альбом CG события ce341 со сценой без реплик; рядом обычный CG и сцена с репликами
 
@@ -93,5 +94,26 @@ test.describe('галерея: анимация той же сцены в CG и 
     await note.getByRole('button', { name: 'Показать здесь' }).click();
     await expect(tile(page, STILL.key)).toHaveCount(1);
     await expect(page.locator('.gallery-grid .gallery-tile')).toHaveCount(3);
+  });
+
+  test('«Не показывать» убрал первый кадр альбома с двумя сценами — «Смотреть сцену» открывает сцену кадра на экране, а не первую', async ({ page }) => {
+    const { urls } = await mockScene(page, {
+      albums: [{ key: 'events/00001/Pair', scenes: [{ t: 'First', f: [0] }, { t: 'Second', f: [1] }] }],
+      scene: () => ({ files: ['pic1.png'], steps: [{ k: 'pic', i: 0 }, { k: 'say', who: '', text: 'Second line' }] }),
+    });
+    await page.route(new RegExp(`/api/gallery/${ID}/tags(\\?|$)`), (route) => {
+      if (new URL(route.request().url()).searchParams.get('f')) return route.fulfill({ json: { tags: [] } });
+      return route.fulfill({ json: { files: ['pic0.png'], tags: [{ tag: 'gore', f: [0] }], hidden: ['gore'] } });
+    });
+    expect((await page.request.post('/api/hide-tags', { data: { add: ['gore'], mode: 'hide' } })).ok()).toBeTruthy();
+    await openLibrary(page);
+    await openGame(page, 'Starfall Inn');
+    await page.locator('.act-gallery').click();
+    await expect(page.locator('.gallery .gallery-hid')).toContainText('1 скрыто', { timeout: 20_000 });
+    await page.locator('.gallery-tile').first().click();
+    await expect(page.locator('.gallery-view > img:not(.gallery-layer)')).toHaveAttribute('src', /pic1/);
+    await page.locator('.gallery-view .gallery-play', { hasText: 'Смотреть сцену' }).click();
+    await expect(page.locator('.scene-text')).toHaveText('Second line');
+    expect(urls.at(-1).searchParams.get('n')).toBe('1');
   });
 });

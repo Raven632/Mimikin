@@ -150,7 +150,7 @@ for (const game of games) {
         await page.keyboard.press('Escape');
         // Телефон: включённый «Пропуск» после плёнки — всё ещё в игре. Раньше кнопка горела, а движок о нём забывал
         if (TOUCH) {
-            const skipOn = () => ev(() => !!Input._currentState.control);
+            const skipOn = () => ev(() => !!Input._currentState.rpgSkip);
             const tapSkip = () => ev(() => document.querySelector('#_btn_skip').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })));
             await tapSkip();
             const was = await skipOn();

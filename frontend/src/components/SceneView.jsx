@@ -1,26 +1,33 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLayer } from '../layers';
 import { writeSceneSound, readSceneSound, readSceneLang, writeSceneLang, AUTO_PACES, readAutoPace, writeAutoPace, readSceneAuto, writeSceneAuto, readSceneWhole, writeSceneWhole, useZoom } from '../galleryView';
 import { SeekLine } from './VideoSeek';
 import { languageTitle } from '../formatLanguage';
-import BarChoose from './BarChoose';
+import ScenePick from './ScenePick';
+import ViewerMore from './ViewerMore';
+import { BAR_PHONE } from '../viewerBar';
 import { tipOf } from '../richTip';
-import { IconClose, IconChevronLeft, IconChevronRight, IconPlay, IconPause, IconSound, IconMute, IconSkip, IconExpand, IconFillHeight, IconHourglass, IconHeart, IconHeartLine } from './icons';
+import { IconClose, IconChevronLeft, IconChevronRight, IconPlay, IconPause, IconSound, IconMute, IconSkip, IconExpand, IconFillHeight, IconHourglass, IconHeart, IconHeartLine, IconTalkOff, IconTextNow, IconToStart, IconTranslate } from './icons';
 import { setLevel, fadeLevel, release } from '../soundLevel';
 import MimicLoader from './MimicLoader';
 import SceneChoice from './SceneChoice';
+import SceneMove from './SceneMove';
 import { gameLocked } from '../foundScenes';
 import { readSceneAt, writeSceneAt, forgetSceneAt, sigOf } from '../viewResume';
 import { keepAwake } from '../keepAwake';
 import { fillBy, fillPlan, FILL_MIN } from '../fillView';
-import { containIn, slotOf, LOOPED, rate, volume, fold } from '../sceneFold';
-import { isStop, isReal, isQuiet, playable, pickOf, routeOf, stopOrder, shapeOf, allSteps, endsAfter, firstPicOf, isLocked, seedPicks, openAtLock, cutAtShut } from '../sceneRoute';
-import { tidyTitle } from '../sceneName';
+import { containIn, slotOf, stopsOf, heard, LOOPED, rate, volume, fold } from '../sceneFold';
+import { isStop, isReal, isQuiet, playable, pickOf, routeOf, stopOrder, shapeOf, allSteps, endsAfter, firstPicOf, isLocked, seedPicks, openAtLock, cutAtShut, partAt, partsFor, partsIn, putPart, keyOf, menuOf, everyTime } from '../sceneRoute';
+import { tidyTitle, optionName } from '../sceneName';
 import { shakeAt } from '../sceneShake';
 import { useMedia } from '../useMedia';
 import { reducedMotion } from '../motion';
+import { frameMs } from '../sceneMove';
 import { deviceOn, useDeviceViewer, makeStill, markFailed, makePlayer } from '../galleryDevice';
 import { deviceOf } from '../galleryWork/work.js';
+import { saveFav } from '../favSave';
+import { WAITS, wait, whyNot, loadPart } from '../galleryNet';
+import PictureNote from './PictureNote';
 import { asset, galleryUrl } from '../apiUrl';
 
 // Сцена из события игры: картинки, реплики, музыка и звуки по порядку — без запуска игры. Шаги присылает сервер
@@ -44,10 +51,14 @@ const DARK_STOPS = 5;     // реплик подряд под чёрным: бо
 const VID_LOAD = 3000;    // мс на первый кадр ролика: дольше — идём дальше без него
 const VID_UNKNOWN = 8000; // мс ждать конец ролика, пока не знаем его длину (6000 — длина не число)
 const PRELOAD = 2;        // роликов, что подгружаем заранее: больше телефону не потянуть
+const PART_LINES = 6;     // за сколько реплик до выбора подгружаем его длинные ветки (свой файл у каждой, sceneRoute.js)
+const PART_AHEAD = 3;     // сколько таких веток сразу: на выборе их бывает до восьми, а возьмут одну
+const PART_SLOW = 250;    // мс, после которых у взятого варианта пишем, что ветка грузится: быстрый ответ не мигает
 // Дорожки звука на окно сцены по каналам. Создаются один раз и дальше только меняют файл: iPhone пускает звук без касания лишь у
 // элемента, который уже играл из касания («Авто», начало сцены, «продолжить с места», «Смотреть подряд» идут без касаний).
-// loop — музыка, фон и голоса по кругу (по дорожке на канал события), anim — звуки кадров анимации
-const CHANNELS = { voice: 2, se: 4, me: 1, anim: 6, loop: 4 };
+// loop — музыка, фон и голоса по кругу (по дорожке на канал события: музыка, до четырёх фонов — sceneFold.BGS_MAX — и голос), anim — звуки
+// кадров анимации
+const CHANNELS = { voice: 2, se: 4, me: 1, anim: 6, loop: 6 };
 // Тихий WAV на 50 мс (8 кГц, 8 бит): им дорожку «будят» на касании — чужой файл ради этого качать незачем
 const SILENT = (() => {
   const n = 400;
@@ -59,6 +70,26 @@ const SILENT = (() => {
   b.fill(128, 44);
   return `data:audio/wav;base64,${btoa(String.fromCharCode(...b))}`;
 })();
+// Дорожки, что уже играли из касания, и набор дорожек закрытой сцены: следующая сцена той же очереди («Смотреть подряд») встаёт в ту же
+// отрисовку и берёт его себе — со своими, новыми, она на iPhone молчала бы до первого касания. Не взяли сразу — отпускаем
+const woke = new WeakSet();
+let spare = null;
+const dropChans = (chans) => { for (const el of Object.values(chans || {}).flat()) { release(el); el.removeAttribute('src'); el.load(); } };
+const leaveChans = (chans) => {
+  if (!chans) return;
+  if (spare) { clearTimeout(spare.timer); dropChans(spare.chans); }
+  for (const el of Object.values(chans).flat()) { el.onended = null; el.onerror = null; if (el.dataset.f) { el.src = SILENT; delete el.dataset.f; } }
+  spare = { chans, timer: setTimeout(() => { spare = null; dropChans(chans); }) };
+};
+const takeChans = () => {
+  if (!spare) return null;
+  const { chans, timer } = spare;
+  clearTimeout(timer);
+  spare = null;
+  return chans;
+};
+const GONE_DIM = 0.5;     // сила затемнения картинки, которую игра убрала посреди разговора
+const GONE_MS = 600;      // мс, за которые она темнеет
 const SKIP_MS = 120;      // мс на реплику при пропуске: текст мелькает, как пропуск в игре
 const SKIP_SPEED = 8;     // во сколько раз быстрее паузы, анимации и переходы, пока идёт пропуск
 const PEEK_MS = 150;      // мс покоя пальца на полосе реплик, прежде чем просить картинку строки: склейка — работа сервера
@@ -67,25 +98,25 @@ const WHEEL_GAP = 160;    // мс тишины колеса — новый же�
 const WHEEL_MIN = 12;     // px прокрутки в начале жеста, прежде чем шагнуть: лёгкое касание тачпада — не шаг
 const WHEEL_NOTCH = 50;   // px за событие — щелчок колеса мыши: одинаковые щелчки подряд — это крутят, а не инерция
 const BAR_IDLE_MS = 3000; // мс без касаний, после которых панель крупной картинки (и у телефона лёжа) гаснет
-// Телефон лёжа: панель и полоса реплик лежат на CG — гаснут всегда, как у крупной картинки (решение 12.12.2026, вариант 23А)
+// Телефон лёжа: панель и полоса реплик лежат на CG — гаснут всегда, как у крупной картинки
 const PHONE_LAND = '(orientation: landscape) and (max-height: 500px) and (pointer: coarse)';
 const GLIDE_MS = 200;     // мс хода увеличения по кнопке и клавише; щипок и колесо — сразу, за пальцем
 const CTRL_HOLD_MS = 300; // мс удержания Ctrl без колеса, прежде чем включить пропуск: Ctrl + колесо — увеличение, не пропуск
 const CHOICE_MS = 6000;   // мс × темп «Авто» ждёт выбор в очереди («Смотреть подряд» с «Авто»), потом берёт подсвеченный вариант
+const SWAP_GUARD = 450;   // мс после того, как в ряду сменилась кнопка: второе касание двойного не нажимает ту, что встала на её место
 const CHOICE_GUARD = 300; // мс после появления выбора, когда Enter его не берёт: кто листал реплики Enter, выбор не проскочит
+// Клавиши, которые в открытом списке панели (темп, язык) и в меню «⋯» — их, а не листание реплик; буквы и Esc и там работают, как везде
+const LIST_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Backspace', ' ', 'Enter']);
+const menuOpen = (root) => !!root?.querySelector('.viewer-more-btn[aria-expanded="true"]');
 // Жест на этих местах — их, а не увеличение: кнопки панели, полоса реплик, списки и кнопки выбора, «К картинке», язычок панели
 const OWN_TOUCH = '.scene-bar, .scene-close, .scene-seek, .scene-pick, .scene-choose, .scene-intro, .scene-handle';
 // Номер реплики, с которой открыть (по stopOrder: сначала верхний список, потом ветки выборов): с текстом text — ближайшая к
-// at с таким текстом (у выбора — варианты через перевод строки, как в поиске по репликам); не нашлась — at, но не дальше
-// последней
+// at с таким текстом (у выбора — варианты через перевод строки, как в поиске по репликам); не нашлась — at (дальше последней
+// не встанем: picksTo)
 const stopOf = (steps, at, text) => {
-  const stops = stopOrder(steps).map((x) => x.step);
-  if (text) {
-    let best = -1;
-    stops.forEach((s, i) => { if ((s.k === 'say' ? s.text : (s.o || []).join('\n')) === text && (best < 0 || Math.abs(i - at) < Math.abs(best - at))) best = i; });
-    if (best >= 0) return best;
-  }
-  return Math.max(0, Math.min(at, stops.length - 1));
+  let best = -1;
+  if (text) for (const { step: s, no } of stopOrder(steps)) if ((s.k === 'say' ? s.text : (s.o || []).join('\n')) === text && (best < 0 || Math.abs(no - at) < Math.abs(best - at))) best = no;
+  return best >= 0 ? best : at;
 };
 const imageUrl = (id, f) => galleryUrl(id, 'image', f);
 const audioUrl = (id, f) => galleryUrl(id, 'audio', f);
@@ -119,13 +150,16 @@ const alphaOk = () => alphaProbe || (alphaProbe = new Promise((done) => {
 function createEngine(game, live, ui) {
   // anim — играющая анимация; cur и old — две картинки поверх неподвижной (old держит прежний кадр, пока он гаснет); loaded
   // и bad — кадры, что загрузились и что нет; flight — что грузится; res — кто ждёт кадр; chans — дорожки звука по каналам (CHANNELS),
-  // woke — какие уже играли из касания, blocked — голос, которому браузер отказал без касания; regions — повторы
+  // blocked — голос, которому браузер отказал без касания; regions — повторы
   // цикла [откуда, докуда]; dark — экран затемнён; quiet — переход на строку, пока тянут полосу (без звука и подгрузки вперёд);
   // jump — на какую реплику перешли (полоса, «назад»): она встаёт целиком, без печати заново; peek — таймер покоя пальца
   // play — маршрут: шаги по выбранным вариантам (sceneRoute.js), всё ниже идёт по нему, а не по data.steps; у старого
-  // сценария это сами шаги. picks — какой вариант взят у выбора (c → номер), taken — какие варианты уже брали в этом показе
-  const e = { data: null, play: [], picks: new Map(), taken: new Map(), stops: [], cursor: 0, at: -1, gen: 0, timer: 0, quiet: false, jump: -1, peek: 0, loops: {}, want: {}, shots: new Set(), voice: null, meOn: false, picToken: 0, pending: null, shown: -1, pic: -1, fades: new Set(), fading: {}, asked: new Set(), queue: [], loading: 0,
-    anim: null, animUp: false, animToken: 0, animPend: null, cur: null, old: null, loaded: new Set(), bad: new Set(), flight: new Set(), res: new Map(), chans: null, woke: new WeakSet(), blocked: null, regions: [], dark: false, darkStops: 0,
+  // сценария это сами шаги. picks — какой вариант взят у выбора (keyOf → номер: у того же меню второй раз — свой), taken — какие варианты
+  // меню (c) уже брали в этом показе
+  // gone — игра картинку убрала, а разговор идёт (шаг gone): она остаётся приглушённой; coming — картинка ещё грузится, mv — как ей
+  // прийти (move), sizes — размеры файлов открытых картинок
+  const e = { gone: false, coming: false, seen: -1, dimmed: false, mv: null, moveNo: 0, sizes: new Map(), data: null, play: [], picks: new Map(), taken: new Map(), stops: [], cursor: 0, at: -1, gen: 0, timer: 0, quiet: false, jump: -1, peek: 0, loops: {}, want: {}, shots: new Set(), voice: null, meOn: false, picToken: 0, pending: null, shown: -1, pic: -1, fades: new Set(), fading: {}, asked: new Set(), queue: [], loading: 0,
+    anim: null, animUp: false, animToken: 0, animPend: null, cur: null, old: null, loaded: new Set(), bad: new Set(), flight: new Set(), res: new Map(), chans: null, blocked: null, regions: [], dark: false, darkStops: 0,
     // Ролики: vids — слой на место (slot → { el, v, of, ready, old }), vidList — что сейчас задано шагом vid, vidPend — кто ещё грузится,
     // vbad — ролики, что не открылись, pre — подгруженные заранее, vtoken — какое ожидание ролика сейчас, alpha — умеет ли браузер
     // прозрачный WebM, dead — окно закрыто
@@ -133,9 +167,14 @@ function createEngine(game, live, ui) {
     box: null, vids: new Map(), vidList: [], vidPend: null, vbad: new Set(), pre: [], vtoken: 0, alpha: false, dead: false, spine: new Map(), spinePend: null,
     // Режим «это устройство» (live.dev, galleryDevice.js): urls — номер картинки → адрес, которым она открылась (blob: устройства или
     // сервера); plain — кадры, которые идут только с сервера (анимация, которую плеер устройства не доиграл); animBad — такие анимации;
-    // canvas — холст плеера устройства для анимаций; stop — отмена работы устройства (картинки в рабочем потоке), когда окно закрыли
-    urls: new Map(), plain: new Set(), animBad: new Set(), canvas: null, stop: null };
+    // canvas — холст плеера устройства для анимаций; stop — отмена работы устройства (картинки в рабочем потоке), когда окно закрыли;
+    // why — почему картинка не пришла и после повторов (galleryNet.js whyNot)
+    // parts — длинные ветки, что грузятся (номер файла → обещание); branch — какой вариант взяли и ждём (hold)
+    parts: new Map(), branch: null, urls: new Map(), plain: new Set(), animBad: new Set(), canvas: null, stop: null, why: new Map() };
   const audible = () => live.sound && !live.hidden;
+  // Что сейчас видно в окне: seen — номер картинки, dimmed — приглушена ли она. С этого начинается движение следующей (move)
+  const stand = (i, box) => { e.seen = i; ui.setPic(i, box); };
+  const veil = (on, now, ms) => { e.dimmed = on; ui.gone(on, now, ms); };
   // Громкость звука сцены — из шага события, как в игре: музыка, голос и эффекты вместе. Через setLevel: на iPhone volume не работает
   const lvl = (vol) => volume(vol);
 
@@ -156,16 +195,23 @@ function createEngine(game, live, ui) {
     list.push(el);
     return el;
   };
-  const aim = (el, f) => {
-    if (el.dataset.f === f) { try { el.currentTime = 0; } catch { /* ещё не загружен */ } return; }
+  const aim = (el, f, again = true) => {
+    // Файл не загрузился (сеть моргнула) — просим заново: сам элемент второй раз его не возьмёт
+    if (el.dataset.f === f && !(again && el.error)) { try { el.currentTime = 0; } catch { /* ещё не загружен */ } return; }
     el.src = audioUrl(game, f);
     el.dataset.f = f;
   };
-  // Дорожка музыки, фона или голоса по кругу: своя у канала на всё время окна (свободная из loop; кончились — новая)
+  // Дорожка музыки, фона или голоса по кругу: своя у канала (свободная из loop; кончились — от канала, что уже молчит: каналов у фонов
+  // за сцену бывает много; и только потом новая — её iPhone до касания не пустит)
   const loopEl = (kind) => {
     if (e.loops[kind]) return e.loops[kind];
     const mine = new Set(Object.values(e.loops));
     let el = chan('loop').find((x) => !mine.has(x));
+    if (!el) {
+      const want = heard(e.want);
+      const idle = Object.keys(e.loops).find((x) => !want[x] && !e.fading[x]);
+      if (idle) { el = e.loops[idle]; delete e.loops[idle]; }
+    }
     if (!el) { el = new Audio(SILENT); chan('loop').push(el); }
     el.loop = true;
     e.loops[kind] = el;
@@ -174,14 +220,15 @@ function createEngine(game, live, ui) {
 
   // Музыка и фон: играет то, что событие включило последним; то же имя — не с начала (игра так и делает)
   const loop = (kind) => {
-    const w = e.want[kind];
+    const w = heard(e.want)[kind];
     let el = e.loops[kind];
     // Музыка гаснет плавно (stopLoop) — не обрываем её, если звук тронули посреди затухания: пауза придёт в его конце.
     // Звук выключили — тогда пауза сразу
     if (!w) { if (!e.fading[kind] || !audible()) el?.pause(); return; }
     // Та же музыка включена снова посреди затухания — затухание отменяем, иначе она доиграет на нулевой громкости
     if (e.fading[kind]) { e.fading[kind](); e.fades.delete(e.fading[kind]); e.fading[kind] = 0; }
-    if (!el || el.dataset.f !== w.f) {
+    // el.error — файл не загрузился: просим заново, иначе музыка молчала бы до конца сцены
+    if (!el || el.dataset.f !== w.f || el.error) {
       el = loopEl(kind);
       el.pause();
       el.src = audioUrl(game, w.f);
@@ -190,7 +237,8 @@ function createEngine(game, live, ui) {
     setLevel(el, lvl(w.vol));
     el.playbackRate = rate(w.pitch);
     // Не дали запустить (Safari без касания) — получится при следующем нажатии (resume)
-    if (audible() && !e.meOn) el.play().catch(() => {}); else el.pause();
+    // Джингл прерывает только музыку: фон под ним играет дальше
+    if (audible() && !(e.meOn && kind === 'bgm')) el.play().catch(() => {}); else el.pause();
   };
   const loopAll = () => { for (const kind of new Set([...Object.keys(e.want), ...Object.keys(e.loops)])) loop(kind); };
   const stopLoop = (kind, fade) => {
@@ -239,6 +287,13 @@ function createEngine(game, live, ui) {
     });
     if (voice) e.voice = el;
   };
+  // Одиночные звуки и джингл — долой насовсем: конца оборванного звука ждать не от кого, и музыка после джингла иначе не вернулась бы
+  const cutShots = () => {
+    for (const el of e.shots) { el.pause(); el.__job = null; }
+    e.shots.clear();
+    e.voice = null;
+    e.meOn = false;
+  };
   // Джингл: музыка на его время замолкает
   const jingle = (s) => {
     if (!audible()) return;
@@ -253,24 +308,46 @@ function createEngine(game, live, ui) {
     chan('voice');
     const wanted = new Set(Object.entries(e.loops).filter(([kind]) => e.want[kind]).map(([, el]) => el));
     for (const el of Object.values(e.chans).flat()) {
-      if (e.woke.has(el) || e.shots.has(el) || wanted.has(el) || !el.paused) continue;
+      if (woke.has(el) || e.shots.has(el) || wanted.has(el) || !el.paused) continue;
       if (el.dataset.f) { el.src = SILENT; delete el.dataset.f; }
       const p = el.play();
-      if (!p?.then) { e.woke.add(el); continue; }
-      p.then(() => { e.woke.add(el); if (!e.shots.has(el) && !wanted.has(el) && !el.dataset.f) el.pause(); }, () => {});
+      if (!p?.then) { woke.add(el); continue; }
+      p.then(() => { woke.add(el); if (!e.shots.has(el) && !wanted.has(el) && !el.dataset.f) el.pause(); }, () => {});
     }
   };
 
   // Картинка меняется, когда загрузилась: склейку сервер делает не мгновенно, а реплика не должна уйти вперёд картинки.
   // Анимация поверх неё убирается тоже только теперь — чужой кадр не мелькает
-  const show = (i, box) => {
+  const show = (i, box, mv) => {
     const f = e.data.files[i];
     if (f === undefined) return;
+    e.gone = false;
+    if (mv || i !== e.pic) e.mv = mv || null;
     // Та же картинка с другим местом на экране игры (шаг pic с новым box): картинка стоит, врезка Spine встаёт по-новому
-    if (i === e.pic && !e.animUp) { ui.setPic(i, box); return; }
+    if (i === e.pic && !e.animUp) { if (mv && !e.coming) move(i); stand(i, box); if (!e.coming) veil(false); return; }
     e.pic = i;
+    e.coming = true;
     const token = ++e.picToken;
-    e.pending = loadPic(i, 'high').then(() => { if (token === e.picToken && !e.dead) { ui.setPic(i, box); if (!e.anim) animOff(); } });
+    // Яркость возвращается вместе с новой картинкой, а не раньше: прежняя не вспыхивает, пока новая грузится
+    e.pending = loadPic(i, 'high').then((ok) => { if (token === e.picToken && !e.dead) { e.coming = false; move(ok ? i : -1); stand(i, box); veil(e.gone, true); ui.picLost(ok === false ? e.why.get(i) : ''); if (!e.anim) animOff(); } });
+  };
+  // Движение, с которым приходит картинка i (e.mv): слой над готовым кадром ведёт к нему от того, что видно сейчас. Нет движения, идёт
+  // пропуск или просят меньше движения — слоя нет, и прежний снимается: стоит готовый кадр. Растворение, что ещё идёт, не обрываем, оно
+  // над новым: так картинки гаснут и в игре. Кадр анимации на холсте устройства с собой не возьмёшь — тогда сразу готовый кадр; анимация,
+  // что уже пошла поверх, — тоже
+  const move = (i) => {
+    const { mv } = e;
+    e.mv = null;
+    const from = e.animUp ? e.cur?.getAttribute('src') : e.seen >= 0 ? api.picUrl(e.seen) : '';
+    if (i < 0 || !mv || e.gone || e.anim || live.skip || reducedMotion() || (e.animUp && !from)) { ui.move(null); return; }
+    ui.move({ n: ++e.moveNo, mv, ms: frameMs(mv.d, live.speed), src: api.picUrl(i), size: e.sizes.get(i) || [1, 1], from: from || '', dim: e.dimmed ? GONE_DIM : 0 });
+  };
+  // «Ещё раз» у картинки, которая не пришла: пришла — встаёт на место, реплика не сдвигается
+  const again = () => {
+    const i = e.pic;
+    const token = e.picToken;
+    ui.picLost('');
+    loadPic(i, 'high').then((ok) => { if (token === e.picToken && !e.dead) ui.picLost(ok === false ? e.why.get(i) : '', true); });
   };
   // Картинка i: открыть (браузер её раскодирует и держит в кэше) — ответ, открылась ли. На устройстве — адрес blob: от galleryWork;
   // не вышло там — с сервера, как без режима. Адрес, которым открылась, — в e.urls: его и показывает окно. Окно закрыли, пока
@@ -280,27 +357,52 @@ function createEngine(game, live, ui) {
     const server = imageUrl(game, f);
     const open = (url) => new Promise((done) => {
       const img = new Image();
-      img.onload = () => { e.urls.set(i, url); ui.picReady(i); done(true); };
+      img.onload = () => { e.urls.set(i, url); e.sizes.set(i, [img.naturalWidth, img.naturalHeight]); ui.picReady(i); done(true); };
       img.onerror = () => done(false);
       img.src = url;
     });
+    // С сервера — с повторами сбоя сети: реплику это не держит дольше обычного (settled), а картинка догонит
+    const openServer = async () => {
+      for (let k = 0; ; k++) {
+        if (await open(server)) return true;
+        const why = await whyNot(server);
+        if (e.dead) return null;
+        if (why === 'gone' || k >= WAITS.length) { e.why.set(i, why); return false; }
+        await wait(WAITS[k]);
+        if (e.dead) return null;
+      }
+    };
     // Сцену уже закрыли: запоздалый вызов (pump после очередного then) не заводит новый контроллер — его никто не отменит
     if (e.dead) return Promise.resolve(null);
-    if (!live.dev || e.plain.has(i)) return open(server);
+    if (!live.dev || e.plain.has(i)) return openServer();
     if (!e.stop) e.stop = new AbortController();
     return makeStill(game, f, { priority, signal: e.stop.signal }).then((url) => open(url).then((ok) => {
       if (ok) return true;
       markFailed(game, f);
-      return open(server);
-    }), (err) => (err?.name === 'AbortError' ? null : open(server)));
+      return openServer();
+    }), (err) => (err?.name === 'AbortError' ? null : openServer()));
   };
   // Картинки нет совсем (под роликом на чёрном): −2 — убрали; −1 — ещё ничего не показывали
   const clearPic = () => {
     e.pic = -2;
     e.picToken++;
     e.pending = null;
-    ui.setPic(-2);
+    e.gone = false;
+    e.coming = false;
+    ui.move(null);
+    stand(-2);
+    veil(false);
+    ui.picLost('');
     animOff();
+  };
+  // Игра картинку убрала, а разговор идёт: она темнеет наполовину и так стоит до следующей, анимация замирает на своём кадре. Экран
+  // под затемнением игры или идёт пропуск — темнеет сразу: когда чёрное уйдёт, картинка уже приглушена, а не гаснет вдогонку. Ещё
+  // грузится — встанет уже приглушённой (show). d — кадров игры, за которые она погасла там; сразу — темнеет нашим ходом
+  const dim = (d) => {
+    halt();
+    e.gone = true;
+    ui.move(null);
+    if (!e.coming) veil(true, e.dark || live.skip, frameMs(d, live.speed));
   };
   // Следующие картинки сцены — заранее: все кадры до следующей реплики (и хоть две за ней), не больше AHEAD; кадры анимаций
   // — все, без счёта: анимация начинается с первыми, остальные догоняют её на ходу
@@ -327,16 +429,63 @@ function createEngine(game, live, ui) {
     const ch = e.play[e.at];
     if (isReal(ch) && e.cursor === e.at + 1) {
       ch.o.forEach((_, k) => {
-        if (k === pickOf(ch, e.picks) || !playable(ch, k) || isLocked(ch, k, e.taken.get(ch.c))) return;
+        if (k === api.picked(ch) || !playable(ch, k) || isLocked(ch, k, e.taken.get(ch.c))) return;
         const i = firstPicOf(e.data.steps, e.picks, ch, k);
         if (i >= 0 && i !== e.pic) want.add(i);
       });
     }
+    partsAhead();
     if (spineAt >= 0) ui.warm(spineAt);
     if (l2dAt >= 0) ui.warmL2d(l2dAt);
     for (const i of [...want, ...frames]) if (!e.asked.has(i)) { e.asked.add(i); e.queue.push(i); }
     pump();
     preload([...vids]);
+  };
+  // --- Длинные ветки (sceneRoute.js): шаги ветки — отдельным ответом сервера. Загрузилась — встаёт на своё место в шагах, и дальше она
+  // такая же, как остальные. Сцену за это время сменили (другой язык, пересобрали) — ответ не к ней
+  const need = (p) => {
+    const steps = e.data.steps;
+    let job = e.parts.get(p);
+    if (!job) {
+      job = live.part(p, e.data).then((list) => {
+        if (e.dead || e.data.steps !== steps) return;
+        putPart(steps, p, list);
+        ui.grown();
+        // Ветка могла быть вариантом по умолчанию (главный закрыт, seedPicks): маршрут стоял на выборе, теперь он длиннее
+        reroute();
+        if (!e.quiet && isReal(e.play[e.at])) ahead();
+      });
+      e.parts.set(p, job);
+      // Не вышло из-за сети — в следующий раз просим снова; ветки больше нет (404) — незачем
+      job.catch((err) => { if (err.why !== 'gone' && e.parts.get(p) === job) e.parts.delete(p); });
+    }
+    return job;
+  };
+  // Заранее: ветки ближайших выборов, пока человек читает реплики перед ними. Закрытые («Без спойлеров») — только когда откроют
+  const partsAhead = () => {
+    let left = PART_AHEAD;
+    let lines = 0;
+    for (let j = Math.max(0, e.at); j < e.play.length && lines <= PART_LINES; j++) {
+      const s = e.play[j];
+      if (isStop(s)) lines++;
+      for (const k of Object.keys(s.far || {}).map(Number)) {
+        if (!partAt(s, k) || isLocked(s, k, e.taken.get(s.c))) continue;
+        if (left-- <= 0) return;
+        need(partAt(s, k)).catch(() => {});
+      }
+    }
+  };
+  // Взяли вариант, чья ветка ещё не загружена: выбор ждёт её на экране и идёт дальше сам. Ушли с выбора или взяли другой — уже не ждём.
+  // Не пришла — окно говорит почему и даёт «Ещё раз» (branchLost)
+  const hold = (p, k) => {
+    const { gen } = e;
+    const mine = {};
+    e.branch = mine;
+    ui.branch(null);
+    const here = () => e.branch === mine && gen === e.gen && !e.dead;
+    const slow = setTimeout(() => { if (here()) ui.branch({ k, why: 'load' }); }, PART_SLOW);
+    need(p).then(() => { clearTimeout(slow); if (here()) { ui.branch(null); api.choose(k); } },
+      (err) => { clearTimeout(slow); if (here()) ui.branch({ k, why: err.why || 'net' }); });
   };
   const pump = () => {
     while (e.loading < AHEAD_AT_ONCE && e.queue.length) {
@@ -382,7 +531,8 @@ function createEngine(game, live, ui) {
     const el = list.find((x) => x.dataset.f === sd.f && (x.paused || x.ended)) || list.find((x) => x.paused || x.ended) || list[0];
     list.splice(list.indexOf(el), 1);
     list.push(el);
-    aim(el, sd.f);
+    // Не открылся — заново не просим: кадры идут по кругу сами, и запросам не было бы конца
+    aim(el, sd.f, false);
     setLevel(el, volume(sd.vol));
     el.playbackRate = rate(sd.pitch);
     try { el.currentTime = 0; } catch { /* ещё не загружен */ }
@@ -416,7 +566,7 @@ function createEngine(game, live, ui) {
       put(a, k, a.at >= 0);
       a.at = p;
       // Неподвижную картинку прячем, когда первый кадр уже нарисован
-      if (!a.drawn) { a.drawn = true; Promise.resolve(e.cur.decode?.()).catch(() => {}).then(() => { if (e.anim === a) ui.anim(true); }); }
+      if (!a.drawn) { a.drawn = true; Promise.resolve(e.cur.decode?.()).catch(() => {}).then(() => { if (e.anim === a) { ui.anim(true); veil(false); } }); }
     }
     if (a.s.s && !a.last) for (const sd of a.s.s) if (sd.t >= a.cum[k] && sd.t < a.cum[k] + a.s.d[k]) chirp(sd);
     const last = p === a.ok.length - 1;
@@ -434,13 +584,13 @@ function createEngine(game, live, ui) {
   const beginAnim = (s, key, last) => {
     const ok = s.f.map((f, k) => k).filter((k) => !e.bad.has(s.f[k]));
     // Ни один кадр не загрузился — остаётся картинка
-    if (!ok.length || !e.cur) return;
+    if (!ok.length || !e.cur) { veil(false); return; }
     let t = 0;
     const a = { s, key, ok, cum: s.d.map((d) => (t += d) - d), at: -1, next: -1, timer: 0, last, drawn: false };
     e.anim = a;
     e.animUp = true;
     // Доигравшая разовая — один кадр, последний. «Меньше движения» анимацию CG не трогает: она — содержание сцены, а не
-    // украшение (решение 12.12.2026: стояла одним кадром, и её звуки молчали)
+    // украшение (стояла одним кадром, и её звуки молчали)
     const one = last;
     frame(a, one ? (s.loop ? Math.max(0, ok.findIndex((q) => q >= (s.r || 0))) : ok.length - 1) : 0);
     if (one) { clearTimeout(a.timer); a.timer = 0; a.next = -1; }
@@ -472,7 +622,7 @@ function createEngine(game, live, ui) {
       onFrame: (k) => {
         if (e.anim !== a) return;
         // Первый кадр на холсте — неподвижную картинку прячем (как у картинок анимации после decode)
-        if (!a.drawn) { a.drawn = true; e.canvas.setAttribute('data-on', ''); ui.anim(true); }
+        if (!a.drawn) { a.drawn = true; e.canvas.setAttribute('data-on', ''); ui.anim(true); veil(false); }
         if (a.speed !== live.speed) { a.speed = live.speed; a.p.setSpeed(live.speed); }
         if (s.s && !a.last) for (const sd of s.s) if (sd.t >= cum[k] && sd.t < cum[k] + s.d[k]) chirp(sd);
         // Один раз — последний кадр так и стоит
@@ -493,6 +643,7 @@ function createEngine(game, live, ui) {
     const key = animKey(s);
     if (s.loop && e.anim && e.anim.key === key) return;
     halt();
+    e.gone = false;
     if (live.dev && e.canvas && !e.animBad.has(key) && s.f.length) { deviceAnim(s, key, last); return; }
     // Кадрами с сервера (режим «сервер» или плеер устройства не доиграл): холст прежней анимации устройства убираем — иначе её
     // последний кадр так и стоял бы поверх новой. Пока первых кадров нет — неподвижная картинка
@@ -697,16 +848,22 @@ function createEngine(game, live, ui) {
     for (const kind of Object.keys(e.want)) if (kind.startsWith('vloop')) stopLoop(kind, 0);
   };
   const apply = (s) => {
-    if (s.k === 'pic') { halt(); if (s.i < 0) clearPic(); else show(s.i, s.box); }
+    if (s.k === 'pic') { halt(); if (s.i < 0) clearPic(); else show(s.i, s.box, s.mv); }
     else if (s.k === 'anim') startAnim(s);
+    else if (s.k === 'gone') dim(s.d);
     else if (s.k === 'vid') applyVids(s.v);
     else if (s.k === 'spine' || s.k === 'l2d') {
       if (s.off) e.spine.delete(s.id); else e.spine.set(s.id, s);
       e.spinePend = ui.spine(new Map(e.spine), false);
     }
     else if (s.k === 'snd') {
-      if (LOOPED(s)) { e.want[slotOf(s)] = s; loop(slotOf(s)); } else if (s.kind === 'me') jingle(s); else shot(s);
-    } else if (s.k === 'stop') { if (s.kind === 'voice') hush(); else stopLoop(s.kind, s.fade); }
+      // Фонов больше, чем играем разом, — новый мог занять место другого
+      if (LOOPED(s)) { e.want[slotOf(s)] = s; if (heard(e.want) === e.want) loop(slotOf(s)); else loopAll(); } else if (s.kind === 'me') jingle(s); else shot(s);
+    } else if (s.k === 'stop') {
+      const crowd = heard(e.want) !== e.want;
+      if (s.kind === 'voice') hush(); else for (const slot of stopsOf(s, Object.keys(e.want))) stopLoop(slot, s.fade);
+      if (crowd) loopAll();
+    }
     else if (s.k === 'fx') { if (s.t === 'fade') fade(s); else ui.fx(s, live.speed); }
   };
 
@@ -748,8 +905,9 @@ function createEngine(game, live, ui) {
   };
   const run = (quiet = false) => { e.quiet = quiet; e.jump = -1; e.shown = -1; ui.clear(); go(++e.gen); };
   // Маршрут заново по выбранным вариантам: до выбора он тот же, после — ветка взятого варианта. Номера реплик, повторы
-  // цикла и полоса — по нему
+  // цикла и полоса — по нему. Где главный вариант закрыт («Без спойлеров»), по умолчанию идёт первый открытый
   const reroute = () => {
+    e.picks = seedPicks(e.data.steps, e.picks, e.taken);
     e.play = cutAtShut(routeOf(e.data.steps, e.picks), e.taken);
     e.stops = e.play.map((s, i) => (isStop(s) ? i : -1)).filter((i) => i >= 0);
     // Повторы цикла: пары rep 1 … rep 0, могут вкладываться
@@ -758,13 +916,14 @@ function createEngine(game, live, ui) {
     e.play.forEach((s, i) => { if (s.k === 'rep') { if (s.o) open.push(i); else if (open.length) e.regions.push([open.pop(), i]); } });
     ui.route(e.play);
   };
+  const opened = (c, k) => e.taken.set(c, new Set(e.taken.get(c)).add(k));
 
   const api = {
-    // to — с какой реплики открыть: { at — номер остановки или имя файла кадра, files — data.files } (openAtLock → picksTo): поиск
+    // to — с какой реплики открыть: { at — номер остановки или имя файла кадра, files — data.files } (openAtLock): поиск
     // по репликам открывает плеер сразу на найденной строке, и в ветке выбора тоже
     start(data, to0 = null) {
-      // «Без спойлеров»: к находке в закрытой ветке не ведём — встаём на самом выборе; где главный вариант закрыт, по умолчанию
-      // идёт первый открытый. resume — сцену закрыли посреди: те же выбранные варианты и та же реплика (viewResume.js)
+      // «Без спойлеров»: к находке в закрытой ветке не ведём — встаём на самом выборе. resume — сцену закрыли посреди: те же
+      // выбранные варианты и та же реплика (viewResume.js)
       const to = to0?.resume ? { picks: new Map(to0.resume.picks), stop: to0.resume.stop } : openAtLock(data.steps, to0?.at, to0?.files);
       // Заново («Сначала», «К сути», другой язык): прежняя анимация, музыка, голос и затемнение не тянутся во вступление, прежняя
       // картинка не стоит над ним
@@ -773,16 +932,22 @@ function createEngine(game, live, ui) {
       e.pic = -1;
       e.picToken++;
       e.pending = null;
-      ui.setPic(-1);
+      e.gone = false;
+      e.coming = false;
+      stand(-1);
+      veil(false);
       ui.fade({ o: 0, ms: 0 });
+      if (e.data?.steps !== data.steps) e.parts = new Map();
       e.data = data;
       // Номера картинок — у этих данных свои: прежние адреса и отметки режима «это устройство» к ним не относятся
       e.urls = new Map();
+      e.sizes = new Map();
       e.plain = new Set();
       e.animBad = new Set();
-      e.picks = seedPicks(data.steps, to?.picks || new Map());
+      e.picks = to?.picks || new Map();
       // Выбранные в прошлый раз варианты уже открыты: «Без спойлеров» второй раз нажимать не просит
-      e.taken = new Map(to0?.resume ? to0.resume.picks.map(([c, k]) => [c, new Set([k])]) : []);
+      e.taken = new Map();
+      if (to0?.resume) for (const [key, k] of to0.resume.picks) opened(menuOf(key), k);
       reroute();
       e.cursor = 0;
       e.loaded = new Set();
@@ -806,8 +971,9 @@ function createEngine(game, live, ui) {
     // остаются. Шаги не совпали (сцену пересобрали) — сцена с начала
     retext(d) {
       const old = e.data;
-      if (old && shapeOf(d.steps) === shapeOf(old.steps)) {
-        e.data = { ...old, steps: d.steps };
+      if (old && shapeOf(d.steps, true) === shapeOf(old.steps, true)) {
+        e.data = { ...old, steps: d.steps, build: d.build };
+        e.parts = new Map();
         reroute();
         if (e.shown === e.at && e.at < e.play.length) ui.setLine(e.play[e.at], e.stops.indexOf(e.at), undefined, e.taken);
         return;
@@ -822,6 +988,8 @@ function createEngine(game, live, ui) {
     // Дальше: пауза — пропустить; иначе следующая реплика
     next() {
       if (!e.data) return;
+      // Паузу игры пропустили — и движение, которого она ждала: картинка на месте. Включили пропуск — то же
+      if (e.timer || live.skip) ui.move(null);
       if (e.timer) {
         clearTimeout(e.timer);
         // Пауза внутри повторов цикла: одно нажатие — к концу самых внешних повторов; остаётся последняя картинка или
@@ -834,13 +1002,15 @@ function createEngine(game, live, ui) {
           for (let j = e.cursor; j < region[1]; j++) if (isReal(e.play[j])) { end = j; break; }
           let pic = -1;
           let anim = -1;
+          let gone = -1;
           for (let j = e.cursor; j < end; j++) {
             const s = e.play[j];
-            if (s.k === 'pic') { pic = j; anim = -1; } else if (s.k === 'anim') anim = j;
+            if (s.k === 'pic') { pic = j; anim = -1; gone = -1; } else if (s.k === 'anim') anim = j; else if (s.k === 'gone') gone = j;
             else if ((s.k === 'snd' && LOOPED(s)) || s.k === 'stop') apply(s);
           }
-          if (pic >= 0) apply(e.play[pic]);
+          if (pic >= 0) apply({ ...e.play[pic], mv: null });
           if (anim >= 0) apply(e.play[anim]);
+          if (gone >= 0) apply(e.play[gone]);
           e.cursor = end === region[1] ? end + 1 : end;
         }
         go(e.gen);
@@ -856,16 +1026,16 @@ function createEngine(game, live, ui) {
     choose(k) {
       const s = e.play[e.at];
       if (!isReal(s) || !playable(s, k) || e.shown !== e.at || e.timer) return false;
-      e.picks.set(s.c, k);
-      if (!e.taken.has(s.c)) e.taken.set(s.c, new Set());
-      e.taken.get(s.c).add(k);
+      if (partAt(s, k)) { hold(partAt(s, k), k); return true; }
+      e.picks.set(keyOf(e.play, s), k);
+      opened(s.c, k);
       reroute();
       e.cursor = e.at + 1;
       run();
       return true;
     },
     // Выбор на экране: какой вариант взят сейчас (подсветка) и какие уже брали в этом показе (точка у цифры)
-    picked: (s) => pickOf(s, e.picks),
+    picked: (s) => pickOf(s, e.picks, keyOf(e.play, s)),
     // Выбранные варианты сейчас: [[выбор, вариант]] — место, с которого сцену откроют в следующий раз
     picksNow: () => [...e.picks],
     taken: (s) => e.taken.get(s.c) || new Set(),
@@ -899,7 +1069,7 @@ function createEngine(game, live, ui) {
       e.pic = -1;
       e.want = st.want;
       const anim = quiet ? null : st.anim;
-      if (st.pic >= 0) show(st.pic, st.box); else { e.pic = st.pic; ui.setPic(st.pic); if (!anim) animOff(); }
+      if (st.pic >= 0) { show(st.pic, st.box); e.gone = st.gone; } else { e.pic = st.pic; stand(st.pic); veil(false); if (!anim) animOff(); }
       if (anim) startAnim(anim, st.once);
       if (!quiet) {
         // Врезки Spine и Live2D — какими были к этой реплике: прыжком, слой с тем же запуском играет дальше
@@ -935,8 +1105,8 @@ function createEngine(game, live, ui) {
     },
     // Громкость и скрытие (H) поменялись: музыка играет или молчит, одиночные звуки при молчании обрываем
     refresh() {
+      if (!audible()) { cutShots(); for (const el of e.chans?.anim || []) el.pause(); }
       loopAll();
-      if (!audible() && e.chans) for (const el of [...e.chans.voice, ...e.chans.se, ...e.chans.me, ...e.chans.anim]) el.pause();
       for (const L of e.vids.values()) hear(L);
       // Вернули (H): анимация идёт дальше с того кадра, где встала
       const a = e.anim;
@@ -966,12 +1136,11 @@ function createEngine(game, live, ui) {
       e.timer = 0;
       for (const stop of e.fades) stop();
       e.fades.clear();
-      for (const el of e.shots) { el.pause(); el.__job = null; }
-      e.shots.clear();
-      e.voice = null;
+      e.fading = {};
+      cutShots();
       e.blocked = null;
-      e.meOn = false;
       for (const el of Object.values(e.loops)) el.pause();
+      ui.move(null);
       halt();
     },
     dispose() {
@@ -986,25 +1155,32 @@ function createEngine(game, live, ui) {
       destroyVids();
       for (const q of e.pre) { q.el.removeAttribute('src'); q.el.load(); }
       e.pre = [];
-      // Дорожки отпускаем только здесь: в окне они живут всё время и меняют лишь файл
-      for (const el of new Set([...Object.values(e.loops), ...Object.values(e.chans || {}).flat()])) { el.pause(); release(el); el.removeAttribute('src'); el.load(); }
+      // Дорожки отпускаем только здесь: в окне они живут всё время и меняют лишь файл (по кругу играют дорожки того же набора, loopEl)
+      for (const el of Object.values(e.chans || {}).flat()) el.pause();
+      leaveChans(e.chans);
       e.loops = {};
       e.want = {};
       e.chans = null;
     },
+    // Дорожки сцены, что закрылась в эту же отрисовку: сразу, пока их не отпустили
+    adopt() { e.chans ||= takeChans(); },
     // Две картинки анимации поверх неподвижной и рамка для роликов: окно вешает их сюда
     attach(cur, old, box, canvas) { e.cur = cur; e.old = old; e.box = box; e.canvas = canvas; },
     // Адрес картинки i для окна: тот, которым она открылась (blob: устройства или сервера); ещё не открывалась — на устройстве '',
     // иначе адрес сервера
     picUrl: (i) => e.urls.get(i) || (live.dev ? '' : imageUrl(game, e.data.files[i])),
+    again,
     voice: () => e.voice,
     spineMap: () => new Map(e.spine),
     // Сцена стоит на паузе события или ждёт конец ролика (next() их пропускает), а не грузит картинку реплики
     pausing: () => !!e.timer,
-    stopsCount: () => e.stops.length,
   };
   return api;
 }
+
+// Отпечаток места «продолжить». У сцены в другом виде героини его присылает сервер — с основного сценария: картинок у видов бывает разное
+// число, и место пропало бы от смены вида
+const placeSig = (d) => (Number.isInteger(d.sig) ? d.sig : sigOf(shapeOf(d.steps)));
 
 // n — номер сцены у альбома со сценами-гостями (album.scenes); у остальных 0. title — название строки списка (вкладки
 // «Сцены» и «Диалоги»); onNext — «Смотреть подряд»: после конца сцены — следующая из списка, а не закрытие;
@@ -1015,9 +1191,12 @@ function createEngine(game, live, ui) {
 // fromLine — где реплика в игре («m5e1:4», «Открыть сцену» у строки «Кто есть кто»): сервер сам находит её остановку в сцене (ответ at),
 // at0 тогда — только запас. Без явного места (at0, fromText, fromLine, atFile) сцена открывается там, где её закрыли в прошлый раз, с теми
 // же выбранными вариантами (viewResume.js), и рядом кнопка «Сначала»; fresh — всегда с начала («Смотреть подряд»: каждая сцена целиком). «Без спойлеров» у выборов — как у самой игры: общий выбор или замок этой игры (gameLocked)
-const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '', atFile = '', lang0 = '', title = '', gist = '', speed, hidden, auto0 = false, onAuto = null, pickRandom = false, fresh = false, onNext = null, onClose }) => {
+const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '', atFile = '', lang0 = '', title = '', gist = '', speed, hidden, auto0 = false, onAuto = null, pickRandom = false, fresh = false, look = null, onNext = null, onClose }) => {
   const s = t.scene;
-  const sceneUrl = (pick, first = false) => `/api/gallery/${encodeURIComponent(game.id)}/scene?key=${encodeURIComponent(album.key)}&n=${n}&ui=${encodeURIComponent(t.lang_id)}${gameLocked(game.id) ? '&nospoil=1' : ''}${pick ? `&lang=${encodeURIComponent(pick)}` : ''}${first && fromLine ? `&line=${encodeURIComponent(fromLine)}&at=${at0}` : ''}`;
+  // of — ответ сцены, что уже на экране: её длинные ветки и другой язык просим в том же виде героини (look). Иначе сервер взял бы нынешний, а
+  // его за это время могли сменить на другом устройстве — номера картинок и шаги были бы от разных видов. look — вид, который человек только
+  // что выбрал над списком, а сервер ещё не записал (GameGallery): первую сцену просим сразу в нём
+  const sceneUrl = (pick, first = false, part = 0, of = null) => `/api/gallery/${encodeURIComponent(game.id)}/scene?key=${encodeURIComponent(album.key)}&n=${n}&ui=${encodeURIComponent(t.lang_id)}${gameLocked(game.id) ? '&nospoil=1' : ''}${pick ? `&lang=${encodeURIComponent(pick)}` : ''}${first && fromLine ? `&line=${encodeURIComponent(fromLine)}&at=${at0}` : ''}${first && atFile ? `&f=${encodeURIComponent(atFile)}` : ''}${of?.look || look ? `&look=${encodeURIComponent(Object.entries(of?.look || look).map((x) => x.join(':')).join(','))}` : ''}${part ? `&part=${part}&build=${encodeURIComponent(of.build)}` : ''}`;
   const rootRef = useRef(null);
   const [data, setData] = useState(null);       // { files, steps }; false — не открылось
   const [pic, setPic] = useState(-1);
@@ -1066,11 +1245,18 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
   const [langs, setLangs] = useState(null);     // варианты языка текста этой сцены (от двух) или null
   const [lang, setLang] = useState('');         // выбранный код (у оригинала — его настоящий код)
   const asked = useRef(0);                      // номер последнего запроса: ответ на прежний не нужен
+  const langAsked = useRef('');                 // с каким языком спрошены шаги на экране: длинные ветки берём с тем же
+  const [branch, setBranch] = useState(null);   // взятая длинная ветка: { k — вариант, why — 'load', 'net' или 'gone' }
   const [attempt, setAttempt] = useState(0);    // «Повторить» после «Сцена не открылась»: запрос сцены заново
+  // Где стояли, когда ветки не стало: сцена, взятая заново, — с того же места, как бы её ни открыли («Смотреть подряд», поиск, кадр)
+  const stay = useRef(null);
   const [back, setBack] = useState(0);          // сцену открыли не с начала, а с этой реплики (номер с нуля): «Сначала» убирает её
   // Эффекты экрана: вспышка и тряска — разовые (n — новый номер, чтобы та же вспышка подряд сыграла снова)
   const [flash, setFlash] = useState(null);
   const [shake, setShake] = useState(null);
+  const [gone, setGone] = useState({ on: false, now: false });   // картинка приглушена (шаг gone); now — сразу, без хода; ms — за сколько в игре
+  const [moves, setMoves] = useState([]);       // движения картинки над готовым кадром (SceneMove): верхнее — самое раннее
+  const moved = (n) => setMoves((l) => l.filter((x) => x.n !== n));
   const [dark, setDark] = useState(null);       // затемнение: { o — прозрачность, c — цвет, ms — переход }
   const [animOn, setAnimOn] = useState(false);  // поверх неподвижной картинки идёт анимация
   const [vidOn, setVidOn] = useState(false);    // на экране есть ролик: строка «CG с реплики» не нужна
@@ -1085,11 +1271,22 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
   const [live] = useState(() => ({ sound, speed, hidden, dev: deviceOn() }));
   useDeviceViewer(live.dev);
   const canvasRef = useRef(null);
+  const [picGone, setPicGone] = useState({ why: '', n: 0 });   // картинка на экране не пришла и почему; n — сколько раз просили «Ещё раз»
   const [, setPicSeen] = useState(-1);          // картинка открылась (режим «это устройство»): её адрес теперь известен окну
-  useEffect(() => { Object.assign(live, { sound, speed: skip ? speed * SKIP_SPEED : speed, hidden, skip, rand: pickRandom }); });
+  useEffect(() => { Object.assign(live, { sound, speed: skip ? speed * SKIP_SPEED : speed, hidden, skip, rand: pickRandom, part: (p, of) => loadPart(sceneUrl(langAsked.current, false, p, of)) }); });
   const [eng] = useState(() => createEngine(game.id, live, {
     setPic: (i, box) => { setPic(i); setPicBox(box || null); },
+    gone: (on, now = false, ms = 0) => setGone((g) => (g.on === on ? g : { on, now, ms })),
+    // Новое движение снимает прежний ход (картинка одна), а растворения идут каждое до своего конца. null — снять всё. Та же картинка
+    // едет дальше — в том же слое (key): тряска в игре — ходы по 2–5 кадров, и заводить на каждый новую картинку телефону тяжело
+    move: (m) => setMoves((l) => {
+      if (!m) return l.length ? [] : l;
+      const same = m.mv.at && l.find((x) => x.mv.at && x.src === m.src);
+      return [{ ...m, key: same ? same.key : m.n }, ...l.filter((x) => !x.mv.at)];
+    }),
     picReady: (i) => { if (live.dev) setPicSeen(i); },
+    // redone — повтор по «Ещё раз»: новый номер — новая загрузка у картинки на экране
+    picLost: (why, redone) => setPicGone((x) => (redone || x.why !== (why || '') ? { why: why || '', n: x.n + (redone ? 1 : 0) } : x)),
     // Слои двух видов лежат в одном списке двигателя; каждый холст получает свои. Пустой список холсту, которого нет, не нужен
     spine: (map, jump) => Promise.all([[hold, 'spine'], [holdL2d, 'l2d']].map(([h, k]) => {
       const part = new Map([...map].filter(([, x]) => x.k === k));
@@ -1097,7 +1294,7 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
     })),
     warm: (i) => hold.warm(i),
     warmL2d: (i) => holdL2d.warm(i),
-    anim: setAnimOn,
+    anim: (on) => { setAnimOn(on); if (on) setMoves((l) => (l.length ? [] : l)); },
     vidOn: setVidOn,
     fade: setDark,
     // jumped — перешли на эту реплику (полоса, «назад»): она уже прочитана, встаёт целиком
@@ -1115,8 +1312,11 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
       setPos(no);
     },
     route: setPlay,
+    branch: setBranch,
+    // Шагов стало больше (длинная ветка встала на место): кто считает по всем шагам сцены, считает заново
+    grown: () => setData((d) => (d ? { ...d } : d)),
     setEnd: () => { setLine(null); setEnded(true); },
-    clear: () => { setLine(null); setEnded(false); },
+    clear: () => { setLine(null); setEnded(false); setBranch(null); },
     // Тон экрана (223) не накладываем: в MV и MZ он висит на карте (_baseSprite), а картинки рисуются мимо него — сцена
     // с тоном −255 в игре видна, а здесь была бы чёрной. Комнату под фигурой сервер кладёт в кадр уже со своим тоном
     fx: (s, speed) => {
@@ -1129,18 +1329,31 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
   useEffect(() => {
     let alive = true;
     const my = ++asked.current;
-    fetch(sceneUrl(lang0 || readSceneLang(game.id), true))
+    eng.adopt();
+    const pick = lang0 || readSceneLang(game.id);
+    fetch(sceneUrl(pick, true))
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
+      .then(async (d) => {
         if (!alive) return;
-        if (d?.steps?.length) {
-          setLangs(d.langs || null); setLang(d.lang || ''); setData(d);
-          // Закрыли посреди — продолжаем с той реплики; шаги с тех пор пересобрали (отпечаток не тот) — с начала
-          const spot = !fresh && !atFile && !fromLine && !fromText && !at0 ? readSceneAt(game.id, album.key, n) : null;
-          if (spot && spot.sig === sigOf(shapeOf(d.steps)) && spot.stop > 0) { setBack(spot.stop); eng.start(d, { resume: spot }); }
-          else eng.start(d, { at: atFile || (Number.isInteger(d.at) ? d.at : stopOf(d.steps, at0, fromText)), files: d.files });
-        } else setData(false);
-      }, () => { if (alive) setData(false); });
+        if (!d?.steps?.length) { setData(false); return; }
+        // Закрыли посреди — продолжаем с той реплики; шаги с тех пор пересобрали (отпечаток не тот) — с начала
+        const sig = placeSig(d);
+        const was = stay.current || (!fresh && !atFile && !fromLine && !fromText && !at0 ? readSceneAt(game.id, album.key, n, album.ev, sig) : null);
+        const spot = was && was.sig === sig && was.stop > 0 ? was : null;
+        // Место назвал сервер (d.at): реплика из «Кто есть кто» или кадр, которого в этом виде героини нет, — на его месте стоит другой
+        const at = Number.isInteger(d.at) ? d.at : atFile || at0;
+        // Место лежит в длинной ветке — сначала загружаем её. Сети нет — «Сцена не открылась» и «Ещё раз»; ветки больше нет — встанем на выборе
+        for (const p of partsFor(d, { at, picks: new Map(spot?.picks) })) {
+          try { putPart(d.steps, p, await loadPart(sceneUrl(pick, false, p, d))); } catch (err) { if (err.why !== 'gone') throw err; }
+          if (!alive) return;
+        }
+        langAsked.current = pick;
+        stay.current = null;
+        setLangs(d.langs || null); setLang(d.lang || ''); setData(d);
+        if (spot) { setBack(spot.stop); eng.start(d, { resume: spot.once ? { ...spot, picks: [...everyTime(d.steps, new Map(spot.picks))] } : spot }); }
+        else eng.start(d, { at: typeof at === 'string' || Number.isInteger(d.at) ? at : stopOf(d.steps, at, fromText), files: d.files });
+      })
+      .catch(() => { if (alive) setData(false); });
     return () => { alive = false; asked.current = my + 1; eng.dispose(); };
   }, [game.id, album.key, n, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { eng.attach(animRef.current, oldRef.current, screenRef.current, canvasRef.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1180,17 +1393,26 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
     const before = lang;
     const my = ++asked.current;
     setLang(langs.find((o) => codeOf(o) === value)?.code || before);
-    fetch(sceneUrl(value))
+    fetch(sceneUrl(value, false, 0, data))
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
+      .then(async (d) => {
         if (my !== asked.current) return;
         if (!d?.steps?.length) { setLang(before); return; }
+        // Загруженные длинные ветки — тоже на новом языке, иначе шаги не совпадут и сцена пойдёт с начала. Пока грузим, может встать на место
+        // ещё одна — проверяем заново. Не вышло — остаёмся на прежнем языке
+        for (let p; (p = partsIn(data.steps).find((x) => x <= (d.parts?.length || 0) && !partsIn(d.steps).includes(x)));) {
+          const list = await loadPart(sceneUrl(value, false, p, d));
+          if (my !== asked.current) return;
+          putPart(d.steps, p, list);
+        }
+        langAsked.current = value;
         writeSceneLang(game.id, value);
         eng.retext(d);
         setData(d);
         setLangs(d.langs || null);
         setLang(d.lang || '');
-      }, () => { if (my === asked.current) setLang(before); });
+      })
+      .catch(() => { if (my === asked.current) setLang(before); });
   };
 
   const text = line?.step.k === 'say' ? Array.from(line.step.text) : [];
@@ -1317,7 +1539,8 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
   // Панель и полоса реплик у крупной картинки (увеличено или во весь экран) и у телефона лёжа гаснут через 3 с без касаний —
   // реплика остаётся. Касание их места (низ экрана; у телефона лёжа рамка опускается, и там язычок) возвращает их и ничего
   // не нажимает; касание картинки листает, как всегда, и панель не зовёт: читать крупную картинку можно без панели. Мышь —
-  // движением, клавиатура — Tab. Пока над панелью мышь, в ней фокус или открыт её список — не гаснет
+  // движением, клавиатура — Tab. Пока над панелью мышь, в ней фокус, открыт её список или «⋯» — не гаснет; идёт пропуск — тоже: на
+  // панели видно, почему реплики летят, и чем их остановить
   const land = useMedia(PHONE_LAND);
   const big = zoom.zoomed || full || land;
   const bigRef = useRef(false);
@@ -1327,7 +1550,8 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
   const hideLater = () => {
     clearTimeout(bar.current.timer);
     const hide = () => {
-      const busy = bar.current.hover || document.querySelector('.scene-pick') || rootRef.current?.querySelector('.scene-bar')?.contains(document.activeElement);
+      const el = rootRef.current?.querySelector('.scene-bar');
+      const busy = bar.current.hover || document.querySelector('.scene-pick') || el?.querySelector('[aria-expanded="true"], .scene-skip') || el?.contains(document.activeElement);
       if (busy) bar.current.timer = setTimeout(hide, BAR_IDLE_MS); else setBarOff(true);
     };
     bar.current.timer = setTimeout(hide, BAR_IDLE_MS);
@@ -1366,9 +1590,9 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
     onPointerLeave: () => { bar.current.hover = false; },
   };
 
-  // Экран не гаснет, пока открыта сцена (keepAwake.js); «Авто» листает само — это смотрят, а не отошли
+  // Экран не гаснет, пока открыта сцена (keepAwake.js); «Авто» листает само — это смотрят, а не отошли. Скрытая сцена стоит — не в счёт
   const awakeBusy = useRef(false);
-  useEffect(() => { awakeBusy.current = auto && !ended; });
+  useEffect(() => { awakeBusy.current = auto && !ended && !hidden; });
   // Звука сцены нет (выключен или сцена скрыта) — ролик «экран не гаснет» не трогает музыку других приложений
   const awakeQuiet = useRef(!sound || !!hidden);
   const awake = useRef(null);
@@ -1395,15 +1619,15 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
     if (!favFile || !favSet) return;
     const file = favFile;
     const on = !faved;
-    const r = await fetch(on ? '/api/favorites' : `/api/favorites?game=${encodeURIComponent(game.id)}&f=${encodeURIComponent(file)}`, on
-      ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: game.id, file, kind: 'cg' }) }
-      : { method: 'DELETE' }).catch(() => null);
-    if (r?.status === 400 && on) { setNoFav((s) => new Set(s).add(file)); return; }
-    if (!r?.ok) return;
+    const r = await saveFav(t, on, { game: game.id, file, kind: 'cg' }, { quiet: on ? [400] : [] });
+    if (r.status === 400 && on) { setNoFav((s) => new Set(s).add(file)); return; }
+    if (!r.ok) return;
     setFavSet((s) => { const n = new Set(s); if (on) n.add(file); else n.delete(file); return n; });
   };
 
   const next = () => {
+    // Сцена грузится заново или не открылась, а в двигателе ещё прежняя: не листаем её под надписью
+    if (!data) return;
     // Касание ушло на голос реплики, которому браузер отказал без касания (iPhone): реплика стоит, пока он звучит
     if (eng.resume()) return;
     if (ended) { (onNext || onClose)(); return; }
@@ -1413,7 +1637,14 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
     if (typing) { setTyped(text.length); return; }
     eng.next();
   };
-  const prev = () => { eng.resume(); eng.prev(); };
+  const prev = () => { if (!data) return; eng.resume(); eng.prev(); };
+  // На месте нажатой кнопки ряда только что встала другая («Пропуск» → «Авто» и обратно)
+  const [swapped, setSwapped] = useState(false);
+  useEffect(() => {
+    if (!swapped) return undefined;
+    const timer = setTimeout(() => setSwapped(false), SWAP_GUARD);
+    return () => clearTimeout(timer);
+  }, [swapped]);
   // Полоса реплик. Тянут: текст строки под пальцем — сразу из шагов (без сети), картинка — через 150 мс покоя (каждая новая
   // склейка — работа сервера, быстрый проход по сцене запустил бы десятки). Отпустили — переход со звуком и голосом строки.
   // Реплики — по маршруту: после другого варианта их число меняется; выборы с кнопками — золотые засечки на полосе
@@ -1423,11 +1654,13 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
   // реплики или до конца — сцена досмотрена, в следующий раз с начала
   useEffect(() => {
     if (!data || (!line && !ended)) return;
-    if (ended || pos >= stops.length - 1) forgetSceneAt(game.id, album.key, n);
-    else if (pos > 0) writeSceneAt(game.id, album.key, n, { stop: pos, picks: eng.picksNow(), sig: sigOf(shapeOf(data.steps)) });
+    // Последняя реплика маршрута — выбор, чья длинная ветка ещё не загружена: это не конец сцены
+    const more = !!line && partAt(line.step, eng.picked(line.step)) > 0;
+    if (ended || (pos >= stops.length - 1 && !more)) forgetSceneAt(game.id, album.key, n, album.ev);
+    else if (pos > 0) writeSceneAt(game.id, album.key, n, { stop: pos, picks: eng.picksNow(), sig: placeSig(data) }, album.ev);
   }, [line, ended]); // eslint-disable-line react-hooks/exhaustive-deps
   // «Сначала»: с первой реплики, выбранные варианты забыты; запоминать начнём заново
-  const fromStart = () => { eng.resume(); forgetSceneAt(game.id, album.key, n); setBack(0); eng.start(data); };
+  const fromStart = () => { eng.resume(); forgetSceneAt(game.id, album.key, n, album.ev); setBack(0); eng.start(data); };
   const scrub = (v) => {
     const k = Math.round(v);
     if (k === drag) return;
@@ -1439,14 +1672,17 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
     setDrag(k);
     eng.seek(k);
   };
+  const flipSound = () => setSound((v) => { writeSceneSound(!v); return !v; });
+  const flipSkip = () => { setSwapped(true); if (skipOn) setTyped(Infinity); setSkipOn(!skipOn); };
+  const flipWhole = () => { setTyped(Infinity); setTextWhole((v) => { writeSceneWhole(!v); return !v; }); };
   // Язык по кругу (L): по выбранному в списке, а не по пришедшему — быстрые нажатия идут друг за другом
   const nextLang = () => {
     const at = langs.findIndex((o) => o.code === lang);
     choose(codeOf(langs[(at + 1) % langs.length]));
   };
 
-  // Выбор с кнопками (SceneChoice) на экране: нажимается, пока не тянут полосу и сцена не скрыта (H)
-  const choiceOn = !!line && isReal(line.step) && drag === null && !hidden;
+  // Выбор с кнопками (SceneChoice) на экране: нажимается, пока не тянут полосу, сцена не скрыта (H) и загружена
+  const choiceOn = !!data && !!line && isReal(line.step) && drag === null && !hidden;
   // Подсвеченный вариант: наведение мышью, фокус и ↑/↓ переносят его. По умолчанию — взятый в этом показе (вернулись к
   // выбору назад), иначе главный. Помнится для реплики на экране (line): встал выбор заново — снова по умолчанию
   const [litAt, setLitAt] = useState({ line: null, k: -1 });
@@ -1471,12 +1707,18 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
       if (playable(s, k)) { setLit(k); return; }
     }
   };
+  // Открыто «⋯» (menu) или его список: «Авто» и отсчёт выбора ждут — на телефоне лист закрывает реплику и варианты, и они ушли бы непрочитанными
+  const [menu, setMenu] = useState(false);
+  const [list, setList] = useState('');   // список, открытый строкой «⋯»: 'pace', 'lang' или ''
+  // Языков у сцены не стало (сервер ответил без них) — списка на экране нет, закрываем и его: иначе «Авто» ждал бы вечно
+  if (list === 'lang' && !langs) setList('');
+  const inMenu = menu || !!list;
   // Отсчёт в очереди: «Смотреть подряд» (onAuto приходит только в очереди) с «Авто» — выбор ждёт CHOICE_MS × темп, по нижнему
   // краю подсвеченной кнопки идёт золотая полоска, потом вариант берётся сам: очередь не встаёт на каждом выборе. Любое
   // касание, клавиша или мышь над кнопками останавливают отсчёт (held — на каком выборе), и выбор ждёт человека. На выбор
   // встали переходом (назад, полоса) — человек здесь сам, отсчёта нет; пропуск на выборе стоит
   const [held, setHeld] = useState(null);
-  const countMs = onAuto && auto && !skip && choiceOn && !line.jump && !lockedNow(lit) && !(held?.no === line.no && held?.c === line.step.c) ? CHOICE_MS * pace : 0;
+  const countMs = onAuto && auto && !skip && !inMenu && choiceOn && !line.jump && !lockedNow(lit) && !(held?.no === line.no && held?.c === line.step.c) ? CHOICE_MS * pace : 0;
   useEffect(() => {
     if (!countMs) return undefined;
     const timer = setTimeout(() => pick(lit), countMs);
@@ -1492,7 +1734,8 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
   const waiting = !!line && !typing;
   useEffect(() => {
     // Полосу тянут — стоит: реплика под пальцем ещё не выбрана
-    if (!auto || skip || !waiting || drag !== null || isReal(line.step)) return undefined;
+    // Скрыли (H) — тоже стоит: реплика ушла бы непрочитанной, а голос оборван (refresh) и своего конца не пришлёт
+    if (!auto || hidden || skip || !waiting || inMenu || drag !== null || isReal(line.step)) return undefined;
     const voice = eng.voice();
     if (voice && !voice.paused && !voice.ended) {
       let timer = 0;
@@ -1504,15 +1747,16 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
     const len = line.step.k === 'say' ? text.length : 20;
     const timer = setTimeout(() => eng.next(), (Math.max(1500, Math.min(9000, 1000 + len * 60)) * pace) / speed);
     return () => clearTimeout(timer);
-  }, [auto, skip, waiting, line, pace, drag]); // eslint-disable-line react-hooks/exhaustive-deps
+    // sound: выключили звук — голоса, конца которого ждали, больше нет: дальше по времени
+  }, [auto, hidden, skip, waiting, inMenu, line, pace, drag, sound]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // «Смотреть подряд» с «Авто»: в конце сцены следующая открывается сама после короткой паузы (как выбор в очереди берётся сам).
   // Касание в паузе открывает её сразу, «назад» и выключенное «Авто» паузу снимают; пропуск на конце стоит, как и был
   useEffect(() => {
-    if (!onAuto || !onNext || !auto || !ended || skip) return undefined;
+    if (!onAuto || !onNext || !auto || hidden || !ended || skip || inMenu) return undefined;
     const timer = setTimeout(onNext, (1500 * pace) / speed);
     return () => clearTimeout(timer);
-  }, [auto, ended, skip, pace]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [auto, hidden, ended, skip, inMenu, pace]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Пропуск: реплика сразу целиком и через такт (SKIP_MS) следующая; между репликами паузу события и конец ролика не ждём,
   // а картинку реплики — ждём: иначе реплики уходили бы невидимыми. На конце сцены встаёт: дальше — нажатием, как в «Авто».
@@ -1532,7 +1776,7 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
     return () => clearInterval(timer);
   }, [skip, ended, drag]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Клавиши: пробел, Enter, → — дальше; ← и Backspace — назад (Backspace — как перемотка в игре); A — авто, V — без текста, D — к делу,
+  // Клавиши: пробел, Enter, → — дальше; ← и Backspace — назад (Backspace — как перемотка в игре); A — авто, V — без текста,
   // M — звук; Ctrl держать — пропуск (как в игре); «+», «−» и «0» — крупная картинка, как в просмотре галереи; F — во весь экран.
   // На выборе с кнопками: 1–9 — вариант, Enter — подсвеченный, ↑/↓ — подсветка; пробел и → его не проходят
   useEffect(() => {
@@ -1547,11 +1791,13 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
       }
       // Клавиша без Ctrl — значит, его отпустили, а keyup не пришёл (меню по Ctrl+клику на Mac): пропуск встаёт
       if (!e.ctrlKey) ctrlOff();
-      // Выбор в панели (BarChoose): в его списке стрелки, пробел и Enter — списку; на самой кнопке ему только Enter и
-      // стрелка вниз (открыть), пробел листает реплику, как везде; Esc и буквы — плееру
+      // Открыт список панели или «⋯»: стрелки, пробел и Enter — им, где бы ни был фокус (Safari не ставит его на нажатую строку).
+      // На самой кнопке «⋯» пробел и Enter открывают меню: другой клавиши у него нет
       const inEl = e.target instanceof Element ? e.target : null;
-      if (inEl?.closest('.scene-pick') && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Enter'].includes(e.key)) return;
-      if (inEl?.closest('.bar-choose') && ['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
+      if (LIST_KEYS.has(e.key) && (inEl?.closest('.scene-pick') || menuOpen(rootRef.current))) return;
+      if ([' ', 'Enter'].includes(e.key) && inEl?.closest('.viewer-more-btn')) return;
+      // «Ещё раз» под «Сцена не открылась» и у ветки, которая не пришла: Enter и пробел нажимают его, а не берут вариант
+      if ((!data || branch) && inEl?.closest('.scene-note, .gallery-view-note') && [' ', 'Enter'].includes(e.key)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // Буквы — по коду клавиши: на русской раскладке «A» приходит как «ф»
       const k = e.key.toLowerCase();
@@ -1571,9 +1817,9 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
       else if (e.code === 'KeyA') setAuto((v) => !v);
       else if (e.code === 'KeyV') setNoText((v) => !v);
       else if (e.code === 'KeyP' && favFile && favSet) { if (!e.repeat) toggleFav(); }
-      else if (e.code === 'KeyM') setSound((v) => { writeSceneSound(!v); return !v; });
+      else if (e.code === 'KeyM') flipSound();
       // Пока открыт список языков, L его не трогает: иначе текст сменился бы, а строка в списке осталась старой
-      else if (e.code === 'KeyL' && langs) { if (!e.repeat && !document.querySelector('.scene-pick')) nextLang(); }
+      else if (e.code === 'KeyL' && langs && data) { if (!e.repeat && !document.querySelector('.scene-pick')) nextLang(); }
       // Поле ввода (поиск в списке) — его знаки, а не увеличение
       else if (inEl?.closest('input, textarea, [contenteditable="true"]')) return;
       else if (e.key === '+' || e.key === '=') zoomBy(1.25);
@@ -1591,9 +1837,8 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
   // фокуса или вкладку спрятали с зажатым Ctrl (Ctrl+Tab) — отпускания не будет, встаёт тоже
   useEffect(() => {
     const onUp = (e) => {
-      // Пробел на кнопке BarChoose листает реплику (keydown выше); отпускание не должно «нажать» кнопку и открыть список.
-      // На кнопке выбора — тоже: пробел выбор не проходит
-      if (e.key === ' ' && e.target instanceof Element && e.target.closest('.bar-choose, .scene-choose')) e.preventDefault();
+      // Пробел на кнопке выбора листает реплику (keydown выше); отпускание не должно «нажать» её: пробел выбор не проходит
+      if (e.key === ' ' && e.target instanceof Element && e.target.closest('.scene-choose')) e.preventDefault();
       if (e.key === 'Control') { ctrlOff(); setTyped(Infinity); } };
     const onBlur = () => ctrlOff();
     const hold = ctrlHold.current;
@@ -1610,7 +1855,7 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
   // Колесо — как в визуальных новеллах: вниз — дальше, вверх — назад (конец сцены колесо не закрывает). Тачпад после
   // толчка шлёт ещё десятки событий с затухающим шагом — это один шаг, а не десять: в одном жесте следующий шаг — не раньше
   // WHEEL_MS и только если прокрутка не затухает (шаг растёт или это ровные щелчки мыши). Ctrl + колесо и щипок тачпада —
-  // масштаб, вбок — не листание; пока открыт список панели, колесо — ему
+  // масштаб, вбок — не листание; пока открыт список панели или «⋯», колесо — ему
   const wheel = useRef({ at: 0, dir: 0, d: 0, sum: 0, stepped: false, step: -Infinity });
   const wheelAct = useRef(null);
   useEffect(() => { wheelAct.current = (dir) => { if (dir < 0) prev(); else if (!ended) next(); }; });
@@ -1627,7 +1872,7 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
         return;
       }
       if (e.metaKey || e.altKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-      if (document.querySelector('.scene-pick')) return;
+      if (document.querySelector('.scene-pick') || menuOpen(root)) return;
       e.preventDefault();
       stopCountRef.current();
       const w = wheel.current;
@@ -1648,13 +1893,20 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
     root.addEventListener('wheel', onWheel, { passive: false });
     return () => root.removeEventListener('wheel', onWheel);
   }, []);
-  // Правая кнопка мыши — картинка без текста (то же, что V), ещё раз — текст обратно. На панели, при открытом списке и от
-  // долгого касания пальцем (Android шлёт его же) — обычное меню браузера
+  // Правая кнопка мыши — картинка без текста (то же, что V), ещё раз — текст обратно. На панели и от долгого касания пальцем (Android
+  // шлёт его же) — обычное меню браузера. Мимо открытого списка или «⋯» — только закрывает их, как левая: было ли что закрывать,
+  // запоминаем раньше их самих (window), к contextmenu они уже закрыты
   const pointer = useRef('mouse');
+  const overMenu = useRef(false);
+  useEffect(() => {
+    const down = () => { overMenu.current = !!document.querySelector('.scene-pick') || menuOpen(rootRef.current); };
+    window.addEventListener('pointerdown', down, true);
+    return () => window.removeEventListener('pointerdown', down, true);
+  }, []);
   const onContext = (e) => {
-    if (pointer.current === 'touch' || e.target.closest?.('.scene-bar, .scene-seek, .scene-choose') || document.querySelector('.scene-pick')) return;
+    if (pointer.current === 'touch' || e.target.closest?.('.scene-bar, .scene-seek, .scene-choose')) return;
     e.preventDefault();
-    setNoText((v) => !v);
+    if (!overMenu.current) setNoText((v) => !v);
   };
 
   const tool = (fn) => (e) => { e.stopPropagation(); e.currentTarget.blur(); eng.resume(); fn(); };
@@ -1667,7 +1919,7 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
   const textLang = lang && lang !== origLang ? lang : undefined;
   // Название варианта: язык его же буквами; оригинал и перевод Mimikin помечены, неполный — долей реплик сцены
   const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
-  // Только язык — так он подписан на кнопке на телефоне (BarChoose, narrow)
+  // Только язык — так он стоит справа в строке «⋯»; пометки — в самом списке
   const langName = (o) => (o.code === 'orig' ? cap(s.original) : languageTitle(o.code, o.code));
   const langLabel = (o) => {
     const name = langName(o);
@@ -1681,7 +1933,7 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
   const shownText = dragLine ? (dragLine.step.k === 'say' ? Array.from(dragLine.step.text) : []) : text;
   const cut = dragLine || whole ? shownText.length : typed;
   const at = drag ?? (ended ? total - 1 : pos);
-  // Начало сцены до первой CG (вариант 21А): чёрный экран, тихая строка «CG с реплики N» и «К картинке» — тусклый первый кадр
+  // Начало сцены до первой CG: чёрный экран, тихая строка «CG с реплики N» и «К картинке» — тусклый первый кадр
   // на десятки реплик казался зависшей картинкой. cgAt — номер реплики, с которой видна первая картинка маршрута (кадр, анимация,
   // ролик, врезка); с первой реплики или CG нет вовсе — −1. На полосе реплик там золотая засечка. CG встала — поверх неё ничего
   const cgAt = useMemo(() => {
@@ -1696,12 +1948,55 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
   // Выбор с кнопками: строка вопроса — реплика перед ним на маршруте; у варианта, после которого сцена кончается, — подпись
   const choice = shown && isReal(shown.step) ? shown.step : null;
   const before = choice && shown.no > 0 ? play[stops[shown.no - 1]] : null;
+  const branchLost = !!choice && !hidden && !!branch && branch.why !== 'load';
   const ends = useMemo(() => (choice ? choice.o.map((_, k) => playable(choice, k) && eng.endsAfter(choice, k)) : []), [choice, play]); // eslint-disable-line react-hooks/exhaustive-deps
   // Выбор без кнопок — списком; молчаливый (isQuiet) не показываем: на него встают только полосой, пока её тянут
   const plain = showText && !choice && shown?.step.k === 'choice' && !isQuiet(shown.step) ? shown.step : null;
   const took = plain && plain.i >= 0 && !isLocked(plain, plain.i) ? plain.i : -1;
+  const name = tidyTitle(title || album.scenes?.[n]?.t || '') || s.title;
+
+  // Кнопки под сценой: один ряд, остальное строками «⋯» (ViewerMore), клавиши те же. На виду —
+  // то, что нажимают в каждой сцене; «Без текста» открывает картинку и не запоминается, а звук ставят один раз. small — телефон стоя и
+  // лёжа: там звук, «Заполнить» и весь экран — тоже под «⋯»
+  const barPhone = useMedia(BAR_PHONE);
+  const small = barPhone || land;
+  const heart = !!favFile && !!favSet;
+  const langNow = langs && (langs.find((o) => o.code === lang) || langs[0]);
+  const moreBtn = useRef(null);
+  const closeList = useCallback(() => setList(''), []);
+  // Телефон стоя: слово у «Пропуска» стоит, пока ряд помещается целиком, иначе остаётся значок. Меряем сам ряд, а не считаем буквы:
+  // ширина слов зависит от языка и размера шрифта
+  const rowRef = useRef(null);
+  const rowW = stageSize?.w;
+  useLayoutEffect(() => {
+    const el = rowRef.current;
+    el.removeAttribute('data-tight');
+    if (el.scrollWidth > el.clientWidth) el.setAttribute('data-tight', '');
+  }, [rowW, small, skip, heart, t.lang_id]);
+  const barItems = [
+    back > 0 && { key: 'restart', group: 0, icon: IconToStart, label: s.restart, attrs: tipOf(s.restart, `${s.restart_hint}.`) },
+    small && { key: 'sound', group: 0, icon: sound ? IconSound : IconMute, label: s.sound, checked: sound, keep: true },
+    { key: 'skip', group: 0, icon: IconSkip, label: s.skip, checked: skip, hint: 'Ctrl', attrs: tipOf(s.skip, `${s.skip_hint}.`) },
+    (fillGain >= FILL_MIN || zoom.zoomed) && { key: 'fill', group: 0, icon: IconFillHeight, label: s.fill, checked: zoom.zoomed, attrs: tipOf(s.fill, `${s.fill_hint}.`) },
+    // Телефону стоя крупная картинка — «Заполнить»; но кто повернул его уже во весь экран, выходит отсюда же
+    small && canFull && (land || full) && { key: 'full', group: 0, icon: IconExpand, label: full ? s.full_off : s.full_on },
+    { key: 'whole', group: 1, icon: IconTextNow, label: s.whole, checked: textWhole, keep: true, attrs: tipOf(s.whole, `${s.whole_hint}.`) },
+    { key: 'pace', group: 1, icon: IconHourglass, label: s.pace_row, value: s.paces[AUTO_PACES.indexOf(pace)], attrs: { ...tipOf(s.pace_row, `${s.pace}.`), 'aria-haspopup': 'dialog' } },
+    langs && { key: 'lang', group: 1, icon: IconTranslate, label: s.lang, value: langName(langNow), hint: 'L', attrs: { 'aria-haspopup': 'dialog' } },
+  ].filter(Boolean);
+  const barAct = (key) => {
+    eng.resume();
+    if (key === 'restart') fromStart();
+    else if (key === 'sound') flipSound();
+    else if (key === 'skip') flipSkip();
+    else if (key === 'fill') toggleFill();
+    else if (key === 'full') toggleFull();
+    else if (key === 'whole') flipWhole();
+    else setList(key);
+  };
+  const textBtn = <button type="button" className="gallery-play" aria-pressed={noText} aria-label={s.no_text} onClick={tool(() => setNoText((v) => !v))} {...tipOf(s.no_text, t.feel.tip.s_no_text, { key: 'V' })}><IconTalkOff />{!small && ` ${s.no_text}`}</button>;
   return (
-    <div ref={rootRef} className="scene" role="dialog" aria-modal="true" aria-label={tidyTitle(title || album.scenes?.[n]?.t || '') || s.title} tabIndex={-1}
+    <div ref={rootRef} className="scene" role="dialog" aria-modal="true" aria-label={name} tabIndex={-1}
       onClick={() => { if (!zoom.moved()) next(); }} onContextMenu={onContext}
       onPointerDown={(e) => { pointer.current = e.pointerType; stopCount(); if (!e.ctrlKey) setSkipHeld(false); if (!e.target.closest?.(OWN_TOUCH)) zoom.props.onPointerDown(e); }}
       onPointerMove={(e) => { zoom.props.onPointerMove(e); if (e.pointerType === 'mouse') showBar(); }}
@@ -1709,8 +2004,11 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
       {/* Тряска — сцена целиком, вспышка — поверх; без них, если человек просил меньше движения */}
       <div ref={stageRef} className={`scene-stage${animOn ? ' animating' : ''}`}
         style={{ ...zoom.props.style, ...(glide ? { transition: `transform ${GLIDE_MS}ms ease-out` } : {}) }}>
-        {data && pic >= 0 && <img ref={picRef} className="scene-pic" src={eng.picUrl(pic) || undefined} alt="" draggable={false}
-          onLoad={(e) => setPicNat({ i: pic, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />}
+        {data && pic >= 0 && <img key={picGone.n} ref={picRef} className="scene-pic" src={eng.picUrl(pic) || undefined} alt="" draggable={false}
+          // Не открылась — без значка «битой картинки» под строкой (gallery.css); следующая встаёт в тот же img
+          onError={(e) => e.currentTarget.classList.add('pic-lost')}
+          onLoad={(e) => { e.currentTarget.classList.remove('pic-lost'); setPicNat({ i: pic, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight }); }} />}
+        {moves.map((m) => <SceneMove key={m.key} m={m} onEnd={moved} />)}
         {/* Анимация: два слоя, кадры им пишет двигатель (src — не из React); второй держит прежний кадр, пока он гаснет */}
         <img ref={animRef} className="scene-pic scene-anim" alt="" draggable={false} />
         <img ref={oldRef} className="scene-pic scene-anim" alt="" draggable={false} />
@@ -1723,19 +2021,29 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
         {wantL2d && L2D && <L2D ref={l2dRef} game={game} l2ds={data.l2ds} screen={data.screen} rect={pic >= 0 ? picBox || [0, 0, data.screen?.w || 816, data.screen?.h || 624] : null} speed={skip ? speed * SKIP_SPEED : speed} initial={() => new Map([...eng.spineMap()].filter(([, x]) => x.k === 'l2d'))} />}
         <div ref={screenRef} className="scene-screen" style={{ '--sw': data?.screen?.w || 816, '--sh': data?.screen?.h || 624 }} />
       </div>
+      {/* Игра картинку убрала: чёрный слой над ней (не filter: на iPhone он тормозит) и под вспышкой, затемнением и текстом */}
+      <div className="scene-gone" style={{ opacity: gone.on ? GONE_DIM : 0, transition: gone.on && !gone.now && !still ? `opacity ${gone.ms || GONE_MS}ms ${gone.ms ? 'linear' : 'ease'}` : 'none' }} />
       {flash && !still && <div key={flash.n} className="scene-flash" style={{ backgroundColor: `rgb(${flash.c.slice(0, 3).join(',')})`, '--flash': Math.min(1, (flash.c[3] ?? 255) / 255), animationDuration: `${flash.ms}ms` }} />}
       {/* Затемнение — над картинкой и вспышкой, под текстом: реплики под чёрным читаются */}
       <div className="scene-fade" style={{ opacity: dark?.o ?? 0, transition: `opacity ${dark?.ms ?? 0}ms linear`, ...(dark?.c ? { backgroundColor: `rgb(${dark.c.slice(0, 3).join(',')})` } : {}) }} />
       {gist && showText && data && pos === 0 && !ended && drag === null && (
         <div className="scene-head"><b>{tidyTitle(title)}</b><span>{gist}</span></div>
       )}
-      {/* До первой CG — чёрный экран и посередине тихая строка с кнопкой (вариант 21А); касание мимо кнопки листает, как всегда */}
+      {/* До первой CG — чёрный экран и посередине тихая строка с кнопкой; касание мимо кнопки листает, как всегда */}
       {introOn && (
         <div className="scene-intro" data-testid="scene-intro">
           <p>{s.cg_at(cgAt + 1)}</p>
           <button type="button" className="gallery-play" onClick={tool(toCg)}>{s.to_cg}</button>
         </div>
       )}
+      {/* Взятая ветка не пришла: «Ещё раз» просит её снова; ветки больше нет (галерею пересобрали) — сцену заново, с той же реплики */}
+      {branchLost ? <PictureNote t={t} why={branch.why} text={branch.why === 'gone' ? s.branch_gone : s.branch_net} high
+        onAgain={() => {
+          if (branch.why !== 'gone') { eng.choose(branch.k); return; }
+          stay.current = { stop: pos, picks: eng.picksNow(), sig: placeSig(data) };
+          setBranch(null); setData(null); setAttempt((x) => x + 1);
+        }} />
+        : data && pic >= 0 && !animOn && <PictureNote t={t} why={picGone.why} onAgain={() => eng.again()} mid high={!!choice && !hidden} />}
       {data === null && <div className="scene-wait"><MimicLoader size={64} col>{s.loading}</MimicLoader></div>}
       {data === false && (
         <div className="scene-note">
@@ -1743,8 +2051,8 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
           <button type="button" className="gallery-play" onClick={tool(() => { setData(null); setAttempt((x) => x + 1); })}>{t.retry}</button>
         </div>
       )}
-      {/* Рамка и панель — одним столбцом снизу: на телефоне панель в три ряда не закрывает реплику */}
-      <div className={`scene-ui${barOff ? ' bar-off' : ''}${land ? ' land' : ''}${data === null ? ' wait' : ''}`} inert={data === null || undefined}>
+      {/* Рамка и панель — одним столбцом снизу: панель не закрывает реплику */}
+      <div className={`scene-ui${barOff ? ' bar-off' : ''}${land ? ' land' : ''}${data ? '' : ' wait'}`} inert={!data || undefined}>
       {showText && shown?.step.k === 'say' && (
         <div className="scene-box" data-testid="scene-box">
           {shown.step.who && <div className="scene-who">{shown.step.who}</div>}
@@ -1755,15 +2063,15 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
           не пройти, но бледнее; скрытие (H) прячет и его */}
       {choice && !hidden && (
         <SceneChoice s={s} step={choice} lang={textLang} question={before?.k === 'say' ? before : null}
-          lit={dragLine ? eng.picked(choice) : lit} taken={eng.taken(choice)} ends={ends} armed={armed.line === line ? armed.k : -1} faint={noText} count={countMs}
+          lit={dragLine ? eng.picked(choice) : lit} taken={eng.taken(choice)} ends={ends} armed={armed.line === line ? armed.k : -1} faint={noText} count={countMs} loading={branch?.why === 'load' ? branch.k : -1}
           onLit={setLit} onPick={(k) => { if (choiceOn) pick(k); }} onHold={stopCount} />
       )}
-      {/* Список вариантов без веток (вариант 22А): простым текстом, не кнопками — нажать нечего; вариант, по которому идёт сцена,
+      {/* Список вариантов без веток — простым текстом, не кнопками — нажать нечего; вариант, по которому идёт сцена,
           отмечен, и тихая строка говорит почему. Закрытый (не выбирали в игре) вариант «взятым» не помечаем */}
       {plain && (
         <div className="scene-box" data-testid="scene-box">
           <ul className="scene-choices" lang={textLang}>
-            {plain.o.map((o, i) => <li key={i} className={i === took ? 'taken' : undefined} aria-current={i === took || undefined}>{o}</li>)}
+            {plain.o.map((o, i) => <li key={i} className={i === took ? 'taken' : undefined} aria-current={i === took || undefined}>{optionName(o, i, s)}</li>)}
           </ul>
           {took >= 0 && <p className="scene-choices-why">{s.choice_went}</p>}
         </div>
@@ -1778,39 +2086,42 @@ const SceneView = ({ game, t, album, n = 0, at0 = 0, fromText = '', fromLine = '
           <span className="seek-time">{total}</span>
         </div>
       )}
+      {/* Кнопки одним рядом (.bar-btns, как в просмотре картинок): слева — чем листать, за чертой — постоянные места */}
       <div className="scene-bar" onClick={(e) => e.stopPropagation()} {...barGuard}>
-        <button type="button" className="gallery-play" onClick={tool(prev)} aria-label={s.prev} data-tip={`${s.prev} (key ←)`}><IconChevronLeft /></button>
-        <button type="button" className="gallery-play" onClick={tool(next)} aria-label={s.next} data-tip={`${s.next}, ${s.next_choice} (key →)`}><IconChevronRight /></button>
-        <button type="button" className="gallery-play" aria-pressed={auto} onClick={tool(() => setAuto((v) => !v))} {...tipOf(s.auto, `${s.auto_hint}.`, { key: 'A' })}>{auto ? <IconPause /> : <IconPlay />} {s.auto}</button>
-        {/* Темп «Авто» — рядом с ним, пока оно включено: сколько времени дать на чтение реплики */}
-        {auto && (
-          <BarChoose className="scene-pace" label={s.pace} value={pace} options={AUTO_PACES.map((v, i) => ({ value: v, label: s.paces[i] }))}
-            onChange={(v) => { setPace(v); writeAutoPace(v); }} narrow={<IconHourglass />} />
-        )}
-        {back > 0 && <button type="button" className="gallery-play" onClick={tool(fromStart)} {...tipOf(s.restart, `${s.restart_hint}.`)}>{s.restart}</button>}
-        <button type="button" className="gallery-play" aria-pressed={skip} onClick={tool(() => { if (skipOn) setTyped(Infinity); setSkipOn(!skipOn); })} {...tipOf(s.skip, `${s.skip_hint}.`, { key: 'Ctrl' })}><IconSkip /> {s.skip}</button>
-        {/* «Заполнить» — где кадр оставляет поля сверху и снизу (телефон стоя); увеличили щипком — та же кнопка возвращает целиком.
-            Значком и в первом ряду: панель телефона остаётся в два ряда */}
-        {(fillGain >= FILL_MIN || zoom.zoomed) && (
-          <button type="button" className="gallery-play" aria-pressed={zoom.zoomed} aria-label={s.fill} onClick={(e) => { e.stopPropagation(); e.currentTarget.blur(); toggleFill(); }} {...tipOf(s.fill, `${s.fill_hint}.`)}><IconFillHeight /></button>
-        )}
-        <button type="button" className="gallery-play" aria-pressed={noText} onClick={tool(() => setNoText((v) => !v))} {...tipOf(s.no_text, t.feel.tip.s_no_text, { key: 'V' })}>{s.no_text}</button>
-        <button type="button" className="gallery-play" aria-pressed={textWhole} onClick={tool(() => { setTyped(Infinity); setTextWhole((v) => { writeSceneWhole(!v); return !v; }); })} {...tipOf(s.whole, `${s.whole_hint}.`)}>{s.whole}</button>
-        {favFile && favSet && (
-          <button type="button" className={`gallery-play gallery-fav${faved ? ' on' : ''}`} aria-pressed={faved} onClick={tool(toggleFav)} aria-label={faved ? t.favs_remove : t.favs_add} data-tip={`${faved ? t.favs_remove : t.favs_add} (key P)`}>
-            {faved ? <IconHeart /> : <IconHeartLine />}
-          </button>
-        )}
-        <button type="button" className="gallery-play" aria-pressed={sound} onClick={tool(() => setSound((v) => { writeSceneSound(!v); return !v; }))} aria-label={sound ? s.sound_off : s.sound_on} data-tip={`${sound ? s.sound_off : s.sound_on} (key M)`}>
-          {sound ? <IconSound /> : <IconMute />}
-        </button>
-        {langs && (
-          <BarChoose label={`${s.lang} (L)`} value={codeOf(langs.find((o) => o.code === lang) || langs[0])}
-            options={langs.map((o) => ({ value: codeOf(o), label: langLabel(o) }))} onChange={choose} narrow={langName(langs.find((o) => o.code === lang) || langs[0])} />
-        )}
-        {canFull && (
-          <button type="button" className="gallery-play scene-full" aria-pressed={full} onClick={(e) => { e.stopPropagation(); e.currentTarget.blur(); toggleFull(); }} aria-label={full ? s.full_off : s.full_on} data-tip={`${full ? s.full_off : s.full_on} (key F)`}><IconExpand /></button>
-        )}
+        <div ref={rowRef} className="bar-btns">
+          <div className="step-pair">
+            <button type="button" className="gallery-play" onClick={tool(prev)} aria-label={s.prev} data-tip={`${s.prev} (key ←)`}><IconChevronLeft /></button>
+            <button type="button" className="gallery-play" onClick={tool(next)} aria-label={s.next} data-tip={`${s.next}, ${s.next_choice} (key →)`}><IconChevronRight /></button>
+          </div>
+          {/* Пока идёт пропуск, листает он, а «Авто» ждёт: на его месте горит «Пропуск», и одно нажатие его снимает. Без key: это та же
+              кнопка, и фокус клавиатуры с неё не слетает, когда пропуск держат на Ctrl */}
+          {skip
+            ? <button type="button" className="gallery-play scene-skip" aria-pressed aria-label={s.skip} onClick={tool(flipSkip)} {...tipOf(s.skip, `${s.skip_hint}.`, { key: 'Ctrl' })}><IconSkip /><span className="bar-word">{s.skip}</span></button>
+            : <button type="button" className="gallery-play" aria-pressed={auto} onClick={tool(() => { if (!swapped) setAuto((v) => !v); })} {...tipOf(s.auto, `${s.auto_hint}.`, { key: 'A' })}>{auto ? <IconPause /> : <IconPlay />} {s.auto}</button>}
+          {!small && textBtn}
+          <span className="bar-gap" aria-hidden="true" />
+          {/* Телефон: «Без текста» — на постоянном месте справа: видно, почему нет реплик и чем их вернуть */}
+          {small && textBtn}
+          {!small && (
+            <button type="button" className="gallery-play" aria-pressed={sound} onClick={tool(flipSound)} aria-label={sound ? s.sound_off : s.sound_on} data-tip={`${sound ? s.sound_off : s.sound_on} (key M)`}>
+              {sound ? <IconSound /> : <IconMute />}
+            </button>
+          )}
+          {heart && (
+            <button type="button" className={`gallery-play gallery-fav${faved ? ' on' : ''}`} aria-pressed={faved} onClick={tool(toggleFav)} aria-label={faved ? t.favs_remove : t.favs_add} data-tip={`${faved ? t.favs_remove : t.favs_add} (key P)`}>
+              {faved ? <IconHeart /> : <IconHeartLine />}
+            </button>
+          )}
+          {!small && canFull && (
+            <button type="button" className="gallery-play" aria-pressed={full} onClick={(e) => { e.stopPropagation(); e.currentTarget.blur(); toggleFull(); }} aria-label={full ? s.full_off : s.full_on} data-tip={`${full ? s.full_off : s.full_on} (key F)`}><IconExpand /></button>
+          )}
+          <ViewerMore t={t} items={barItems} onPick={barAct} title={name} btnRef={moreBtn} onOpen={setMenu} />
+        </div>
+        {/* Темп и язык — списком от «⋯»: сразу видно все варианты, и на соседний не идут по кругу */}
+        {list === 'pace' && <ScenePick title={s.pace} current={pace} anchor={moreBtn} list={AUTO_PACES.map((v, i) => ({ t: s.paces[i], n: v }))}
+          onPick={(v) => { setList(''); setPace(v); writeAutoPace(v); }} onClose={closeList} />}
+        {list === 'lang' && langs && <ScenePick title={s.lang} current={codeOf(langNow)} anchor={moreBtn} list={langs.map((o) => ({ t: langLabel(o), n: codeOf(o) }))}
+          onPick={(v) => { setList(''); choose(v); }} onClose={closeList} />}
       </div>
       {/* Телефон лёжа, панели нет: рамка реплики опущена к краю, под ней язычок — его касание возвращает панель и полосу */}
       {land && barOff && <button type="button" className="scene-handle" aria-label={s.bar_show} onClick={(e) => e.stopPropagation()} {...barGuard} />}

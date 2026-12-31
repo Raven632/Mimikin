@@ -1,12 +1,12 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "8.0.1",
+  "version": "8.1.0",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/precompress.mjs dist",
     "build:demo": "vite build --config vite.demo.config.js",
     "lint": "eslint .",
     "test": "node --test \"tests/unit/*.test.js\"",

@@ -7,12 +7,12 @@ const FRAME = '.game-frame iframe';
 const GAME = 'Ember_and_Frost';
 const PEOPLE = [
   { id: 'm', src: 'Vesna', name: 'Vesna', gender: 'f', role: 'спутница Greta', met: true, group: 'main', scenes: 43, found: 5, start: ['Сбежала из тюрьмы вместе с Greta. Резкая: торопит её и злится, когда та отстаёт.'],
-    stats: [{ v: 25, name: 'Openness (Vesna)', label: 'Откровенность' }], at: ['m1e3'] },
+    stats: [{ v: 25, name: 'Openness (Vesna)', label: 'Открытость' }], at: ['m1e3'] },
   { id: 'r', src: 'Greta', name: 'Greta', gender: 'f', role: 'главная героиня', met: true, group: 'main', scenes: 200, found: 12, at: ['m1e1'] },
   { id: 'g', src: 'Tobo', name: 'Tobo', gender: 'm', role: 'деревенский врач', met: true, group: 'minor', at: ['m1e5'], ready: true },
   { id: 'z', src: 'Tarn', name: 'Tarn', gender: 'f', met: false, group: 'scenes', scenes: 4, at: ['m1e9'] },
 ];
-const NEXT = { ev: 'm1e3p1', sure: true, at: { map: 'Больница', id: 1, event: 'Врач', seen: true }, need: [{ kind: 'var', name: 'откровенность', want: 3, now: 2 }] };
+const NEXT = { ev: 'm1e3p1', sure: true, at: { map: 'Больница', id: 1, event: 'Врач', seen: true }, need: [{ kind: 'var', name: 'открытость', want: 3, now: 2 }] };
 
 async function startGame(page, viewport, { people = PEOPLE, next = NEXT } = {}) {
   await page.route(new RegExp(`:3001/marks/[^/]+/${GAME}`), (route) => route.fulfill({ json: route.request().method() === 'GET' ? [] : { id: 'p1' } }));
@@ -80,9 +80,12 @@ test('карточка в игре на компьютере: окно имен�
   await expect(card.locator('._w_title')).toHaveText('Кто есть кто');
   await expect(card.locator('._w_name')).toHaveText('Vesna');
   await expect(card.locator('._w_count')).toHaveText('43 сцены, найдено 5');
-  await expect(card.locator('._w_ntext')).toHaveText('Ближайшая сцена — Больница: откровенность от 3, у вас 2');
+  await expect(card.locator('._w_ntext')).toHaveText('Ближайшая сцена — Больница: открытость от 3, у вас 2');
   await expect(card.getByRole('button', { name: 'Показать путь' })).toBeVisible();
   await expect(card.getByRole('button', { name: 'Её сцены' })).toBeVisible();
+  // Золотом залита одна главная — «Её сцены»; у второй подпись светлая
+  await expect(card.locator('._w_main')).toHaveCSS('background-color', 'rgb(201, 168, 76)');
+  await expect(card.getByRole('button', { name: 'Показать путь' })).toHaveCSS('color', 'rgb(232, 223, 200)');
   // Игра — слева от полосы и меньше; ⚙ спрятана: угол занят панелью
   const after = await canvasBox(frame);
   expect(after.x + after.w).toBeLessThanOrEqual(1000);
@@ -92,7 +95,7 @@ test('карточка в игре на компьютере: окно имен�
   // «Числа персонажа»: живые, с изменением
   await frame.evaluate(() => { window.__open = 3; });
   const num = card.locator('._w_num').first();
-  await expect(num).toContainText('Откровенность');
+  await expect(num).toContainText('Открытость');
   await expect(num.locator('._w_val')).toHaveText('3');
   await expect(num.locator('._w_diff')).toHaveText('+1');
   // Строка числа — чит-меню шагом, в том же месте, поиск — её имя
@@ -125,7 +128,7 @@ const TL_PEOPLE = PEOPLE.map((p) => (p.id === 'm' ? { ...p, stats: [
   { v: 26, name: 'ターンとの絆', tr: { ru: 'Связь с Тарн' }, orig: 'ターンとの絆', spoil: { who: ['z'] } },
   { v: 27, name: 'ヴェスナの勇気', tr: { ru: 'Смелость Весны' }, orig: 'ヴェスナの勇気', spoil: { who: ['m'] } },
 ] } : p));
-const TL_NEXT = { ...NEXT, need: [{ kind: 'sw', name: 'Тарн отравлена', orig: 'ターンが毒を喰らい中', spoil: { who: ['z'] }, want: true, now: false }] };
+const TL_NEXT = { ...NEXT, need: [{ kind: 'sw', name: 'Тарн отравлена', orig: 'ターンが道に迷い中', spoil: { who: ['z'] }, want: true, now: false }] };
 for (const locked of [true, false]) {
   test(`карточка в игре: перевод «Кто есть кто» ${locked ? 'под «Без спойлеров» — имя с невстреченной как в игре, со встреченной переводом' : 'без замка — переводом'}`, async ({ page }) => {
     if (locked) await page.addInitScript(() => localStorage.setItem('rpg_scenes_nospoil', '1'));
@@ -134,7 +137,7 @@ for (const locked of [true, false]) {
     await page.mouse.click(at.x, at.y);
     const card = game.locator('#_whois');
     await expect(card).toBeVisible();
-    await expect(card.locator('._w_ntext')).toHaveText(`Ближайшая сцена — Больница: «${locked ? 'ターンが毒を喰らい中' : 'Тарн отравлена'}» включено`);
+    await expect(card.locator('._w_ntext')).toHaveText(`Ближайшая сцена — Больница: «${locked ? 'ターンが道に迷い中' : 'Тарн отравлена'}» включено`);
     await expect(card.locator('._w_num ._w_lab')).toHaveText([locked ? 'ターンとの絆' : 'Связь с Тарн', 'Смелость Весны']);
   });
 }
@@ -166,6 +169,12 @@ test('«Подсказки» на компьютере: «Кто здесь» л
   await expect(list.locator('._w_grp')).toHaveText(['Главные2', 'Со сценами1', 'Эпизодические1']);
   await list.locator('._w_row', { hasText: 'главная героиня' }).click();
   await expect(list.locator('._w_back')).toHaveText('Все люди');
+  await expect(list.locator('._w_name').first()).toHaveText('Greta');
+  // Перемотка поверх карточки: Escape закрывает её, а карточка под ней на месте
+  await page.keyboard.press('Backspace');
+  await expect(game.locator('#_rewind')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(game.locator('#_rewind')).toBeHidden();
   await expect(list.locator('._w_name').first()).toHaveText('Greta');
   await page.keyboard.press('Escape');
   await expect(list.locator('._w_ltitle')).toBeVisible();
@@ -203,7 +212,11 @@ test('P при открытой карточке шагом: плашка пос
   const { frame, game } = await startGame(page, { width: 1440, height: 900 });
   await game.locator('#_sys_btn').click();
   await game.locator('#_sys_panel ._sys_item', { hasText: 'Подсказки' }).click();
-  await game.locator('#_hints ._w_hf', { hasText: 'Vesna' }).click();
+  // Карточку ещё не открывали, а лица уже в нашем стиле, не в белых кнопках браузера
+  const face = game.locator('#_hints ._w_hf', { hasText: 'Vesna' });
+  await expect(face).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(face).toHaveCSS('border-top-width', '0px');
+  await face.click();
   const card = game.locator('#_whois');
   await expect(card.locator('._w_back')).toHaveText('Подсказки');
   const before = await card.locator('._w_card').boundingBox();
@@ -220,9 +233,13 @@ test('P при открытой карточке шагом: плашка пос
   const cv = await canvasBox(frame);
   expect(sb.x).toBeGreaterThanOrEqual(cv.x + cv.w - 1);
   await page.screenshot({ path: 'e2e/report/ingame-whois-shot-in-panel.png' });
-  // «Подписать» → Esc: отменяется подпись, а не шаг панели; плашка ушла — место под шапкой свободно, карточка там, где была
+  // «Подписать», начали писать, Esc: отменяется подпись (набранное не записывается), а не шаг панели; плашка ушла — место под шапкой
+  // свободно, карточка там, где была
   await shot.locator('._t_sign').click();
   await expect(shot.locator('input')).toBeFocused();
+  const signed = [];
+  page.on('request', (r) => { if (r.method() === 'PATCH') signed.push(r.url()); });
+  await page.keyboard.type('Передумал');
   await page.keyboard.press('Escape');
   await expect(card.locator('._w_back')).toHaveText('Подсказки');
   await expect(card.locator('._rpg_slot #_shot')).toHaveCount(0);
@@ -234,6 +251,7 @@ test('P при открытой карточке шагом: плашка пос
   await card.locator('._w_head ._mk_x').click();
   await expect(card).toBeHidden();
   await expect(game.locator('body > #_shot')).toBeVisible();
+  expect(signed).toEqual([]);
 });
 
 test.describe('телефон', () => {
@@ -249,7 +267,9 @@ test.describe('телефон', () => {
     expect(Math.round(box.x)).toBe(0);
     expect(Math.round(box.width)).toBe(390);
     expect(Math.round(box.y + box.height)).toBe(844);
-    await expect(card.locator('._w_cardx')).toBeVisible();
+    // Крестик — круг 44 в 12 px от края, как у всех панелей поверх игры; лёжа — тоже
+    const x = async (sel) => { const b = await card.locator(sel).boundingBox(); return [Math.round(b.width), Math.round(page.viewportSize().width - b.x - b.width)]; };
+    expect(await x('._w_cardx')).toEqual([44, 12]);
     const cv = await canvasBox(frame);
     expect(cv.y).toBe(60);
     expect(cv.y + cv.h).toBeLessThanOrEqual(Math.round(box.y) + 1);
@@ -270,6 +290,7 @@ test.describe('телефон', () => {
     expect([Math.round(lb.x), Math.round(lb.width), Math.round(lb.height)]).toEqual([524, 320, 390]);
     const cv2 = await canvasBox(frame);
     expect(cv2.x + cv2.w).toBeLessThanOrEqual(524);
+    expect(await x('._w_head ._mk_x')).toEqual([44, 12]);
     await page.screenshot({ path: 'e2e/report/ingame-whois-card-landscape.png' });
   });
   test('лёжа 844×390: карточка → «Показать путь» → сообщение: плашка цели и сообщение одно под другим, не на ⌨ и ⚙', async ({ page }) => {
@@ -287,6 +308,8 @@ test.describe('телефон', () => {
     await expect(card).toBeVisible();
     await card.getByRole('button', { name: 'Показать путь' }).click();
     await expect(card).toBeHidden();
+    // Разговор кончился: посреди него метки нет (картинка важнее)
+    await frame.evaluate(() => { $gameMessage.isBusy = () => false; $gameMap.isEventRunning = () => false; });
     await expect(game.locator('#_goal ._g_plate')).toBeVisible();
     await expect(game.locator('#_sys_btn')).toBeVisible();
     // Сообщение: P без кадра движка — «Не получилось…» в столбике С

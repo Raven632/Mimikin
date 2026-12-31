@@ -1,9 +1,9 @@
 import { test, expect } from '../fixtures.js';
 import { mockGallery, openTrio } from '../galleryMock.js';
 import { mockScene } from '../scene.js';
-import { openLibrary } from '../fixtures.js';
+import { openLibrary, settled } from '../fixtures.js';
 
-// Телефон: тихое касание двумя пальцами в окнах картинок и сцен — то же, что H (twoFinger.js), ещё одно — вернуть. Щипок
+// Телефон: тихое касание двумя пальцами — то же, что H (twoFinger.js), ещё одно — вернуть: на страницах, в окне игры, в окнах картинок и сцен. Щипок
 // (пальцы разошлись) и долгое касание — не скрытие. Касания — через CDP: настоящие touch-события браузера
 async function fingers(page) {
   const cdp = await page.context().newCDPSession(page);
@@ -54,6 +54,46 @@ test.describe('телефон: скрыть касанием двумя паль
     expect(await hidden(page)).toBe(false);
   });
 
+  test('Главная, Библиотека и окно игры: касание двумя пальцами по обложкам прячет их, ещё одно возвращает; карточка не открылась, окно не закрылось; скрытую обложку не поднять долгим нажатием', async ({ page }) => {
+    await openLibrary(page);
+    const f = await fingers(page);
+    const twice = async (target) => {
+      const box = await target.boundingBox();
+      const drag = () => page.locator('.app-container img').first().evaluate((el) => getComputedStyle(el).webkitUserDrag);
+      const at = [Math.min(Math.max(box.x + box.width / 2, 50), 340), box.y + Math.min(box.height / 2, 60)];
+      await f.tap(...at);
+      await expect.poll(() => hidden(page)).toBe(true);
+      expect(await drag()).toBe('none');
+      // Нажатие сразу после жеста гасится (twoFinger.js) — второй раз чуть позже
+      await page.waitForTimeout(500);
+      await f.tap(...at);
+      await expect.poll(() => hidden(page)).toBe(false);
+      expect(await drag()).toBe('auto');
+      await page.waitForTimeout(500);
+    };
+    await twice(page.locator('.library > .game-card').first());
+    await expect(page.locator('.modal-content')).toHaveCount(0);
+    // Страница короче экрана: касание по пустому месту под ней — тоже оно
+    await page.evaluate(() => { document.querySelector('main.content').style.display = 'none'; });
+    await f.tap(195, 600);
+    await expect.poll(() => hidden(page)).toBe(true);
+    await page.waitForTimeout(500);
+    await f.tap(195, 600);
+    await expect.poll(() => hidden(page)).toBe(false);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { document.querySelector('main.content').style.display = ''; });
+    await page.locator('.nav-tab').first().tap();
+    await twice(page.locator('.continue-cover').first());
+    await expect(page.locator('.modal-content')).toHaveCount(0);
+    await page.locator('.nav-tab').nth(1).tap();
+    await page.locator('.library > .game-card').first().tap();
+    const win = page.locator('.modal-overlay .modal-content');
+    await expect(win).toBeVisible();
+    await settled(win);
+    await twice(win);
+    await expect(win).toBeVisible();
+  });
+
   test('«Её сцены» над игрой: касание двумя пальцами размывает галерею (библиотеки), игре не уходит; закрыли размытую — игре «Скрыть»', async ({ page }) => {
     const FRAME = '.game-frame iframe';
     await mockScene(page, { albums: ['events/00001/Night scene'], scene: () => ({ files: ['pic0.png'], steps: [{ k: 'pic', i: 0 }] }),
@@ -84,6 +124,22 @@ test.describe('телефон: скрыть касанием двумя паль
     await gallery.locator('.gallery-close').tap();
     await expect(gallery).toHaveCount(0);
     await expect.poll(() => game.evaluate(() => window.__got)).toEqual(['rpg:hold', 'rpg:hold', 'rpg:quiet-set']);
+  });
+
+  test('плашка библиотеки над игрой: касание двумя пальцами по ней — «Скрыть» игры, и плашка прячется вместе с ней', async ({ page }) => {
+    const FRAME = '.game-frame iframe';
+    await openLibrary(page);
+    await page.locator('.library > .game-card', { hasText: 'Starfall Inn' }).tap();
+    await page.locator('#modal-play-btn').tap();
+    await expect(page.frameLocator(FRAME).locator('#demo-game')).toContainText('Starfall Inn', { timeout: 15_000 });
+    const game = await (await page.locator(FRAME).elementHandle()).contentFrame();
+    await page.evaluate(() => window.dispatchEvent(new Event('rpg-new-version')));
+    const plate = page.locator('.game-stale');
+    const box = await plate.boundingBox();
+    const f = await fingers(page);
+    await f.tap(box.x + box.width / 2 - 20, box.y + box.height / 2);
+    await expect.poll(() => game.evaluate(() => window.__rpgPanic.isOn())).toBe(true);
+    await expect(plate).toBeHidden();
   });
 
   test('плеер сцены: касание двумя пальцами скрывает (текста нет) и не листает реплику; ещё одно — та же реплика', async ({ page }) => {

@@ -40,7 +40,7 @@ test.describe('телефон: друзья в этой игре', () => {
     await page.screenshot({ path: `${SHOT}/friends-phone-landscape.png` });
   });
 
-  test('«Выборы»: имена у ответов не выходят за край ни стоймя, ни боком', async ({ page }) => {
+  test('«Выборы»: имена у ответов не выходят за край и не рвут ответ ни стоймя, ни боком', async ({ page }) => {
     await mockFriends(page, { share: 'on', picks: PICKS });
     await openOwnGame(page);
     // «Выборы» — отбор во вкладке «Путь» (карта выборов)
@@ -59,6 +59,13 @@ test.describe('телефон: друзья в этой игре', () => {
       const b = await box(w);
       expect(b.x + b.width).toBeLessThanOrEqual(844 + 1);
     }
+    // Имена и «в прохождении 1» отбирали у ответа всё место, и «Да» рвалось по буквам в столбик: ответ — одной строкой, имена ниже
+    const lines = await page.locator('.br-a').evaluateAll((els) => els.map((el) => {
+      const r = document.createRange();
+      r.selectNode([...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE));
+      return r.getClientRects().length;
+    }));
+    expect(lines).toEqual([1, 1, 1]);
     await page.locator('.br-q').first().screenshot({ path: `${SHOT}/friends-phone-choices-landscape.png` });
   });
 });

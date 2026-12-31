@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { TagPanel, TagPicked } from './PictureTags';
-import { PIC_CATS } from '../tagCats';
+import { PIC_CATS } from '../picCats';
 import { IconTag } from './icons';
 
 // Отбор по тегам для Ленты и Поиска окна «Галерея»: один на обе вкладки (держит LibraryGallery), у «Сцен» свой. sel — { yes, no }:

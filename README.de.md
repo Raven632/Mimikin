@@ -14,7 +14,7 @@ Eine selbst gehostete Bibliothek für RPG-Maker-Spiele: MV und MZ, seit 8.0 auch
 [![Release](https://img.shields.io/github/v/release/Raven632/Mimikin?style=flat-square&color=c9a84c)](https://github.com/Raven632/Mimikin/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/Raven632/Mimikin/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/Raven632/Mimikin/actions)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-c9a84c?style=flat-square)](LICENSE)
-![Tests](https://img.shields.io/badge/tests-2089_server%2C_1129_UI%2C_415_unit%2C_19_OCR-3fb950?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-2324_server%2C_1467_UI%2C_510_unit%2C_22_OCR-3fb950?style=flat-square)
 [![docker compose up](https://img.shields.io/badge/docker_compose-up-2496ED?style=flat-square&logo=docker&logoColor=white)](#schnellstart)
 [![Demo](https://img.shields.io/badge/demo-in_the_browser-c9a84c?style=flat-square)](https://raven632.github.io/Mimikin/demo/?lang=de)
 
@@ -30,22 +30,35 @@ Das Logo ist ein Mimic, die Schatztruhe, die beißt. Sie wohnt im Seitenkopf. Si
 
 <table>
   <tr>
-    <td width="78%" valign="top"><img src="rest/img/library.png" alt="Die Bibliothek"></td>
-    <td width="22%" valign="top"><img src="rest/img/phone.png" alt="Die Bibliothek auf dem Handy"></td>
+    <td width="78%" valign="top"><img src="rest/img/library.webp" alt="Die Startseite der Bibliothek"></td>
+    <td width="22%" valign="top"><img src="rest/img/phone.webp" alt="Die Startseite auf dem Handy"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Die Bibliothek. Alle Titel sind erfunden; das Demo-Set liegt im Repository.</sub></td>
-    <td align="center"><sub>Dieselbe Bibliothek auf dem Handy.</sub></td>
+    <td align="center"><sub>Die Startseite. Alle Titel sind erfunden; das Demo-Set liegt im Repository.</sub></td>
+    <td align="center"><sub>Dieselbe Seite auf dem Handy.</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="rest/img/game.png" alt="Das Spielfenster"></td>
+    <td colspan="2"><img src="rest/img/game.webp" alt="Das Spielfenster"></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><sub>Das Spielfenster: links Cover, Status und Spielen, rechts Beschreibung und Tabs.</sub></td>
+    <td colspan="2" align="center"><sub>Das Spielfenster: oben Cover, „Spielen“ und Status, darunter Reiter mit Beschreibung und Bildern.</sub></td>
   </tr>
 </table>
 
-## Neu in 8.0
+## Neu in 8.1
+
+- **Szenen näher am Spiel.** Sie folgen der Erinnerungsliste des Spiels und übernehmen deren Namen, fehlende Szenen sind da, auch lange Zweige einer Entscheidung lassen sich abspielen, Bilder erscheinen, verblassen und bewegen sich im Tempo des Spiels, und mehrere Hintergrundgeräusche klingen zusammen.
+- **Aussehen.** Lässt ein Spiel wählen, wie die Hauptfigur aussieht, zeigt die Galerie in allen Szenen ein Aussehen, und du kannst es wechseln.
+- **Ähnliche Bilder als Stapel.** Nachbarn in einem Album, die sich kaum unterscheiden, sind eine Kachel mit Zahl; ein Klick öffnet sie an Ort und Stelle.
+- **Spielen auf dem Handy.** Ein Tippen auf „Ausblenden“ macht den Bildschirm dunkel, hält das Spiel an und schaltet es stumm. Antworten erscheinen als große Schaltflächen unter dem Bild, die Tasten auf dem Bildschirm machen dem Text Platz, und „Zusammen spielen“ und „In der Nähe“ öffnen sich als Leisten, die das Bild frei lassen.
+- **Zurückspulen** liest sich wie ein Gespräch: wer spricht, die ganze Zeile, die neueste unten.
+- **Start und Bibliothek.** Auf der Startseite stehen die Spiele, die du wirklich spielst. Die Bibliothek merkt sich deine Stelle und deine Auswahl, ihre Suche verzeiht einen Tippfehler und die falsche Tastaturbelegung, und eine Änderung an mehreren Spielen lässt sich rückgängig machen. Handys im Querformat und Tablets haben eigene Anordnungen.
+- **Leichter.** Das Image der Bibliothek belegt 0,51 GB statt 1,21, die App öffnet sich schneller, und der Dienst für Text auf Bildern gibt den Speicher frei, wenn ihn niemand braucht.
+
+Das Update von 8.0 ist ein einfaches `git pull && docker compose up -d --build`; danach wird jede Galerie einmal im Hintergrund neu gebaut. Von 7.x braucht es einen Befehl mehr, siehe [Aktualisieren](#-aktualisieren). Alle Änderungen stehen im [Changelog](CHANGELOG.md).
+
+<details>
+<summary><b>Neu in 8.0</b></summary>
 
 - **RPG Maker XP, VX und VX Ace.** Diese Spiele laufen jetzt auch im Browser. Die Engine liegt im Repository, und ein 2-GB-Spiel startet nach wenigen Megabyte, weil der Browser nur die Dateien holt, die das Spiel liest.
 - **Zusammen spielen.** Freunde kommen von ihrem eigenen Handy oder Rechner in dein Spiel: Sie sehen und hören es und können die Steuerung übernehmen. Zu Hause und über Tailscale geht das direkt nach der Installation; übers Internet braucht es einen Vermittlungsserver.
@@ -58,7 +71,7 @@ Das Logo ist ein Mimic, die Schatztruhe, die beißt. Sie wohnt im Seitenkopf. Si
 - **Analyse-Helfer.** Ein anderer Rechner, mit oder ohne NVIDIA-Karte, kann dem Server die Bildanalyse abnehmen. Sein Image baust du selbst aus diesem Repository.
 - **Ruhiger anzusehen.** Eine Startseite mit einem großen Bild und Reihen von Covern, ein Spielfenster mit höchstens fünf Tabs, Einstellungen in zwei Teilen („Persönlich“ und „Server“), eine PIN-Sperre und Tab-Tarnung und eine Liste „Nicht zeigen“ für Themen, die du nie sehen willst.
 
-Das Update von 7.1 behält deine Spiele, Spielstände und Einstellungen; lies vorher [Aktualisieren](#-aktualisieren), denn 8.0 belegt einen Port mehr. Alle Änderungen stehen im [Changelog](CHANGELOG.md).
+</details>
 
 ## Was es kann
 
@@ -68,7 +81,7 @@ Das Update von 7.1 behält deine Spiele, Spielstände und Einstellungen; lies vo
 - Spiele mit XP, VX und VX Ace laufen auf mkxp-z, für den Browser gebaut. Sie bekommen Cloud-Spielstände, Spielstand-Verlauf und Spielzeit; Galerie, Übersetzung und die Werkzeuge im Spiel unten gibt es für MV- und MZ-Spiele.
 - Spielstände liegen auf dem Server. Überschriebene Slots landen im „Spielstand-Verlauf“ (die letzten fünf, danach einer pro 10 Minuten, bis zu 30 je Slot). Ein offline gemachter Spielstand überschreibt nie einen neueren von einem anderen Gerät. Spielstände, die im Archiv mitkamen oder von einer früheren Kopie des Spiels übrig sind, erscheinen als „Gefundene Spielstände“ und werden übernommen, wenn du es sagst.
 - `P` merkt sich einen Moment: ein Screenshot plus ein Spielstand, von dem aus du weiterspielen kannst. Das Spiel setzt außerdem Rücksprungpunkte vor Szenen, Entscheidungen, Kämpfen und Kartenwechseln, und `Backspace` spult zurück, bis auf eine einzelne Dialogzeile. Der „Weg“ listet den Durchlauf Tag für Tag auf und hält verschiedene Durchläufe auseinander.
-- Im Spiel: Turbo ×3, automatischer und sofortiger Text, ein Cheat-Menü in einfachen Worten (Gruppe, Items, Variablen, Schalter, Teleport), Speichern an jeder Stelle der Karte, Gamepad auf dem Bildschirm und echte Gamepads, Gesten auf dem Handy, das Mausrad für frühere Zeilen.
+- Im Spiel: Turbo ×3, automatischer und sofortiger Text, ein Cheat-Menü in einfachen Worten (Gruppe, Items, Variablen, Schalter, Teleport), Speichern an jeder Stelle der Karte, Gamepad auf dem Bildschirm und echte Gamepads, auf dem Handy Gesten und große Antwort-Schaltflächen, das Mausrad für frühere Zeilen.
 - Hilfe, wenn du feststeckst: Der Tab „Entscheidungen“ zeichnet alle Entscheidungen als Karte, „Enden des Spiels“ zählt die gefundenen, „Wohin gehen“ listet die Ausgänge und die Leute, mit denen du noch nicht fertig geredet hast, und „Bring mich hin“ führt dich zu einem davon. Nach der zweiten Niederlage im selben Kampf bietet das Spiel an, ihn leichter zu machen.
 - Nach einer Pause von drei Tagen oder mehr erinnert „Bisher im Spiel“ daran, wo du warst: deine eigene Notiz für das nächste Mal und, mit einem Sprachmodell, eine kurze Zusammenfassung von deinem „Weg“. Die Notizen des Autors aus dem Spielordner öffnen sich im Spielmenü, auf Wunsch übersetzt.
 - Die Bibliothek auf dem Handy öffnen: Das Menü „Zusammen“ zeigt einen QR-Code der Adresse und wie man sie zum Startbildschirm hinzufügt. Ist dasselbe Spiel auf einem anderen deiner Geräte offen, holt „Hier spielen“ es herüber.
@@ -76,8 +89,8 @@ Das Update von 7.1 behält deine Spiele, Spielstände und Einstellungen; lies vo
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="rest/img/game-moments.png" alt="Momente eines Spiels"></td>
-    <td width="50%" valign="top"><img src="rest/img/rgss.png" alt="Ein RPG-Maker-VX-Ace-Spiel im Browser"></td>
+    <td width="50%" valign="top"><img src="rest/img/game-moments.webp" alt="Momente eines Spiels"></td>
+    <td width="50%" valign="top"><img src="rest/img/rgss.webp" alt="Ein RPG-Maker-VX-Ace-Spiel im Browser"></td>
   </tr>
   <tr>
     <td align="center"><sub>Momente: ein Bildschirmfoto und ein Spielstand, von dem aus du weiterspielst.</sub></td>
@@ -93,17 +106,17 @@ Das Update von 7.1 behält deine Spiele, Spielstände und Einstellungen; lies vo
 
 ### Galerie
 
-- Aus den Dateien des Spiels gebaut, du musst also nicht erst spielen: CG, Figuren und Hintergründe in Alben, Bildfolgen als Animation, Videos, ein Soundraum. Spine-Sets und Live2D-Modelle spielt der Player des Spiels selbst.
+- Aus den Dateien des Spiels gebaut, du musst also nicht erst spielen: CG, Figuren und Hintergründe in Alben, fast gleiche Nachbarn als ein Stapel, Bildfolgen als Animation, Videos, ein Soundraum. Spine-Sets und Live2D-Modelle spielt der Player des Spiels selbst.
 - Ein Fenster „Galerie“ für die ganze Bibliothek, mit einem Bild-Feed, deinen Favoriten und den Szenen.
-- „Szene ansehen“ spielt ein Album so ab, wie das Spiel es inszeniert: Bilder aus ihren Ebenen zusammengesetzt wie im Spiel, seine Musik und Stimmen, Animationen in seinem Tempo, eine Schleife nach der anderen. Entscheidungen erscheinen als Schaltflächen wie im Spiel. „Ohne Spoiler“ verbirgt, was du noch nicht erreicht hast.
+- „Szene ansehen“ spielt ein Album so ab, wie das Spiel es inszeniert: Bilder aus ihren Ebenen zusammengesetzt wie im Spiel, seine Musik und Stimmen, Animationen in seinem Tempo, eine Schleife nach der anderen. Entscheidungen erscheinen als Schaltflächen wie im Spiel. Lässt das Spiel wählen, wie die Hauptfigur aussieht, legt „Aussehen“ ein Aussehen für alle Szenen fest. „Ohne Spoiler“ verbirgt, was du noch nicht erreicht hast.
 - Suche nach dem, was zu sehen ist, in deiner Sprache getippt. Das CLIP-Modell läuft auf deinem Server.
-- `H` versteckt Cover und Tab-Titel auf einmal. Im Spiel macht es außerdem den Bildschirm schwarz und schaltet den Ton stumm. PIN-Sperre und ein neutraler Tab-Titel stehen unter Einstellungen, „Sperre und Tarnung“.
+- `H` versteckt Cover und Tab-Titel auf einmal. Im Spiel macht es außerdem den Bildschirm schwarz und schaltet den Ton stumm. Auf dem Handy tut das auch ein kurzes Tippen mit zwei Fingern und im Spiel die Taste „Ausblenden“. PIN-Sperre und ein neutraler Tab-Titel stehen unter Einstellungen, „Sperre und Tarnung“.
 
 <table>
   <tr>
-    <td width="34%" valign="top"><img src="rest/img/gallery.png" alt="Galerie, Szenen"></td>
-    <td width="33%" valign="top"><img src="rest/img/scene.png" alt="Eine Szene"></td>
-    <td width="33%" valign="top"><img src="rest/img/animation.png" alt="Eine Animation läuft"></td>
+    <td width="34%" valign="top"><img src="rest/img/gallery.webp" alt="Galerie, Szenen"></td>
+    <td width="33%" valign="top"><img src="rest/img/scene.webp" alt="Eine Szene"></td>
+    <td width="33%" valign="top"><img src="rest/img/animation.webp" alt="Eine Animation läuft"></td>
   </tr>
   <tr>
     <td align="center"><sub>Galerie → Szenen der ganzen Bibliothek.</sub></td>
@@ -119,7 +132,7 @@ Das Update von 7.1 behält deine Spiele, Spielstände und Einstellungen; lies vo
 
 <table>
   <tr>
-    <td width="100%" valign="top"><img src="rest/img/game-who.png" alt="Wer ist wer"></td>
+    <td width="100%" valign="top"><img src="rest/img/game-who.webp" alt="Wer ist wer"></td>
   </tr>
   <tr>
     <td align="center"><sub>Wer ist wer: die Figuren eines Spiels, ihre Szenen und Werte.</sub></td>
@@ -136,20 +149,20 @@ Das Update von 7.1 behält deine Spiele, Spielstände und Einstellungen; lies vo
 - Füge einen Link zu einem Datei-Hoster ein, dein MyJDownloader lädt die Datei, und die Bibliothek installiert, was ankommt. Ein Ordner `_inbox` und eine SFTP-Seedbox funktionieren genauso.
 - Beim Aktualisieren bleiben Spielstände, Spielzeit und Daten erhalten. Die alte Version wandert nach `_old` und kommt mit einem Klick zurück.
 - Mehrere Personen in einer Bibliothek. Der Besitzer legt sie unter Einstellungen, „Benutzer“ an; alle sehen dieselben Spiele und haben eigene Spielstände, Momente, Notizen, Listen, Bewertungen und Spielzeit. Die Bibliothek ändern darf nur der Besitzer.
-- Eigene Sicht auf die Bibliothek: Ansichten (Details, groß, Liste, Wand) mit Gruppen nach Status, Liste oder Datum, Serien, mehrere Spiele auf einmal auswählen, eigene Listen und Notizen, ein Kalender „Meine Spieltage“ auf der Statistikseite.
+- Eigene Sicht auf die Bibliothek: Ansichten (Details, groß, Liste, Wand) mit Gruppen nach Status, Liste oder Datum, Serien, mehrere Spiele auf einmal auswählen (mit „Rückgängig“), eine Suche, die einen Tippfehler verzeiht, eigene Listen und Notizen, ein Kalender „Meine Spieltage“ auf der Statistikseite.
 - Bild-Tags: Jedes analysierte Bild bekommt Tags aus einer festen Liste, immer auf Englisch angezeigt (deutsche und russische Wörter finden sie auch). So lässt sich die Bibliothek danach filtern, was gezeichnet ist, alle Bilder als Feed durchblättern oder mit einem eigenen Bild suchen. „Nicht zeigen“ verbirgt die Tags, die du nie sehen willst, nur für dein Konto.
 
 ### Übersetzen und fragen
 
 - Maschinelle Übersetzung von MV/MZ-Spielen auf dem Server: Dialoge, Plugin-Parameter, Text in Plugin-Dateien und Beschriftungen auf Bildern (PaddleOCR und manga-ocr). Der Spielserver tauscht den Text beim Ausliefern der Dateien aus, das Spiel auf der Platte bleibt also im Original, und die Übersetzung lässt sich sofort ausschalten.
 - „Spielwörter“: Namen, Orte, Gegenstände und Menüwörter werden einmal für das ganze Spiel übersetzt, und du kannst jedes davon korrigieren. Eine lange Nachricht geht in einem Stück an den Übersetzer. „Beim Spielen“ übersetzt zuerst die Menüs und den Anfang, dann jeden Ort, wenn du ihn erreichst; „Ganzes Spiel sofort“ erledigt alles auf einmal. Hat das Spiel schon Text in deiner Sprache, sagt die Bibliothek das, bevor sie anfängt.
-- Die Engines kommen der Reihe nach dran: DeepL, ein Sprachmodell, Microsoft, Google, LibreTranslate. Ist bei einer das kostenlose Monatskontingent aufgebraucht, übernimmt die nächste, und jede Zeile wird nur einmal für alle Spiele übersetzt. Die Schlüssel trägst du unter ⋯ → Einstellungen → Übersetzung und Sprachmodell ein.
+- Die Engines kommen der Reihe nach dran: DeepL, ein Sprachmodell, Microsoft, Google, LibreTranslate. Ist bei einer das kostenlose Kontingent aufgebraucht, übernimmt die nächste, und jede Zeile wird nur einmal für alle Spiele übersetzt. Ins Russische übersetzt zuerst das Sprachmodell. Die Schlüssel trägst du unter ⋯ → Einstellungen → Übersetzung und Sprachmodell ein.
 - Mit einem Sprachmodell: „Das Spiel fragen“ (wo ist der Schlüssel, wohin als Nächstes) antwortet aus dem Text des Spiels selbst, mit oder ohne Spoiler; „Wie geht es weiter?“ schlägt einen nächsten Schritt von deinem Standort aus vor; die Suche in der Bibliothek versteht eine Beschreibung in eigenen Worten; Szenen bekommen Titel; das Spielfenster sagt, worum es im Spiel geht. Ohne Schlüssel durchsucht „Das Spiel fragen“ immerhin den Spieltext. Preise stehen in Cent, und Einstellungen, „Sprachmodell“ listet auf, wofür wie viel ausgegeben wurde.
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="rest/img/translation.png" alt="Der Reiter Übersetzung"></td>
-    <td width="50%" valign="top"><img src="rest/img/game-hints.png" alt="Der Reiter Hinweise"></td>
+    <td width="50%" valign="top"><img src="rest/img/translation.webp" alt="Der Reiter Übersetzung"></td>
+    <td width="50%" valign="top"><img src="rest/img/game-hints.webp" alt="Der Reiter Hinweise"></td>
   </tr>
   <tr>
     <td align="center"><sub>Der Reiter „Übersetzung“ eines Spiels.</sub></td>
@@ -167,8 +180,8 @@ Das Update von 7.1 behält deine Spiele, Spielstände und Einstellungen; lies vo
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="rest/img/settings.png" alt="Einstellungen"></td>
-    <td width="50%" valign="top"><img src="rest/img/settings-rig.png" alt="Einstellungen, Analyse, Spine und Live2D"></td>
+    <td width="50%" valign="top"><img src="rest/img/settings.webp" alt="Einstellungen"></td>
+    <td width="50%" valign="top"><img src="rest/img/settings-rig.webp" alt="Einstellungen, Analyse, Spine und Live2D"></td>
   </tr>
   <tr>
     <td align="center"><sub>Einstellungen: Persönlich und Server.</sub></td>
@@ -178,10 +191,10 @@ Das Update von 7.1 behält deine Spiele, Spielstände und Einstellungen; lies vo
 
 <table>
   <tr>
-    <td width="25%" valign="top"><img src="rest/img/phone-game.png" alt="Spielfenster auf dem Handy"></td>
-    <td width="25%" valign="top"><img src="rest/img/phone-scene.png" alt="Eine Szene auf dem Handy"></td>
-    <td width="25%" valign="top"><img src="rest/img/phone-gallery.png" alt="Galerie auf dem Handy"></td>
-    <td width="25%" valign="top"><img src="rest/img/phone-settings.png" alt="Einstellungen auf dem Handy"></td>
+    <td width="25%" valign="top"><img src="rest/img/phone-game.webp" alt="Spielfenster auf dem Handy"></td>
+    <td width="25%" valign="top"><img src="rest/img/phone-scene.webp" alt="Eine Szene auf dem Handy"></td>
+    <td width="25%" valign="top"><img src="rest/img/phone-gallery.webp" alt="Galerie auf dem Handy"></td>
+    <td width="25%" valign="top"><img src="rest/img/phone-settings.webp" alt="Einstellungen auf dem Handy"></td>
   </tr>
   <tr>
     <td colspan="4" align="center"><sub>Auf dem Handy: Spielfenster, eine Szene, die Galerie und die Einstellungen.</sub></td>
@@ -228,7 +241,7 @@ Bibliothek und Spiele liegen auf zwei Ports. Ein Spiel erreicht seine Dateien un
 
 ## So kommt es auf den Server
 
-Jeder Push auf `main` startet GitHub Actions: API-Tests (Node, Redis, ffmpeg, 7-Zip), eine Prüfung der Deploy-Skripte, OCR-Tests, Lint, Unit-Tests und Build der Oberfläche, 1129 Playwright-Tests in Docker ohne Netzzugang sowie Build und Rundgang der Browser-Demo. Sind Tests und Build grün, schiebt CI den Branch `deploy` weiter. Der Server fragt die GitHub-API nie ab. Ein systemd-Timer prüft diesen Branch jede Minute, baut neu und wartet, bis die Seite antwortet. Kommt binnen zwei Minuten keine Antwort, stellt das Skript das vorige Image und die vorige Datenbank wieder her und schickt eine Telegram-Meldung.
+Jeder Push auf `main` startet GitHub Actions: API-Tests (Node, Redis, ffmpeg, 7-Zip), eine Prüfung der Deploy-Skripte, OCR-Tests, Lint, Unit-Tests und Build der Oberfläche, 1467 Playwright-Tests in Docker ohne Netzzugang sowie Build und Rundgang der Browser-Demo. Sind Tests und Build grün, schiebt CI den Branch `deploy` weiter. Der Server fragt die GitHub-API nie ab. Ein systemd-Timer prüft diesen Branch jede Minute, baut neu und wartet, bis die Seite antwortet. Kommt binnen zwei Minuten keine Antwort, stellt das Skript das vorige Image und die vorige Datenbank wieder her und schickt eine Telegram-Meldung.
 
 ```mermaid
 flowchart LR
@@ -247,7 +260,7 @@ Du brauchst Linux mit Docker Engine. Docker Desktop geht auch, aber große Archi
 git clone https://github.com/Raven632/Mimikin.git
 cd Mimikin
 cp .env.example .env              # optional; jede Einstellung ist darin beschrieben
-docker compose up -d --build      # der erste Build lädt die OCR-Modelle, einige hundert MB
+docker compose up -d --build      # der erste Build dauert: Er kompiliert FFmpeg und lädt die OCR-Modelle (einige hundert MB)
 ```
 
 Öffne `http://<server>` und lege gleich das Konto des Besitzers an: bis dahin kann jeder, der den Port erreicht, den Server übernehmen, also öffne den Port vorher nicht ins Internet. Der Server startet auch ohne `.env`. Das sind die Einstellungen, die du am ehesten anfasst:
@@ -277,8 +290,8 @@ docker compose exec rpg-library node scripts/demo-library.js /games
 <summary><b>Voraussetzungen</b></summary>
 
 - Docker mit Compose 2.24.4 oder neuer (die `!override`-Beispiele unten brauchen das), auf einem 64-Bit-System.
-- Arbeitsspeicher: Die Bildanalyse startet erst ab 2 GB; der OCR-Dienst kann selbst bis zu 2 GB belegen (`OCR_MEMORY`).
-- Platte: Platz für deine Spiele. Bevor ein Upload beginnt, prüft die Bibliothek, ob Platz zum Entpacken von etwa dem 1,5-Fachen des Archivs da ist.
+- Arbeitsspeicher: Die Bildanalyse startet erst ab 2 GB; der OCR-Dienst kann selbst bis zu 2 GB belegen (`OCR_MEMORY`) und gibt sie nach 10 Minuten ohne Bilder zurück (`OCR_IDLE_SECONDS`).
+- Platte: Die Images belegen etwa 1,5 GB (Bibliothek 0,51, Text auf Bildern 0,90), der Build-Cache noch ein paar GB. Dazu Platz für deine Spiele. Bevor ein Upload beginnt, prüft die Bibliothek, ob Platz zum Entpacken von etwa dem 1,5-Fachen des Archivs da ist.
 
 **Ohne den Dienst für Text auf Bildern.** Neben `docker-compose.yml` eine `docker-compose.override.yml` anlegen:
 
@@ -326,10 +339,10 @@ Die API startet von selbst neu, wenn sich `api/src` ändert (`node --watch`). Vi
 <summary><b>Tests</b></summary>
 
 ```bash
-(cd api && npm ci && npm test)                          # 2089 Server- und HTTP-Tests; braucht ffmpeg, für http.test.js Redis, für die Sicherungstests 7-Zip
-(cd frontend && npm ci && npm run lint && npm test)     # ESLint und 415 Unit-Tests der Oberfläche
-tests/e2e/run.sh                                        # 1129 Playwright-Tests in Docker, offline, Desktop- und Handybreite
-(cd ocr && python -m unittest test_pipeline)            # 19 OCR-Tests; brauchen numpy, pillow, opencv-python-headless
+(cd api && npm ci && npm test)                          # 2324 Server- und HTTP-Tests; braucht ffmpeg, für http.test.js Redis, für die Sicherungstests 7-Zip
+(cd frontend && npm ci && npm run lint && npm test)     # ESLint und 510 Unit-Tests der Oberfläche
+tests/e2e/run.sh                                        # 1467 Playwright-Tests in Docker, offline, Desktop- und Handybreite
+(cd ocr && python -m unittest test_pipeline)            # 22 OCR-Tests; brauchen numpy, pillow, opencv-python-headless
 ```
 
 Die Servertests laufen im eingebauten Test-Runner von Node (`node:test`) und ohne Netz. Externe Quellen sind nachgebildet; Uploads und Spielserver laufen auf echten HTTP-Servern an freien Ports. Ohne `7zz` werden die 20 Tests für Sicherungen und Spielstand-Archive übersprungen. Eine eigene Prüfung, `tests/compat`, öffnet jedes Spiel einer Bibliothek in Headless-Chromium und meldet die erreichte Szene. `tests/demo` nimmt die Browser-Demo auf und prüft sie. Die Screenshots oben stammen aus einer Demo-Bibliothek erfundener Spiele (`api/scripts/demo-library.js`).
@@ -399,14 +412,23 @@ git pull && docker compose up -d --build
 
 Spiele, Datenbank und Spielstände bleiben im Spieleordner. Vor einem Sprung auf eine neue Hauptversion eine Sicherung anlegen („⋯ → Einstellungen → Sicherungen“). Ob eine neue Version da ist, sagt ⋯ → Einstellungen → Status → Über. Alte Images bleiben liegen und belegen Platz; `docker image prune` entfernt sie und rührt die Daten nicht an.
 
-**Von 7.x auf 8.0.** Die Datenbank wird beim ersten Start angehoben; Spiele, Spielstände, Einstellungen, Schlüssel, Personen und Anmeldungen bleiben.
+**Von 8.0 auf 8.1.** Der Befehl oben, einzurichten ist nichts. Der erste Build dauert ein paar Minuten länger als bisher, weil FFmpeg jetzt aus dem Quellcode gebaut wird. Nach dem Start erledigt die Bibliothek einmal zwei Dinge im Hintergrund: Sie baut jede Galerie neu, ein Spiel nach dem anderen und nur, wenn niemand die App benutzt (die alte Galerie funktioniert, bis sie an der Reihe ist), und sie liest den Text auf Bildern noch einmal (bis zu einer Stunde je 3000 Bilder). Auch ein Analyse-Helfer braucht ein neues Image, siehe „Analyse-Helfer auf einem anderen Rechner“.
+
+**Von 7.x auf 8.** Mit 8.0 hat das Repository eine neue Historie begonnen, deshalb bricht `git pull` in einem 7.x-Ordner ab. Aktualisiere einmal so:
+
+```bash
+git fetch origin && git reset --hard origin/main
+docker compose up -d --build
+```
+
+Deine `.env`, `docker-compose.override.yml` und Spiele liegen nicht im Repository und bleiben; eigene Änderungen an Dateien des Repositorys gehen verloren. Danach funktioniert `git pull` wie gewohnt. Die Datenbank wird beim ersten Start aktualisiert; Spiele, Spielstände, Einstellungen, Schlüssel, Personen und Anmeldungen bleiben.
 
 - 8.0 veröffentlicht einen Port mehr, `3478/udp` (STUN für „Zusammen spielen“). Belegt ihn schon etwas auf dem Rechner, startet der Container nicht („port is already allocated“): setze `STUN_PORT` in `.env` auf eine freie Nummer oder `STUN_PORT=0`.
 - Ersetzt `docker-compose.override.yml` die Ports (`ports: !override`, siehe „Reverse-Proxy und HTTPS“), füge dort auch `- "3478:3478/udp"` hinzu: `!override` lässt jeden Port weg, der nicht in der Liste steht, auch den für STUN.
 - Neben `docker-compose.yml` erscheint ein Ordner `backups`. Dort wird nichts geschrieben, bis du es unter Einstellungen, „Sicherungen“ einschaltest.
 - Galerien werden einmal im Hintergrund neu gebaut; beim ersten Öffnen kann eine Galerie melden, dass sie vorbereitet wird.
 - Bei eingeschalteter Bildanalyse wird ein Modell mehr geladen (Gesichtserkennung, 12 MB), und der OCR-Dienst liest die Texte auf Bildern im Hintergrund mit seiner neuen Version noch einmal (bis zu einer Stunde je 3000 Bilder).
-- Eine in 7.1 heruntergeladene Sicherung („Sicherung herunterladen“) lässt sich in 8.0 wiederherstellen.
+- Eine in 7.1 heruntergeladene Sicherung („Sicherung herunterladen“) lässt sich in 8.x wiederherstellen.
 
 **Update per Knopf.** Der Update-Helfer unter ⋯ → Einstellungen → Status → Über (Watchtower im HTTP-API-Modus oder ein kompatibler) lädt ein neues Image und startet den Container neu. Das ist für Installationen aus einem fertigen Image; mit Compose und diesem Repository aktualisierst du mit den zwei Befehlen oben. Der Helfer bekommt Zugriff auf Docker und damit auf den Host, also lass ihn nur in einem eigenen Netz lauschen.
 
@@ -483,7 +505,7 @@ Sein erster Start lädt Sprachmodelle, einige GB; `LT_LOAD_ONLY` begrenzt die Sp
 
 Der Server geht im Hintergrund die Bilder deiner Spiele durch: Jedes Bild bekommt einen Vektor und Tags. Bildsuche, Feed, Tags und die Gesichter in „Wer ist wer“ hängen davon ab. Die Analyse ist standardmäßig an und unter „⋯ → Einstellungen → Analyse“ schaltbar (ohne Neustart), wo eine Warteschlange zeigt, was noch fehlt. Der leise Modus braucht etwa einen Prozessorkern, der schnelle bis zu drei. Unter 2 GB Speicher startet sie nicht. Eine große Bibliothek braucht beim ersten Mal einige Tage, danach Minuten pro neuem Spiel. Die Modelle (etwa 750 MB) werden einmal von Hugging Face nach `games/_media/_models` geladen und per sha256 geprüft; bei ausgeschalteter Analyse wird nichts geladen.
 
-Eine Datei `.zip`, `.7z` oder `.rar` in `games/_inbox` kommt von selbst in die Bibliothek. Der Ordner wird alle 15 Sekunden geprüft, ein Archiv wird genommen, wenn sich seine Größe nicht mehr ändert. Teile wie `.part1.rar`, `.part2.rar` warten aufeinander. Ein fehlgeschlagenes Archiv landet in `_inbox/_failed`. `INBOX_DIR` verlegt den Ordner.
+Eine Datei `.zip`, `.7z` oder `.rar` in `games/_inbox` kommt von selbst in die Bibliothek. Der Ordner wird alle 15 Sekunden geprüft, ein Archiv wird genommen, wenn sich seine Größe nicht mehr ändert. Teile wie `.part1.rar`, `.part2.rar` warten aufeinander. Ein fehlgeschlagenes Archiv landet in `_inbox/_failed`; was dort liegt, zeigt ⋯ → Statistik → „Speicher“. `INBOX_DIR` verlegt den Ordner.
 
 </details>
 
@@ -503,7 +525,7 @@ Vorschaubilder der Bilder und ganze Ebenenbilder aus allen Spielen gehen an dies
 docker build -f Dockerfile.helper -t mimikin-helper .
 ```
 
-Im Image stecken der Code des Helfers, Node, FFmpeg und für die Grafikkarte die CUDA-Bibliotheken von NVIDIA und ONNX Runtime aus dem NuGet-Paket von Microsoft, per sha256 geprüft. Spiele, Modelle und Anmeldedaten sind nicht darin. Es gibt es nur für x86-64. Das Fenster „Rechner verbinden“ nimmt standardmäßig `mimikin-helper:latest`; einen anderen Namen trägst du in sein Feld „Helper-Image“ ein. Nach einem Server-Update meldet der Helfer „Veraltet“: Bau das Image aus derselben Version neu und drück „Neuer Befehl“.
+Im Image stecken der Code des Helfers, Node, FFmpeg und für die Grafikkarte die CUDA-Bibliotheken von NVIDIA und ONNX Runtime aus dem NuGet-Paket von Microsoft, per sha256 geprüft. Spiele, Modelle und Anmeldedaten sind nicht darin. Es gibt es nur für x86-64. Das Fenster „Rechner verbinden“ nimmt standardmäßig `mimikin-helper:latest`; einen anderen Namen trägst du in sein Feld „Helper-Image“ ein. Nach einem Server-Update meldet der Helfer „Veraltet“: Führ auf jenem Rechner im Ordner des Repositorys `git pull` aus, bau das Image neu, entferne den alten Container mit `docker rm -f mimikin-helper`, drück „Neuer Befehl“ und füg die neue Zeile ein. Die Modelle bleiben in ihrem Volume und werden nicht noch einmal geladen.
 
 Mit Grafikkarte brauchst du den NVIDIA-Treiber, unter Linux außerdem das NVIDIA Container Toolkit; unter Windows Docker Desktop mit dem WSL-2-Backend und einen aktuellen Treiber in Windows selbst. „Ohne Grafikkarte“ startet dasselbe Image auf dem Prozessor: langsamer, etwa wie der Server selbst, aber es nimmt dem Server die Last ab.
 
@@ -575,7 +597,7 @@ Ein Patch wird über eine Kopie des Spiels aus Hardlinks gelegt (`cp -al`). Geä
 <details>
 <summary><b>Galerie-Index und Szenen</b></summary>
 
-Von jedem Bild werden nur die ersten 40 Bytes gelesen: PNG `IHDR`, WebP `VP8`/`VP8L`/`VP8X` und die verschlüsselten Header von RPG Maker liefern die Größe. Größe und Bytedichte sortieren Bilder in CG, Figuren, Hintergründe und Ebenen. Namen fassen Einzelbilder zu Alben zusammen, und die Events des Spiels, gelesen aus seinen Karten- und Common-Event-Dateien, ergeben Szenen mit Dialog, Entscheidungen, Musik und den Bildern, die das Spiel bewegt. Galerien werden in einem eigenen Prozess mit niedriger Priorität gebaut, und die Szenenbilder setzt der Browser selbst aus den Ebenen zusammen, sodass der Server vor allem Dateien ausliefert. Vorschaubilder sind WebP, einmal von FFmpeg erzeugt. Die Bildsuche lässt ein quantisiertes CLIP-Modell in `onnxruntime-node` laufen.
+Von jedem Bild werden nur die ersten 40 Bytes gelesen: PNG `IHDR`, WebP `VP8`/`VP8L`/`VP8X` und die verschlüsselten Header von RPG Maker liefern die Größe. Größe und Bytedichte sortieren Bilder in CG, Figuren, Hintergründe und Ebenen. Namen fassen Einzelbilder zu Alben zusammen, und die Events des Spiels, gelesen aus seinen Karten- und Common-Event-Dateien, ergeben Szenen mit Dialog, Entscheidungen, Musik und den Bildern, die das Spiel bewegt. Galerien werden in einem eigenen Prozess mit niedriger Priorität gebaut, ein misslungener Bau lässt die bisherige Galerie stehen, und die Szenenbilder setzt der Browser selbst aus den Ebenen zusammen, sodass der Server vor allem Dateien ausliefert. Vorschaubilder sind WebP, einmal von FFmpeg erzeugt; Dateien früherer Builds, die nichts mehr braucht, werden nach 14 Tagen gelöscht. Die Bildsuche lässt ein quantisiertes CLIP-Modell in `onnxruntime-node` laufen.
 
 </details>
 
@@ -614,7 +636,7 @@ SQLite im WAL-Modus. Telegram-Meldungen: alles außer Problemen kommt ohne Ton, 
 
 ## Stand
 
-8.0.1 ist der aktuelle Release. Mimikin ist ein Ein-Personen-Projekt, und ich betreibe es auf meinem eigenen Heimserver.
+8.1.0 ist der aktuelle Release. Mimikin ist ein Ein-Personen-Projekt, und ich betreibe es auf meinem eigenen Heimserver.
 
 Bekannte Grenzen:
 
@@ -639,7 +661,7 @@ Die Engine für Spiele mit RPG Maker XP, VX und VX Ace (mkxp-z mit dem Web-Front
 
 Mimikin bringt keinen Spine-Player und keinen Live2D-Code mit. Spine-Sets und Live2D-Modelle spielt der Player, den das Spiel selbst mitbringt: Er wird aus dem Spielordner in einen Rahmen auf der Spieleadresse geladen. Hat ein Spiel keinen, kann der Besitzer unter Einstellungen → „Analyse“ → „Spine und Live2D“ einen Ersatz hochladen, von der offiziellen Seite und unter deren Lizenz (Spine Runtimes License, Live2D-Lizenzen); die Datei bleibt auf diesem Server und geht nur an diesen Rahmen. Ohne eigene Spieleadresse (`GAME_ISOLATION=off`) zeigen solche Alben ein Standbild.
 
-Neuer fremder Code wird vor der Aufnahme geprüft: wer ihn pflegt, was Installations- und Build-Skripte tun, ob er ins Netz geht, ob er Daten versteckt. npm-Pakete sind über Lock-Dateien festgelegt, die Engine über Commit und sha256, Modelle werden beim Herunterladen per sha256 geprüft. Nicht alles wurde Zeile für Zeile gelesen: Den Code der Engine haben wir nach Netzzugriffen, Programmstarts und versteckten Daten durchsucht, etwa 8 % dessen, was ihr Fork hinzufügt, vollständig gelesen. Docker-Basisimages sind per Digest festgelegt, GitHub Actions per Commit, der Download von 7-Zip per sha256. Lizenzen und Quellen: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Neuer fremder Code wird vor der Aufnahme geprüft: wer ihn pflegt, was Installations- und Build-Skripte tun, ob er ins Netz geht, ob er Daten versteckt. npm-Pakete sind über Lock-Dateien festgelegt, die Engine über Commit und sha256, Modelle werden beim Herunterladen per sha256 geprüft. Nicht alles wurde Zeile für Zeile gelesen: Den Code der Engine haben wir nach Netzzugriffen, Programmstarts und versteckten Daten durchsucht, etwa 8 % dessen, was ihr Fork hinzufügt, vollständig gelesen. Docker-Basisimages sind per Digest festgelegt, GitHub Actions per Commit, der Download von 7-Zip per sha256, und FFmpeg wird aus dem Quellpaket von Debian gebaut, dessen Signatur apt prüft. Lizenzen und Quellen: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Dank
 

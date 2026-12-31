@@ -48,12 +48,12 @@ test('кадры PictureAnimation: правило читается из кода
   assert.deepStrictEqual(ruleOf(SUFFIX), { dir: 'img/pictures/', rule: 'suffix', all: false });
   assert.strictEqual(ruleOf(null), null);
   // Стандарт: кадр 0 — сама картинка, дальше имя без цифр числа кадров + номер
-  assert.deepStrictEqual([0, 1, 29].map((i) => cellFile(DEFAULT, 'anff01', 30, i)), [null, 'anff01', 'anff29']);
-  // Переделка: все кадры из своей папки, от номера в имени (anff30 тоже есть, первый не повторяется); drc000 — с нуля
+  assert.deepStrictEqual([0, 1, 29].map((i) => cellFile(DEFAULT, 'glow01', 30, i)), [null, 'glow01', 'glow29']);
+  // Переделка: все кадры из своей папки, от номера в имени (glow30 тоже есть, первый не повторяется); rain000 — с нуля
   const folder = ruleOf(FOLDER);
   assert.strictEqual(prefixOf(folder), '../pictureAnimations/');
-  assert.deepStrictEqual([0, 1, 29].map((i) => cellFile(folder, 'anff01', 30, i)), ['../pictureAnimations/anff01', '../pictureAnimations/anff02', '../pictureAnimations/anff30']);
-  assert.deepStrictEqual([0, 120].map((i) => cellFile(folder, 'drc000', 121, i)), ['../pictureAnimations/drc000', '../pictureAnimations/drc120']);
+  assert.deepStrictEqual([0, 1, 29].map((i) => cellFile(folder, 'glow01', 30, i)), ['../pictureAnimations/glow01', '../pictureAnimations/glow02', '../pictureAnimations/glow30']);
+  assert.deepStrictEqual([0, 120].map((i) => cellFile(folder, 'rain000', 121, i)), ['../pictureAnimations/rain000', '../pictureAnimations/rain120']);
   // Ширина номера по хвосту имени: «t1_0006» на 30 кадров — t1_0001…, а не по двум цифрам числа кадров
   assert.deepStrictEqual([1, 12].map((i) => cellFile(ruleOf(SUFFIX), 't1_0106', 30, i)), ['t1_0001', 't1_0012']);
   assert.deepStrictEqual([1, 12].map((i) => cellFile(DEFAULT, 't1_0106', 30, i)), ['t1_0101', 't1_0112']);
@@ -61,16 +61,16 @@ test('кадры PictureAnimation: правило читается из кода
 
 test('кадры PictureAnimation из папки плагина: сцена берёт все кадры оттуда, без повтора первого и потери последнего', () => {
   const rule = ruleOf(FOLDER);
-  const names = ['anff01', ...[1, 2, 3].map((i) => `../pictureanimations/anff0${i}`)];
+  const names = ['glow01', ...[1, 2, 3].map((i) => `../pictureanimations/glow0${i}`)];
   const ctx = ctxOf(names, {}, { paCells: rule });
-  const list = [c(356, ['PA_INIT 3 2 連番 0']), show(1, 'anff01'), c(356, ['PA_START_LOOP 1 1']), ...say('a'), c(0)];
+  const list = [c(356, ['PA_INIT 3 2 連番 0']), show(1, 'glow01'), c(356, ['PA_START_LOOP 1 1']), ...say('a'), c(0)];
   const r = runList(list, [], ctx);
-  assert.deepStrictEqual(r.frames.filter((f) => f.anim).map((f) => f.pics[0].name), ['../pictureAnimations/anff01', '../pictureAnimations/anff02', '../pictureAnimations/anff03']);
+  assert.deepStrictEqual(r.frames.filter((f) => f.anim).map((f) => f.pics[0].name), ['../pictureAnimations/glow01', '../pictureAnimations/glow02', '../pictureAnimations/glow03']);
   const step = r.scenario.find((x) => x.k === 'anim');
-  assert.deepStrictEqual(step.cells.map((cell) => cell[0].name), ['../pictureAnimations/anff01', '../pictureAnimations/anff02', '../pictureAnimations/anff03']);
+  assert.deepStrictEqual(step.cells.map((cell) => cell[0].name), ['../pictureAnimations/glow01', '../pictureAnimations/glow02', '../pictureAnimations/glow03']);
   // Без правила игры — как было: кадр 0 — картинка из img/pictures, кадры папки плагина разбор не видит
   const old = runList(list, [], ctxOf(names));
-  assert.deepStrictEqual(old.frames.filter((f) => f.anim).map((f) => f.pics[0].name), ['anff01', 'anff01']);
+  assert.deepStrictEqual(old.frames.filter((f) => f.anim).map((f) => f.pics[0].name), ['glow01', 'glow01']);
 });
 
 test('петля под сплошной CG во весь экран: ни шага сценария на каждую смену CG, ни кадров альбома; открыли — кадры есть', () => {

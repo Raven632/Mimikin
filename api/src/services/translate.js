@@ -88,6 +88,8 @@ const jobs = require('./jobs.js');
 // Ответ /v2/usage не позже стольких после отказа DeepL — ещё остаток в момент отказа (deeplBack). «Не ответил» держится в памяти
 // 5 минут (quota.deeplCached), первый ответ после него приходит не раньше — окно с запасом
 const SEEN_FRESH_MS = 15 * 60 * 1000;
+// DeepL отказал («лимит»), а его счётчик называет остаток полным: пробуем не чаще раза в час (deeplBack)
+const FULL_RETRY_MS = 60 * 60 * 1000;
 const TRANSIENT = new Set(['timeout', 'network', 'busy']);
 
 // «Только то, во что играю»: переводим не всю игру, а базу и то, куда игрок дошёл. Карта целиком — только
@@ -131,7 +133,7 @@ const WROTE_KEEP = 1000;
 const shortDone = (r, max) => !r.short || !!shortOk(r.full, r.short, r.max || max);
 // Часть игры для подгрузки по ходу: событие карты (все страницы) или общее событие
 const PART_NAME = /^(?:(Map\d+)\.E(\d+)|CE(\d+))$/;
-// Часть — файл реплик плагина («ext:data/riddle1.csv», externOf): его игра читает при реплике
+// Часть — файл реплик плагина («ext:data/quiz4.csv», externOf): его игра читает при реплике
 const EXT_PART = /^ext:[^\n]{1,300}$/;
 // Почему не ответила служба — кодом для окна игры (TranslateBar.jsx пишет его словами), '' — не сбой связи. Таймаут
 // (AbortSignal.timeout) — DOMException с code 23: раньше так и сохранялось, и окно писало «Перевод остановился: 23»
@@ -179,7 +181,7 @@ const parseJson = (s) => { try { return JSON.parse(s || '{}') || {}; } catch (e)
 const deeplHost = (key) => (key.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com');
 
 // Глоссарии DeepL: на время перевода одной игры. Создать и удалить — бесплатно, знаки не тратятся. Имя — «mimikin-<установка>»:
-// на ключе Free глоссарий один на всех, а dev, prod и проверка ходят с одним ключом — чужой живой трогать нельзя
+// на ключе Free глоссарий один на всех, а одним ключом могут пользоваться несколько установок — чужой живой трогать нельзя
 const GLOSSARY_PREFIX = 'mimikin';
 const glossaries = {
     // Отказ — ошибка с кодом ответа (status) и словами DeepL (detail): 456 у глоссария — не лимит месяца, а «уже есть глоссарий»
@@ -236,9 +238,9 @@ const ABBR = /^[A-Z]{2,3}$/;
 // Язык оригинала разобранной игры: readGameText считает его сам (null — английская), у прежних и самодельных разборов — по строкам
 const sourceIn = (text) => (text && 'source' in text ? text.source : sourceOf(text?.strings || []));
 
-// Ключ поиска или имя кнопки-картинки — слитные части через «_» или «|» без пробелов («Sel_Skipon|420|300», «edict_req_nerdproblems»,
-// «_common_database_text_3»): игра ищет по ним картинку или запись, перевод («Сел_Пропуск|420|300») ломал кнопку (Hollowmere, Elena,
-// Pinemoor — 1 977 ключей, проверка 07.11). Службе не шлём — строка остаётся как есть. Перевод, записанный раньше (служба, «Править»),
+// Ключ поиска или имя кнопки-картинки — слитные части через «_» или «|» без пробелов («Btn_Skipon|300|200», «edict_req_breadprices»,
+// «_common_database_text_3»): игра ищет по ним картинку или запись, перевод («Бтн_Пропуск|300|200») ломал кнопку (Hollowmere, Elena,
+// Pinemoor — 1 977 ключей). Службе не шлём — строка остаётся как есть. Перевод, записанный раньше (служба, «Править»),
 // подстановка показывает по-прежнему: записанное раньше не прячем (то же правило, что у реплик после смены правил)
 const LOOKUP_KEY = /^_?[\p{L}\d.-]+(?:[_|][\p{L}\d.-]*)+$/u;
 
@@ -305,7 +307,7 @@ function namedOf(text) {
 // Язык оригинала игры для глоссария: японский — если хотя бы у 5% строк есть кана, китайский — иероглифы
 // без каны. Иначе (английская игра) — без глоссария. lines — реплики (401, 405) без повторов: если хотя бы половина реплик с буквами —
 // одна латиница, игра английская, сколько бы каны ни было в остальном. Английский выпуск японской игры держит японское в окнах
-// имени, именах файлов и меню: по всем строкам 8 английских игр считались японскими или китайскими (проверка 07.11), и по ходу игры
+// имени, именах файлов и меню: по всем строкам иные английские игры считались японскими или китайскими, и по ходу игры
 // rpg-fixes ждал перевода только у строк с японскими знаками — английские реплики оставались английскими (Orla's Errand — 58 %)
 function sourceOf(strings, lines = null) {
     if (lines) {
@@ -326,14 +328,14 @@ function sourceOf(strings, lines = null) {
 
 // ---- Запрос к службе -------------------------------------------------------------------------------------------
 // Что уйдёт службе, собирает planRequests — без сети и базы, поэтому её зовут и замеры на наборе оценки. Правила — по
-// замерам 05.11: подсказка DeepL (context) бесплатна и одна на запрос — куски собираются в запросы
+// замерам: подсказка DeepL (context) бесплатна и одна на запрос — куски собираются в запросы
 // по одинаковой подсказке; «ты/вы» (formality) — только ru и de, у каждой реплики своё; в глоссарии — только имена; окно
 // имени \N<…> службе не уходит; строки из одних звуков — своей таблицей (utils/sounds.js)
 
 const GENRE = 'Fantasy RPG';
 const GENDER_WORD = { f: 'female', m: 'male' };
 const PERSON_KINDS = new Set(['name', 'speaker']);
-// Строка характеристики или счёта: «\C[3]攻撃力\C[0]─40», «【星の村度】3», «見つけた数：\V[308]匹» — подсказка «что это за строка»
+// Строка характеристики или счёта: «\C[3]攻撃力\C[0]─45», «【月の町度】3», «集めた数：\V[215]匹» — подсказка «что это за строка»
 const isStat = (s) => {
     const p = plainOf(s).trim();
     return !s.includes('\n') && [...p].length <= 20 && !/[。！？!?]/.test(p) && (/[0-9０-９]/.test(p) || /\\V\[\d+\]/i.test(s));
@@ -397,7 +399,7 @@ function contextOf(u, words = new Map(), game = null, people = null, source = 'j
     if (note.speaker) parts.push(`Speaker: ${who(note.speaker)}.`);
     else if (!note.face) parts.push('Narration.');
     // О ком речь — только те, чей пол известен: без пола подсказка ничего не даёт (написание имени держит глоссарий), а подсказка
-    // одна на запрос — реплики одного говорящего с разными именами шли бы по одной (запросов в 6–14 раз больше: замер на 10 играх)
+    // одна на запрос — реплики одного говорящего с разными именами шли бы по одной (запросов в 6–14 раз больше)
     const seen = [...new Set(findTerms(plainOf(u.src), people).map((x) => x.item))].filter((n) => n !== note.speaker && genderOf(n, words, game)).slice(0, 3);
     if (seen.length) parts.push(`Mentioned: ${seen.map(who).join(', ')}.`);
     const player = game?.player && genderOf(game.player, words, game);
@@ -407,7 +409,7 @@ function contextOf(u, words = new Map(), game = null, people = null, source = 'j
     return parts.join(' ');
 }
 
-// «Ты/вы» (П6), только ru и de. Вежливый оригинал (です, ます, ください, 様…) или служащий, продавец — параметр не шлём: DeepL
+// «Ты/вы», только ru и de. Вежливый оригинал (です, ます, ください, 様…) или служащий, продавец — параметр не шлём: DeepL
 // держит их на «вы» сам. Простая речь (だ, ぜ, お前, 俺, без です/ます) — prefer_less. Один режим на всю игру ломал то одних,
 // то других: служащая «тебя могут поджидать», грубое お前 — «Что вы здесь делаете?»
 const POLITE = /です|ます|ございます|ください|下さい|致し|いたします|様/;
@@ -420,7 +422,7 @@ function formalityOf(text, speaker, lang) {
     return CASUAL.test(p) ? 'prefer_less' : '';
 }
 
-// Глоссарий — только имена (П4): с ним «Амина», а не «Адина», и одно написание на игру. Все слова игры в нём делали хуже
+// Глоссарий — только имена: с ним «Амина», а не «Адина», и одно написание на игру. Все слова игры в нём делали хуже
 // (4,35 против 4,55): «провести Сражение» посреди фразы, японский в 9 кусках, «Дес» за デース. Перевод имени проверен: до трёх
 // слов, последнее — с большой буквы («Сэйбл фон Ордан», «Глашатай Райан»; «Тёмный заклинатель» — роль), без знаков фразы, не
 // глагол («Играть»), не множественное («Карты»), не междометие («Ой»), не одно служебное слово («Это», «Член») и не одно слово в
@@ -440,7 +442,7 @@ function nameLike(src, text, lang) {
 // (honorificForms: «虹の村ちゃん» → «Амина» или «Amina-chan»). Одной буквы, кодов и табуляций в нём нет. Говорящий без имени
 // катаканой (村長, おじさん, 東門警備兵) — роль, не имя (personal): с ним DeepL пишет «для Старосты» посреди фразы. В китайской
 // игре (source 'zh') катаканы нет и у имён (李明): имена там — game.people (notesOf, zhPeople), обращения — китайские
-// (honorificForms), пол для «艾丝妲大人» — из слов игры, а нет его там — по обращениям в тексте (game.gender)
+// (honorificForms), пол для «罗丝妲大人» — из слов игры, а нет его там — по обращениям в тексте (game.gender)
 function glossaryEntries(words, lang, { style, source, game } = {}) {
     const people = game?.people;
     const ownGender = source === 'zh' ? game?.gender : null;
@@ -499,7 +501,7 @@ const SOUND_CODE = /^\\MKSND\[(\d+)\]$/;
 // Что DeepL ставит в начало после окна имени: «: », «, », «— »
 const LEAD_PUNCT = /^[\s:：,、，—]+/;
 
-// П1: окно имени в начале строки → { head — оно же, но с именем из слов игры (nameOf), rest — текст после него без «: », «, » }.
+// окно имени в начале строки → { head — оно же, но с именем из слов игры (nameOf), rest — текст после него без «: », «, » }.
 // Перевода имени нет — null: окно уходит как раньше, парной меткой
 function nameHead(s, nameOf) {
     const b = nameBoxOf(s);
@@ -582,7 +584,7 @@ function planRequests(units, lang, words = new Map(), opts = {}) {
         const spoken = ['dialogue', 'choice', 'narration'].includes(u.note?.kind);
         const formality = deepl && !contextOff && !word && spoken ? formalityOf(u.note.message || u.src, u.note.speaker, lang) : '';
         // Строка без японского (английская вставка) — без глоссария: с ним DeepL требует язык оригинала. Коды не в счёт: английская
-        // реплика с японским именем в окне («\n<換金所>This is the exchange shop.», Fallow Hearth) уходила с source_lang JA
+        // реплика с японским именем в окне («\n<両替屋>This is the money changer.», Fallow Hearth) уходила с source_lang JA
         const gloss = deepl && !!glossary && !word && !u.noGlossary && CJK_LINE.test(plainOf(u.src));
         const key = `${context}\u0001${formality}\u0001${gloss ? 1 : 0}`;
         if (!groups.has(key)) groups.set(key, { context, formality, glossary: gloss, items: [] });
@@ -619,8 +621,8 @@ function readAnswer(p, raw, u = null) {
 
 // Имена файлов игры без расширения (img/, audio/, movies/ — две папки вглубь): строка, равная имени файла,
 // — ссылка на картинку или звук, перевод её сломал бы
-// Имя — и само по себе («クリック音１»), и с подпапками от папки вида, как его пишут игра и плагины
-// («amina/other/クリック音１» в audio/se/amina/other). Глубина — до шести папок
+// Имя — и само по себе («クリック音７»), и с подпапками от папки вида, как его пишут игра и плагины
+// («amina/other/クリック音７» в audio/se/amina/other). Глубина — до шести папок
 async function fileNames(root) {
     const out = [];
     const walk = async (dir, depth, rel) => {
@@ -922,7 +924,7 @@ const engines = {
             }),
             signal: AbortSignal.timeout(TIMEOUT_MS),
         });
-        if (res.status === 456) throw new QuotaError('DeepL: лимит месяца исчерпан');
+        if (res.status === 456) throw new QuotaError('DeepL: лимит исчерпан');
         if (!res.ok) throw refused('DeepL', res.status);
         const list = (await res.json()).translations;
         const billed = list.every((x) => Number.isFinite(x.billed_characters)) ? list.reduce((n, x) => n + x.billed_characters, 0) : undefined;
@@ -1162,6 +1164,7 @@ class TranslateService {
         // Остаток на счёте нейросети, запомненный на 5 минут (llmBalance), — прежнего ключа или службы: цена в вопросе и llmBack
         // смотрели бы на него
         if (engine === 'llm') this.llmLast = null;
+        if (engine === 'deepl') this.deeplProbeFail = 0;
         await this.db().run('DELETE FROM settings WHERE key IN (?, ?)', [`tl_exhausted_${engine}`, `tl_exhausted_seen_${engine}`]);
         await this.db().run("DELETE FROM translations WHERE origin = 'failed'");
         await this.revive().catch(() => 0);
@@ -1299,7 +1302,7 @@ class TranslateService {
     }
 
     // Подпись на картинке английской игры — слово меню набора («攻撃»): её перевод — тот, что игра дала своему слову («Attack»), а не
-    // перевод японского. В бою игрок видит команды игры и картинку-подсказку рядом, и слова должны совпасть (Ivory Spire, 16.12). Нет
+    // перевод японского. В бою игрок видит команды игры и картинку-подсказку рядом, и слова должны совпасть (Ivory Spire). Нет
     // такой строки в игре или у неё нет перевода — перевод набора. Свой перевод подписи (import, «Править») не трогаем.
     // → Map(подпись → перевод); у японской игры — пустая: там подпись и слово игры — одна строка и один перевод
     async pictureWords(text, dict, lang) {
@@ -1452,7 +1455,7 @@ class TranslateService {
         // Сохранение, сделанное до перевода, держит их по-японски, а события, которые их пишут, уже прошли —
         // rpg-fixes подменяет их при загрузке тем же переводом (displayDict → saved)
         const saved = { vars: new Set(), actors: new Set() };
-        // Тело без мягких границ — по строкам (gametext, bodyOf), но до 06.11 и оно было единицей: его перевод (служба, файл
+        // Тело без мягких границ — по строкам (gametext, bodyOf), но раньше и оно было единицей: его перевод (служба, файл
         // перевода, «Править») лежит под ключом тела. Такое тело с записью остаётся единицей — иначе запись не читалась бы, строки
         // встали бы японскими, а «Продолжить» оплатил бы их ещё раз. Сначала все тела (hard — без мягких границ), потом — по записям
         const hard = new Set();
@@ -1486,7 +1489,7 @@ class TranslateService {
         // идёт со своей частью, а не с базой (журнал DUSK FIELD — 7 тыс. строк), и ответ части несёт его перевод (part, words)
         const commandShown = new Set();
         // Защищённые имена говорящих (101 у MZ) — на экран, даже если такое же имя у файла («Ivena» и Ivena.png): картинку по имени
-        // окна имени не ищут, а окно оставалось английским в 62 % реплик (Misty_Brook, проверка 07.11)
+        // окна имени не ищут, а окно оставалось английским в 62 % реплик (Misty_Brook)
         const speakerNames = new Set();
         // Реплики и прокрутка без повторов — по ним язык оригинала (sourceOf)
         const dialogue = new Set();
@@ -1674,7 +1677,7 @@ class TranslateService {
         const notes = notesOf([...parsed, ...[...ext.keys()].map((rel) => ['CommonEvents', ext.get(rel).events.data])], guard, (k) => units.has(k), source, was);
         // Подпись на картинке — не реплика: службе пометка «надпись на картинке» (contextOf, kind 'picture'). У английской игры — ещё и
         // её слова меню (System: типы навыков, команды, характеристики): с их переводом подпись «真我-シンガ-» выходит тем же словом,
-        // каким игра перевела «True Self -Atman-» (Ivory Spire, 16.12)
+        // каким игра перевела «True Self -Echo-» (Ivory Spire)
         const menu = source ? [] : menuWords(parsed.find(([n]) => n === 'System')?.[1]);
         for (const s of pictureTexts) if (!notes.lines.has(s)) notes.lines.set(s, menu.length ? { kind: 'picture', menu } : { kind: 'picture' });
         // Ширина строк автора (gametext, widestLines) — у японской игры в японских знаках, у английской (source null) — сами строки
@@ -1709,7 +1712,7 @@ class TranslateService {
     }
 
     // На диск — разбор как есть сейчас (parseCache.write сериализует сразу), кроме функций: защиту и was собирает loadGameText.
-    // Сбой записи — только в журнал: без повторов (место на диске кончилось 30.10 — повторы его бы и доели)
+    // Сбой записи — только в журнал: без повторов (кончится место на диске — повторы его бы и доели)
     saveText(id, entry, meta, { sets, checks }) {
         const { at, guard, was, ...rest } = entry;
         let job;
@@ -2713,6 +2716,7 @@ class TranslateService {
         if (engine !== 'deepl' || !this.quota?.deeplCached) return;
         const q = await this.quota.deeplCached({ maxAge: 0 }).catch(() => null);
         await this.db().run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['tl_exhausted_seen_deepl', JSON.stringify({ at, left: q?.ok ? q.left : null })]);
+        if (q?.ok && q.limit > 0 && q.left >= q.limit) console.warn('[Перевод] DeepL отказал, хотя его счётчик называет остаток полным, — снова попробуем через час');
     }
 
     // DeepL снова переводит? Его /v2/usage (не чаще раза в 5 минут, quota.deeplCached) назвал остаток больше, чем при отказе, —
@@ -2726,10 +2730,21 @@ class TranslateService {
         let q = await this.quota.deeplCached().catch(() => null);
         // Ответ, полученный до отказа, о нынешнем остатке не говорит
         if (q && (q.at || 0) < (seen.at || 0)) q = await this.quota.deeplCached({ maxAge: 0 }).catch(() => null);
-        if (!q?.ok || !(q.limit > 0)) return row.value !== month(now);
+        const clear = () => this.db().run("DELETE FROM settings WHERE key IN ('tl_exhausted_deepl', 'tl_exhausted_seen_deepl')");
+        // Проба прошла — отметку снимаем и здесь: стой она дальше, пробу слал бы каждый следующий вызов, то есть каждая пачка
+        if (!q?.ok || !(q.limit > 0)) {
+            if (row.value === month(now) || !(await this.deeplProbe(now))) return false;
+            await clear();
+            return true;
+        }
         // Остаток полный — лимит обновился, что бы ни запомнили при отказе: пока отметка стоит, знаки не тратятся, и остаток,
         // запомненный уже после обновления, иначе не превзошёлся бы никогда
         const renewed = q.left >= q.limit;
+        // Но если остаток был полным уже при отказе, счётчику верить нельзя (ключ Free: 456 «знаки тарифа кончились» при 0 из
+        // 1 000 000). Снимать отметку сразу — получать отказ на каждой пачке, сотни раз в день
+        // Час прошёл — счётчик всё равно не доказательство: сначала короткая проба, настоящая пачка уйдёт, только если она прошла.
+        // Сколько было при отказе, неизвестно (/v2/usage молчал) — так же: полный остаток мог быть полным и тогда
+        if (renewed && !(Number.isFinite(seen.left) && seen.left < q.limit) && (now - seen.at < FULL_RETRY_MS || !(await this.deeplProbe(now)))) return false;
         // При отказе /v2/usage не ответил: первый ответ вскоре после отказа — остаток в тот момент, он и есть точка отсчёта.
         // Иначе любой остаток снимал бы отметку, а следующая пачка снова получала бы отказ
         if (!renewed && !Number.isFinite(seen.left) && seen.at && (q.at || 0) - seen.at < SEEN_FRESH_MS) {
@@ -2737,9 +2752,38 @@ class TranslateService {
             return false;
         }
         if (!renewed && (!(q.left > 0) || (Number.isFinite(seen.left) && q.left <= seen.left))) return false;
-        await this.db().run("DELETE FROM settings WHERE key IN ('tl_exhausted_deepl', 'tl_exhausted_seen_deepl')");
+        await clear();
         console.log(`[Перевод] DeepL снова переводит: осталось ${q.left} знаков`);
         return true;
+    }
+
+    // Пробный перевод трёх знаков: DeepL правда переводит? Счётчику /v2/usage верить нельзя: ключ Free получает 1 000 000 знаков
+    // один раз, и когда они кончились, он всё равно пишет «0 из 1 000 000», а /v2/translate отвечает 456. Лимит месяца у него
+    // не наступает вообще — новый месяц отметку не снимает, снимает только удавшаяся проба. true — перевёл (или ключа нет и
+    // спрашивать нечего: как раньше). Одновременные вызовы делят одну пробу, ждут её не дольше 4 с. Отказ, ошибка и молчание —
+    // следующая проба через FULL_RETRY_MS (в памяти: иначе сеть, которой нет, давала бы пробу на каждой пачке); отказ 456
+    // записывается ещё и в отметку «когда видели», чтобы после перезапуска срок не начинался заново
+    async deeplProbe(now = Date.now()) {
+        const key = secret('deepl');
+        if (!key) return true;
+        if (this.deeplProbeFail && now - this.deeplProbeFail < FULL_RETRY_MS) return false;
+        this.deeplProbing ||= (async () => {
+            let timer;
+            let quota = false;
+            const ok = await Promise.race([
+                this.engines.deepl(['テスト'], 'en', key).then((out) => Array.isArray(out)),
+                new Promise((resolve) => { timer = setTimeout(resolve, 4000, false); timer.unref?.(); }),
+            ]).catch((e) => { quota = e instanceof QuotaError; return false; });
+            clearTimeout(timer);
+            if (ok) { this.deeplProbeFail = 0; return true; }
+            this.deeplProbeFail = now;
+            if (quota) {
+                const seen = parseJson((await this.db().get("SELECT value FROM settings WHERE key = 'tl_exhausted_seen_deepl'").catch(() => null))?.value);
+                if (seen.at) await this.db().run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['tl_exhausted_seen_deepl', JSON.stringify({ ...seen, at: now })]).catch(() => {});
+            }
+            return false;
+        })().finally(() => { this.deeplProbing = null; });
+        return this.deeplProbing;
     }
 
     // Остаток на счёте нейросети (llm.balanceOf, бесплатно) не старше maxAge. { ok: false } — счёта не узнать: не DeepSeek, не ответил
@@ -2878,7 +2922,7 @@ class TranslateService {
         todo.splice(0, todo.length, ...pairUp(todo, text.joins, (k) => kindOf.has(k) || byLines.has(k)));
         // Строки реплики, что не вышла целиком (ответ зациклился, не поделился на строки) и пошла по одной, — с подсказкой этой
         // реплики: кто говорит и её текст («Message:»), как у реплики по строкам (notesOf). У строки внутри тела своей подсказки нет,
-        // и DeepL переводил обрывок вслепую: «Oh”hhh～～～» → «О, это так вкусно.» (Fallow Hearth, платная проверка 06.11). Так же — строки
+        // и DeepL переводил обрывок вслепую: «Oh”hhh～～～» → «О, это так вкусно.» (Fallow Hearth). Так же — строки
         // реплик, что не вышли раньше (отметка failed, workOf) или в прерванном прогоне (back.lines)
         const lineNotes = new Map();
         const spreadNote = (key, u) => {
@@ -3284,7 +3328,7 @@ class TranslateService {
                             resend();
                             return;
                         }
-                        // Цвет вернулся, но на другом слове («\C[4]и\C[0] силой атаки»; polish.colourShifted) — этот кусок
+                        // Цвет вернулся, но на другом слове («\C[4]и\C[0] силой полёта»; polish.colourShifted) — этот кусок
                         // ещё раз плоскими метками, один раз: второй ответ берём как есть
                         if (restored !== null && paired && !flat.has(src) && polishing.colourShifted?.(src, restored)) {
                             flat.add(src);
@@ -3755,7 +3799,7 @@ class TranslateService {
         return gid;
     }
 
-    // Установка — для имени своих глоссариев DeepL: dev, prod и проверка ходят с одним ключом, и свой надо отличать от чужого
+    // Установка — для имени своих глоссариев DeepL: одним ключом могут пользоваться несколько установок, и свой надо отличать от чужого
     async installId() {
         if (this.install) return this.install;
         const read = async () => (await this.db().get("SELECT value FROM settings WHERE key = 'install_id'"))?.value;
@@ -3992,7 +4036,7 @@ class TranslateService {
 
     // Прогон записал перевод строк (take, строки без службы): словари этого языка в памяти дописывают их при следующем чтении
     // (catchUp). Раньше любая запись (любой игры) делала все словари устаревшими, и следующий запрос ждал сборки целиком — у
-    // большой игры 0,5 с, всё это время сервер стоял (замер 16.12). Журнал — последние WROTE_KEEP записей: словарь,
+    // большой игры 0,5 с, всё это время сервер стоял. Журнал — последние WROTE_KEEP записей: словарь,
     // что отстал сильнее, собирается целиком
     wrote(lang, srcs) {
         this.wroteSeq++;
@@ -4034,7 +4078,7 @@ class TranslateService {
             if (legacyOn !== hit.legacyOn) { hit.full = true; return false; }
             // Копии, а не правка на месте: кто держит прежний словарь (прогон — known, память файлов реплик — externMemo), держит снимок.
             // own и served наружу не отдаются (их читают только сборка и дописывание под hit.lock) — их правим на месте: копия served у
-            // словаря в 300 тыс. строк — около 110 мс главного потока на каждую пачку записей, столько же — копия map (замер 16.12; у 20 тыс.
+            // словаря в 300 тыс. строк — около 110 мс главного потока на каждую пачку записей, столько же — копия map (у 20 тыс.
             // строк — 4 мс)
             const text = hit.text;
             const map = new Map(hit.map);
@@ -4081,7 +4125,7 @@ class TranslateService {
         await this.db().run("INSERT OR IGNORE INTO settings (key, value) VALUES (?, '1')", [`tl_whole_${lang}_${id}`]).catch(() => {});
     }
 
-    // Сборка строк из слов игры без службы: целая строка = слово, слово в украшениях (\C[3]攻撃力\C[0]─20, 【好感度】3),
+    // Сборка строк из слов игры без службы: целая строка = слово, слово в украшениях (\C[3]攻撃力\C[0]─27, 【好感度】3),
     // голова до двоеточия. Результат — в словарь, в базу не пишется: правка слова меняет все такие строки сразу.
     // Свой перевод (import) главнее. Возвращает строки, что собраны (они же — «слово игры» в списке строк).
     // Идёт по строкам (lines), реплики целиком не собирает: «Имя:» в первой строке дало бы реплике чужую «голову»
@@ -4363,9 +4407,9 @@ class TranslateService {
     }
 
     // Запасной файл: игра просит файл, которого нет, а его имя — перевод имени настоящего файла («amina/other/
-    // Click Sound 1» вместо «amina/other/クリック音１»: перевод задел ссылку на файл, правила этого не
+    // Click Sound 7» вместо «amina/other/クリック音７»: перевод задел ссылку на файл, правила этого не
     // угадали). Тогда отдаём настоящий — игра не встаёт на «Failed to load». rel — путь от папки игр
-    // («<игра>/www/audio/se/amina/other/Click Sound 1.ogg»). Нет такого — null
+    // («<игра>/www/audio/se/amina/other/Click Sound 7.ogg»). Нет такого — null
     async originalFile(id, rel) {
         const lang = await this.langOf(id);
         if (!lang) return null;
@@ -4409,7 +4453,7 @@ class TranslateService {
         }
         const real = text.reverse.map.get(wanted)
             || (() => {
-                // Перевели только имя («Click Sound 1» в той же папке)
+                // Перевели только имя («Click Sound 7» в той же папке)
                 const base = text.reverse.map.get(wanted.split('/').pop());
                 return base ? [...tail.slice(0, -1), base.split('/').pop()].join('/') : null;
             })();
@@ -4527,7 +4571,7 @@ class TranslateService {
     // перевода: «Атака» должна быть «Атакой» во всех играх. Свой перевод из файла не трогаем.
     // Английский оригинал (text — разбор игры, язык не японский и не китайский): слова меню — по английскому слову набора
     // («Guard» → «Защита», «To Title» → «В главное меню»), а короткие заглавные из System («HP», «SP», «EXP») — как есть. Общая
-    // таблица отдавала им машинный перевод, сделанный для других игр: «HP» → «Мобильный телефон», «SP» → «ОС» (Ivory Spire, 16.12).
+    // таблица отдавала им машинный перевод, сделанный для других игр: «HP» → «Мобильный телефон», «SP» → «ОС» (Ivory Spire).
     // Таблица общая — правка действует на все английские игры, так и задумано.
     // По английскому слову — только строки System (меню, типы, стихии): в наборе есть и обычные слова («Hit», «Escape», «Fire»,
     // «Talk»), и реплика или вариант ответа из одного такого слова получил бы слово меню вместо перевода по смыслу
@@ -4692,7 +4736,7 @@ class TranslateService {
             const wordChars = todo.reduce((n, s) => n + (wave.has(s) ? per.get(s) || 0 : 0), 0);
             const q = await this.llmBalance().catch(() => null);
             // Короткие формы названий (shortPass), они — с базой: переведённые и шире оригинала, ещё не спрошенные (shortDone), — точно;
-            // из названий без перевода — треть (столько вышло на библиотеке dev: 640 из 1965 коротких строк)
+            // из названий без перевода — треть (столько выходит в среднем)
             let short = 0;
             if (!redo || redo === 'all') {
                 const want = this.shortWant(text, known);
@@ -4796,7 +4840,7 @@ class TranslateService {
         }
         await this.writeMany(`INSERT INTO translations (src, lang, text, engine, origin, at) VALUES (?, ?, ?, 'import', 'import', ?)
             ON CONFLICT(src, lang) DO UPDATE SET text = excluded.text, engine = 'import', origin = 'import', at = excluded.at`, rows);
-        // Тело без мягких границ из прежнего файла (до 06.11 оно было единицей): с записью оно снова единица (readGameText).
+        // Тело без мягких границ из прежнего файла (раньше оно было единицей): с записью оно снова единица (readGameText).
         // Разбор игры перечитываем сразу — иначе перевод встал бы только через 10 минут
         const late = rows.map((r) => r[0]).filter((s) => s.includes('\n') && !ours.has(s));
         if (late.length) {

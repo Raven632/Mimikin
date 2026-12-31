@@ -1,6 +1,6 @@
 import { test, expect, openLibrary, openGame, menu, openSettingsTab, morePeople } from '../fixtures.js';
 import { mockGallery, openTrio } from '../galleryMock.js';
-import { GAME, mockMail, pic, rec } from '../friendMailMock.js';
+import { GAME, mockMail, pic } from '../friendMailMock.js';
 
 // Советы и картинки друзьям (api/src/routes/friendMail.js; frontend friendMail.js, FriendSend, FriendCard, FriendMailNotices): совет —
 // настоящий, два браузера, владелец и Анна. Картинки отправителя (моменты, кадры галереи) в демо-библиотеке негде взять, поэтому ящик
@@ -131,7 +131,7 @@ test.describe('картинки друзей', () => {
       await openTrio(page);
       // Панель просмотра гаснет сама и тогда не ловит нажатий: мышь её возвращает
       await page.mouse.move(700, 600);
-      // «Отправить другу» — строкой меню «Ещё» панели (владелец 12.12)
+      // «Отправить другу» — строкой меню «Ещё» панели
       await page.locator('.gallery-view .viewer-more-btn').click();
       await page.locator('[data-fm="send-frame"]').click();
       const d = dialog(page, 'picture');

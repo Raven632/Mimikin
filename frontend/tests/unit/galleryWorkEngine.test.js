@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createWork, bmpOf, bmpFits, NET_MAX, COMPOSE_MAX } from '../../src/galleryWork/work.js';
 import { createStore } from '../../src/galleryWork/store.js';
 import { PNG_HEAD } from '../../src/galleryWork/decrypt.js';
-import { thumbSize } from '../../src/galleryWork/compose.js';
+import { DRAW_RULES, thumbSize } from '../../src/galleryWork/compose.js';
 
 // Работа на устройстве целиком (galleryWork/work.js): сеть → хранилище → расшифровка → разбор → склейка. Браузера в node нет:
 // fetch, createImageBitmap и OffscreenCanvas — подделки, холст записывает, что и куда на нём нарисовали. Картинки синтетические:
@@ -63,7 +63,8 @@ class FakeCanvas {
       fillRect: (...a) => c.ops.push(['fill', ctx.fillStyle, ...a]),
       translate: (...a) => c.ops.push(['translate', ...a]),
       setTransform: () => {},
-      drawImage: (img, ...a) => c.ops.push(['draw', img.tag, img.from?.crop || img.from?.ops || null, ...a, ctx.globalAlpha, ctx.imageSmoothingEnabled]),
+      set globalCompositeOperation(v) { ctx.op = v; },
+      drawImage: (img, ...a) => c.ops.push(['draw', img.tag, img.from?.crop || img.from?.ops || null, ...a, ctx.globalAlpha, ctx.imageSmoothingEnabled, ...(ctx.op && ctx.op !== 'source-over' ? [ctx.op] : [])]),
       getImageData: (x, y, w, h) => { reads.push({ w, h, ops: c.ops }); return { data: new Uint8ClampedArray(w * h * 4).fill(7) }; },
     };
     return ctx;
@@ -177,6 +178,13 @@ test('склейка: чёрный экран, слои по порядку с �
   recipes['@cg/r1b'] = { ...recipes['@cg/r1'], layers: [...recipes['@cg/r1'].layers, { rel: 'img/pictures/bg.png', x: 1 }] };
   await work.frame(job('@cg/r1b'));
   assert.equal(net.log.filter((l) => l.includes('gone.png')).length, asked);
+});
+
+test('склейка: слой с режимом наложения — своей операцией холста, слой после него и чужое число — обычные', async () => {
+  const at = (rel, extra) => ({ rel: `img/pictures/${rel}.png`, ...extra });
+  recipes['@cg/blend'] = { screen: SCREEN, layers: [at('bg'), at('m0', { b: 2, op: 128 }), at('m1', { b: 1 }), at('m2', { b: 3 }), at('m3'), at('m4', { b: 30 })] };
+  await createWork({ store: null }).still(job('@cg/blend'));
+  assert.deepEqual(reads.at(-1).ops.filter((o) => o[0] === 'draw').map((o) => [o[1], o[9]]), [['bg', undefined], ['m0', 'multiply'], ['m1', 'lighter'], ['m2', 'screen'], ['m3', undefined], ['m4', undefined]]);
 });
 
 test('склейка больше BLINK_BMP_PX — PNG вне WebKit и на телефоне сверх PHONE_BMP_PX, меньше — BMP везде', async () => {
@@ -329,9 +337,9 @@ test('склеек сразу — не больше COMPOSE_MAX: плитки с
   await Promise.all(busy);
 });
 
-// --- Версия «<файлы>~<склейки>» (speed 2g, B4): пересборка без смены файлов не стирает их из хранилища ---
+// --- Версия «<файлы>~<склейки>»: пересборка без смены файлов не стирает их из хранилища ---
 
-test('F1: новая версия склеек при тех же файлах — /raw ноль, склейка заново по рецепту; новые файлы — /raw снова', async () => {
+test('новая версия склеек при тех же файлах — /raw ноль, склейка заново по рецепту; новые файлы — /raw снова', async () => {
   recipes['@cg/keep'] = { screen: SCREEN, layers: [{ rel: 'img/pictures/bg.png' }, { rel: 'img/pictures/fig.rpgmvp', x: 400, y: 300, o: 1 }] };
   const be = memoryBackend();
   const of = (v, rel) => ({ game: 'Keep', v, crypt: KEY, rel });
@@ -350,7 +358,7 @@ test('F1: новая версия склеек при тех же файлах �
   assert.ok(first.raw.length >= 2 && first.frames === 1);
   // Адрес /raw — с версией файлов, не с версией целиком: у сервера он тот же и после пересборки (год в кэше)
   assert.ok(first.raw.every((l) => l.endsWith('&v=B')), first.raw.join('\n'));
-  assert.ok(be.files.has('raw:Keep:B:img/pictures/fig.rpgmvp') && be.files.has('cg:Keep:B~p1:@cg/keep'));
+  assert.ok(be.files.has('raw:Keep:B:img/pictures/fig.rpgmvp') && be.files.has(`cg:Keep:B~p1~${DRAW_RULES}:@cg/keep`));
   // Перезагрузка, пересборка без смены файлов (B~p2): файлы — из хранилища, склейка — по новому рецепту, прежняя склейка ушла
   const st2 = memoryStore(be);
   const w2 = createWork({ store: st2 });
@@ -361,8 +369,8 @@ test('F1: новая версия склеек при тех же файлах �
   await settled(st2);
   assert.deepEqual(asked(from), { raw: [], frames: 1 });
   assert.ok(be.files.has('raw:Keep:B:img/pictures/fig.rpgmvp'));
-  assert.equal(be.files.has('cg:Keep:B~p1:@cg/keep'), false);
-  assert.ok(be.files.has('cg:Keep:B~p2:@cg/keep'));
+  assert.equal(be.files.has(`cg:Keep:B~p1~${DRAW_RULES}:@cg/keep`), false);
+  assert.ok(be.files.has(`cg:Keep:B~p2~${DRAW_RULES}:@cg/keep`));
   // Игру обновили (C~p2): файлы — заново, прежние ушли
   const st3 = memoryStore(be);
   const w3 = createWork({ store: st3 });
@@ -373,7 +381,26 @@ test('F1: новая версия склеек при тех же файлах �
   assert.equal([...be.files.keys()].some((k) => k.includes(':B:') || k.includes(':B~')), false);
 });
 
-test('F3: рецепт без пола (partial) — кадр не в хранилище и рецепт не в памяти: второй раз — склейка заново', async () => {
+test('кадр и плитка от вкладки с прежними правилами рисования: новый код их не берёт и убирает, файлы игры остаются', async () => {
+  recipes['@cg/old'] = { screen: SCREEN, layers: [{ rel: 'img/pictures/bg.png' }, { rel: 'img/pictures/fig.rpgmvp', b: 2 }] };
+  const be = memoryBackend();
+  const st1 = memoryStore(be);
+  const before = createWork({ store: st1 });
+  for (const f of ['bg.png', 'fig.rpgmvp']) await before.still(job(`img/pictures/${f}`, { v: 'B~p1' }));
+  // Старая вкладка кладёт под ту же версию сервера, без номера правил; прошлый номер правил — то же самое
+  const buf = () => new Uint8Array([1, 2, 3]).buffer;
+  for (const v of ['B~p1', `B~p1~${DRAW_RULES - 1}`]) for (const kind of ['cg', 'tile']) await st1.put(`${kind}:Game:${v}:@cg/old`, { buf: buf(), type: 'image/png' }, { game: 'Game', v });
+  const st2 = memoryStore(be);
+  const work = createWork({ store: st2 });
+  const from = net.log.length;
+  assert.equal((await work.still(job('@cg/old', { v: 'B~p1' }))).type, 'image/bmp', 'склеен заново');
+  assert.equal((await work.tile(job('@cg/old', { v: 'B~p1' }))).type, 'image/webp');
+  await settled(st2);
+  assert.equal(net.log.slice(from).some((l) => l.includes('/raw')), false, 'файлы игры — из хранилища');
+  assert.deepEqual([...be.files.keys()].filter((k) => k.includes('@cg/old')).sort(), ['cg', 'tile'].map((kind) => `${kind}:Game:B~p1~${DRAW_RULES}:@cg/old`));
+});
+
+test('рецепт без пола (partial) — кадр не в хранилище и рецепт не в памяти: второй раз — склейка заново', async () => {
   recipes['@cg/part'] = { screen: SCREEN, partial: true, layers: [{ rel: 'img/pictures/bg.png' }] };
   const be = memoryBackend();
   const st = memoryStore(be);
@@ -388,4 +415,25 @@ test('F3: рецепт без пола (partial) — кадр не в храни
   await work.still(job('@cg/part'));
   assert.equal(reads.length - r0, 2, 'склеен дважды');
   assert.equal(posts() - p0, 3, 'рецепт спрошен заново');
+});
+
+test('сбой сети и отказ картинки — разное: обрыв и 5xx помечены net (их повторяют), 404 и «не картинка» — нет', async () => {
+  const real = globalThis.fetch;
+  const work = createWork({ store: null });
+  const why = async (reply, rel) => {
+    globalThis.fetch = async () => reply();
+    return work.still(job(rel)).then(() => 'вышло', (e) => `${e.net ? 'net' : ''}${e.missing ? 'missing' : ''}`);
+  };
+  try {
+    assert.equal(await why(() => { throw new TypeError('Failed to fetch'); }, 'img/net1.png'), 'net');
+    assert.equal(await why(() => new Response('', { status: 503 }), 'img/net2.png'), 'net');
+    assert.equal(await why(() => new Response(new ReadableStream({ start(c) { c.error(new TypeError('обрыв')); } })), 'img/net3.png'), 'net');
+    assert.equal(await why(() => new Response('', { status: 404 }), 'img/net4.png'), 'missing');
+    assert.equal(await why(() => new Response('', { status: 403 }), 'img/net5.png'), '');
+    assert.equal(await why(() => new Response('не картинка'), 'img/net6.png'), '');
+    // Рецепт склейки не пришёл — тоже сеть
+    assert.equal(await why(() => { throw new TypeError('Failed to fetch'); }, '@cg/net'), 'net');
+  } finally {
+    globalThis.fetch = real;
+  }
 });
