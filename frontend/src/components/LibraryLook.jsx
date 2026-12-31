@@ -1,15 +1,12 @@
 import { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useClosing } from '../useClosing';
-import { useLayer } from '../layers';
-import { useMedia } from '../useMedia';
-import { useSheetSwipe } from '../sheet';
+import { PHONE, useMedia } from '../useMedia';
 import { FiltersPop } from './FindFilters';
-import SheetHandle from './SheetHandle';
-import { VIEWS, SIZES } from '../libraryLook';
+import MenuSheet from './MenuSheet';
+import { VIEWS } from '../libraryLook';
 import { GROUPS } from '../libraryGroups';
 import { tipOf } from '../richTip';
-import { IconView, IconClose, IconTriangleUp, IconTriangleDown } from './icons';
+import { IconView, IconCheck, IconTriangleUp, IconTriangleDown } from './icons';
 
 // Столбцы списка: первое нажатие — то, что ждёшь от столбца (название от А, остальное — сверху большее и новое), второе — наоборот.
 // Значения те же, что у сортировки в панели (App.jsx)
@@ -24,12 +21,13 @@ const COLUMNS = [
 ];
 const flipped = (dir) => (dir === 'ascending' ? 'descending' : 'ascending');
 
-// locked — список упорядочен по тегу картинок: сортировка в это время скрыта и в панели
-export const ListHead = ({ sort, setSort, locked, t, cols }) => (
+// locked — список упорядочен по тегу картинок: сортировка в это время скрыта и в панели. byMatch — найденное поиском стоит по совпадению:
+// столбцы нажимаются, но стрелки нет — даты под ней шли бы вразнобой
+export const ListHead = ({ sort, setSort, locked, byMatch, t, cols }) => (
   <div role="table" aria-label={t.lib_view_list}>
     <div role="row" className="lib-list-head">
       {COLUMNS.filter(([key]) => key === 'name' || cols.includes(key)).map(([key, first, second, dir]) => {
-        const now = locked ? null : (sort === first && dir) || (sort === second && flipped(dir)) || null;
+        const now = locked || byMatch ? null : (sort === first && dir) || (sort === second && flipped(dir)) || null;
         return (
           <span key={key} role="columnheader" aria-sort={now || 'none'} className={key === 'played' || key === 'size' ? 'num' : undefined}>
             <button type="button" className={now ? 'on' : ''} disabled={locked} onClick={() => setSort(sort === first ? second : first)}>
@@ -43,28 +41,6 @@ export const ListHead = ({ sort, setSort, locked, t, cols }) => (
   </div>
 );
 
-// Лист «Вид» на телефоне: снизу, как лист «Фильтры» (FindFilters.jsx), но без «Показать N» — выбор действует сразу
-const ViewSheet = ({ t, onClose: leave, children }) => {
-  const ref = useRef(null);
-  const [closing, close] = useClosing(leave, 'sheet');
-  // children — функция: выбор внутри закрывает лист тем же уходом, а не обрывает его
-  useSheetSwipe(ref, close);
-  useLayer(ref, close, { focus: 'self' });
-  return (
-    <>
-      <div className={`find-fscrim${closing ? ' closing' : ''}`} aria-hidden="true" onClick={close} />
-      <div ref={ref} className={`find-fsheet lib-vsheet${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label={t.lib_view} tabIndex={-1}>
-        <SheetHandle />
-        <div className="find-fsheet-head" data-sheet-grip>
-          <h3>{t.lib_view}</h3>
-          <button type="button" className="find-fsheet-x" onClick={close} aria-label={t.close}><IconClose /></button>
-        </div>
-        <div className="find-fsheet-body">{children(close)}</div>
-      </div>
-    </>
-  );
-};
-
 // «Вид»: значок в ряду над играми, как «Фильтры» и «Порядок». Меню — окошко под кнопкой на компьютере и лист снизу на телефоне, в нём всё,
 // что относится к показу: вид, размер, стена, группировка и «Выбрать игры». «Выбрать игры» закрывает меню всегда; на телефоне его закрывает и выбор
 // вида (лист закрывает половину сетки — смотреть на результат). Окошко компьютера сетку не закрывает: размер и группировку в нём пробуют по очереди, а выбор вида закрывает и его —
@@ -72,7 +48,7 @@ const ViewSheet = ({ t, onClose: leave, children }) => {
 // group — «Группировать»: { value, onChange, locked, lists }, locked — порядок задаёт тег картинок, lists — у человека есть подборки
 export const LookSwitch = ({ look, t, select, group }) => {
   const [open, setOpen] = useState(false);
-  const phone = useMedia('(max-width: 700px)');
+  const phone = useMedia(PHONE);
   const btnRef = useRef(null);
   const ids = useId();
   const sizeOff = look.shown === 'list' || (look.shown === 'feat' && look.view === 'feat');
@@ -101,8 +77,8 @@ export const LookSwitch = ({ look, t, select, group }) => {
       {!sizeOff && (
         <div className="look-grp g-size" role="group" aria-labelledby={`${ids}-size`}>
           <span id={`${ids}-size`}>{t.lib_size}</span>
-          <div className="look-opts">
-            {SIZES.map((k) => opt(k, t[`lib_size_${k}`], look.size === k, () => look.setSize(k), k === 'auto' ? { 'data-tip': t.lib_size_auto_hint } : undefined))}
+          <div className="look-opts" data-n={look.sizes.length}>
+            {look.sizes.map((k) => opt(k, t[`lib_size_${k}`], look.size === k, () => look.setSize(k), k === 'auto' ? { 'data-tip': t.lib_size_auto_hint } : undefined))}
           </div>
         </div>
       )}
@@ -125,7 +101,7 @@ export const LookSwitch = ({ look, t, select, group }) => {
       {select && (
         <div className="look-grp g-select" role="group" aria-label={t.lib_select_games}>
           <div className="look-opts one">
-            {opt('select', t.lib_select_games, select.on, () => { leave(); (select.on ? select.exit : select.enter)(); }, { disabled: select.busy }, ' look-vrow')}
+            {opt('select', <><IconCheck />{t.lib_select_games}</>, select.on, () => { leave(); (select.on ? select.exit : select.enter)(); }, { disabled: select.busy }, ' look-vrow')}
           </div>
         </div>
       )}
@@ -140,8 +116,7 @@ export const LookSwitch = ({ look, t, select, group }) => {
       {/* Подложка, как у «Порядка» (Picker.jsx): нажатие мимо только закрывает окошко, а не открывает игру под курсором */}
       {open && !phone && <div className="picker-backdrop" />}
       {open && !phone && <FiltersPop t={t} label={t.lib_view} anchor={btnRef} onClose={closePop} className="lib-vpop">{body(() => setOpen(false))}</FiltersPop>}
-      {/* В body, как лист «Фильтры»: ряд над играми — свой слой (z-index), и сетка ниже по странице лежала бы поверх листа */}
-      {open && phone && createPortal(<ViewSheet t={t} onClose={() => setOpen(false)}>{body}</ViewSheet>, document.body)}
+      {open && phone && createPortal(<MenuSheet title={t.lib_view} closeLabel={t.close} className="lib-vsheet" onClose={() => setOpen(false)}>{body}</MenuSheet>, document.body)}
     </div>
   );
 };

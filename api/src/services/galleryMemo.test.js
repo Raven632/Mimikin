@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { GalleryService } = require('./gallery.js');
 const { ByteLru } = require('../utils/byteLru.js');
 
-// Память оглавлений по весу (GALLERY_MEMO_MB), а не «20 игр» (Скорость 2, 2a)
+// Память оглавлений по весу (GALLERY_MEMO_MB), а не «20 игр»
 const V = Number(fs.readFileSync(path.join(__dirname, 'gallery.js'), 'utf8').match(/const INDEX_VERSION = (\d+)/)[1]);
 const tmp = async (t, prefix) => {
     const root = await fsp.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -22,7 +22,7 @@ const write = async (svc, id) => {
     await fsp.writeFile(svc.indexPath(id), JSON.stringify({ v: V, builtAt: 5, screen: { w: 816, h: 624 }, counts: { cg: 1 }, albums: [{ key: 'img/cg/one', kind: 'cg', w: 816, h: 624, files }] }));
 };
 
-test('M1: бюджет на два оглавления — чтение A, B, A, C вытесняет B, а не A', async (t) => {
+test('бюджет на два оглавления — чтение A, B, A, C вытесняет B, а не A', async (t) => {
     const root = await tmp(t, 'memo-m1-');
     const svc = new GalleryService();
     svc.setDependencies({ gamesDir: root, mediaDir: root });
@@ -34,7 +34,7 @@ test('M1: бюджет на два оглавления — чтение A, B, A
     assert.ok(svc.memo.total <= svc.memo.budget);
 });
 
-test('M2: 30 игр — второй обход cached() не читает ни одного gallery.json', async (t) => {
+test('30 игр — второй обход cached() не читает ни одного gallery.json', async (t) => {
     const root = await tmp(t, 'memo-m2-');
     const svc = new GalleryService();
     svc.setDependencies({ gamesDir: root, mediaDir: root });
@@ -96,7 +96,7 @@ async function sceneGame(t) {
 // Отметка карты — «<знак формулы имён>:<размер>:<mtime>» файла склеек
 const stampOf = async (file) => { const st = await fsp.stat(file); return `:${st.size}:${st.mtimeMs}`; };
 
-test('M3: имя миниатюры склейки по карте — то же, что по слоям (с полом, без, после сбоя пола); потом склейки не читаются', async (t) => {
+test('имя миниатюры склейки по карте — то же, что по слоям (с полом, без, после сбоя пола); потом склейки не читаются', async (t) => {
     const g = await sceneGame(t);
     const { svc, scenes } = g;
     const same = async (what) => {
@@ -120,7 +120,7 @@ test('M3: имя миниатюры склейки по карте — то же
     // Перезапуск: памяти нет, склейки читать нельзя — готовая миниатюра всё равно находится
     const thumb = await svc.cgThumb('G', g.rels[0], scenes, true);
     await fsp.mkdir(path.dirname(thumb), { recursive: true });
-    await fsp.writeFile(thumb, 'webp');
+    await fsp.writeFile(thumb, Buffer.from('RIFF\x04\0\0\0WEBP', 'latin1'));
     svc.memo.clear();
     svc.sceneMemo?.clear();
     svc.thumbMemo.clear();
@@ -135,7 +135,7 @@ test('M3: имя миниатюры склейки по карте — то же
     assert.deepStrictEqual(opened.filter((f) => f === svc.scenesPath('G')), [], 'gallery-scenes.json не открывали');
 });
 
-test('M4: gallery-scenes.json переписан — карта строится заново, имя другое; устаревший файл карты тоже не берётся; forget() её стирает', async (t) => {
+test('gallery-scenes.json переписан — карта строится заново, имя другое; устаревший файл карты тоже не берётся; forget() её стирает', async (t) => {
     const g = await sceneGame(t);
     const { svc } = g;
     const rel = `@cg/${g.h1}`;

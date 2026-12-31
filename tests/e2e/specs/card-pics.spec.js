@@ -27,11 +27,15 @@ test.describe('карточка игры: картинки', () => {
     await store.click();
     await expect(store).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.game-screens .screen-thumb')).toHaveCount(3);
+    // Кадры не притемнены (на телефоне наведения нет, и тёмными они были бы всегда)
+    await expect(page.locator('.game-screens img').first()).toHaveCSS('filter', 'none');
     await own.click();
     await expect(own).toHaveAttribute('aria-pressed', 'true');
     const cg = page.locator('[data-testid=card-cg] img');
     await expect(cg.first()).toBeVisible();
     expect(await cg.count()).toBeLessThanOrEqual(6);
+    // Рамка — по кадру RPG Maker 816×624: в 4:3 по бокам оставались чёрные полоски
+    await expect(cg.first()).toHaveCSS('aspect-ratio', '17 / 13');
     await expect(cg.first()).toHaveAttribute('src', /\/api\/gallery\/Starfall_Inn\/thumb\?f=/);
     await page.locator('.card-pics-more').click();
     await expect(page.locator('.gallery-tile').first()).toBeVisible({ timeout: 20_000 });

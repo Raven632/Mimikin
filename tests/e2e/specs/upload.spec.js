@@ -124,13 +124,13 @@ test('плашка загрузок: у нижнего края и не над �
 
 test('JDownloader: идущая загрузка — в плашке, в панели у неё своя линия; закончившаяся плашку не держит', async ({ page }) => {
   const jobs = [
-    { key: 'link:1', title: 'Summer Memories', stage: 'download', loaded: 640 * 1048576, total: 1500 * 1048576, speed: 9.5 * 1048576, eta: 90 },
+    { key: 'link:1', title: 'Harbor Memories', stage: 'download', loaded: 640 * 1048576, total: 1500 * 1048576, speed: 9.5 * 1048576, eta: 90 },
     { key: 'link:2', title: 'Old Done Game', stage: 'done', game: 'Starfall_Inn' },
   ];
   await page.route(/\/api\/downloads$/, (route) => route.fulfill({ json: jobs }));
   await openLibrary(page);
   const bar = page.locator('.tb');
-  await expect(bar.locator('.tb-name')).toHaveText('Summer Memories');
+  await expect(bar.locator('.tb-name')).toHaveText('Harbor Memories');
   await expect(bar.locator('.tb-sub b')).toHaveText('Скачивание');
   await expect(bar.locator('.tb-pct')).toHaveText('43%');
   await bar.locator('.tb-row').click();
@@ -267,12 +267,12 @@ test('страницу перезагрузили при архиве на па�
 });
 
 test('JDownloader закончил — плашка ещё держится, «Открыть игру» под рукой; ошибка короткой строкой без стрелок', async ({ page }) => {
-  let jobs = [{ key: 'link:1', title: 'Summer Memories', stage: 'download', loaded: 640 * 1048576, total: 1500 * 1048576, speed: 9.5 * 1048576, eta: 90 }];
+  let jobs = [{ key: 'link:1', title: 'Harbor Memories', stage: 'download', loaded: 640 * 1048576, total: 1500 * 1048576, speed: 9.5 * 1048576, eta: 90 }];
   await page.route(/\/api\/downloads$/, (route) => route.fulfill({ json: jobs }));
   await openLibrary(page);
   const bar = page.locator('.tb');
-  await expect(bar.locator('.tb-name')).toHaveText('Summer Memories');
-  jobs = [{ key: 'link:1', title: 'Summer Memories', stage: 'done', game: 'Starfall_Inn' }];
+  await expect(bar.locator('.tb-name')).toHaveText('Harbor Memories');
+  jobs = [{ key: 'link:1', title: 'Harbor Memories', stage: 'done', game: 'Starfall_Inn' }];
   await expect(bar.locator('.tb-sub b')).toHaveText('В библиотеке', { timeout: 15000 });
   await bar.locator('.tb-row').click();
   await page.locator('.tb.open').getByRole('button', { name: 'Открыть игру' }).click();
@@ -342,7 +342,7 @@ test('по-английски отказ из-за места — своими �
 });
 
 test('JDownloader: мало места — в плашке причина, «Скачать всё равно» повторяет с force', async ({ page }) => {
-  const jobs = [{ key: 'link:7', title: 'Summer Memories', stage: 'error', error: 'space', need: 26 * GB, free: 12 * GB, hard: false, retry: true }];
+  const jobs = [{ key: 'link:7', title: 'Harbor Memories', stage: 'error', error: 'space', need: 26 * GB, free: 12 * GB, hard: false, retry: true }];
   await page.route(/\/api\/downloads$/, (route) => route.fulfill({ json: jobs }));
   const retried = [];
   await page.route(/\/api\/downloads\/link%3A7\/retry$/, (route) => { retried.push(route.request().postDataJSON()); return route.fulfill({ json: { started: true } }); });

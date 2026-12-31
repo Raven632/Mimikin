@@ -57,8 +57,10 @@
     function fire(kc, down) {
         const k = KEYS[kc];
         // Наши окна (перемотка, подсказки, читы) слушают клавиатуру сами: Enter гостя в перемотке перенёс бы игру хозяина, Esc
-        // закрыл бы окно. Пока они открыты, нажатие гостя — только в состояние движка; отпускание — всем, чтобы ничего не залипло
-        if (!down || !oursOpen()) {
+        // закрыл бы окно. Пока они открыты, нажатие гостя — только в состояние движка; отпускание — всем, чтобы ничего не залипло. Место П —
+        // карточка человека, «Рядом», окно обмена: игра под ними идёт, «в меню» гостю не пишем, но закрывать их у хозяина не ему
+        const panel = window.__rpgPanel ? window.__rpgPanel.top() : '';
+        if (!down || !(oursOpen() || (panel && panel !== 'together'))) {
             const ev = new KeyboardEvent(down ? 'keydown' : 'keyup', { bubbles: true, cancelable: true, key: k[0], code: k[1] });
             Object.defineProperty(ev, 'keyCode', { get: () => kc });
             Object.defineProperty(ev, 'which', { get: () => kc });
@@ -673,7 +675,7 @@
         }
     }
     // Кадр гостям — сразу после отрисовки кадра игры, а не по таймеру захвата: таймер не совпадает с игрой, и на экране гостя игра
-    // шла то на 1 кадр, то на 2, то на 4 (замер 01.12: 46–56% неровных шагов против 0). Нет хука (чужой движок) или у дорожки нет
+    // шла то на 1 кадр, то на 2, то на 4 (замер: 46–56% неровных шагов против 0). Нет хука (чужой движок) или у дорожки нет
     // requestFrame — запасной путь: браузер сам снимает холст по таймеру (captureStream(частота))
     let manual = false, lastGrab = 0;
     // Какие кадры игры отдавать при частоте захвата. Игра рисует 45, 50, 144 кадра — выбрасывать «если прошло меньше 0,8 периода»
@@ -800,10 +802,12 @@
         }
         requestAnimationFrame(tick);
     }
-    const OUR_UI = '#_sys_menu_container, #_mob_ctrl, #_fps_monitor, #_spike_panel, #_cheats, #_panic, #_rewind, #_hints, #_keys, #_game_note';
+    const OUR_UI = '#_sys_menu_container, #_mob_ctrl, #_fps_monitor, #_spike_panel, #_cheats, #_panic, #_rewind, #_hints, #_keys, #_game_note, #_near, #_trade, #_trade_card, #_map_note';
     const GAME_CONTROLS = 'button, input, textarea, select, a[href], label, [contenteditable="true"]';
     function guardHost(e) {
         if (e.__tg || !e.isTrusted || hostMayPress() || oursOpen() || (!peers.size && !coop.couch)) return;
+        // «Рядом» и окно передачи открыты поверх игры — Escape закрывает их, а не игру
+        if (e.key === 'Escape' && window.__rpgPanel && window.__rpgPanel.top()) return;
         const t = e.target;
         if (t && t.closest && (t.closest(OUR_UI) || t.closest(GAME_CONTROLS))) return;
         if (e.type.startsWith('key')) {
@@ -977,7 +981,7 @@
         wake();
         const list = tracks();
         // Звук и картинка — в разных потоках: в одном браузер гостя подгоняет картинку под звук, и через 10–20 с задержка росла
-        // с ~20 до ~60 мс (замер 01.12). Гость собирает их для <video> сам; точный синхрон губ в игре не нужен
+        // с ~20 до ~60 мс. Гость собирает их для <video> сам; точный синхрон губ в игре не нужен
         const streams = { video: new MediaStream(), audio: new MediaStream() };
         for (const t of list) {
             const sender = pc.addTrack(t, streams[t.kind] || streams.video);
@@ -1216,7 +1220,8 @@
         else if (m.what === 'end') end();
     }
     window.addEventListener('message', (e) => { if (e.source === window.parent && e.data && e.data.type === 'rpg:tg') take(e.data); });
-    window.__rpgTogether = { take, peers: () => peers.size, status: () => status };
+    // mayPress — можно ли сейчас хозяину: кнопки ответов (rpg-fixes, setupAnswers) зовут окно игры сами, мимо клавиш и guardHost
+    window.__rpgTogether = { take, peers: () => peers.size, status: () => status, mayPress: () => hostMayPress() || (!peers.size && !coop.couch) };
     // Для проверок (tests/…/togetherHost.test.js): внутренности наружу только если тест попросил до загрузки файла
     if (window.__rpgTogetherTest) window.__rpgTogetherTest.api = { peers, onInput, makePacer, tracks, fps, whyOf, cfg: () => cfg, checkQuality, rules: () => rules, setStatus: (v) => { status = v; }, idleGrab, grab, checkRender, frames: () => frames, coop, coopCaps, coopCtx, battleOwner, coopFrame, padKeys };
     // Что пришло от рамки, пока файл грузился (rpg-fixes, setupTogether), — по порядку и до любого нового сообщения

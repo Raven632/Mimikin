@@ -20,11 +20,11 @@ html.calm *, html.calm *::before, html.calm *::after { animation-duration: 1ms !
 .picker-pop.right, .header-menu-list, .modal-more-list { transform-origin: 100% var(--oy, 0%); }
 .find-fpop { transform-origin: 0 var(--oy, 0%); }
 .picker-pop.leaving, .header-menu-list.leaving, .modal-more-list.leaving, .find-fpop.closing,
-.tag-panel.closing, .tag-scrim.closing { animation: pop-out var(--t-pop-out) linear forwards; pointer-events: none; }
+.tag-panel.closing, .look-pick.closing, .tag-scrim.closing { animation: pop-out var(--t-pop-out) linear forwards; pointer-events: none; }
 
 /* Панель тегов на компьютере — список под кнопкой; на телефоне — лист (ниже) */
 @media (min-width: 561px) {
-  .tag-panel { transform-origin: 100% var(--oy, 0%); animation: pop-in var(--t-pop) var(--ease-out); }
+  .tag-panel, .look-pick { transform-origin: 100% var(--oy, 0%); animation: pop-in var(--t-pop) var(--ease-out); }
   .tag-panel.under { transform-origin: 0 var(--oy, 0%); }
 }
 
@@ -46,9 +46,9 @@ html.calm *, html.calm *::before, html.calm *::after { animation-duration: 1ms !
   .more-scrim.leaving { animation: scrim-out var(--t-sheet-out) linear forwards; pointer-events: none; }
 }
 @media (max-width: 560px) {
-  .tag-panel, .tag-panel.under { animation: sheet-in var(--t-sheet) var(--ease-sheet); transform-origin: 50% 100%; }
+  .tag-panel, .tag-panel.under, .look-pick { animation: sheet-in var(--t-sheet) var(--ease-sheet); transform-origin: 50% 100%; }
   .tag-scrim { animation: scrim-in var(--t-scrim) linear; }
-  .tag-panel.closing, .tag-panel.under.closing { animation: sheet-out var(--t-sheet-out) var(--ease-in) forwards; pointer-events: none; }
+  .tag-panel.closing, .tag-panel.under.closing, .look-pick.closing { animation: sheet-out var(--t-sheet-out) var(--ease-in) forwards; pointer-events: none; }
   .tag-scrim.closing { animation: scrim-out var(--t-sheet-out) linear forwards; }
   /* «Позвать играть» и «Посоветовать» — то же: окно на компьютере, лист на телефоне */
   .modal-overlay.inv-overlay.pop, .modal-overlay.fs-overlay.pop { animation: scrim-in var(--t-scrim) linear; }
@@ -60,7 +60,7 @@ html.calm *, html.calm *::before, html.calm *::after { animation-duration: 1ms !
 /* Ручка листа: за неё лист тянут вниз. Видна только там, где окно — лист (в каждом месте включает свой @media) */
 .sheet-handle { display: none; flex: none; height: 24px; position: relative; touch-action: none; cursor: grab; }
 .sheet-handle::before { content: ''; position: absolute; left: 50%; top: 10px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--text-faint); }
-@media (max-width: 560px) { .tag-panel > .sheet-handle, .inv-sheet > .sheet-handle, .fs-sheet > .sheet-handle { display: block; } }
+@media (max-width: 560px) { .tag-panel > .sheet-handle, .look-pick > .sheet-handle, .inv-sheet > .sheet-handle, .fs-sheet > .sheet-handle { display: block; } }
 .find-fsheet > .sheet-handle { display: block; }
 @media (max-width: 700px) { .modal-more-list > .sheet-handle { display: block; } }
 /* Шапка листа тоже захват: за заголовок листа тянут так же, как за ручку */

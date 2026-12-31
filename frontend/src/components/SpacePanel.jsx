@@ -9,7 +9,7 @@ const sum = (list) => list.reduce((s, x) => s + (x.size || 0), 0);
 const ALL_LIMIT = 15;
 // Части диска на полосе: что именно занимает место библиотеки и сколько свободно
 // system — всё остальное на том же диске (система, чужие файлы): так полоса складывается в весь диск
-const PARTS = ['games', 'old', 'trash', 'other', 'uploads', 'system', 'free'];
+const PARTS = ['games', 'old', 'trash', 'other', 'uploads', 'failed', 'backups', 'system', 'free'];
 
 // Раздел «что можно убрать»: пустой не показываем
 const Section = ({ t, title, hint, items, total, children }) => {
@@ -25,6 +25,17 @@ const Section = ({ t, title, hint, items, total, children }) => {
     </>
   );
 };
+
+// Что убирается само (корзина, копии библиотеки): сколько их, когда и сколько занимают
+const SelfRow = ({ t, name, note, size }) => (
+  <div className="audit-item audit-item-static">
+    <span className="audit-item-main">
+      <span className="audit-item-name">{name}</span>
+      <span className="audit-item-sub">{note}</span>
+    </span>
+    <span className="audit-item-num">{fmtSize(size, t)}</span>
+  </div>
+);
 
 // «Место» — вкладка окна «Статистика и ревизия»: что сколько занимает на диске и что можно убрать.
 // Считает сервер (services/space.js). Убрать — там, где это и так делается с вопросом: в окне игры
@@ -50,8 +61,8 @@ const SpacePanel = ({ t, lang, onOpenGame }) => {
   if (failed) return <StateView kind="error" title={t.space_error} onRetry={() => { setFailed(false); setFresh((n) => n + 1); }} retryLabel={t.retry} />;
   if (!data) return <StateView kind="loading" title={t.space_loading} />;
 
-  const { disk, parts, suggest, trash, games } = data;
-  const library = parts.games + parts.old + parts.trash + parts.media + parts.saves + parts.uploads;
+  const { disk, parts, suggest, trash, backups, games } = data;
+  const library = parts.games + parts.old + parts.trash + parts.media + parts.saves + parts.uploads + parts.failed + parts.backups;
   const sizes = { ...parts, other: parts.media + parts.saves, system: Math.max(0, disk.total - disk.free - library), free: disk.free };
   const shown = PARTS.filter((key) => sizes[key] > 0);
   const whole = shown.reduce((s, key) => s + sizes[key], 0) || 1;
@@ -95,7 +106,7 @@ const SpacePanel = ({ t, lang, onOpenGame }) => {
     </button>
   );
   const days = trash.nextPurgeAt ? Math.max(1, Math.ceil((trash.nextPurgeAt - data.at) / 864e5)) : 0;
-  const candidates = [suggest.old, suggest.uploads, suggest.done, suggest.dropped, suggest.never, suggest.dupes].some((x) => x.length) || trash.count > 0;
+  const candidates = [suggest.old, suggest.uploads, suggest.failed, suggest.done, suggest.dropped, suggest.never, suggest.dupes].some((x) => x.length) || trash.count > 0;
   const list = showAll ? games : games.slice(0, ALL_LIMIT);
 
   return (
@@ -119,15 +130,10 @@ const SpacePanel = ({ t, lang, onOpenGame }) => {
       <div className="audit-hint">{t.space_free_hint}</div>
       {!candidates && <StateView kind="done" title={t.space_nothing} />}
 
-      {trash.count > 0 && (
+      {(trash.count > 0 || backups.count > 0) && (
         <div className="audit-list">
-          <div className="audit-item audit-item-static">
-            <span className="audit-item-main">
-              <span className="audit-item-name">{t.space_trash(trash.count)}</span>
-              <span className="audit-item-sub">{t.space_trash_when(days)}</span>
-            </span>
-            <span className="audit-item-num">{fmtSize(trash.size, t)}</span>
-          </div>
+          {trash.count > 0 && <SelfRow t={t} name={t.space_trash(trash.count)} note={t.space_trash_when(days)} size={trash.size} />}
+          {backups.count > 0 && <SelfRow t={t} name={t.space_backups(backups.count)} note={t.space_backups_when} size={backups.size} />}
         </div>
       )}
 
@@ -147,6 +153,17 @@ const SpacePanel = ({ t, lang, onOpenGame }) => {
             <div key={u.id} className="audit-item audit-item-static">
               <span className="audit-item-name">{u.name}</span>
               <span className="audit-item-size">{t.space_uploads_of(fmtSize(u.size, t), fmtSize(u.of, t))}</span>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section t={t} title={t.space_failed} hint={t.space_failed_hint} items={suggest.failed} total={sum(suggest.failed)}>
+        <div className="audit-list">
+          {suggest.failed.map((f) => (
+            <div key={`${f.at}-${f.name}`} className="audit-item audit-item-static">
+              <span className="audit-item-name">{f.name}</span>
+              <MetaLine className="audit-item-size" parts={[timeAgo(f.at, lang), fmtSize(f.size, t)]} />
             </div>
           ))}
         </div>

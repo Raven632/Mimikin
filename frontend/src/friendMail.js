@@ -83,7 +83,6 @@ export function mailGames(s = state) {
 }
 // Непрочитанное: совет без ответа и картинка, которую человек ещё не открывал
 export const unreadOf = (id, s = state) => s.recs.filter((r) => r.game === id).length + s.pics.filter((p) => p.game === id && !p.seen).length;
-export const unreadTotal = (s = state) => s.recs.length + s.pics.filter((p) => !p.seen).length;
 
 // ---- Действия: запрос, потом ящик перечитывается ----
 async function call(method, url, body) {

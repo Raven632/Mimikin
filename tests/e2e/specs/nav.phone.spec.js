@@ -32,6 +32,13 @@ test.describe('шапка телефона', () => {
     expect(await hidden()).toEqual([true, true, true, true]);
     const box = await page.locator('.header-menu-btn').boundingBox();
     expect(box.x + box.width).toBeLessThanOrEqual(320);
+    // Одна строка: лупа, глаз и знак человека не падают под разделы (344 — складной телефон, 320 — маленький iPhone)
+    for (const width of [344, 320]) {
+      await page.setViewportSize({ width, height: 700 });
+      const mids = await page.locator('.nav-tab, .header-find-btn, header .cover-toggle, .header-menu-btn').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+      expect(mids).toHaveLength(7);
+      expect(Math.max(...mids) - Math.min(...mids), `${width}px`).toBeLessThanOrEqual(1);
+    }
   });
 
   test('Библиотека на телефоне: «Фильтры» открывает списки, не меньше 44 по высоте', async ({ page }) => {

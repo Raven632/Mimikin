@@ -64,7 +64,7 @@ for (const [name, t] of [['ru', ru], ['en', en], ['de', de]]) {
 
   test(`${name}: у каждой задачи сервера есть название и описание, а у каждой причины и вида — слова`, () => {
     const S = t.set_jobs;
-    const ids = ['lookup', 'full', 'lines', 'tlr', 'tgd', 'tgb', 'bkp', 'bkc', 'trash', 'tlc', 'tmp'];
+    const ids = ['lookup', 'full', 'lines', 'tlr', 'tgd', 'tgb', 'bkp', 'bkc', 'trash', 'tlc', 'tmp', 'pics'];
     for (const id of ids) assert.ok(S.names[id] && S.desc[id], id);
     for (const k of ['running', 'ok', 'partial', 'error', 'skipped', 'interrupted', 'none', 'off']) assert.ok(S.states[k], k);
     for (const k of ['timer', 'manual', 'check', 'event']) assert.ok(S.by[k], k);

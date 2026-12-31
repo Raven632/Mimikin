@@ -1,6 +1,10 @@
 # docker-compose.dev.yml (Локальная разработка)
 services:
   rpg-library:
+    # Образ с полным ffmpeg: тесты сами готовят им ролики и звуки (Dockerfile)
+    build:
+      args:
+        DEV_PACKAGES: ffmpeg
     # Сервер перезапускается сам, когда меняется его код: --watch следит за всеми файлами,
     # которые сервер подключил (src, server.js), — игры, сейвы и тесты сюда не входят
     command: node --watch server.js
@@ -11,9 +15,13 @@ services:
       - ./api/scripts:/app/api/scripts
       # Главный файл сервера
       - ./api/server.js:/app/api/server.js
-      # Без этого npm test в контейнере гоняет копию тестов из образа, а не твою правку
-      - ./api/server.test.js:/app/api/server.test.js
+      # Тесты: в образе их нет (.dockerignore)
+      - ./api/tests:/app/api/tests
       - ./api/http.test.js:/app/api/http.test.js
+      - ./api/ingame.test.js:/app/api/ingame.test.js
+      - ./api/cheats.test.js:/app/api/cheats.test.js
+      - ./api/skipRead.test.js:/app/api/skipRead.test.js
+      - ./api/sceneSpoil.test.js:/app/api/sceneSpoil.test.js
       - ./api/package.json:/app/api/package.json
       # Ювелирно прокидываем только один скрипт из папки public
       - ./api/public/rpg-fixes.js:/app/api/public/rpg-fixes.js
@@ -24,12 +32,15 @@ services:
       - ./api/public/ghosts.js:/app/api/public/ghosts.js
     environment:
       - NODE_ENV=development
-      # Разбор всех кадров для поиска по картинкам на dev выключен: dev и prod на одном сервере, а разбор занимает три
-      # ядра на сутки. Включить: PICTURE_PASS=1 в окружении при docker compose up
+      # Разбор всех кадров для поиска по картинкам в разработке выключен: он занимает три ядра на сутки. Включить:
+      # PICTURE_PASS=1 в окружении при docker compose up
       - PICTURE_PASS=${PICTURE_PASS:-0}
       
   frontend:
-      image: node:20@sha256:8f693eaa7e0a8e71560c9a82b55fd54c2ae920a2ba5d2cde28bac7d1c01c9ba5
+      # Основа сервера (Dockerfile, этап base): второй образ node на диске не нужен, а версию обновляет в одном месте Dependabot
+      build:
+        context: .
+        target: base
       restart: unless-stopped
       working_dir: /app/frontend
       # Устанавливаем модули (если надо) и запускаем Vite с доступом по локалке

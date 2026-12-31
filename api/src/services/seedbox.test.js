@@ -202,6 +202,16 @@ test('Seedbox: при настройке вписанная существующ
 const CHUNK = 32768;
 const big = (n) => Buffer.from(Array.from({ length: n }, (_, i) => (i * 7 + (i >> 8)) & 255));
 const tmps = (dir) => fs.readdirSync(dir).filter((n) => n.endsWith('.seedbox'));
+// Связь рвётся, когда первые size байт уже на диске, — один раз и та, что читала: чтений в пути несколько, и опоздавшее сообщение
+// (раньше каждое ждало свои 60 мс) на занятой машине оборвало бы уже следующий проход
+function dropAt(srv, inbox, size, ...event) {
+  const conn = srv.clients.at(-1);
+  if (conn.dropping) return;
+  conn.dropping = true;
+  const written = () => tmps(inbox).some((n) => fs.statSync(path.join(inbox, n)).size >= size);
+  const wait = (left) => setTimeout(() => (written() || !left ? conn.emit(...event) : wait(left - 1)), 5);
+  wait(1000);
+}
 
 test('Seedbox: после соединения включён setNoDelay (без него каждый запрос ждёт ~40 мс)', async (t) => {
   const srv = server(['dl/Game.7z'], ['dl']);
@@ -230,7 +240,7 @@ test('Seedbox: связь оборвалась посреди чтения — �
   // Отдаём первые 4 куска, дальше ssh2 молчит и сообщает об обрыве (как «Keepalive timeout»)
   srv.sftp.read = reader(srv.files, (p, buf, off, len, pos, cb) => {
     if (pos < CHUNK * 4) return data.copy(buf, off, pos, pos + len) && cb(null, len);
-    setTimeout(() => srv.clients.at(-1).emit('error', new Error('Keepalive timeout')), 60); // записать начало успеют
+    dropAt(srv, inbox, CHUNK * 4, 'error', new Error('Keepalive timeout'));
   }).read;
   await box.pull();
   assert.match(box.status().error, /Связь с сервером оборвалась.*Keepalive timeout/);
@@ -281,7 +291,7 @@ test('Seedbox: на сервере файл изменился (время) — 
   t.mock.method(console, 'error', () => {});
   srv.sftp.read = reader(srv.files, (p, buf, off, len, pos, cb) => {
     if (pos < CHUNK) return data.copy(buf, off, pos, pos + len) && cb(null, len);
-    setTimeout(() => srv.clients.at(-1).emit('close'), 60);
+    dropAt(srv, inbox, CHUNK, 'close');
   }).read;
   await box.pull();
   assert.strictEqual(tmps(inbox).length, 1);

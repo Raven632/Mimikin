@@ -19,7 +19,7 @@ test.describe('галерея: просмотр картинки', () => {
     await openTrio(page);
     await expect(view(page)).toHaveAttribute('role', 'dialog');
     await expect(view(page)).toHaveAttribute('aria-modal', 'true');
-    await expect(page.locator('.gallery-counter')).toContainText('кадр 1 из 3');
+    await expect(page.locator('.gallery-counter')).toHaveText('Кадр 1 из 3');
     await page.goBack();
     await expect(view(page)).toHaveCount(0);
     await expect(page.locator('.gallery-grid')).toBeVisible();
@@ -40,7 +40,7 @@ test.describe('галерея: просмотр картинки', () => {
     expect(await opacity(page.locator('.gallery-counter'))).toBe('1');
     await expect(view(page)).toHaveClass(/ui-off/, { timeout: 6000 });
     await expect.poll(() => opacity(page.locator('.gallery-bar'))).toBe('0');
-    // Погасшая панель оставляет только картинку и тихий × (владелец 12.12)
+    // Погасшая панель оставляет только картинку и тихий ×
     await expect.poll(() => opacity(page.locator('.gallery-counter'))).toBe('0');
     await expect.poll(() => opacity(page.locator('.gallery-view-close'))).toBe('0.45');
     await page.keyboard.press('ArrowRight');
@@ -135,6 +135,10 @@ test.describe('галерея: полный экран только там, гд
     await expect(seek.locator('.seek-time').last()).toHaveText('3');
     const play = page.locator('.gallery-view .gallery-bar .gallery-play', { hasText: /Пауза|Проиграть/ });
     await expect(play).toContainText('Пауза');
+    // Плашка по центру, не шире полосы сцены, а не черта через весь экран
+    const plate = await seek.boundingBox();
+    expect(Math.round(plate.width)).toBe(920);
+    expect(Math.abs(plate.x + plate.width / 2 - page.viewportSize().width / 2)).toBeLessThanOrEqual(1);
     // Тянем к концу полосы: последний кадр, анимация стоит, пока кнопку мыши держат
     const box = await seek.locator('.seek-line').boundingBox();
     await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2);
@@ -196,7 +200,7 @@ test.describe('галерея: подгрузка соседних картин�
   });
 });
 
-// Нижняя панель, вариант A (владелец 12.12): в панели — чем смотреть, сердце, весь экран и «Ещё»; редкое — строками «Ещё» над кнопкой
+// Нижняя панель: в панели — чем смотреть, сердце, весь экран и «Ещё»; редкое — строками «Ещё» над кнопкой
 test.describe('галерея: панель просмотра и меню «Ещё»', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => true, configurable: true }));
@@ -268,7 +272,7 @@ test.describe('галерея: панель просмотра и меню «Е�
     await page.locator('.act-gallery').click();
     await expect(page.locator('.tile-cell').first()).toContainText('3 анимации', { timeout: 20_000 });
     await page.locator('.gallery-tile').first().click();
-    await expect(page.locator('.gallery-counter')).toContainText('анимация 1 из 3');
+    await expect(page.locator('.gallery-counter')).toHaveText('Анимация 1 из 3');
     await expect(page.locator('.gallery-view .gallery-bar .gallery-play', { hasText: /Пауза|Проиграть/ })).toHaveCount(0);
     await more(page).click();
     await expect(row(page, 'Проиграть кадры')).toHaveCount(0);
@@ -289,6 +293,6 @@ test.describe('галерея: панель просмотра и меню «Е�
     await openGame(page, 'Starfall Inn');
     await page.locator('.act-gallery').click();
     await page.locator('.gallery-tile').first().click({ timeout: 20_000 });
-    await expect(page.locator('.gallery-counter')).toContainText('ролик 1 из 2');
+    await expect(page.locator('.gallery-counter')).toHaveText('Ролик 1 из 2');
   });
 });

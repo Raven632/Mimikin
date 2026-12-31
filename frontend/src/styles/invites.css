@@ -26,7 +26,8 @@
 .tg-hub-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--hair); }
 .tg-hub-line .meta-status-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 .tg-hub-line .meta-status-btn svg { width: 16px; height: 16px; }
-.tg-hub-others { align-self: flex-start; padding: 12px 0 2px; }
+/* Тихая кнопка (.btn3), сдвинута на свой отступ: слова встают по краю разделов */
+.tg-hub-others { align-self: flex-start; margin: 8px 0 0 -8px; }
 /* Подпись «Код» — для диктора: раздел уже назван заголовком над полем */
 .tg-hub .tg-join-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Без мыши это телефон или планшет: «Открыть на телефоне» там ни к чему (так же было у пункта меню, header.css) */
@@ -73,7 +74,7 @@ button.here-who:focus-visible { outline: 2px solid var(--gold); outline-offset: 
 .inv-sheet > * { flex-shrink: 0; }
 .inv-sub { margin: 0; color: var(--text-dim); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .inv-who { display: flex; align-items: center; gap: 10px; }
-.inv-who-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--gold-light); }
+.inv-who-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
 .inv-sec { display: flex; flex-direction: column; gap: 6px; }
 .inv-item { flex-wrap: nowrap; }
 .inv-x { width: 28px; height: 28px; }
@@ -83,7 +84,6 @@ button.here-who:focus-visible { outline: 2px solid var(--gold); outline-offset: 
   background: none; color: var(--text); font: 400 16px/1 var(--font-ui);
 }
 .inv-find:focus { outline: none; border-bottom-color: var(--gold); }
-.inv-find::placeholder { color: var(--text-dim); }
 .inv-games { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
 .inv-game {
   width: 100%; min-height: 52px; padding: 6px 8px; box-sizing: border-box; display: flex; align-items: center; gap: 10px;

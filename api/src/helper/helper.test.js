@@ -73,12 +73,13 @@ class FakeServer {
         this.leases = [];
         this.results = [];
         this.returns = [];
-        this.resultsStatus = [];   // ответы на первые части: [{ status, json }]
+        this.resultsStatus = [];   // ответы на первые части: [{ status, json, wait }]; wait — ответить, когда разрешится
         this.modelHits = [];
         this.models = new Map();   // имя → { bytes, cutAt }
         this.nonces = new Set();
         this.frames = [];          // загруженные кадры: { lease, n, thumb, frame, order }
         this.frameStatus = [];     // ответы на первые загрузки кадра: [{ status, json, unsigned }]
+        this.frameGate = null;     // загрузки кадров ждут этого обещания
         this.frameTries = [];      // каждая попытка загрузки: { lease, n, at, status }
         this.blobLog = [];         // какие картинки слоёв отправлены целиком: { lease, sha256 }
         this.order = 0;            // общий счёт событий: кадр раньше чисел
@@ -179,6 +180,7 @@ class FakeServer {
         }
         const frame = /^\/api\/helper\/lease\/([^/]+)\/frame\/(\d+)$/.exec(route);
         if (frame) {
+            await this.frameGate;
             const scripted = this.frameStatus.shift();
             this.frameTries.push({ lease: frame[1], n: Number(frame[2]), at: Date.now(), status: scripted?.status || 200 });
             if (scripted) return this.reply(res, nonce, scripted.status, scripted.json, { unsigned: scripted.unsigned });
@@ -192,6 +194,7 @@ class FakeServer {
             this.results.push({ lease: results[1], ...json, at: Date.now(), order: ++this.order });
             // withResults — ответ только на часть с готовыми кадрами: пустой «пульс» его не забирает (иначе тест ничего не проверяет)
             const scripted = this.resultsStatus[0]?.withResults && !json.results.length ? null : this.resultsStatus.shift();
+            await scripted?.wait;
             if (scripted) return this.reply(res, nonce, scripted.status, scripted.json);
             return this.reply(res, nonce, 200, { accepted: json.results.length, late: 0, rejected: [], ttl: this.ttl });
         }
@@ -739,6 +742,30 @@ describe('склейка кадров на помощнике', () => {
         assert.equal(server.results.length, 0, 'сервер уже закрыл аренду загрузкой, ответ на неё получил бы 410');
     });
 
+    test('склейка: последний кадр без чисел кончился, пока ответы аренды в пути, а они не дошли, — ответы уходят снова', async (t) => {
+        const server = composeServer();
+        server.todo = [thumb(1), frameEntry([{ src: png(64, 64, 8) }], { kinds: [], size: 64 })];
+        let letFrame;
+        let letResults;
+        server.frameGate = new Promise((ok) => { letFrame = ok; });
+        server.resultsStatus = [{ withResults: true, status: 500, json: {}, wait: new Promise((ok) => { letResults = ok; }) }];
+        const { helper } = await csetup(t, { server });
+        const parts = () => server.results.filter((x) => x.results.length);
+        await until(() => parts().length === 1, 15000, 'часть с ответом в пути');
+        letFrame();
+        await until(() => helper.state().stats.frames === 2, 15000, 'второй кадр кончился');
+        letResults();
+        await until(() => parts().length === 2, 15000, 'ответ отправлен снова');
+        assert.deepEqual(parts()[1].results, parts()[0].results);
+        await until(() => helper.state().leases === 0, 15000, 'аренда закрыта');
+    });
+
+    test('склейка: кэшу картинок не создать папку (места нет) — кадр получает ошибку, а аренда идёт дальше', async (t) => {
+        const file = spillFile(Buffer.from('x'), 'txt');
+        const bytes = png(16, 16, 1);
+        assert.equal(await new SourceCache({ dir: path.join(file, 'cache'), limitBytes: 1e6 }).put(sha256(bytes), bytes), false);
+    });
+
     test('склейка: кадр и миниатюра — те же байты, что у sceneCompose; сначала кадр, потом числа, и на своих файлах', async (t) => {
         const server = composeServer();
         const a = frameEntry([{ src: png(320, 320, 1) }, { src: png(160, 160, 2), x: 40, y: 30, op: 200 }], { kinds: ['embeds', 'tags'] });
@@ -1014,4 +1041,33 @@ test('процесс моделей после остановки не подн�
     await assert.rejects(p.ensure(), (e) => e.kind === 'model');
     await assert.rejects(p.call('embed', {}), (e) => e.kind === 'model');
     assert.equal(p.child, null, 'новый процесс не запущен');
+});
+
+// Запуск без «готов» (видеокарта зависла) и несозданный процесс: кадр получает ошибку model, а не ждёт вечно, — и следующий запускает его снова
+test('процесс моделей не сказал «готов» или не создался — кадр получает ошибку model, следующий запускает процесс снова', async (t) => {
+    const { ModelPool } = require('./procs.js');
+    const file = path.join(os.tmpdir(), `helper-hang-${crypto.randomBytes(4).toString('hex')}.js`);
+    fs.writeFileSync(file, 'setInterval(() => {}, 1000);');
+    const { execPath } = process;
+    const lines = [];
+    const pool = new ModelPool({ log: (m) => lines.push(m), onDevice() {}, settings: { ep: 'cpu', procs: 1, modelsDir: os.tmpdir(), idleMs: 60000 }, cores: 4, cpuProcs: 1,
+        childFile: file, restartMs: 0, jobMs: 200 });
+    t.after(async () => { process.execPath = execPath; await pool.stop(); fs.rmSync(file, { force: true }); });
+    const p = pool.list[0];
+    const ends = async (job, what) => {
+        let error = null;
+        job.catch((e) => { error = e; });
+        await until(() => error, 20000, what);
+        assert.equal(error.kind, 'model');
+        assert.deepEqual([p.child, p.starting], [null, null]);
+    };
+    await ends(p.call('embed', {}), 'ошибка у зависшего запуска');
+    assert.ok(lines.some((l) => l.includes('не запустился за')), lines.join('\n'));
+    process.execPath = path.join(os.tmpdir(), 'нет-такого-файла');
+    await ends(p.call('embed', {}), 'ошибка у несозданного процесса');
+    process.execPath = execPath;
+    p.file = path.join(__dirname, 'helper.fakeChild.js');
+    p.jobMs = 60000;
+    await p.ensure();
+    assert.ok(p.child, 'процесс поднялся');
 });

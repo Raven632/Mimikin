@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { putFirst, readGalleryAt, writeGalleryAt, readSceneAt, writeSceneAt, forgetSceneAt, sigOf, MIN_STOP } from '../../src/viewResume.js';
+import { putFirst, readGalleryAt, writeGalleryAt, readSceneAt, writeSceneAt, forgetSceneAt, sigOf, albumAt, frameOf, MIN_STOP } from '../../src/viewResume.js';
 
 // Хранилище браузера на время теста
 const store = () => {
@@ -46,6 +46,14 @@ test('сцена: реплика и выбранные варианты запо
   assert.equal(readSceneAt('g', 'events/m1e2', 1).stop, 4);
 });
 
+test('сцена: прежняя запись, где ответ меню один на все разы, отдаётся с отметкой once; новая — без неё', () => {
+  const m = store();
+  m.set('rpg_scene_at', JSON.stringify([{ g: 'g', k: 'k', n: 0, stop: 7, picks: [['m1:4', 2]], sig: 5 }]));
+  assert.deepEqual(readSceneAt('g', 'k', 0), { stop: 7, picks: [['m1:4', 2]], sig: 5, once: true });
+  writeSceneAt('g', 'k', 0, { stop: 8, picks: [['m1:4', 2]], sig: 5 });
+  assert.deepEqual(readSceneAt('g', 'k', 0), { stop: 8, picks: [['m1:4', 2]], sig: 5 });
+});
+
 test('сцена, закрытая на первых репликах, начинается сначала: её только приоткрыли', () => {
   store();
   writeSceneAt('g', 'k', 0, { stop: MIN_STOP - 1, picks: [], sig: 0 });
@@ -72,4 +80,45 @@ test('без хранилища — тихо, ничего не помним', (
 test('sigOf: одинаковые шаги — одинаковый отпечаток, другие — другой', () => {
   assert.equal(sigOf('[["say"]]'), sigOf('[["say"]]'));
   assert.notEqual(sigOf('[["say"]]'), sigOf('[["say"],["say"]]'));
+});
+
+// Старое оглавление → новое: альбомов стало больше, номера в ключах events/NNNNN сдвинулись, и под прежним ключом лежит другая сцена
+const OLD = [{ key: 'events/00001/Разговор', ev: 'm1e2p0', files: ['a', 'b'] }, { key: 'events/00002/Встреча', ev: 'm3e4p0', files: ['c', 'd', 'e'] }, { key: 'img/pictures/cg01', files: ['f'] }];
+const NEW = [{ key: 'events/00001/Новая', ev: 'm1e1p0', files: ['n'] }, { key: 'events/00002/Разговор', ev: 'm1e2p0', files: ['a', 'b'] },
+  { key: 'events/00003/Встреча', ev: 'm9e9p0', files: ['x', 'y', 'z'] }, { key: 'events/00004/Встреча', ev: 'm3e4p0', files: ['c', 'c2', 'd', 'e'] }, { key: 'img/pictures/cg01', files: ['f'] }];
+
+test('«Дальше с кадра» после пересборки: альбом находится по событию, кадр — по файлу', () => {
+  const at = { tab: 'cg', key: OLD[1].key, ev: OLD[1].ev, i: 1, f: 'd' };
+  assert.equal(albumAt(NEW, at), 3, 'тот же альбом под новым номером, а не тёзка');
+  assert.equal(frameOf(NEW[3], at), 2, 'кадр сдвинулся — нашли по файлу');
+  assert.equal(frameOf(NEW[3], { i: 1, f: 'пропал' }), 1, 'файла больше нет — по номеру');
+  assert.equal(albumAt(NEW, { tab: 'cg', key: 'img/pictures/cg01', i: 0 }), 4, 'альбом по имени — как раньше, по ключу');
+  assert.equal(albumAt(OLD, at), 1, 'пересборки не было — тот же ключ');
+  // Записано до того, как запоминали событие
+  assert.equal(albumAt(NEW, { tab: 'cg', key: OLD[0].key, i: 1 }), 1, 'без события — по названию, если такое одно');
+  assert.equal(albumAt(NEW, { tab: 'cg', key: 'events/00009/Встреча', i: 1 }), -1, 'две одинаково подходящих — не гадаем');
+});
+
+test('сцена после пересборки: место находится по событию, у прежней записи — по названию и шагам', () => {
+  store();
+  const sig = sigOf('шаги');
+  writeSceneAt('g', OLD[1].key, 0, { stop: 7, picks: [], sig }, OLD[1].ev);
+  assert.equal(readSceneAt('g', NEW[3].key, 0, NEW[3].ev, sig)?.stop, 7);
+  assert.equal(readSceneAt('g', NEW[2].key, 0, NEW[2].ev, sig), null, 'тёзка с другим событием — не она');
+  // Запись прежней версии: ни события, ни нового ключа
+  writeSceneAt('g', OLD[0].key, 0, { stop: 5, picks: [], sig });
+  assert.equal(readSceneAt('g', NEW[1].key, 0, NEW[1].ev, sigOf('другие шаги')), null, 'шаги другие — место не годится');
+  assert.equal(readSceneAt('g', NEW[1].key, 0, NEW[1].ev, sig)?.stop, 5);
+  forgetSceneAt('g', NEW[1].key, 0, NEW[1].ev);
+  assert.equal(readSceneAt('g', NEW[1].key, 0, NEW[1].ev, sig), null, 'досмотрели — прежняя запись не всплывает');
+  // Две сцены с одним названием, номера сдвинулись на один: под новым ключом первой лежит прежняя запись второй
+  writeSceneAt('g', 'events/00007/Ночь', 0, { stop: 8, picks: [], sig: 1 });
+  writeSceneAt('g', 'events/00008/Ночь', 0, { stop: 9, picks: [], sig: 2 });
+  assert.equal(readSceneAt('g', 'events/00008/Ночь', 0, 'm7e1p0', 1)?.stop, 8);
+  assert.equal(readSceneAt('g', 'events/00009/Ночь', 0, 'm7e2p0', 2)?.stop, 9);
+  // Два разговора с одним названием: место у каждого своё
+  writeSceneAt('g', 'dialogue/00001/Беседа', 0, { stop: 4, picks: [], sig });
+  writeSceneAt('g', 'dialogue/00002/Беседа', 0, { stop: 6, picks: [], sig });
+  assert.equal(readSceneAt('g', 'dialogue/00001/Беседа', 0, '', sig).stop, 4);
+  assert.equal(readSceneAt('g', 'dialogue/00002/Беседа', 0, '', sig).stop, 6);
 });

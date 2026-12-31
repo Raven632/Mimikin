@@ -3,7 +3,7 @@
 // как повезёт с кусками). Журнал приложения поэтому идёт в stderr. Ставим до загрузки приложения
 console.log = console.info = console.debug = console.error;
 // Проверки HTTP-слоя: настоящее приложение из server.js на свободном порту и настоящая база во
-// временной папке. Правила и сервисы проверяет server.test.js — здесь только то, как всё собрано
+// временной папке. Правила и сервисы проверяют tests/server.*.test.js — здесь только то, как всё собрано
 // вместе: вход, защита API от страниц игр, проверка id в адресе, лимиты тела, раздача файлов
 const test = require('node:test');
 const assert = require('node:assert');
@@ -19,8 +19,8 @@ delete process.env.SESSION_SECRET;
 // Модель распознавания картинок галереи (85 МБ) тесты не качают
 process.env.GALLERY_VISION = '0';
 // Запросов тесты делают почти на весь предел ограничителя API (200) — с запасом, иначе новый тест роняет последние
-process.env.API_RATE_LIMIT = '2000';
-// Игры — на своём адресе, как в проде
+process.env.API_RATE_LIMIT = '4000';
+// Игры — на своём адресе, как у обычной установки
 delete process.env.GAME_ISOLATION;
 process.env.GAME_PORT = '8081';
 // Своя база Redis (номер 15): в dev тот же Redis обслуживает живой сервер, и его кэш списка игр
@@ -30,7 +30,7 @@ redisUrl.pathname = '/15';
 process.env.REDIS_URL = redisUrl.toString();
 const { app, io, server: ioServer } = require('./server.js');
 const dbService = require('./src/db/database.js');
-// Запрещённые темы (utils/blockedTags.js) — отпечатками; тестам — свой подставной тег «test-blocked», как в server.test.js
+// Запрещённые темы (utils/blockedTags.js) — отпечатками; тестам — свой подставной тег «test-blocked», как в tests/common.js
 require('./src/utils/blockedTags.js').BLOCKED.add('b9367616c53404cc977f3df7f6a7c79d6ea3576ba0f3696c13567212c01cca71');
 const { redisClient } = require('./src/utils/cache.js');
 // Паузы и отказы сайтов (utils/sitePace.js) в тестах не копятся: каждый начинает с чистого состояния и без ожидания
@@ -118,7 +118,7 @@ test('вход: учётная запись создаётся один раз, 
     assert.strictEqual((await call('POST', '/api/setup/init', { json: { username: 'intruder', password: PASS } })).status, 403, 'второй раз — нет');
     assert.deepStrictEqual((await call('GET', '/api/setup/status')).data, { initialized: true });
 
-    for (const [method, url] of [['GET', '/api/games'], ['GET', '/api/backup'], ['GET', `/api/saves/${GAME}`], ['POST', `/api/play/${GAME}`], ['GET', '/api/storage'], ['POST', '/api/check']]) {
+    for (const [method, url] of [['GET', '/api/games'], ['GET', '/api/backup'], ['GET', `/api/saves/${GAME}`], ['POST', `/api/play/${GAME}`], ['POST', '/api/check']]) {
         assert.strictEqual((await call(method, url)).status, 401, `${method} ${url} без входа`);
     }
 
@@ -308,7 +308,7 @@ test('обложка: какая вернётся вместо своей, ви�
 });
 test('полная проверка: до первой — пустой итог; запуск и отмена отвечают сразу, ход — по сокету', async (t) => {
     assert.deepStrictEqual((await call('GET', '/api/check')).data, { running: false, steps: [] });
-    // Саму проверку здесь не запускаем: она пошла бы в сеть и по очереди поиска. Шаги — в server.test.js
+    // Саму проверку здесь не запускаем: она пошла бы в сеть и по очереди поиска. Шаги — в tests/server.sources.test.js
     const fullCheck = require('./src/services/fullcheck.js');
     const start = t.mock.method(fullCheck, 'start', async () => ({ running: true, steps: [] }));
     const res = await call('POST', '/api/check');
@@ -390,7 +390,7 @@ test('настройки: нейросеть — ключ проверяет с�
     const env = process.env.LLM_API;
     delete process.env.LLM_API;
     // Служба как у OpenAI: список моделей — только с верным ключом. Сеть в этих тестах выключена — отвечает подмена fetch
-    // (настоящий запрос по HTTP проверяет server.test.js, «llm.check»)
+    // (настоящий запрос по HTTP проверяет tests/server.translate.test.js, «llm.check»)
     const base = 'http://llm.test:1234/v1';
     const asked = [];
     t.mock.method(globalThis, 'fetch', async (url, opts) => {
@@ -842,6 +842,9 @@ test('восстановление из копии: перевод и карти
     await db.run("INSERT INTO game_pictures (game_id, key, rel, sha1, size, mtime, kind) VALUES (?, 'img/a', 'img/a.png', 'rt1', 1, 1, 'ui'), (?, 'img/a', 'img/a.png', 'rt1', 1, 1, 'ui')", [GAME, GHOST]);
     await db.run("INSERT INTO picture_jobs (game_id, state, at) VALUES (?, 'queued', 100), (?, 'done', 100)", [GAME, GHOST]);
     await db.run("INSERT INTO gallery_favorites (game_id, file, kind, at) VALUES (?, 'rt.png', 'image', 100), (?, 'rt.png', 'image', 100)", [GAME, GHOST]);
+    // Вид героини в сценах (services/lookPick.js): выбор владельца
+    const look = (user, setting, value, at) => db.run('INSERT OR REPLACE INTO gallery_looks (user_id, game_id, setting, value, at) VALUES (?, ?, ?, ?, ?)', [user, GAME, setting, value, at]);
+    for (const [user, setting] of [['owner', 'v5'], ['owner', 's7'], ['u-gone', 'v5']]) await look(user, setting, '1', 100);
 
     const backup = await call('GET', '/api/backup');
     assert.strictEqual(backup.status, 200);
@@ -875,6 +878,8 @@ test('восстановление из копии: перевод и карти
     await db.run("UPDATE game_pictures SET sha1 = 'now' WHERE game_id = ? AND key = 'img/a'", [GAME]);
     await db.run('DELETE FROM picture_jobs WHERE game_id IN (?, ?)', [GAME, GHOST]);
     await db.run('DELETE FROM gallery_favorites WHERE game_id IN (?, ?)', [GAME, GHOST]);
+    await db.run('DELETE FROM gallery_looks');
+    await look('owner', 's7', '0', 500);
     await db.run('UPDATE settings SET value = ? WHERE key = ?', ['enc1:now', key]);
     const version = translate.version;
 
@@ -899,6 +904,7 @@ test('восстановление из копии: перевод и карти
     assert.deepStrictEqual((await db.all('SELECT game_id, state FROM picture_jobs WHERE game_id IN (?, ?)', [GAME, GHOST])).map((r) => ({ ...r })), [{ game_id: GAME, state: 'paused' }]);
     assert.deepStrictEqual((await db.all('SELECT game_id, sha1 FROM game_pictures WHERE game_id IN (?, ?)', [GAME, GHOST])).map((r) => ({ ...r })), [{ game_id: GAME, sha1: 'now' }], 'строка про файл в папке — своя');
     assert.deepStrictEqual((await db.all("SELECT game_id FROM gallery_favorites WHERE file = 'rt.png'")).map((r) => r.game_id), [GAME]);
+    assert.deepStrictEqual((await db.all('SELECT user_id, setting, value FROM gallery_looks ORDER BY setting')).map((r) => Object.values(r).join()), ['owner,s7,0', 'owner,v5,1'], 'выбор вернулся, свежий остался, неизвестного человека нет');
     assert.strictEqual((await db.get("SELECT labels FROM picture_text WHERE sha1 = 'rt1'")).labels, '[{"src":"x"}]');
     assert.strictEqual((await db.get("SELECT labels FROM picture_text WHERE sha1 = 'rt2'")).labels, KEPT, 'правка из копии главнее машинного разбора');
     assert.strictEqual((await db.get("SELECT labels FROM picture_text WHERE sha1 = 'rt3'")).labels, '[{"src":"mine"}]', 'разбор новее копии');
@@ -913,6 +919,7 @@ test('восстановление из копии: перевод и карти
     await db.run('DELETE FROM game_pictures WHERE game_id = ?', [GAME]);
     await db.run('DELETE FROM picture_jobs WHERE game_id = ?', [GAME]);
     await db.run("DELETE FROM gallery_favorites WHERE file = 'rt.png'");
+    await db.run('DELETE FROM gallery_looks');
     await db.run('DELETE FROM settings WHERE key = ?', [key]);
 });
 test('переезд: игра без папки встаёт на полку со всем своим; загруженный архив и возвращённая папка становятся на её место, сейвы остаются', { skip: !hasSevenZip() && 'нет 7zz' }, async (t) => {
@@ -1666,7 +1673,7 @@ test('галерея: большой PNG по Accept: image/webp — лёгка�
   const later = await call('GET', url('img/pictures/view_big.png'), { headers: webp });
   assert.deepStrictEqual([later.headers['content-type'], later.headers['cache-control']], ['image/webp', 'private, max-age=86400'], 'в следующий раз — копия');
 });
-test('V2: лента ставит отданные кадры в очередь лёгких копий (gallery.queueViews)', async (t) => {
+test('лента ставит отданные кадры в очередь лёгких копий (gallery.queueViews)', async (t) => {
   const gallery = require('./src/services/gallery.js');
   const frames = [{ file: 'img/pictures/a.png', w: 816, h: 624, key: 'a' }, { file: 'img/pictures/b.png', w: 816, h: 624, key: 'b' }];
   t.mock.method(gallery, 'feedGames', async () => [{ id: GAME, total: 2, frames }]);
@@ -1787,7 +1794,7 @@ const USER_MAY = `GET /api/games/|GET /api/play-days|POST /api/games/lists/chang
 GET /api/saves/export/:id|POST /api/saves/import/:id|GET /api/saves/found/:id|POST /api/saves/found/:id/take|POST /api/saves/found/:id/skip|GET /api/saves/history/:id|GET /api/saves/shot/:id|POST /api/saves/history/:id/restore|GET /api/saves/:gameId|POST /api/saves/:gameId/:key|DELETE /api/saves/:gameId/:key
 GET /api/marks/:id|GET /api/marks/:id/:mark/thumb|GET /api/marks/:id/:mark/shot|POST /api/marks/:id/:mark/keep|POST /api/marks/:id/remove|POST /api/marks/:id/restore|PATCH /api/marks/:id/:mark|DELETE /api/marks/:id/:mark
 GET /api/journal/:id|GET /api/journal/:id/lines|GET /api/journal/:id/room|GET /api/journal/:id/unseen|GET /api/journal/:id/endings|GET /api/journal/:id/choices|GET /api/journal/:id/friends|GET /api/journal/:id/choices/friends|GET /api/journal/:id/:entry/thumb
-GET /api/wishlist/|POST /api/wishlist/|DELETE /api/wishlist/|POST /api/errors/:id|GET /api/favorites|PUT /api/favorites|DELETE /api/favorites
+GET /api/wishlist/|POST /api/wishlist/|DELETE /api/wishlist/|POST /api/errors/:id|GET /api/favorites|PUT /api/favorites|DELETE /api/favorites|PUT /api/gallery/:id/look
 POST /api/account/name|PUT /api/account/avatar|DELETE /api/account/avatar|GET /api/avatars/:id
 GET /api/account/others|PUT /api/account/others|PUT /api/account/others/games/:id|PUT /api/account/blocks/:id|DELETE /api/account/blocks/:id
 GET /api/friendmail/people|GET /api/friendmail/sent|POST /api/friendmail/recommend|DELETE /api/friendmail/recommend|POST /api/friendmail/recommend/:item/answer|GET /api/friendmail/inbox|POST /api/friendmail/picture|DELETE /api/friendmail/picture/:item|POST /api/friendmail/seen|GET /api/friendmail/picture/:item/thumb|GET /api/friendmail/picture/:item/full|GET /api/map-notes/mine|DELETE /api/map-notes/mine
@@ -2147,6 +2154,33 @@ test('галерея: номер сцены n в запросе — только
         assert.deepStrictEqual(got, [0, 1, -1, -1, -1, 999, -1, -1]);
     } finally { gallery.scene = real; }
 });
+
+test('галерея: длинная ветка сцены (part) — только номер из цифр и из этой сборки; путь вместо номера или сборки файла не открывает', async (t) => {
+    const gallery = require('./src/services/gallery.js');
+    const ID = 'Far_Branch';
+    const root = process.env.GAMES_DIR;
+    fs.mkdirSync(path.join(root, ID), { recursive: true });
+    t.after(() => { fs.rmSync(path.join(root, ID), { recursive: true, force: true }); fs.rmSync(path.join(gallery.mediaDir, ID), { recursive: true, force: true }); });
+    const key = 'events/00001/Far';
+    const index = { v: 1, builtAt: 1, scripts: 'scripts-7', screen: { w: 816, h: 624 }, counts: {}, albums: [{ key, kind: 'cg', files: ['img/pictures/a.png'], script: true }] };
+    t.mock.method(gallery, 'cached', async (id) => (id === ID ? index : null));
+    const put = (part, body) => { const f = gallery.scriptPath(ID, 'scripts-7', key, part); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(body)); };
+    put(0, { files: ['img/pictures/a.png'], sounds: [], parts: [[]], steps: [{ k: 'pic', i: 0 }, { k: 'say', l: ['Start'] }, { k: 'choice', o: ['a', 'b'], i: 0, c: 'ce1:3', b: [null, 'big'], far: { 1: 1 } }, { k: 'join', c: 'ce1:3' }] });
+    put(1, { steps: [{ k: 'say', l: ['Long'] }] });
+    // Рядом лежит то, о чём сценарий не знает
+    put(2, { steps: [{ k: 'say', l: ['Secret'] }] });
+    const url = (q = '') => `/api/gallery/${ID}/scene?key=${encodeURIComponent(key)}${q}`;
+    const base = await call('GET', url('&ui=ru'));
+    assert.deepStrictEqual([base.status, base.data.parts, base.data.build], [200, [[]], 'scripts-7'], JSON.stringify(base.data));
+    const part = await call('GET', url('&ui=ru&part=1&build=scripts-7'));
+    assert.deepStrictEqual([part.status, part.data], [200, { steps: [{ k: 'say', who: '', text: 'Long' }] }]);
+    for (const bad of ['&part=2&build=scripts-7', '&part=0&build=scripts-7', '&part=1', '&part=1&build=scripts-6', '&part=1&build=../Far_Branch/scripts-7', '&part[]=1&build=scripts-7', '&part=1.0&build=scripts-7', '&part=../x&build=scripts-7', '&part=&build=scripts-7', '&part=1&build[]=scripts-7'])
+        assert.strictEqual((await call('GET', url(bad))).status, 404, bad);
+    // Чужая игра и чужой альбом — 404, хоть номер и сборка верные
+    assert.strictEqual((await call('GET', `/api/gallery/${GAME}/scene?key=${encodeURIComponent(key)}&part=1&build=scripts-7`)).status, 404);
+    assert.strictEqual((await call('GET', `/api/gallery/${ID}/scene?key=other&part=1&build=scripts-7`)).status, 404);
+});
+
 test('галерея: «Открыть сцену» из «Кто есть кто» — line («m5e1:4») доходит до сервиса сырыми строками реплики (lineKey) с номером окна at; кривой line — как без него', async (t) => {
     const gallery = require('./src/services/gallery.js');
     const people = require('./src/services/people.js');
@@ -2495,14 +2529,14 @@ test('галерея: сцена для плеера — шаги и файлы 
         assert.strictEqual(same.status, 200, extra);
         assert.deepStrictEqual(same.data, got.data, extra);
     }
-    // Остальные случаи (нет ключа, альбом без сценария, чужой ключ) — в server.test.js, у сервиса: здесь каждый запрос
+    // Остальные случаи (нет ключа, альбом без сценария, чужой ключ) — в tests/server.scenes.test.js, у сервиса: здесь каждый запрос
     // считает ограничитель API, а до него остаётся мало
     assert.strictEqual((await call('GET', url('events/00009/нет'))).status, 404, 'такого альбома нет');
     assert.strictEqual((await call('GET', url(key, 'Nope_Game'))).status, 404, 'игры нет');
     assert.strictEqual((await call('GET', url(key), { auth: false })).status, 401, 'без входа — нет');
     // Кто в сценах: одна сцена, одна реплика Анны — ряда нет, подпись плитки есть; чужая игра — 404; без сценариев — {}
     const cast = await call('GET', `/api/gallery/${ID}/cast`);
-    // Немая по ряду сцена (одна реплика Анны) — в quiet: запасной состав «Кто есть кто» (sceneCast.tabCast, Ч5)
+    // Немая по ряду сцена (одна реплика Анны) — в quiet: запасной состав «Кто есть кто» (sceneCast.tabCast)
     const quiet = { [`${key}\n0`]: { say: [['Анна', 1]], said: [], like: [], files: ['cg'] } };
     assert.deepStrictEqual([cast.status, cast.data], [200, { scenes: { names: [], rows: {}, w: { [`${key}\n0`]: ['Анна'] }, lead: [], leadRows: {}, quiet }, dialogue: { names: [], rows: {}, w: {}, lead: [], leadRows: {}, quiet: {} } }]);
     assert.strictEqual((await call('GET', '/api/gallery/Nope_Game/cast')).status, 404);
@@ -2771,11 +2805,11 @@ test('перевод игры: включили — у игры новый ад�
         const page = (await get(`/g/${gameKey(dbService.getSessionToken(), ID, await revOf(ID))}/${ID}/www/index.html`)).body;
         assert.match(page, /"tl":"en"/);
         assert.deepStrictEqual(page.match(/<script[^>]*rpg-fixes\.js[^>]*>/g).map((x) => /src="([^"?]*)/.exec(x)[1]), ['/rpg-fixes.js'], 'наш скрипт — один, прежнего тега нет');
-        // Версия rpg-fixes в адресе — по последней правке его или того, что он грузит с той же версией (чит-меню, «Играть
-        // вместе», призраки; список — LAZY в routes/play.js): в свежей копии together-host.js бывает новее на миллисекунду
-        // Нет файла — 0, как у сервера (fixesVersion)
-        const mtime = (f) => fs.statSync(path.join(__dirname, 'public', f), { throwIfNoEntry: false })?.mtimeMs || 0;
-        assert.match(page, new RegExp(`rpg-fixes\\.js\\?v=${Math.round(Math.max(mtime('rpg-fixes.js'), mtime('cheats.js'), mtime('together-host.js'), mtime('ghosts.js')))}"`));
+        // Версия rpg-fixes в адресе — по содержимому его и того, что он грузит с той же версией (routes/play.js, SCRIPTS): обновление,
+        // в котором эти файлы не менялись, адреса не меняет, и браузер берёт их из кэша
+        const sha = require('crypto').createHash('sha256');
+        for (const f of ['rpg-fixes.js', 'cheats.js', 'together-host.js', 'ghosts.js']) sha.update(f).update('\0').update(fs.existsSync(path.join(__dirname, 'public', f)) ? fs.readFileSync(path.join(__dirname, 'public', f)) : '').update('\0');
+        assert.match(page, new RegExp(`rpg-fixes\\.js\\?v=${sha.digest('hex').slice(0, 12)}"`));
         // Шрифт переведённого текста: два файла из списка, остальное в /fonts/ — нет
         const font = await get('/fonts/mplus-rounded-1c-cyrillic-500.woff2');
         assert.deepStrictEqual([font.status, font.headers['content-type']], [200, 'font/woff2']);
@@ -5400,7 +5434,7 @@ test('подсказки в игре: памятки автора из папк�
     assert.strictEqual((await db.get('SELECT notes FROM games WHERE id = ?', [SAVE_GAME])).notes, 'Owner note');
     assert.strictEqual((await db.get('SELECT notes FROM user_games WHERE user_id = ? AND game_id = ?', [veraId, SAVE_GAME])).notes, 'Vera: key under the bridge');
     assert.strictEqual(await db.get('SELECT 1 AS x FROM user_games WHERE user_id = ? AND game_id = ?', [borisId, SAVE_GAME]), undefined);
-    // Прохождений с сайтов в этой версии нет: поле есть и пустое у всех
+    // guides: поле есть и пустое у всех
     assert.deepStrictEqual(JSON.parse((await ask('boris')).body).guides, []);
     await db.run("UPDATE games SET notes = '' WHERE id = ?", [SAVE_GAME]);
 });
@@ -5418,7 +5452,7 @@ test('подсказки в игре: кодировки памяток и ст�
     assert.notStrictEqual(status, 200, 'без hints адрес не отвечает');
 });
 // --- g3: конец ---
-// --- П3 «Слова игры»: маршруты ---
+// --- «Слова игры»: маршруты ---
 test('маршруты слов игры: words, style, line (коды не совпали — 400), /translation/terms; нет игры — 404, перевод выключен — 409', async (t) => {
     const ID = 'Words_Game';
     const translateService = require('./src/services/translate.js');
@@ -5503,8 +5537,8 @@ test('маршруты слов игры: words, style, line (коды не со
     await call('PUT', '/api/games/translation/terms', { json: { lang: 'en', src: '戦う', text: '' } });
     assert.strictEqual((await call('GET', '/api/games/translation/terms')).data.terms.find((x) => x.ja === '戦う').en.own, undefined, 'пустой перевод — правка снята');
 });
-// --- П3: конец ---
-// --- Круг П4: журнал сервера не идёт в копию, снятая правка слова переживает восстановление ---
+// --- конец ---
+// --- журнал сервера не идёт в копию, снятая правка слова переживает восстановление ---
 test('копия: журнал сервера лежит в папке игр, но в архив не попадает; снятая правка слова не возвращается из старой копии', { skip: !hasSevenZip() && 'нет 7zz' }, async (t) => {
     const fx = await accessSetup(t);
     const { buildBackup, unpackBackup, restoreBackup } = require('./src/routes/backup.js');
@@ -5563,7 +5597,7 @@ test('названия сцен и «О чём игра» делает толь�
     }
     assert.deepStrictEqual((await as('GET', `/api/games/${OPEN}/about?lang=ru`)).data, { about: null, desc: null, engine: null, stale: false }, 'человеку — без кнопок и цены');
     assert.deepStrictEqual((await call('GET', `/api/games/${OPEN}/about?lang=ru`)).data.can, { llm: false, deepl: false });
-    // Цена «Назвать сцены» — владельцу (решение 14.11): человеку чужие траты не показываем, а у владельца ответ прежний
+    // Цена «Назвать сцены» — владельцу: человеку чужие траты не показываем, а у владельца ответ прежний
     for (const id of [OPEN, HID]) {
         for (const p of [`/api/gallery/${id}/titles/estimate?lang=ru`, `/api/gallery/${id}/titles/estimate/?lang=ru`, `/api/GALLERY/${id}/TITLES/Estimate?lang=ru`]) {
             const res = await as('GET', p);
@@ -5604,7 +5638,7 @@ test('«Как открыть сцену»: seen у места сцены и м�
     const ask = async (q, as = {}) => (await call('GET', `/api/gallery/${OPEN}/unlock?ev=m2e1p0${q}`, as)).data;
     const mine = await ask('', nora.as);
     assert.deepStrictEqual([mine.sure, mine.at, mine.need[0].id, mine.need[0].where], [true, { map: 'Cave', id: 2, event: 'Bath', how: 'talk', seen: true }, 1,
-        [{ map: 'Town', id: 1, event: 'Old Man', seen: false }]], 'записка на служебной карте «Debug» — не путь (SERVICE_MAP, Ч2)');
+        [{ map: 'Town', id: 1, event: 'Old Man', seen: false }]], 'записка на служебной карте «Debug» — не путь (SERVICE_MAP)');
     const own = await ask('');
     assert.deepStrictEqual([own.at.seen, own.need[0].where.map((x) => x.seen)], [false, [false]], 'у владельца свой «Путь»');
     // Со словами «Кто есть кто»: служебная карта — не место для человека, остальное — как в «Где её встретить»
@@ -6601,8 +6635,8 @@ test('копии: Telegram не берёт копию под старым пар
     fs.mkdirSync(fresh);
     assert.ok((await bkp.forTelegram(fresh, { password: 'password-of-the-B', mark: 'same' })).file.startsWith(tmp));
 });
-// ---- все игры, Ч6: «Кто есть кто» в игре — /hints/…/people?quiet=1 (К3), указатель more
-test('все игры, сервер игры: /people?quiet=1 — заранний запрос игры только отвечает: перевод мест в очередь не ставит и язык не отмечает (К3); без quiet — как раньше; указатель more — игре', async (t) => {
+// ---- все игры: «Кто есть кто» в игре — /hints/…/people?quiet=1, указатель more
+test('все игры, сервер игры: /people?quiet=1 — заранний запрос игры только отвечает: перевод мест в очередь не ставит и язык не отмечает; без quiet — как раньше; указатель more — игре', async (t) => {
     const { send, keys } = await savesSetup(t);
     const people = require('./src/services/people.js');
     const asked = [];
@@ -6647,7 +6681,7 @@ async function tasteHttpSetup(t) {
     await db.run('DELETE FROM taste_prefs');
     return { vera, db, FILE: 'img/pictures/mine.png' };
 }
-test('вкус: без строгого отбора кадров (в этой версии) журнал не пишется — ни сердечко, ни просмотр', async (t) => {
+test('вкус: без строгого отбора кадров журнал не пишется — ни сердечко, ни просмотр', async (t) => {
     const { db, FILE } = await tasteHttpSetup(t);
     t.after(() => db.run('DELETE FROM gallery_favorites'));
     assert.strictEqual((await call('PUT', '/api/favorites', { json: { game: GAME, file: FILE, kind: 'cg' } })).status, 200);
@@ -6679,7 +6713,7 @@ test('дальше похожие: POST /api/pictures/drift — следующи
     const lena = await fx.person('Lena', [OPEN]);
     const strictFrames = require('./src/services/strictFrames.js');
     const drift = require('./src/services/drift.js');
-    // Лимит шага «не чаще раза в секунду» здесь не проверяем (он в server.test.js): запросы идут подряд
+    // Лимит шага «не чаще раза в секунду» здесь не проверяем (он в tests/server.scenes.test.js): запросы идут подряд
     const gapWas = drift.gap; drift.gap = 0; t.after(() => { drift.gap = gapWas; });
     const gallery = require('./src/services/gallery.js');
     const libraryScenes = require('./src/services/libraryScenes.js');
@@ -7104,7 +7138,7 @@ test('записки на карте: шаблон и слово, подпись
     for (let i = 0; i < 25; i++) statuses.push((await post('owner', {})).status);
     assert.deepStrictEqual([statuses[0], statuses[24]], [400, 429]);
 });
-test('Telegram: «сообщений от людей» в этой версии нет — ни вида в настройках, ни отправки; советы и приглашения туда не идут', async () => {
+test('Telegram: «сообщений от людей» нет — ни вида в настройках, ни отправки; советы и приглашения туда не идут', async () => {
     const telegram = require('./src/services/telegram.js');
     const invitesRoute = require('./src/routes/invites.js');
     assert.deepStrictEqual(telegram.KINDS, ['uploads', 'backup', 'problems']);
@@ -7211,9 +7245,9 @@ test('картинки друзьям: момент и кадр галереи �
     await gallery.build(SAVE_GAME).promise;
     const FRAME = 'img/pictures/mine.png';
 
-    // Неверное: чужая ссылка, выход из папки, картинка сайта, кадра нет, момента нет, неизвестный вид, нет получателя
+    // Неверное: чужая ссылка, выход из папки, адрес не из папки игры, кадра нет, момента нет, неизвестный вид, нет получателя
     for (const body of [
-        { kind: 'mark', ref: 'zzzzzzzzzz' }, { kind: 'mark', ref: '..' }, { kind: 'frame', ref: '../x.png' }, { kind: 'frame', ref: '@web/site/1' },
+        { kind: 'mark', ref: 'zzzzzzzzzz' }, { kind: 'mark', ref: '..' }, { kind: 'frame', ref: '../x.png' }, { kind: 'frame', ref: '@other/1' },
         { kind: 'frame', ref: 'img/none.png' }, { kind: 'frame', ref: 'x'.repeat(1001) }, { kind: 'copy', ref: FRAME }, { kind: 'frame', ref: 5 }, { kind: 'frame', ref: FRAME, caption: 5 },
     ]) assert.strictEqual((await pic('vera', { game: SAVE_GAME, to: borisId, ...body })).status, 400, JSON.stringify(body));
     for (const to of [veraId, 'owner-no', undefined]) assert.strictEqual((await pic('vera', { game: SAVE_GAME, to, kind: 'frame', ref: FRAME })).status, 404);

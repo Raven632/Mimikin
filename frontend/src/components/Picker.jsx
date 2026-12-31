@@ -1,10 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { fitRows } from '../fitRows';
 import { IconChevronDown } from './icons';
 import { TagGroupFace } from './TagGroups';
 import { groupEntries, useOpenCats } from '../tagGroups';
 import { usePresence } from '../useClosing';
 import { usePlacement } from '../placement';
+import MenuSheet from './MenuSheet';
+
+// Окошко под кнопкой. children — функция, как у листа (MenuSheet.jsx): получает, чем закрыть
+const PickerPop = ({ boxRef, className, close, search, children }) => <div ref={boxRef} className={className}>{search}{children(close)}</div>;
 
 // Выпадающий список в стиле библиотеки — для жанров, языков и сортировки.
 // Системный <select> у жанров раскрывался на весь экран (около сотни строк без
@@ -21,11 +26,12 @@ import { usePlacement } from '../placement';
 // cats — { key, names }: варианты с полем cat раскладываются по разделам с шапками, которые открывают и закрывают (TagGroups.jsx); без cat — как раньше.
 //   Варианты без cat (первый «Все…» и те, что вверху под своей group) стоят сверху вне разделов; с поиском или когда вариантов мало — плоско
 // iconOnly — кнопка одним значком (ряд над играми в Библиотеке): имя и выбранное значение — в aria-label и подсказке, золотая метка — когда выбрано не по умолчанию
-// «Теги» у «Прямо с сайта»: значка (icon), без значения (valueless) и с числом выбранных (badge) — тот же вид, что у «Тегов» каталога
+// sheet — { title, close }: список выезжает листом снизу, а не падает из-под кнопки («Порядок» Библиотеки на телефоне); close — подпись крестика
+// icon — значок на кнопке, valueless — без выбранного значения на ней, badge — число выбранных
 const Picker = ({
   options, value, onChange, label,
   searchable = false, searchPlaceholder = '', emptyText = '',
-  highlight = false, className = '', disabled = false, caption = '', tip = '', face = '', plate = false, name = '', icon = null, valueless = false, badge = 0, cats = null, iconOnly = false,
+  highlight = false, className = '', disabled = false, caption = '', tip = '', face = '', plate = false, name = '', icon = null, valueless = false, badge = 0, cats = null, iconOnly = false, sheet = null,
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -61,44 +67,100 @@ const Picker = ({
   };
   const close = (refocus = false) => {
     setOpen(false);
-    if (refocus) buttonRef.current?.focus();
+    // preventScroll — здесь и ниже: список открыли из середины страницы, и она не должна уехать из-под него
+    if (refocus) buttonRef.current?.focus({ preventScroll: true });
   };
-  const choose = (v) => {
+  // leave — как закрыть: у окошка close, у листа — его уход (фокус на кнопку лист вернёт сам, layers.js)
+  const choose = (v, leave) => {
     onChange(v);
-    close(true);
+    leave(true);
   };
 
   const sectioned = shown.some((e) => e.head);
   // Без поля поиска клавиши слушает сам список — ему и фокус
   useEffect(() => {
-    if (open && !searchable) listRef.current?.focus();
+    if (open && !searchable) listRef.current?.focus({ preventScroll: true });
   }, [open, searchable]);
 
+  // Лист показывает строки сколько влезет и листается сам
+  const inSheet = !!sheet;
   useLayoutEffect(() => {
-    if (open) fitRows(listRef.current);
-  }, [open, shown]);
+    if (open && !inSheet) fitRows(listRef.current);
+  }, [open, inSheet, shown]);
 
   // Вниз, вверх или в бок — где окошко помещается целиком (placement.js); он же возвращает за край уехавшее вбок
   usePlacement(popRef, mounted);
 
-  // Строка под стрелками всегда в видимой части списка
+  // Строка под стрелками всегда в видимой части списка. Крутим сам список, а не scrollIntoView: тот двигал и страницу под ним
   useEffect(() => {
-    if (open) listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' });
-  }, [open, active]);
+    const list = listRef.current;
+    const row = open ? list?.children[active] : null;
+    if (!row) return;
+    const box = inSheet ? list.parentElement : list;
+    const top = row.offsetTop - box.offsetTop;
+    box.scrollTop = Math.max(top + row.offsetHeight - box.clientHeight, Math.min(box.scrollTop, top));
+  }, [open, active, inSheet]);
 
-  const onKeyDown = (e) => {
+  const onKeyDown = (e, leave = close) => {
     if (e.key === 'ArrowDown') setActive(i => Math.min(i + 1, shown.length - 1));
     else if (e.key === 'ArrowUp') setActive(i => Math.max(i - 1, 0));
     else if (e.key === 'Home') setActive(0);
     else if (e.key === 'End') setActive(shown.length - 1);
-    else if (e.key === 'Enter' || (e.key === ' ' && !searchable)) { const row = shown[active]; if (row?.head) toggleCat(row.head.cat); else if (row) choose(row.opt.value); }
-    else if (e.key === 'Escape') close(true);
-    else if (e.key === 'Tab') { close(); return; }
+    else if (e.key === 'Enter' || (e.key === ' ' && !searchable)) { const row = shown[active]; if (row?.head) toggleCat(row.head.cat); else if (row) choose(row.opt.value, leave); }
+    else if (e.key === 'Escape') leave(true);
+    else if (e.key === 'Tab' && !inSheet) { close(); return; }
     else return;
     e.preventDefault();
   };
 
   const optionId = (i) => `${id}-opt-${i}`;
+
+  const rows = (leave) => (
+    <ul
+      id={`${id}-list`}
+      role="listbox"
+      aria-label={label}
+      className="picker-list"
+      ref={listRef}
+      // В листе Tab ходит по кругу (layers.js): список — его остановка
+      tabIndex={searchable ? undefined : inSheet ? 0 : -1}
+      aria-activedescendant={searchable ? undefined : optionId(active)}
+      onKeyDown={searchable ? undefined : (e) => onKeyDown(e, leave)}
+    >
+      {shown.map((e, i) => {
+        if (e.head) {
+          // Шапка раздела: строка списка, а не вариант — нажатие открывает и закрывает раздел, окно остаётся
+          return (
+            <li key={`cat-${e.head.cat}`} id={optionId(i)} role="option" aria-selected="false" aria-expanded={e.head.open}
+              className={`picker-opt tgrp-head${i === active ? ' active' : ''}${e.head.open ? ' open' : ''}`}
+              onMouseEnter={() => setActive(i)} onMouseDown={(ev) => ev.preventDefault()} onClick={() => toggleCat(e.head.cat)}>
+              <TagGroupFace head={e.head} name={cats.names[e.head.cat]} />
+            </li>
+          );
+        }
+        const o = e.opt;
+        const label = !sectioned || !o.cat;
+        return (
+          <li
+            key={o.value}
+            id={optionId(i)}
+            role="option"
+            aria-selected={value === o.value}
+            // group — подпись группы над первым её вариантом (например, «Формат» в жанрах); в разделах её нет — раздел сам группа
+            className={`picker-opt${i === active ? ' active' : ''}${value === o.value ? ' selected' : ''}${o.group && label ? ' group-start' : ''}${sectioned && o.cat ? ' in-cat' : ''}`}
+            data-group={(label && o.group) || undefined}
+            onMouseEnter={() => setActive(i)}
+            onMouseDown={(ev) => ev.preventDefault()}
+            onClick={() => choose(o.value, leave)}
+          >
+            <span className="picker-name">{o.label}{e.quiet && <span className="tgrp-cat">{cats.names[e.cat]}</span>}</span>
+            {o.count != null && <span className="picker-count">{o.count}</span>}
+          </li>
+        );
+      })}
+      {q && !shown.some((e, i) => i > 0 && !e.head) && <li className="picker-empty">{emptyText}</li>}
+    </ul>
+  );
 
   return (
     <div className={`picker ${className}`}>
@@ -110,7 +172,7 @@ const Picker = ({
           : `sort-box picker-btn ${highlight ? 'has-value' : ''}${caption ? ' has-caption' : ''}`}
         data-tip={tip || (iconOnly ? `${name} ${face || current?.label}` : undefined)}
         aria-label={iconOnly ? `${name} ${face || current?.label}` : undefined}
-        aria-haspopup="listbox"
+        aria-haspopup={inSheet ? 'dialog' : 'listbox'}
         aria-expanded={open}
         disabled={disabled}
         onClick={() => (open ? close() : openPicker())}
@@ -126,11 +188,14 @@ const Picker = ({
 
       {/* Клик мимо окошка только закрывает его — как у системного списка. Без подложки
           тот же клик проходил дальше и открывал игру, на которую пришёлся */}
-      {open && <div className="picker-backdrop" onClick={() => close()} />}
+      {open && !inSheet && <div className="picker-backdrop" onClick={() => close()} />}
 
-      {mounted && (
-        <div ref={popRef} className={`picker-pop ${alignRight ? 'right' : ''}${leaving ? ' leaving' : ''}`}>
-          {searchable && (
+      {open && inSheet && createPortal(<MenuSheet title={sheet.title} closeLabel={sheet.close} className="picker-sheet" focus=".picker-list" onClose={() => setOpen(false)}>{rows}</MenuSheet>, document.body)}
+
+      {mounted && !inSheet && (
+        <PickerPop
+          boxRef={popRef} close={close} className={`picker-pop ${alignRight ? 'right' : ''}${leaving ? ' leaving' : ''}`}
+          search={searchable && (
             <input
               className="picker-search"
               type="text"
@@ -147,50 +212,7 @@ const Picker = ({
               onKeyDown={onKeyDown}
             />
           )}
-          <ul
-            id={`${id}-list`}
-            role="listbox"
-            aria-label={label}
-            className="picker-list"
-            ref={listRef}
-            tabIndex={searchable ? undefined : -1}
-            aria-activedescendant={searchable ? undefined : optionId(active)}
-            onKeyDown={searchable ? undefined : onKeyDown}
-          >
-            {shown.map((e, i) => {
-              if (e.head) {
-                // Шапка раздела: строка списка, а не вариант — нажатие открывает и закрывает раздел, окно остаётся
-                return (
-                  <li key={`cat-${e.head.cat}`} id={optionId(i)} role="option" aria-selected="false" aria-expanded={e.head.open}
-                    className={`picker-opt tgrp-head${i === active ? ' active' : ''}${e.head.open ? ' open' : ''}`}
-                    onMouseEnter={() => setActive(i)} onMouseDown={(ev) => ev.preventDefault()} onClick={() => toggleCat(e.head.cat)}>
-                    <TagGroupFace head={e.head} name={cats.names[e.head.cat]} />
-                  </li>
-                );
-              }
-              const o = e.opt;
-              const label = !sectioned || !o.cat;
-              return (
-                <li
-                  key={o.value}
-                  id={optionId(i)}
-                  role="option"
-                  aria-selected={value === o.value}
-                  // group — подпись группы над первым её вариантом (например, «Формат» в жанрах); в разделах её нет — раздел сам группа
-                  className={`picker-opt${i === active ? ' active' : ''}${value === o.value ? ' selected' : ''}${o.group && label ? ' group-start' : ''}${sectioned && o.cat ? ' in-cat' : ''}`}
-                  data-group={(label && o.group) || undefined}
-                  onMouseEnter={() => setActive(i)}
-                  onMouseDown={(ev) => ev.preventDefault()}
-                  onClick={() => choose(o.value)}
-                >
-                  <span className="picker-name">{o.label}{e.quiet && <span className="tgrp-cat">{cats.names[e.cat]}</span>}</span>
-                  {o.count != null && <span className="picker-count">{o.count}</span>}
-                </li>
-              );
-            })}
-            {q && !shown.some((e, i) => i > 0 && !e.head) && <li className="picker-empty">{emptyText}</li>}
-          </ul>
-        </div>
+        >{rows}</PickerPop>
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import { test, expect, openLibrary, openGame, openTab, apiGames, openFilters, galleryTab, blurOf } from '../fixtures.js';
-import { mockScene, openScene, openAlbum, watchAudio, audios } from '../scene.js';
+import { mockScene, openScene, openAlbum, watchAudio, audios, sceneRow, pressRow } from '../scene.js';
 import { moreItem } from '../filmMock.js';
 
 const game = async (page, title) => (await apiGames(page)).find((g) => g.title === title);
@@ -301,7 +301,7 @@ test.describe('окно игры', () => {
     await expect(page.locator('.gallery-head h2')).toHaveText('КадрыStarfall Inn');
     const sources = page.locator('.gallery-source');
     const chips = page.locator('.gallery-tabs .chip');
-    // Картинки = число «Всё» (пять альбомов без диалога), Сцены = сцены и диалоги (пять и один); «Звуков» и «С сайтов» у демо-игры нет.
+    // Картинки = число «Всё» (пять альбомов без диалога), Сцены = сцены и диалоги (пять и один); «Звуков» у демо-игры нет.
     // Открыто «Картинки → CG»; чипов «Сцены» среди них нет
     await expect(sources).toHaveText(['Картинки 5', 'Сцены 6'], { timeout: 20_000 });
     await expect(sources.first()).toHaveClass(/active/);
@@ -504,7 +504,7 @@ test.describe('окно игры', () => {
 
   test('галерея: «Кто в сцене» — что не влезло в строку, за «Ещё N»; уже окно — меньше имён; выбранное видно и в свёрнутом', async ({ page }) => {
     const many = Array.from({ length: 15 }, (_, i) => [`Имя ${String.fromCharCode(1040 + i)}`, 20 - i]);
-    many[14][0] = 'Upper District Resident Pipin';
+    many[14][0] = 'Lower Quarter Resident Tomlin';
     const rows = Object.fromEntries([['events/00001/Night scene\n0', many.map((_, i) => i)]]);
     await mockScene(page, { albums: sceneTabs, scene: oneLine, cast: { scenes: { names: many, rows, w: {} } } });
     await openLibrary(page);
@@ -531,8 +531,8 @@ test.describe('окно игры', () => {
     await expect(row.locator('.chip:visible')).toHaveCount(17);
     await expect(more).toHaveText('Свернуть');
     // Длинное имя обрезано, полное — в подсказке
-    const long = row.locator('.chip', { hasText: 'Upper District' });
-    await expect(long).toHaveAttribute('data-tip', 'Upper District Resident Pipin');
+    const long = row.locator('.chip', { hasText: 'Lower Quarter' });
+    await expect(long).toHaveAttribute('data-tip', 'Lower Quarter Resident Tomlin');
     expect((await long.boundingBox()).width).toBeLessThan(260);
     await long.click();
     await expect(page.locator('.gallery-tile.scene-tile')).toHaveCount(1);
@@ -600,13 +600,13 @@ test.describe('окно игры', () => {
   const skipScene = () => ({ files: ['pic0.png', 'pic1.png'], steps: [{ k: 'pic', i: 0 }, { k: 'say', who: '', text: 'one' }, { k: 'wait', n: 600 },
     { k: 'say', who: '', text: 'two' }, { k: 'say', who: '', text: 'three' }, { k: 'say', who: '', text: 'four' }, { k: 'pic', i: 1 }, { k: 'say', who: '', text: 'five' }] });
 
-  test('сцена: пропуск — держать Ctrl или кнопка «Пропуск»: реплики и пауза события пролетают, на конце сцены встаёт; отпустили — листает человек', async ({ page }) => {
+  test('сцена: пропуск — держать Ctrl или строка «Пропуск»: реплики и пауза события пролетают, на конце сцены встаёт; отпустили — листает человек', async ({ page }) => {
     await mockScene(page, { scene: skipScene });
     await openScene(page);
     const text = page.locator('.scene-text');
     const skipBtn = page.locator('.scene .gallery-play', { hasText: 'Пропуск' });
     await expect(text).toContainText('one');
-    await expect(skipBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(skipBtn).toHaveCount(0);
     // Ctrl держим: паузу события после первой реплики пропуск не ждёт (даже ускоренной в 8 раз — это 750 мс), вторая
     // реплика — меньше чем через 700 мс; пять реплик — меньше чем за 3 с; на конце сцены пропуск встаёт (плеер открыт)
     await page.keyboard.down('Control');
@@ -615,51 +615,47 @@ test.describe('окно игры', () => {
     await expect(page.locator('.scene-end')).toBeVisible({ timeout: 3000 });
     await expect(page.locator('.scene')).toBeVisible();
     await page.keyboard.up('Control');
-    await expect(skipBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(skipBtn).toHaveCount(0);
     // Отпустили: назад — на последнюю реплику, и она стоит, пока не нажмут
     await page.keyboard.press('ArrowLeft');
     await expect(text).toContainText('five');
     await page.waitForTimeout(800);
     await expect(text).toContainText('five');
-    // Кнопка (на телефоне Ctrl нет): та же сцена заново — до конца сама, повторное нажатие выключает
+    // Строка «⋯» (на телефоне Ctrl нет): та же сцена заново — до конца сама; пока включён, он горит на месте «Авто», нажатие выключает
     await page.keyboard.press('Escape');
     await page.locator('.gallery-play', { hasText: 'Смотреть сцену' }).click();
     await expect(text).toContainText('one');
-    await skipBtn.click();
+    await pressRow(page, 'Пропуск');
     await expect(skipBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.scene-end')).toBeVisible({ timeout: 3000 });
     await skipBtn.click();
-    await expect(skipBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(skipBtn).toHaveCount(0);
   });
 
-  test('сцена: темп «Авто» — список рядом с «Авто», пока оно включено; медленно держит реплику дольше, быстро листает; выбор помнится', async ({ page }) => {
+  test('сцена: темп «Авто» — списком из «⋯»; медленно держит реплику дольше, быстро листает; выбор помнится', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await mockScene(page, { scene: skipScene });
     await openScene(page);
     const text = page.locator('.scene-text');
-    const pace = page.locator('.scene-pace');
+    const pace = () => sceneRow(page, 'Темп «Авто»');
     await expect(text).toContainText('one');
-    await expect(pace).toHaveCount(0);
-    await page.keyboard.press('KeyA');
-    await expect(pace).toBeVisible();
-    await expect(pace).toContainText('Обычно');
+    await expect(await pace()).toContainText('Обычно');
     // «Очень медленно» — 3 с на короткую реплику: через 2 с она ещё на экране
-    await pace.click();
+    await (await pace()).click();
     await page.locator('.scene-pick-opt', { hasText: 'Очень медленно' }).click();
+    await page.keyboard.press('KeyA');
     await page.waitForTimeout(2000);
     await expect(text).toContainText('one');
     // «Очень быстро» — меньше секунды; пауза события после первой реплики — своим чередом (6 с), дальше снова быстро
-    await pace.click();
+    await (await pace()).click();
     await page.locator('.scene-pick-opt', { hasText: 'Очень быстро' }).click();
     await expect(text).toContainText('two', { timeout: 9000 });
     await expect(text).toContainText('three', { timeout: 1500 });
-    // Выключили «Авто» — списка нет; в новой сцене включили — темп тот же
+    // Выключили «Авто»; в новой сцене темп тот же
     await page.keyboard.press('KeyA');
-    await expect(pace).toHaveCount(0);
     await page.keyboard.press('Escape');
     await page.locator('.gallery-play', { hasText: 'Смотреть сцену' }).click();
-    await page.keyboard.press('KeyA');
-    await expect(pace).toContainText('Очень быстро');
+    await expect(await pace()).toContainText('Очень быстро');
   });
 
   test('«Избранное»: значок ролика и анимации стоит внизу слева плитки, плёнкой и петлёй; нет горизонтальной прокрутки', async ({ page }) => {
@@ -1158,10 +1154,13 @@ test.describe('окно игры', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const { urls } = await mockScene(page, { albums: ['events/00001/Night scene', 'events/00002/Plain'], scene: langScene });
     await openScene(page, 'Night scene');
-    const pick = page.locator('.scene-lang');
-    // Список вариантов — чёрный список над кнопкой (BarChoose); прочли строки и закрыли Escape'ом (плеер остаётся)
+    // Язык стоит строкой «⋯»; now — какой он сейчас (меню открыли, прочли и закрыли)
+    const row = () => sceneRow(page, 'Язык текста');
+    const now = async (name) => { await expect((await row()).locator('.modal-more-size').first()).toHaveText(name); await page.keyboard.press('Escape'); };
+    // Список вариантов — чёрный список над кнопкой «⋯» (ScenePick); прочли строки и закрыли Escape'ом (плеер остаётся)
     const label = async () => {
-      await pick.click();
+      await (await row()).click();
+      await expect(page.locator('.scene-pick')).toBeVisible();
       const rows = (await page.locator('.scene-pick-opt').allTextContents()).map((x) => x.replace(/\s/g, ' '));
       await page.keyboard.press('Escape');
       await expect(page.locator('.scene-pick')).toHaveCount(0);
@@ -1171,7 +1170,7 @@ test.describe('окно игры', () => {
     expect(urls[0].searchParams.get('ui')).toBe('ru');
     expect(urls[0].searchParams.has('lang')).toBe(false);
     expect(await label()).toEqual(['中文, оригинал', 'English', '日本語, 50 %']);
-    await expect(pick).toContainText('English');
+    await now('English');
     const text = page.locator('.scene-text');
     // Номер реплики — на левом краю полосы реплик, сколько их — на правом
     const pos = page.locator('.scene-seek .seek-time.cur');
@@ -1181,7 +1180,7 @@ test.describe('окно игры', () => {
     await expect(text).toContainText('English line 2');
     await expect(pos).toHaveText('2');
     // Выбор языка меняет текст на месте: номер реплики тот же
-    await pick.click();
+    await (await row()).click();
     await page.locator('.scene-pick-opt', { hasText: '日本語' }).click();
     await expect(text).toContainText('日本語 2');
     await expect(pos).toHaveText('2');
@@ -1189,23 +1188,27 @@ test.describe('окно игры', () => {
     // Закрыли и открыли снова: язык помнится для игры
     await page.keyboard.press('Escape');
     await page.locator('.gallery-play', { hasText: 'Смотреть сцену' }).click();
-    await expect(pick).toContainText('日本語');
+    await now('日本語');
     expect(urls.at(-1).searchParams.get('lang')).toBe('ja');
     // L — по кругу: после японского — оригинал; в оригинале у языка тот же код, что и в запросе — «orig»
     await page.keyboard.press('KeyL');
-    await expect(pick).toContainText('中文');
+    await now('中文');
     await expect(text).toContainText('中文 1');
     expect(urls.at(-1).searchParams.get('lang')).toBe('orig');
-    // Кнопка в фокусе: Enter открывает список, стрелка ходит по строкам (а не листает реплику), Enter берёт; после выбора пробел листает
-    await pick.focus();
+    // С клавиатуры: Enter открывает «⋯» и список, стрелка ходит по строкам (а не листает реплику), Enter берёт; после выбора пробел листает
+    await page.locator('.scene .viewer-more-btn').focus();
     await page.keyboard.press('Enter');
-    await expect(page.locator('.scene-pick')).toBeVisible();
+    await (await row()).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.scene-pick-opt.selected')).toBeFocused();
     // L при открытом списке язык не меняет: строка в списке осталась бы старой
+    const asked = urls.length;
     await page.keyboard.press('KeyL');
-    await expect(pick).toContainText('中文');
+    await page.waitForTimeout(200);
+    expect(urls.length).toBe(asked);
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
-    await expect(pick).toContainText('English');
+    await expect(page.locator('.scene-pick')).toHaveCount(0);
     await expect(pos).toHaveText('1');
     await expect(text).toContainText('English line 1');
     await page.keyboard.press('Space');
@@ -1218,7 +1221,8 @@ test.describe('окно игры', () => {
     await page.locator('.tile-cell', { hasText: 'Plain' }).locator('.gallery-tile').click();
     await page.locator('.gallery-play', { hasText: 'Смотреть сцену' }).click();
     await expect(page.locator('.scene-text')).toContainText('No choice');
-    await expect(page.locator('.scene-lang')).toHaveCount(0);
+    await expect(await row()).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await page.keyboard.press('KeyL');
     await expect(page.locator('.scene-text')).toContainText('No choice');
   });
@@ -1239,17 +1243,22 @@ test.describe('окно игры', () => {
     await page.keyboard.press('Space');
     // Третья реплика ждёт картинку (3 с): язык меняем сейчас
     await page.keyboard.press('KeyL');
-    await expect(page.locator('.scene-lang')).toContainText('日本語');
     await expect(text).toContainText('日本語 3', { timeout: 10_000 });
     const seen = await page.evaluate(() => window.__seen);
     expect(seen.some((x) => x.includes('English line 3')), 'прежний язык на этой реплике не мелькнул').toBeFalsy();
     expect(urls.at(-1).searchParams.get('lang')).toBe('ja');
-    // Телефон: панель переносится, список влезает, прокрутки вбок нет
+    // Телефон: лист «⋯» и список языков влезают, прокрутки вбок нет
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator('.scene-lang')).toBeVisible();
+    const row = await sceneRow(page, 'Язык текста');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    const box = await page.locator('.scene-lang').boundingBox();
+    const box = await row.boundingBox();
     expect(box.x + box.width).toBeLessThanOrEqual(390);
+    // Высокая: палец попадает
+    expect(Math.round(box.height)).toBeGreaterThanOrEqual(44);
+    await row.click();
+    const list = await page.locator('.scene-pick').boundingBox();
+    expect(list.x).toBeGreaterThanOrEqual(0);
+    expect(list.x + list.width).toBeLessThanOrEqual(390);
   });
 
   // Полоса реплик (SeekLine над панелью): десять реплик; картинка pic0, перед 4-й — пауза события 6 с и pic1, перед 7-й —
@@ -1411,9 +1420,10 @@ test.describe('окно игры', () => {
     await openScene(page);
     const text = page.locator('.scene-text');
     const rest = page.locator('.scene-rest');
-    const btn = page.locator('.scene .gallery-play', { hasText: 'Текст сразу' });
-    await expect(btn).toHaveAttribute('aria-pressed', 'false');
-    await expect(btn).toHaveAttribute('data-tip', /одно нажатие — одна реплика/);
+    const row = () => sceneRow(page, 'Текст сразу');
+    await expect(await row()).toHaveAttribute('aria-checked', 'false');
+    await expect(await row()).toHaveAttribute('data-tip', /одно нажатие — одна реплика/);
+    await page.keyboard.press('Escape');
     // Без режима: реплика печатается, первое нажатие только дописывает её
     await expect(text).toContainText('1:');
     await expect(rest).not.toHaveText('');
@@ -1421,8 +1431,9 @@ test.describe('окно игры', () => {
     await expect(rest).toHaveText('');
     await expect(text).toContainText('1:');
     // Режим включён: каждая реплика сразу целиком, одно нажатие — следующая
-    await btn.click();
-    await expect(btn).toHaveAttribute('aria-pressed', 'true');
+    await (await row()).click();
+    await expect(await row()).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Space');
     await expect(text).toContainText('2:');
     await expect(rest).toHaveText('');
@@ -1432,12 +1443,13 @@ test.describe('окно игры', () => {
     // Закрыли и открыли снова — режим помнится
     await page.keyboard.press('Escape');
     await page.locator('.gallery-play', { hasText: 'Смотреть сцену' }).click();
-    await expect(btn).toHaveAttribute('aria-pressed', 'true');
+    await expect(await row()).toHaveAttribute('aria-checked', 'true');
     await expect(text).toContainText('1:');
     await expect(rest).toHaveText('');
     // Выключили — снова печать
-    await btn.click();
-    await expect(btn).toHaveAttribute('aria-pressed', 'false');
+    await (await row()).click();
+    await expect(await row()).toHaveAttribute('aria-checked', 'false');
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Space');
     await expect(text).toContainText('2:');
     await expect(rest).not.toHaveText('');
@@ -1504,7 +1516,7 @@ test.describe('окно игры', () => {
     await expect(text).toContainText('B', { timeout: 2000 });
   });
 
-  // «Меньше движения» убирает вспышку, тряску и печать по буквам, а анимацию CG — нет: она содержание сцены (12.12.2026: стояла одним
+  // «Меньше движения» убирает вспышку, тряску и печать по буквам, а анимацию CG — нет: она содержание сцены (раньше стояла одним
   // кадром, её звуки молчали, и казалось, что картинка зависла)
   test('сцена: анимация при «меньше движения» идёт, как обычно; на телефоне затемнение не закрывает текст', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -1825,7 +1837,7 @@ test.describe('окно игры', () => {
     expect(urls.at(-1).searchParams.get('n')).toBe('0');
     await page.keyboard.press('Escape');
     await page.keyboard.press('ArrowUp');
-    // Телефон: выбор целиком в окне и над кнопкой. Подпись там короче — «Сцена» (владелец 12.12)
+    // Телефон: выбор целиком в окне и над кнопкой. Подпись там короче — «Сцена»
     await page.setViewportSize({ width: 390, height: 844 });
     const watchPhone = page.locator('.gallery-view .gallery-bar .gallery-play', { hasText: /^\s*Сцена\s*$/ });
     await watchPhone.click();
@@ -1845,7 +1857,7 @@ test.describe('окно игры', () => {
     await page.route(/\/api\/gallery\/Starfall_Inn$/, (route) => route.fulfill({ json: {
       state: 'ready', v: 4, screen: { w: 816, h: 624 }, counts: { cg: 2, animation: 2 },
       albums: [
-        { key: 'events/00001/sisuta-kattoinn 1#parts', kind: 'cg', w: 816, h: 624, files: ['a1.png', 'a2.png', 'a3.png'], cover: 'a1.png' },
+        { key: 'events/00001/hanabi-scene 1#parts', kind: 'cg', w: 816, h: 624, files: ['a1.png', 'a2.png', 'a3.png'], cover: 'a1.png' },
         { key: 'img/pictures/talk', kind: 'animation', audio: true, w: 0, h: 0, files: ['talk1.webm'], cover: 'talk1.webm' },
         { key: 'img/pictures/mute', kind: 'animation', w: 0, h: 0, files: ['mute1.webm'], cover: 'mute1.webm' },
         { key: 'events/00002/Last', kind: 'cg', w: 816, h: 624, files: ['b1.png'], cover: 'b1.png' },
@@ -1859,9 +1871,9 @@ test.describe('окно игры', () => {
     const tiles = page.locator('.gallery-tile');
     await expect(tiles).toHaveCount(4);
     // Название сцены — без служебного «#parts» (и на плитке, и в панели)
-    await expect(tiles.first().locator('xpath=..').locator('.gallery-name')).toHaveText('sisuta-kattoinn 1');
+    await expect(tiles.first().locator('xpath=..').locator('.gallery-name')).toHaveText('hanabi-scene 1');
     await tiles.first().click();
-    await expect(page.locator('.gallery-where-name')).toHaveText('sisuta-kattoinn 1');
+    await expect(page.locator('.gallery-where-name')).toHaveText('hanabi-scene 1');
     // ↓ — первый кадр следующего альбома, ↑ — обратно; на краю остаёмся на месте
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('.gallery-where-pos')).toContainText('кадр 2 из 3');

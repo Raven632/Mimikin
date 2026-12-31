@@ -74,7 +74,7 @@ const UnlockHint = ({ game, ev, anchor, t, onClose, lock = false, met = null }) 
     const open = veil ? (n.where || []).filter((w) => w.seen === true) : n.where;
     const unseen = veil && open.length < (n.where || []).length;
     const places = placesOf(open);
-    const shown = places.slice(0, PLACES).map((p) => `«${p}»`).join(', ');
+    const shown = places.slice(0, PLACES).map((p) => t.quote(p)).join(', ');
     const more = !unseen && (n.many || places.length > PLACES);
     // Все места условия — там, где он не был: «Включается: в местах, где вы ещё не были»; часть — «…: «Бар» и в местах, где вы не были»
     const tail = unseen ? (shown ? U.unseen_more : U.unseen_all) : more ? U.more : '';

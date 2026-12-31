@@ -5,15 +5,15 @@ import StateView from './StateView';
 import { useHidden, veilOf } from '../hiddenTags';
 import { galleryUrl } from '../apiUrl';
 
-// Картинки в карточке игры: кадры магазина и форума («Из магазина N», все сохранённые) и шесть CG из самой игры («Из игры»,
+// Картинки в карточке игры: кадры магазина («Из магазина N», все сохранённые) и шесть CG из самой игры («Из игры»,
 // сервер: services/gameCg.js). Переключатель есть, только когда есть оба; галереи у игры нет — как раньше, одни кадры
 // магазина (открывается «Из игры», если есть что показать; «Без спойлеров» ничего не оставил — ряд магазина). CG берутся с учётом «Без спойлеров» (только найденные сцены) и скрытых тегов; «Скрыть» (H) размывает их так же,
 // как кадры магазина: те же .game-screens. Кадр из игры открывает галерею сразу на нём (его альбом и место в альбоме) —
 // крупно его смотрят там, а не здесь; «Вся галерея» — галерею с начала
-// Рамка — по самим кадрам: если большая часть шире 16:10 (размеры известны у кадров из игры), рамка 16:9, а не 4:3 с чёрными
-// полосами; кадр по-прежнему целиком. Шесть кадров — по три в ряд: по четыре второй ряд вышел бы наполовину пустым
+// Рамка — по самим кадрам: у «Из игры» 17:13 (кадр RPG Maker), а если большая часть шире 16:10 — 16:9, без чёрных
+// полос; кадр по-прежнему целиком. Шесть кадров — по три в ряд: по четыре второй ряд вышел бы наполовину пустым
 const WIDE_FRAME = 1.6;
-const gridClass = (n, wide) => `game-screens${wide ? ' wide' : ''}${n === 6 ? ' six' : ''}`;
+const gridClass = (n, { cg, wide } = {}) => `game-screens${cg ? ' cg' : ''}${wide ? ' wide' : ''}${n === 6 ? ' six' : ''}`;
 
 const GameCardPics = ({ game, t, shots, landed, hold, onShot, onBad, onGallery }) => {
   const [noSpoil] = useNoSpoilers();
@@ -57,7 +57,7 @@ const GameCardPics = ({ game, t, shots, landed, hold, onShot, onBad, onGallery }
         <div className="modal-section-label card-pics-label">{t.fact_screens}</div>
       )}
       {mode === 'store' && (
-        <div className={gridClass(shots.length, false)}>
+        <div className={gridClass(shots.length)}>
           {shots.map(({ src, i }) => (
             // До посадки окна — пустая плитка того же размера: сетка не двигается, когда приходят картинки
             <button key={src} type="button" className={`screen-thumb${landed ? '' : ' pending'}`} onClick={() => onShot(i)} aria-label={landed ? undefined : `${name} — ${i + 1}`}>
@@ -68,7 +68,7 @@ const GameCardPics = ({ game, t, shots, landed, hold, onShot, onBad, onGallery }
       )}
       {mode === 'game' && frames.length > 0 && (
         <>
-          <div className={gridClass(frames.length, wideGame)} data-testid="card-cg">
+          <div className={gridClass(frames.length, { cg: true, wide: wideGame })} data-testid="card-cg">
             {frames.map((f, i) => (
               <button key={f.file} type="button" className="screen-thumb" onClick={() => onGallery(f)} {...veilOf(hid, f.veil, `pic:${game.id}:${f.file}`, t)}>
                 <img src={galleryUrl(game.id, 'thumb', f.file)} alt={`${name} — ${i + 1}`} loading="lazy" decoding="async" />
@@ -76,14 +76,14 @@ const GameCardPics = ({ game, t, shots, landed, hold, onShot, onBad, onGallery }
             ))}
           </div>
           <div className="card-pics-more-row">
-            <button type="button" className="chip card-pics-more" onClick={() => onGallery(null)}>{t.card_pics_all(data.total)}</button>
+            <button type="button" className="gallery-play card-pics-more" onClick={() => onGallery(null)}>{t.card_pics_all(data.total)}</button>
           </div>
         </>
       )}
       {mode === 'game' && !frames.length && (
         <StateView kind="empty" title={t.card_pics_held}>
           <div className="card-pics-more-row">
-            <button type="button" className="chip card-pics-more" onClick={() => onGallery(null)}>{t.card_pics_all(data.total)}</button>
+            <button type="button" className="gallery-play card-pics-more" onClick={() => onGallery(null)}>{t.card_pics_all(data.total)}</button>
           </div>
         </StateView>
       )}

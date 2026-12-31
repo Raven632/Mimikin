@@ -146,6 +146,20 @@ test.describe('кто есть кто: правила', () => {
     await expect(panel.getByRole('button', { name: 'Найти человека' })).toBeVisible();
   });
 
+  test('один-два человека: лупы над лицами нет, искать некого; с третьего — есть', async ({ page }) => {
+    const people = [PEOPLE[0]];
+    await mockPeople(page, { people });
+    const panel = await openWho(page);
+    await expect(panel.locator('.wh-rail .wh-face')).toHaveCount(1);
+    await expect(panel.locator('.whois-bar')).toHaveCount(0);
+    people.push(PEOPLE[1], PEOPLE[2]);
+    await page.keyboard.press('Escape');
+    await openGame(page, 'Starfall Inn');
+    await openTab(page, 'Кто есть кто');
+    await expect(panel.locator('.wh-rail .wh-face')).toHaveCount(3);
+    await expect(panel.getByRole('button', { name: 'Найти человека' })).toBeVisible();
+  });
+
   test('«Её страница», пока нет сцен с сервера: лента из списка; под замком — «найдено» и CG найденных; без найденных — без кадра, так и сказано', async ({ page }) => {
     await mockPeople(page, { started: true });
     const panel = await openWho(page);

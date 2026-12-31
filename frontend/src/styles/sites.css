@@ -1,3 +1,4 @@
 /* Карточка игры: «Вся галерея» — в ряду под кадрами. Только цвета и размеры из base.css */
 .card-pics-more-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.card-pics-more-row .card-pics-more { margin-top: 0; }
+.card-pics-more-row .card-pics-more { min-height: 32px; margin-top: 0; padding: 0 14px; }
+@media (pointer: coarse) { .card-pics-more-row .card-pics-more { min-height: 44px; } }

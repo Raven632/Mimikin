@@ -5,14 +5,13 @@ test.describe('клавиатура', () => {
     await openLibrary(page);
     await page.keyboard.press('Shift+Slash');
     await expect(page.locator('.keys-content')).toBeVisible();
-    // Строки «D — к делу» в этой сборке нет
     await expect(page.locator('.keys-row')).toHaveCount(19);
-    await expect(page.locator('.keys-row', { has: page.locator('kbd', { hasText: /^D$/ }) })).toHaveCount(0);
+    await expect(page.locator('.keys-content h3')).toHaveText(['Везде', 'Библиотека', 'Картинки и сцены', 'Плеер сцены', 'Телефон']);
     await expect(page.locator('.keys-row', { has: page.locator('kbd', { hasText: /^P$/ }) })).toContainText('сердечко');
     await expect(page.locator('.keys-row', { has: page.locator('kbd', { hasText: /^F$/ }) })).toContainText('во весь экран');
     // Не только клавиши: колесо и правая кнопка плеера сцены, касание двумя пальцами — подписаны словами
     await expect(page.locator('.keys-row kbd', { hasText: 'Колесо мыши' })).toHaveCount(1);
-    await expect(page.locator('.keys-row', { hasText: 'Правая кнопка' })).toContainText('картинка без текста');
+    await expect(page.locator('.keys-row', { hasText: 'Правая кнопка' })).toContainText('Картинка без текста');
     await expect(page.locator('.keys-row', { hasText: 'Два пальца' })).toContainText('то же, что H');
     await page.keyboard.press('Escape');
     await expect(page.locator('.keys-content')).toHaveCount(0);

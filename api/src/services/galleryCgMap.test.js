@@ -9,7 +9,7 @@ const show = (n, name, ind = 0) => c(231, [n, name, 0, 0, 0, 0, 100, 100, 255, 0
 const say = (text, ind = 0) => [c(101, ['', 0, 0, 2, ''], ind), c(401, [text], ind)];
 const names = (f) => f.pics.map((p) => p.name).join('+');
 
-// --- W1-erase: «стереть картинки с…по» плагином ---
+// --- «стереть картинки с…по» плагином ---
 // Glass Gates: страница сайта (картинки 1–3), «купить» → DarkPlasma_ErasePictures 1…100 и CG
 const site = [show(1, 'site/page'), show(2, 'site/buy'), show(3, 'site/seller')];
 const ces = [null, null, null, null, null, { id: 5, list: [...site, c(0)] }];
@@ -64,15 +64,15 @@ test('analyze: картинка с полом, которую экран реж�
 });
 
 test('analyze: врезка по имени, бюст и стоячая поза по имени, замер «panel» — без пола', () => {
-  assert.deepStrictEqual(floorRun([[['g1'], ['scene/Cut-in_hip2']]]), [['g1', 'scene/Cut-in_hip2']]);
-  // Бюст и стоячая поза по имени («queen_bu01», «queen_st02») — портрет героя: пола нет; «study» и «stage» — не они
-  assert.deepStrictEqual(floorRun([[['queen_bu01'], ['queen_st02']]]), [['queen_bu01', 'queen_st02']]);
+  assert.deepStrictEqual(floorRun([[['g1'], ['scene/Cut-in_hand2']]]), [['g1', 'scene/Cut-in_hand2']]);
+  // Бюст и стоячая поза по имени («countess_bu03», «countess_st04») — портрет героя: пола нет; «study» и «stage» — не они
+  assert.deepStrictEqual(floorRun([[['countess_bu03'], ['countess_st04']]]), [['countess_bu03', 'countess_st04']]);
   assert.deepStrictEqual(floorRun([[['hero_study'], ['hero_stage']]]), [['hero_study@floor', 'hero_stage@floor']]);
   // Замер сказал: фигура — врезка или экран (panel) — без пола
   assert.deepStrictEqual(floorRun([[['h1'], ['h2']]], { figure: (n) => (n === 'h2' ? 'panel' : 'ok') }), [['h1', 'h2']]);
 });
 
-// --- Копии одной сцены отдельно не считаем: правило «копии по картинкам и репликам» (W1-reuse) убрано — оно делало CG-сценами
+// --- Копии одной сцены отдельно не считаем: правило «копии по картинкам и репликам» убрано — оно делало CG-сценами
 // разговоры со стоячими картинками и экраны мини-игр в других играх ---
 test('analyze: копии одной последовательности CG считаются по отдельности: больше CG_REUSE — картинки общие, как и было', () => {
   const cgs = ['car/1', 'car/2', 'car/3', 'car/4', 'car/5', 'car/6'];
@@ -86,7 +86,7 @@ test('analyze: копии одной последовательности CG с�
   assert.deepStrictEqual([four.uses.get('car/1'), four.groups.length], [4, 0]);
 });
 
-// --- W2-cam: камера бумажного прогона — карта, клетка игрока, прокрутка, тон, затемнение в каждом кадре ---
+// --- Камера бумажного прогона — карта, клетка игрока, прокрутка, тон, затемнение в каждом кадре ---
 const { scanList, placeSources, scriptOf, floorCam } = require('./galleryScenes.js');
 const tr = (map, x, y, ind = 0) => c(201, [0, map, x, y, 2, 0], ind);
 const camOf = (f) => (f.cam ? [f.cam.map, f.cam.x, f.cam.y, f.cam.how] : null);
@@ -155,7 +155,7 @@ test('камера прогона: комнату после развилки п
   assert.deepStrictEqual(where(last([tr(4, 9, 11), c(111, [0, 5, 0]), ...say('replay', 1), c(0, [], 1), c(411), tr(9, 1, 1, 1), c(0, [], 1), c(412), tr(6, 3, 3), ...cg, c(0)])), [6, false]);
 });
 
-// --- W2-context: где стоит игрок, когда сцена не переносит его сама ---
+// --- Где стоит игрок, когда сцена не переносит его сама ---
 const world = (maps, ces = {}, extra = {}) => {
   const bySw = new Map();
   for (const [id, ce] of Object.entries(ces)) if (ce.trigger && ce.sw) bySw.set(ce.sw, [...(bySw.get(ce.sw) || []), Number(id)]);
@@ -209,7 +209,7 @@ test('места сцен: веер вызывающих с разных кар�
   assert.ok(reads <= 2 * size, `клеток прочитано ${reads}`);
 });
 
-// --- W2-floor-frames: пол из карты под прозрачной основой — в кадре рядом со слоями, не слоем ---
+// --- Пол из карты под прозрачной основой — в кадре рядом со слоями, не слоем ---
 const at = (p) => ({ n: 1, x: 0, y: 0, zx: 100, zy: 100, op: 255, ...p });
 const camA = { map: 3, x: 5, y: 5, how: 'A' };
 const floorInfo = () => {
@@ -284,7 +284,7 @@ test('scriptOf: экран сценария — с полом по камере 
   assert.deepStrictEqual(dense.map((x) => x.k), ['pic', 'say', 'say']);
 });
 
-// --- W2-hires, обложки с полом и переезд закладок: чистые функции сборки (gallery.js) ---
+// --- Склейка в разрешении CG, обложки с полом и переезд закладок: чистые функции сборки (gallery.js) ---
 test('склейка в разрешении CG, пол в описании кадра, переезд закладки на кадр с полом, обложка — как без пола', () => {
   const { hiresOf, frameHash, movedFrames, coverPicker, GalleryService } = require('./gallery.js');
   const screen = { w: 1110, h: 624 };
@@ -323,13 +323,25 @@ test('склейка в разрешении CG, пол в описании ка
     // Закладка на склейке, с которой ушёл только интерфейс (окно сайта поверх кадра), переезжает на основу целым файлом; со слоем
     // сцены (фигура на фоне) — нет: фон без фигуры — другая картинка
     const shot = [one('img/pictures/a.png'), { ...one('img/pictures/ui.png') }];
-    const kinds = new Map([['img/pictures/ui.png', 'other'], ['img/pictures/a.png', 'cg'], ['img/pictures/fig.png', 'layer']]);
+    const kinds = new Map([['img/pictures/ui.png', 'other'], ['img/pictures/fig2.png', 'layer'], ['img/pictures/a.png', 'cg'], ['img/pictures/fig.png', 'layer']]);
     const kindFn = (rel) => kinds.get(rel);
     const hs = frameHash(shot, null);
     assert.deepStrictEqual(movedFrames({ [hs]: shot }, { x: ab }, ['x'], {}, new Set(['img/pictures/a.png']), kindFn), { [hs]: 'img/pictures/a.png' });
     const scene = [one('img/pictures/a.png'), one('img/pictures/fig.png')];
     assert.deepStrictEqual(movedFrames({ [frameHash(scene, null)]: scene }, { x: ab }, ['x'], {}, new Set(['img/pictures/a.png']), kindFn), {});
     assert.deepStrictEqual(movedFrames({ [hs]: shot }, { x: ab }, ['x']), {});
+    // CG на чёрном листе, которая теперь лежит в альбоме сама, — тот же кадр; фигура (слой) на листе — нет
+    const wholes = new Set(['img/pictures/a.png', 'img/pictures/fig.png']);
+    const lit = (rel, under = 'img/pictures/fig2.png') => ({ [frameHash([one(under), one(rel)], null)]: [one(under), one(rel)] });
+    assert.deepStrictEqual(Object.values(movedFrames(lit('img/pictures/a.png'), { x: ab }, ['x'], {}, wholes, kindFn)), ['img/pictures/a.png']);
+    assert.deepStrictEqual(movedFrames(lit('img/pictures/fig.png'), { x: ab }, ['x'], {}, wholes, kindFn), {});
+    kinds.set('img/pictures/who.png', 'portrait');
+    assert.deepStrictEqual(movedFrames(lit('img/pictures/a.png', 'img/pictures/who.png'), { x: ab }, ['x'], {}, wholes, kindFn), {}, 'под ней персонаж — кадр другой');
+    // Под позой сменилась основа: поза (три слоя и больше) вся на месте — тот же кадр; два общих слоя — ещё нет
+    const pile = (...rels) => rels.map(one);
+    assert.deepStrictEqual(movedFrames({ was: pile('sheet', 'body', 'face', 'hand') }, { z: pile('girl', 'legs', 'body', 'face', 'hand'), y: pile('girl', 'body', 'face') }, ['y', 'z']), { was: 'z' });
+    assert.deepStrictEqual(movedFrames({ was: pile('sheet', 'body', 'light') }, { z: pile('girl', 'legs', 'body', 'light') }, ['z']), {});
+    assert.deepStrictEqual(movedFrames({ was: pile('sheet', 'fog', 'light', 'frame') }, { z: pile('girl', 'fog', 'light', 'frame') }, ['z'], {}, null, (rel) => (rel === 'sheet' ? 'cg' : 'layer')), {}, 'основой была CG, и её нет — под общими наложениями другая картинка');
   });
 });
 

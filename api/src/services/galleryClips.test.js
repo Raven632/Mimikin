@@ -174,7 +174,7 @@ test('анимация с сырой основой под склейками-о
   // Круги (clips): метка начала круга на основе переходит к двойнику; через метку показы не сливаются
   const rounds = album('scenes/ce342/■ナミと花火２', [base, '@cg/t', '@cg/b', '@cg/c'], [[base, 33, 1], ['@cg/t', 50], ['@cg/b', 50], ['@cg/c', 40, 1], ['@cg/t', 40]]);
   const alone = album('scenes/ce202/見切り', [base, '@cg/b', '@cg/c'], [[base, 50], ['@cg/b', 50], ['@cg/c', 50]]);
-  const wide = album('scenes/m59e10/Кеке', [base, '@cg/u', '@cg/v'], [[base, 583], ['@cg/u', 83], ['@cg/v', 83]]);
+  const wide = album('scenes/m41e7/Мельница', [base, '@cg/u', '@cg/v'], [[base, 583], ['@cg/u', 83], ['@cg/v', 83]]);
   const albums = [kiss, rounds, alone, wide];
   assert.strictEqual(dropBaseFrame(albums, frames), 2);
   const [a, r, l, w] = albums.map(playIndex);

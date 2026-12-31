@@ -47,22 +47,28 @@ class ModelProcess {
                 });
                 this.child = child;
                 let ready = false;
-                child.on('message', (m) => {
-                    if (m.type === 'ready') { ready = true; this.setDevice(m.device); this.starting = null; resolve(); }
-                    else if (m.type === 'device') this.setDevice(m.device);
-                    else if (m.type === 'idle') { if (!this.jobs.size) this.quit(); }
-                    else this.answer(m);
-                });
-                child.on('error', (e) => this.log(`процесс моделей ${this.name}: ${e.message}`));
-                child.on('exit', (code, signal) => {
+                // Процесс поднялся, а «готов» не сказал (видеокарта зависла): срок тот же, что у кадра, иначе кадры ждали бы его вечно,
+                // а аренды продлевались бы пустыми частями
+                const late = setTimeout(() => { this.log(`процесс моделей ${this.name} не запустился за ${Math.round(this.jobMs / 1000)} с`); child.kill('SIGKILL'); }, this.jobMs);
+                const gone = (why) => {
+                    clearTimeout(late);
                     if (this.child !== child) return;
                     this.child = null;
-                    if (!this.quitting) { this.crashedAt = Date.now(); this.log(`процесс моделей ${this.name} остановился (${signal || code})`); }
+                    if (!this.quitting) { this.crashedAt = Date.now(); this.log(`процесс моделей ${this.name} остановился (${why})`); }
                     this.quitting = false;
                     this.exitedDone?.();
                     this.failAll();
                     if (!ready) { this.starting = null; reject(new FrameError('model', 'процесс моделей не запустился')); }
+                };
+                child.on('message', (m) => {
+                    if (m.type === 'ready') { ready = true; clearTimeout(late); this.setDevice(m.device); this.starting = null; resolve(); }
+                    else if (m.type === 'device') this.setDevice(m.device);
+                    else if (m.type === 'idle') { if (!this.jobs.size) this.quit(); }
+                    else this.answer(m);
                 });
+                // Не создался вовсе (нет памяти) — события exit не будет
+                child.on('error', (e) => { this.log(`процесс моделей ${this.name}: ${e.message}`); if (child.pid === undefined) gone('не создан'); });
+                child.on('exit', (code, signal) => gone(signal || code));
             }, wait);
         });
         // Тому, кто не ждёт запуска, отказ не нужен как необработанный

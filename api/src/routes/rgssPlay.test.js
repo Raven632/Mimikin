@@ -150,7 +150,7 @@ before(async () => {
         'mkxp.json': MKXP_OWN, 'Graphics/Titles1/Title.png': 'png', 'Data/Save02.rvdata2': 'not root — stays',
     } });
     fs.symlinkSync('/etc/hostname', path.join(dir, 'Graphics', 'outside.png'));
-    // Игра по ссылке: папка лежит вне папки игр (так в dev — игры прода)
+    // Игра по ссылке: папка лежит вне папки игр (игры бывают на другом диске)
     const away = path.join(root, 'elsewhere', 'Linked');
     fx.makeGame(away, { engine: 'xp', title: 'Linked' });
     fs.symlinkSync(away, path.join(games, LINK));

@@ -2,13 +2,20 @@
 # Запуск: python -m unittest discover -s ocr -p 'test_*.py' (нужны numpy, pillow, opencv-python-headless)
 import base64
 import io
+import threading
+import time
+import types
 import unittest
+from unittest import mock
 
 import cv2
 import numpy as np
 from PIL import Image
 
 import pipeline as P
+import server
+
+ENGINE = server.Engine
 
 
 def png(arr):
@@ -85,8 +92,8 @@ class Choose(unittest.TestCase):
         self.assertEqual(P.resolve('おわリ!', 0.87, 'おわり。', 'おわり!', 'おわり!'), ('おわり!', False))
         self.assertEqual(P.resolve('マテ', 0.75, 'マテ', 'マデ', 'マテ'), ('マテ', False))
         # Paddle уверен почти наверняка или почти совпал с судьёй — его ответ
-        self.assertEqual(P.resolve('通さない←→通す', 0.999, '通さないと、今通す', '通さ通す', '通さない←→通す'), ('通さない←→通す', False))
-        self.assertEqual(P.resolve('らすとすぱーと!', 0.9, 'ダすそすばーと!', 'りすとすぱーと!', 'らすとすぱーと!'), ('らすとすぱーと!', False))
+        self.assertEqual(P.resolve('止まらない←→止まる', 0.999, '止まらないと、今止まる', '止ま止まる', '止まらない←→止まる'), ('止まらない←→止まる', False))
+        self.assertEqual(P.resolve('てすとすぱーと!', 0.9, 'デすそすばーと!', 'くすとすぱーと!', 'てすとすぱーと!'), ('てすとすぱーと!', False))
         # Все трое разные — «проверь»
         self.assertTrue(P.resolve('薬草', 0.9, '粟蛍', '薬葉', '薬草')[1])
         # Paddle и судья буквально совпали — manga-ocr с похожей катаканой их не перебивает
@@ -95,7 +102,7 @@ class Choose(unittest.TestCase):
         # manga-ocr и судья буквально совпали — их ответ, а не Paddle
         self.assertEqual(P.resolve('魔カ', 0.9, '魔力', '魔力', '魔カ'), ('魔力', False))
         # Трое разные, но Paddle уверен почти наверняка — его (manga-ocr на рисунке дописывает своё)
-        self.assertEqual(P.resolve('通さないと', 0.98, '通さないと、今通す', '通さなレ', '通さないと'), ('通さないと', False))
+        self.assertEqual(P.resolve('止まらないと', 0.98, '止まらないと、今止まる', '止まらなレ', '止まらないと'), ('止まらないと', False))
         # Настоящая «7»: судья читает «7» — уверенно «7»; судья против голосования — его ответ, но «проверь»
         self.assertEqual(P.resolve('2026年7月5日', 0.9, '2026年1月5日', '2026年7月5日', 'x'), ('2026年7月5日', False))
         self.assertEqual(P.resolve('1892年8月5日', 0.95, '1日目2年8月5日', '1992年8月5日', 'x'), ('1992年8月5日', True))
@@ -230,7 +237,7 @@ def row(img, x, y, n, height, fill=(250, 250, 250), shadow=(20, 20, 20), mark=Fa
 
 
 class Pictures16(unittest.TestCase):
-    """Разбор подписей 16.12: стиль по контрасту, списки, стирание с проверкой, надпись на рисунке, латиница на ровном фоне."""
+    """Разбор подписей: стиль по контрасту, списки, стирание с проверкой, надпись на рисунке, латиница на ровном фоне."""
 
     def test_list_on_busy_background_has_one_size_and_colour(self):
         img = noise(260, 420, amp=40)
@@ -333,6 +340,73 @@ class Pictures16(unittest.TestCase):
         self.assertEqual(lab['lines'], 2)
         self.assertGreater(P.lum([int(lab['color'][i:i + 2], 16) for i in (1, 3, 5)]), 200, 'белые буквы, тёмная обводка')
         self.assertTrue(lab['patch'])
+
+
+class Rapid:
+    """RapidOCR понарошку: как настоящий (update_params), помнит use_det прошлого вызова, если не сказано иначе."""
+    use_det = True
+
+    def __call__(self, img, use_det=None, use_cls=None, use_rec=None):
+        if use_det is not None:
+            self.use_det = use_det
+        found = {'boxes': np.array([quad(0, 0, 9, 9)])} if self.use_det else {}
+        return types.SimpleNamespace(txts=('はい',), scores=(0.9,), **found)
+
+
+class Service(unittest.TestCase):
+    def setUp(self):
+        self.made = 0
+        self.slow = 0
+
+        def load(models, threads):
+            self.made += 1
+            time.sleep(self.slow)
+            return object()
+        for name, value in (('Engine', load), ('ENGINE', None), ('USED', time.monotonic() - 601), ('IDLE_SECONDS', 600)):
+            patch = mock.patch.object(server, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_lines_are_found_after_a_single_box_was_read(self):
+        eng = object.__new__(ENGINE)
+        eng.ocr = Rapid()
+        img = np.zeros((20, 20, 3), np.uint8)
+        self.assertEqual(len(eng.detect(img)), 1)
+        self.assertEqual(eng.rec(img)[0], 'はい')
+        self.assertEqual(len(eng.detect(img)), 1, 'после отдельной рамки поиск строк работает')
+
+    def test_two_requests_at_once_load_models_once(self):
+        self.slow = 0.2
+        got = []
+        threads = [threading.Thread(target=lambda: got.append(server.work(lambda eng: eng))) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(5)
+        self.assertEqual(self.made, 1)
+        self.assertEqual(len(got), 2)
+        self.assertIs(got[0], got[1])
+
+    def test_idle_models_are_unloaded_but_never_under_a_picture(self):
+        reading, finish = threading.Event(), threading.Event()
+        self.addCleanup(finish.set)
+        picture = threading.Thread(target=server.work, args=(lambda eng: (reading.set(), finish.wait(5)),))
+        picture.start()
+        self.assertTrue(reading.wait(5))
+        # Прошлая картинка была давно, а эта ещё в работе: выгрузка ждёт её и потом видит, что простоя нет
+        idle = threading.Thread(target=server.unload_idle)
+        idle.start()
+        idle.join(0.2)
+        self.assertIsNotNone(server.ENGINE)
+        finish.set()
+        picture.join(5)
+        idle.join(5)
+        self.assertIsNotNone(server.ENGINE, 'простой считается от конца картинки')
+        server.USED -= 601
+        server.unload_idle()
+        self.assertIsNone(server.ENGINE)
+        server.work(lambda eng: eng)
+        self.assertEqual(self.made, 2, 'следующая картинка загрузила модели снова')
 
 
 if __name__ == '__main__':

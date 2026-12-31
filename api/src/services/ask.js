@@ -47,8 +47,8 @@ const PEOPLE_MS = 8000;
 // Имена говорящих в «Куда идти ›» и «Что делать дальше?» — только ссылки на людей: бесплатный ответ не ждёт их дольше, чем нужно, чтобы не тормозить
 const SPEAKERS_MS = 1500;
 // Цена вопроса заранее: переписать вопрос ≈ 450 токенов (подсказка из кеша) и ответ ≈ 5 000 токенов кусков, ≈ 180 токенов ответа.
-// «Что делать дальше?» — без переписывания, кусков меньше (NEXT_CHARS): ≈ 3 000 токенов (подсказка ≈ 550 из кеша; Hollow 13.11 —
-// 1 700 без спойлеров, 3 100 со спойлерами), ответ ≈ 120
+// «Что делать дальше?» — без переписывания, кусков меньше (NEXT_CHARS): ≈ 3 000 токенов (подсказка ≈ 550 из кеша; на деле —
+// от 1 700 без спойлеров до 3 100 со спойлерами), ответ ≈ 120
 const RATE = { rewrite: { prompt: 450, cached: 350, completion: 60 }, answer: { prompt: 5000, cached: 650, completion: 180 }, next: { prompt: 3000, cached: 550, completion: 120 } };
 // «Что делать дальше?»: кусков — до NEXT_CHARS знаков; совпадений по именам выходов и событий — NEXT_RELATED, сцен — NEXT_SCENES;
 // невиденного впереди — AHEAD (условия считаем у AHEAD_TRY ближайших); кто рядом — NEAR событий не дальше NEAR_STEPS шагов
@@ -188,7 +188,7 @@ async function seenOf(id, person, ix, index, calls = null, live = null) {
     const found = sceneUnlock.foundOf(all);
     const endings = new Set(all.filter((e) => e.kind === 'ending' && typeof e.key === 'string').map((e) => e.key));
     const sceneEv = new Set();
-    for (const a of asArray(index?.albums)) if (a && a.script && a.kind !== 'dialogue') { const ev = sceneUnlock.eventOfAlbum(a); if (ev) sceneEv.add(ev); }
+    for (const a of asArray(index?.albums)) if (a && a.script && a.kind !== 'dialogue') for (const ev of sceneUnlock.eventsOfAlbum(a)) sceneEv.add(ev);
     const hidden = (ev) => sceneEv.has(ev) && !found.has(ev);
     const metNow = (n, map, ev) => {
         if (!now) return false;
@@ -279,8 +279,7 @@ function pieceOfChunk(c, ctx) {
 // Группа реплик сцены (scene-lines.db) → строка; сцена видна, если найдена (разговор — по событию, как событие на карте)
 function pieceOfScene(g, ctx) {
     const a = ctx.albums.get(g.key);
-    const many = Array.isArray(a?.scenes) && a.scenes.length > 1;
-    const ev = a && !(many && g.n > 0) ? sceneUnlock.eventOfAlbum(a) : '';
+    const ev = a ? sceneUnlock.eventOfScene(a, g.n) : '';
     let seen = false;
     if (ev && a.kind === 'dialogue') {
         const m = /^m(\d+)e(\d+)$/.exec(ev);
@@ -290,7 +289,7 @@ function pieceOfScene(g, ctx) {
     const m = /^m(\d+)e/.exec(ev);
     const text = g.lines.map((l) => `${l.who ? `${l.who}: ` : ''}${flat(l.text)}`).join('\n');
     return { kind: 'scene', ref: `${g.key}\n${g.n}`, rank: g.rank, ev, title: ctx.titles[`${g.key}\n${g.n}`]?.t || g.title, place: m ? ctx.mapNames.get(Number(m[1])) || '' : '',
-        scene: { key: g.key, n: g.n, stop: g.stop }, text, seen, dialogue: a?.kind === 'dialogue' };
+        scene: { key: g.key, ...(a?.ev ? { ev: a.ev } : {}), n: g.n, stop: g.stop }, text, seen, dialogue: a?.kind === 'dialogue' };
 }
 
 // Где дают предмет — строкой; без спойлеров — только увиденные места
@@ -407,7 +406,7 @@ async function stuckOf(id, person, ctx, mapId, selfLive, spoilers) {
         if (active < 0 || ctx.seen.hidden(`m${mapId}e${ev.id}`)) continue;
         actives.set(ev.id, active);
         // Кто рядом с героем — события со своим именем, что сейчас видны на карте (страница в силе и с картинкой): невидимые
-        // триггеры («追跡開始», «初回入室», «アイテム») игрок не видит. Служебные имена — никогда; «ボス», «Boss», «エンド» — только со спойлерами
+        // триггеры («見回り開始», «最初の入室», «アイテム») игрок не видит. Служебные имена — никогда; «ボス», «Boss», «エンド» — только со спойлерами
         const nm = sceneUnlock.eventName(ev.name);
         const img = pages[active]?.image;
         if (nm && Number.isInteger(ev.x) && Number.isInteger(ev.y) && (img?.characterName || img?.tileId > 0) && !TECH_EVENT.test(nm)
@@ -557,9 +556,9 @@ async function nextPieces(id, person, ctx, st, spoilers) {
     // невыполненного, потом ближе
     const exitIds = new Set(st.exits.map((x) => x.id));
     const okNames = new Set([...ctx.seen.maps, ...exitIds].map((m) => ix?.mapNames.get(m)).filter(Boolean));
-    // Без спойлеров имена говорят лишнее: событие, с которого начинается невиденное («Aエンド開始アイコン»), — только если оно и так
-    // стоит перед ним на этой карте; где ставится условие — только картой («記憶のかけら(夏祭り)» — уже пересказ); переключатель и
-    // число — без имени («Aエンド開始», «回想夏祭り»): направления хватает места
+    // Без спойлеров имена говорят лишнее: событие, с которого начинается невиденное («Cエンド開始アイコン»), — только если оно и так
+    // стоит перед ним на этой карте; где ставится условие — только картой («思い出の栞(星祭り)» — уже пересказ); переключатель и
+    // число — без имени («Cエンド開始», «回想星祭り»): направления хватает места
     const atName = (w) => (spoilers || (w.map === ix?.mapNames.get(st.mapId) && st.named.has(w.event)) ? w.event : '');
     const evName = (w) => (spoilers ? w.event : '');
     const nameOf = (orig) => { for (const [k, v] of ix?.mapNames || []) if (v === orig) return ctx.mapNames.get(k) || v; return orig; };
@@ -621,13 +620,18 @@ const stemOf = (w) => (w.length <= 4 ? w.slice(0, 3) : w.slice(0, Math.max(4, w.
 function veilOf(ctx, keep) {
     const allowed = new Set(keep.map(foldName));
     const out = new Map();
+    const rows = [];
     for (const a of asArray(ctx.index?.albums)) {
         if (!a || !a.script || a.kind === 'dialogue') continue;
-        const ev = sceneUnlock.eventOfAlbum(a);
+        // Альбом и каждая его сцена — по своему событию: альбом встречен, а гость в нём ещё нет, и наоборот. Своего не знаем — по событию альбома
+        const own = sceneUnlock.eventOfAlbum(a);
+        rows.push([own, a.title, keyName(a.key)]);
+        for (let i = 0; i < (asArray(a.scenes).length || 1); i++) rows.push([sceneUnlock.eventOfScene(a, i) || own, a.scenes?.[i]?.t, ctx.titles[`${a.key}\n${i}`]?.t]);
+    }
+    // Встреченная сцена зовётся так же, что и невиденная («Встреча» и «Встреча (2)»), — такое название не тайна
+    for (const [ev, ...names] of rows) if (ev && ctx.seen.found.has(ev)) for (const t of names) allowed.add(foldName(t));
+    for (const [ev, ...names] of rows) {
         if (!ev || ctx.seen.found.has(ev)) continue;
-        const n = Array.isArray(a.scenes) && a.scenes.length ? a.scenes.length : 1;
-        const names = [a.title, keyName(a.key), ...asArray(a.scenes).map((x) => x?.t)];
-        for (let i = 0; i < n; i++) names.push(ctx.titles[`${a.key}\n${i}`]?.t);
         for (const t of names) {
             const f = foldName(t);
             if (!f || allowed.has(f)) continue;

@@ -5,6 +5,7 @@
   inset: 0;
   z-index: 2500;
   overflow-y: auto;
+  scrollbar-gutter: stable; /* полоса появлялась от раскрытых имён, ряд сужался, меряли заново — и так по кругу (SceneCast) */
   overscroll-behavior-y: contain;
   background: var(--bg-deep);
   padding: calc(16px + var(--safe-top)) 16px calc(24px + var(--safe-bottom));
@@ -28,7 +29,7 @@
 .gallery-head h2 { margin: 0; flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; gap: 10px; }
 .gallery-game { font-family: var(--font-ui); font-size: var(--fs-sm); font-weight: 400; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
-/* Разделы галереи (Картинки, Сцены, Звуки, С сайтов) — строкой над чипами, подчёркнутый выбор (не кнопки-чипы: это другой уровень) */
+/* Разделы галереи (Картинки, Сцены, Звуки) — строкой над чипами, подчёркнутый выбор (не кнопки-чипы: это другой уровень) */
 .gallery-sources {
   position: relative;
   display: flex;
@@ -64,7 +65,8 @@
 
 .gallery-source:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
-.gallery-source-count { color: var(--gold-muted); font-size: var(--fs-sm); margin-left: 4px; }
+.gallery-source-count { color: var(--text-dim); font-size: var(--fs-sm); margin-left: 4px; }
+.gallery-source.active .gallery-source-count { color: var(--gold-muted); }
 
 /* Чипы — одной строкой, на узком экране прокручиваются вбок (так же у «Избранного»); в окне игры — в строке с кнопками, с переносом */
 .gallery-tabs {
@@ -88,11 +90,13 @@
 
 /* (margin-left: -12px съедает зазор .gallery-head между вкладками и кнопками — линия идёт без разрыва) */
 /* Кнопки вкладки Галереи (toolsSlot.js) — от 900 px в ряду вкладок справа, на всех вкладках в одной точке: отдельный ряд ради одной
-   кнопки «Теги» съедал 45 px над картинками, а между Лентой и Сценами кнопка прыгала на 5 px. Линия под вкладками идёт и под кнопками; кнопки прижаты к верху ряда, чтобы разная высота кнопок вкладок («По картинке» в Поиске) не сдвигала «Теги» */
+   кнопки «Теги» съедал 45 px над картинками, а между Лентой и Сценами кнопка прыгала на 5 px. Линия под вкладками идёт и под кнопками; кнопки прижаты к верху ряда, чтобы разная высота кнопок вкладок («По картинке» в Поиске) не сдвигала «Теги».
+   Под кнопками 8 px до линии, подписи вкладок — на одной высоте с их подписями; min-height держит ту же высоту ряда там, где кнопок нет («Избранное») */
 .lib-tools { display: none; }
 @media (min-width: 900px) {
   html.lib-gallery-page .gallery.lib-tab .gallery-head > .lib-tabs { flex: 1 1 0; width: auto; min-width: 0; align-self: stretch; }
-  html.lib-gallery-page .gallery.lib-tab .gallery-head > .lib-tools { display: flex; order: 3; align-self: stretch; align-items: flex-start; gap: 8px; margin-left: -12px; padding: 0 0 0 16px; border-bottom: 1px solid var(--gold-fill); }
+  html.lib-gallery-page .gallery.lib-tab .gallery-head > .lib-tabs .chip { padding: 5px 0 11px; }
+  html.lib-gallery-page .gallery.lib-tab .gallery-head > .lib-tools { display: flex; order: 3; align-self: stretch; align-items: flex-start; gap: 8px; min-height: 41px; margin-left: -12px; padding: 0 0 8px 16px; border-bottom: 1px solid var(--gold-fill); }
   html.lib-gallery-page .gallery.lib-tab .gallery-head > .gallery-lv2:empty { display: none; }
 }
 
@@ -102,11 +106,15 @@
 .gallery-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 /* «?» у пояснения вкладки — в строке кнопок, размером с их подпись */
 .gallery-tools .help-mark { width: 1rem; height: 1rem; margin-left: 4px; font-size: var(--fs-sm); }
-.gallery-tools .gallery-play { padding: 6px 14px; white-space: nowrap; }
-/* Кто в сцене (SceneCast): своя строка под чипами вкладки. Длинное имя — многоточием, число сцен не уходит.
-   На компьютере — сколько влезет в строку и «Ещё N», раскрытый ряд переносится; на телефоне (ниже) — одной лентой.
+.gallery-tools .gallery-play { padding: 0 14px; white-space: nowrap; }
+/* Отбор и кнопки стоят в одном ряду — и одной высоты; пальцем нажимают — выше */
+.gallery-tools .gallery-play, .pics-image, .fav-tools .gallery-play { min-height: 32px; }
+@media (pointer: fine) { .gallery-tabs .chip, .gallery-cast .chip { min-height: 32px; padding-block: 0; } }
+@media (pointer: coarse) and (min-width: 561px) { .gallery-lv2 .gallery-tools .gallery-play { min-height: 40px; } }
+/* Кто в сцене (SceneCast): во втором ряду «Сцен», под чипами вкладки. Длинное имя — многоточием, число сцен не уходит.
+   На компьютере — сколько влезет в строку и «Ещё N», раскрытый ряд переносится; на телефоне — в листе «Фильтры».
    .measure — проход замера до показа: все чипы в строку в полную ширину */
-.gallery-cast { order: 4; width: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.gallery-cast { width: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
 .gallery-cast .chip { display: inline-flex; align-items: center; max-width: 16em; }
 .gallery-cast .cast-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gallery-cast .chip-count { flex-shrink: 0; }
@@ -124,6 +132,8 @@
 
 /* Одна сетка и одна плитка везде: альбомы, сцены, диалоги, сайты, «Избранное», поиск по картинкам */
 .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+/* Группа внутри раздела: враги и крупные лица в конце «Персонажей» */
+.gallery-part { grid-column: 1 / -1; margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--gold-fill); color: var(--gold-muted); font-size: var(--fs-sm); font-weight: 700; }
 
 .gallery-tile {
   position: relative;
@@ -141,9 +151,13 @@
 
 /* Картинка не пришла и ждёт повтора (сервер перезапускается): без значка «битой картинки», плитка остаётся тёмной */
 img.retry-wait { opacity: 0; }
+/* То же у открытой картинки, но под ней лежит её миниатюра (фон) — её видно и дальше: вместо значка — прозрачная точка */
+img.pic-lost { content: url("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"); }
 
 /* CG — плитка формы экрана игры (--tile-ar задаёт GameGallery), кадр целиком, без обрезки */
 .gallery-grid[data-tab="cg"] .gallery-tile img { object-fit: contain; }
+/* Слой — часть рисунка (фигура, предмет): целиком, обрезанный по краям плитки он теряет то, чем отличается от соседних */
+.gallery-tile.layer img { object-fit: contain; }
 
 /* Персонаж в полный рост — вытянутая плитка: фигура по всей высоте на тёмно-сером, а не середина крупным планом */
 .gallery-tile.portrait { aspect-ratio: 3 / 4; }
@@ -211,17 +225,17 @@ img.retry-wait { opacity: 0; }
 .gallery.gallery-pending { background: var(--bg-deep); }
 .gallery.gallery-pending > :not(.gallery-ghost) { display: none; }
 /* Кадр из Ленты или Поиска (direct): шапка и сетка окна «Кадры» не рисуются никогда — ни при открытии, ни в просмотре, ни при уходе.
-   Просмотр при закрытии сжимается в плитку (viewerFly.js), и за ним должна быть сама Лента, а не окно с сеткой (мелькало 1–2 кадра, 30.11).
+   Просмотр при закрытии сжимается в плитку (viewerFly.js), и за ним должна быть сама Лента, а не окно с сеткой (мелькало 1–2 кадра).
    Корень прозрачный и не ловит нажатия мимо слоя просмотра; сам слой, сцена и ghost остаются */
 .gallery.gallery-direct { background: transparent; }
 .gallery.gallery-direct > :not(.gallery-view):not(.gallery-ghost):not(.scene) { visibility: hidden; }
 /* Панель, стрелки, закрытие и счёт — поверх кадра; панель гаснет сама (useAutoHide, galleryView.js). Гаснут и перестают ловить
-   нажатия: касание по этому месту листает/возвращает панель, а не жмёт невидимую кнопку. Счёт «Альбом N из M» гаснет вместе с панелью
-   (владелец 12.12): погасшая панель оставляет только картинку и тихий ×. Строка «Скрыто…» в кино остаётся — она объясняет, почему показ стоит */
+   нажатия: касание по этому месту листает/возвращает панель, а не жмёт невидимую кнопку. Счёт «Альбом N из M» гаснет вместе с панелью:
+   погасшая панель оставляет только картинку и тихий ×. Строка «Скрыто…» в кино остаётся — она объясняет, почему показ стоит */
 .gallery-view .gallery-bar, .gallery-view .lightbox-nav, .gallery-view .gallery-view-close, .gallery-view .gallery-counter { transition: opacity var(--t-fade) ease; }
 .gallery-view.ui-off .gallery-bar, .gallery-view.ui-off .lightbox-nav { opacity: 0; pointer-events: none; }
 .gallery-view.ui-off .gallery-counter:not(.film-hid) { opacity: 0; }
-/* × не гаснет совсем: просмотр закрывает и шапку, и без видимого выхода казалось, что из картинки не выйти (владелец, 28.11).
+/* × не гаснет совсем: просмотр закрывает и шапку, и без видимого выхода казалось, что из картинки не выйти.
    Тихий, но нажимается сразу — одним касанием, без «сначала вернуть панель» */
 .gallery-view.ui-off .gallery-view-close { opacity: 0.45; }
 .gallery-view.ui-off { cursor: none; }
@@ -283,7 +297,7 @@ img.retry-wait { opacity: 0; }
 .gallery-play {
   background: transparent;
   border: 1px solid var(--gold-dim);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   color: var(--gold-light);
   /* кнопка не наследует шрифт: без этого подписи («Показ», «Вперемешку») были системными */
   font-family: var(--font-ui);
@@ -292,6 +306,9 @@ img.retry-wait { opacity: 0; }
   cursor: pointer;
   transition: border-color var(--t-fast);
 }
+/* Форма говорит, что это: действие — прямоугольник, отбор (.chip) — овал. Поверх картинки действия тоже овальные, как панель под ними; здесь
+   весь список таких мест, у отдельных экранов своей формы нет. :where — чтобы правила самих панелей были главнее */
+:where(.gallery-bar, .scene-bar, .scene-intro) .gallery-play { border-radius: var(--radius-pill); }
 /* Контур латунный, подпись слоновой кости: золото — у выбранного, при наведении (мышь) и нажатии (палец). Главная кнопка панели
    (.tag-apply, «Показать N») залита золотом сама, подпись у неё тёмная — её не трогать */
 .gallery-play:not(.tag-apply) { border-color: var(--line-chip); color: var(--text); }
@@ -314,6 +331,8 @@ img.retry-wait { opacity: 0; }
   .gallery-view .gallery-bar { width: calc(100% - 24px); padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
   .bar-btns { display: flex; flex: 1 1 100%; min-width: 0; align-items: center; gap: 6px; flex-wrap: nowrap; }
   .bar-btns > * { flex: none; }
+  /* Движение и выражение Live2D: длинное имя уступает место (многоточие), короткое («m_01») — нет: на 360 точках «Ещё» уходила за край */
+  .bar-btns > .scene-lang { flex: 0 1 auto; min-width: 70px; padding-inline: 8px; gap: 4px; }
   .bar-gap { display: none; }
   .bar-gap + * { margin-left: auto; }
   .gallery-view .bar-btns > .gallery-play { padding-inline: 8px; }
@@ -335,7 +354,7 @@ img.retry-wait { opacity: 0; }
   .viewer-more-title { display: none; }
 }
 
-.gallery.covers-hidden .gallery-tile img, .gallery.covers-hidden .gallery-view img, .gallery.covers-hidden .gallery-view canvas.gallery-canvas {
+.gallery.covers-hidden .gallery-tile img, .gallery.covers-hidden .near-edge img, .gallery.covers-hidden .gallery-view img, .gallery.covers-hidden .gallery-view canvas.gallery-canvas {
   filter: blur(18px) brightness(0.55) saturate(0.7);
 }
 
@@ -360,7 +379,7 @@ img.retry-wait { opacity: 0; }
    пройденное — золотом, бегунок — самоцвет, тот же многоугольник, что у .svc-gem в Настройках, но крупнее для пальца.
    Высота 24 — зона касания, видна только тонкая линия */
 .seek-line { position: relative; display: block; flex: 1 1 auto; min-width: 0; height: 24px; cursor: pointer; touch-action: none; }
-.seek-line::before { content: ''; position: absolute; left: 0; right: 0; top: 10.5px; height: 3px; background: var(--gold-fill); }
+.seek-line::before { content: ''; position: absolute; left: 0; right: 0; top: 10.5px; height: 3px; background: var(--line-pic); }
 .seek-fill { position: absolute; left: 0; top: 10.5px; height: 3px; background: var(--gold); }
 .seek-gem { position: absolute; top: 6px; width: 14px; height: 12px; margin-left: -7px; background: var(--gold-light); clip-path: polygon(3.5px 0, 10.5px 0, 14px 4px, 7px 12px, 0 4px); }
 /* Засечка (плеер сцены — выбор с кнопками): выше дорожки, поэтому видна и на пройденном золоте */
@@ -370,18 +389,20 @@ img.retry-wait { opacity: 0; }
 .seek-line:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .seek-time { flex-shrink: 0; min-width: 34px; color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .seek-time.cur { color: var(--text); }
-/* Строка над короткой панелью просмотра; подложка — чтобы золотая полоса читалась и на светлом ролике */
+/* Строка над короткой панелью просмотра; подложка — чтобы золотая полоса читалась и на светлом ролике. Ширина и концы — как у полосы сцены
+   (.scene-seek): во весь экран она перечёркивала картинку */
 .vseek {
   position: absolute;
   bottom: calc(100% + 8px);
   left: 50%;
   transform: translateX(-50%);
-  width: calc(100 * var(--vw) - 48px);
+  width: min(920px, calc(100 * var(--vw) - 48px));
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 12px;
+  padding: 0 14px;
   background: rgba(0, 0, 0, 0.55);
+  border-radius: var(--radius-pill);
   touch-action: none;
 }
 .vseek .seek-time:last-child { text-align: right; }
@@ -416,7 +437,7 @@ img.retry-wait { opacity: 0; }
 .gallery-play { display: inline-flex; align-items: center; gap: 6px; }
 .gallery-play.on, .gallery-play[aria-pressed="true"] { border-color: var(--gold); background: var(--gold-fill); color: var(--gold-light); }
 .gallery-fav.on { color: var(--gold-light); }
-/* Выбор сцены у «Смотреть сцену»: чёрный список с рамкой gold-dim над кнопкой, хвостик к ней; до половины высоты окна, дальше прокрутка */
+/* Выбор сцены у «Смотреть сцену»: чёрный список с тонкой рамкой над кнопкой, хвостик к ней; до половины высоты окна, дальше прокрутка */
 .scene-pick {
   position: fixed;
   z-index: 3;
@@ -449,7 +470,7 @@ img.retry-wait { opacity: 0; }
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px 6px;
-  color: var(--gold-muted);
+  color: var(--text-dim);
   font-size: var(--fs-2xs);
   font-weight: 700;
 }
@@ -482,7 +503,7 @@ img.retry-wait { opacity: 0; }
    наведённой клетки. Клетки не одной ширины, а по тексту: у номерных моделей они ровные, у словесных — по длине слова */
 .scene-pick.grid { width: 560px; max-width: calc(100% - 24px); max-height: calc(100 * var(--vh) - 140px); }
 .scene-pick.sheet::after { display: none; }
-.scene-pick-name { padding: 0 14px 10px; color: var(--gold-light); font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; border-bottom: 1px solid var(--hair); }
+.scene-pick-name { padding: 0 14px 10px; color: var(--text); font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; border-bottom: 1px solid var(--hair); }
 .scene-pick-name:empty { display: none; }
 .scene-pick-name span { margin-left: 8px; color: var(--text-dim); font-size: var(--fs-sm); font-weight: 400; }
 .scene-pick-search {
@@ -546,7 +567,7 @@ img.retry-wait { opacity: 0; }
 @media (pointer: coarse) { .pics-recent-row, .pics-recent-clear { min-height: 44px; } .pics-recent-row { font-size: var(--fs-md); } }
 .pics-search { order: 3; width: 100%; display: flex; gap: 8px; align-items: center; }
 .pics-search .search-box { flex: 1; min-width: 0; }
-.pics-image { flex-shrink: 0; padding: 6px 14px; white-space: nowrap; }
+.pics-image { flex-shrink: 0; padding: 0 14px; white-space: nowrap; }
 .pics-covered { margin: 0 0 12px; color: var(--text-dim); font-size: var(--fs-sm); }
 /* Теги кадра (кнопка «Теги») — первой строкой панели просмотра: панель растёт вверх и кнопок не закрывает. На телефоне —
    одна строка, листается вбок */
@@ -576,6 +597,9 @@ img.retry-wait { opacity: 0; }
 .gallery-tools .tag-tool .tool-label { display: inline; }
 .gallery-tools .tag-tool { display: inline-flex; align-items: center; gap: 6px; }
 .gallery-play.tag-tool[aria-expanded="true"] { border-color: var(--gold); background: var(--gold-fill); color: var(--gold-light); }
+/* «Внешность» — рядом с «Тегами» и такая же */
+.gallery-tools .look-tool .tool-label { display: inline; }
+.gallery-play.look-tool[aria-expanded="true"] { border-color: var(--gold); background: var(--gold-fill); color: var(--gold-light); }
 .tag-tool-n { min-width: 1.35em; padding: 0 5px; border-radius: var(--radius-pill); background: var(--gold); color: #000; font-size: var(--fs-2xs); font-weight: 600; line-height: 1.35em; text-align: center; }
 .tag-scrim { display: none; }
 .tag-panel {
@@ -593,14 +617,14 @@ img.retry-wait { opacity: 0; }
   outline: none;
 }
 /* Уже 200 строка тега не помещается: на тесном экране шире кнопки, левый край всё равно по ней. z-index — выше ряда кнопок
-   (.controls-zone): ниже него панель теряла верхний край */
+   (.lib-top): ниже него панель теряла верхний край */
 .tag-panel.under { z-index: 51; left: var(--left); right: auto; width: min(max(var(--width), 200px), calc(100 * var(--vw) - var(--left) - 12px)); max-height: min(520px, calc(100 * var(--dvh) - var(--top, 120px) - 16px)); }
 .tag-panel.under .tag-list { grid-template-columns: minmax(0, 1fr); padding: 4px 6px 6px; }
 /* Названия тегов «Всех игр» длинные («männlicher Protagonist»): там панель не уже трёх сотен, число — столбцом справа.
    В библиотеке панель — ровно по кнопке, как списки рядом */
 .tag-panel.under.wide { min-width: min(300px, calc(100 * var(--vw) - var(--left) - 12px)); }
 .tag-panel.under.wide .tag-row-n { min-width: 4ch; }
-/* «Все игры» на компьютере: в открытом разделе видно не три строки, а экран (FindAll передаёт wide) */
+/* Широкая панель на компьютере: в открытом разделе видно не три строки, а экран */
 @media (min-width: 561px) {
   .tag-panel.under.roomy { width: min(max(var(--width), 440px), calc(100 * var(--vw) - var(--left) - 12px)); max-height: min(680px, calc(100 * var(--dvh) - var(--top, 120px) - 16px)); }
 }
@@ -642,8 +666,8 @@ img.retry-wait { opacity: 0; }
   .tag-sort button:hover, .tag-reset:hover { color: var(--gold-light); }
 }
 .tag-none { grid-column: 1 / -1; margin: 0; padding: 24px 8px; color: var(--text-dim); font-size: var(--fs-sm); text-align: center; }
-.tag-panel-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 8px calc(8px + var(--safe-right, 0px)) calc(8px + var(--safe-bottom)) 12px; border-top: 1px solid var(--gold-fill); }
-.tag-apply { background: var(--gold); border-color: var(--gold); color: #000; font-weight: 600; border-radius: var(--radius-sm); justify-content: center; }
+.tag-panel-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 8px 8px calc(8px + var(--safe-bottom)) 12px; border-top: 1px solid var(--gold-fill); }
+.tag-apply { background: var(--gold); border-color: var(--gold); color: #000; font-weight: 600; justify-content: center; }
 .tag-reset { margin-right: auto; padding: 6px 0; background: none; border: 0; color: var(--text-dim); font: inherit; font-size: var(--fs-sm); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 /* Разделы тегов (components/TagGroups.jsx): шапка раздела в списках тегов и в выпадающих списках (.picker-opt.tgrp-head) */
 .tgrp-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; margin-top: 4px; padding: 0 8px; background: none; border: 0; border-top: 1px solid var(--gold-fill); border-radius: 0; color: var(--gold-muted); font: inherit; font-size: var(--fs-sm); font-weight: 700; text-align: left; cursor: pointer; }
@@ -663,6 +687,48 @@ img.retry-wait { opacity: 0; }
 .picker-opt.tgrp-head.active { background: var(--gold-fill); color: var(--gold-light); }
 .picker-opt.in-cat { padding-left: 20px; }
 @media (pointer: coarse) { .tgrp-head, .picker-opt.tgrp-head { min-height: 44px; } }
+/* «Внешность» (LookPick.jsx): список под кнопкой, внутри — образцы видов рядами по --cols. Настройка занимает столько мест, сколько у неё
+   значений (--n), поэтому две пары встают в один ряд */
+.look-pick { position: fixed; z-index: 20; top: var(--top, 120px); right: var(--right, 16px); display: flex; flex-direction: column; max-height: calc(100 * var(--dvh) - var(--top, 120px) - 12px); max-width: calc(100 * var(--vw) - 24px);
+  background: var(--bg-card); border: 1px solid var(--line-window); border-radius: var(--radius-lg); outline: none; cursor: default; font-size: var(--fs-sm); }
+.look-head { flex: none; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; color: var(--text-dim); }
+.look-head b { color: var(--text); font-size: var(--fs-md); font-weight: 600; }
+.look-head .tag-reset { margin: 0 0 0 auto; white-space: nowrap; }
+.look-head .tag-reset ~ .tag-reset { margin-left: 6px; }
+.look-sets { --tile: 156px; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, var(--tile))); gap: 16px 12px; padding: 0 16px 14px; scrollbar-width: thin; scrollbar-color: var(--gold-dim) transparent; }
+.look-sets.tall { --tile: 124px; --look-ar: 4 / 5; }
+.look-set { grid-column: span var(--n); display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 12px; align-content: start; }
+.look-set-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: -4px; color: var(--text); overflow-wrap: anywhere; }
+.look-set-head small { margin-left: 8px; color: var(--text-dim); font-size: inherit; }
+.look-set-head .tag-reset { flex: none; margin: -4px 0; }
+.look-item { container-type: inline-size; position: relative; display: block; min-width: 0; color: var(--text-dim); cursor: pointer; }
+.look-item input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+/* Высота образца — целое число точек: с дробной подписи в одном ряду вставали то выше, то ниже на точку */
+.look-pic { position: relative; display: block; aspect-ratio: var(--look-ar, 4 / 3); height: round(100cqw / (var(--look-ar, 4 / 3)), 1px); overflow: hidden; border-radius: var(--radius-sm); background: #000; box-shadow: 0 0 0 1px var(--hair); }
+/* На волос крупнее плитки: стороны миниатюры округлены, и у края вставала бы чёрная черта в точку */
+.look-pic img { display: block; width: 100%; height: 100%; object-fit: contain; transform: scale(1.01); }
+.look-sets.tall .look-pic img { object-fit: cover; object-position: 50% 0; }
+/* Рамка отмеченного — внутри плитки: ряд не сдвигается; отдельным слоем — увеличенная картинка закрыла бы outline */
+.look-item input:checked + .look-pic::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--gold); border-radius: inherit; }
+.look-item input:checked ~ .look-name { color: var(--gold-light); }
+.look-item input:focus-visible + .look-pic { box-shadow: 0 0 0 2px var(--bg-card), 0 0 0 4px var(--gold); }
+@media (hover: hover) { .look-item:hover { color: var(--text); } .look-item:hover .look-pic { box-shadow: 0 0 0 1px var(--gold-dim); } }
+.look-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding: 7px 1px 0; line-height: 1.25; overflow-wrap: anywhere; }
+/* Образцов нет (ни в одной сцене нет места, общего для всех видов) — одни названия, чипами */
+.look-item input + .look-name { display: flex; align-items: center; min-height: 40px; padding: 4px 12px; border: 1px solid var(--line-chip); border-radius: var(--radius-sm); }
+.look-item input:checked + .look-name { border-color: var(--gold); background: var(--gold-fill); }
+.look-item input:focus-visible + .look-name { outline: 2px solid var(--gold); outline-offset: 2px; }
+.gallery.covers-hidden .look-pic img, .look-set.shut .look-pic img { filter: blur(14px) brightness(0.55) saturate(0.7); transform: scale(1.15); }
+.look-err { flex: none; display: flex; align-items: center; gap: 4px 12px; margin: 0; padding: 8px 16px; border-top: 1px solid var(--gold-fill); color: var(--text); }
+.look-err .tag-reset { flex: none; }
+@media (max-width: 560px) {
+  /* Лист невысокий и без затемнения: над ним видно, как меняются обложки */
+  .look-pick { top: auto; left: 0; right: 0; bottom: 0; max-width: none; max-height: calc(62 * var(--dvh)); padding-bottom: var(--safe-bottom); border-width: 1px 0 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  .look-head { min-height: 44px; margin-top: -8px; }
+  .look-sets, .look-sets.tall { grid-template-columns: repeat(var(--cols-s), minmax(0, 1fr)); }
+  .look-set { grid-column: span var(--n-s); grid-template-columns: repeat(var(--n-s), minmax(0, 1fr)); }
+}
+
 /* Выбранные теги над сеткой */
 .tag-picked { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 14px; }
 .tag-picked-n { margin-right: 4px; color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
@@ -727,7 +793,7 @@ img.retry-wait { opacity: 0; }
 .pic-acts { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; }
 .pic-act {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 12px;
-  border: 1px solid var(--gold-dim); border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.66); color: var(--text);
+  border: 1px solid var(--line-pic); border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.66); color: var(--text);
   font: inherit; font-size: var(--fs-sm); cursor: pointer;
 }
 .pic-act svg { width: 16px; height: 16px; flex: none; }
@@ -764,7 +830,7 @@ img.retry-wait { opacity: 0; }
 .feed-end p { margin: 0 0 8px; }
 .feed-end .feed-count { color: var(--text); }
 .feed-end-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-top: 16px; }
-.feed-end-acts .gallery-play { min-height: 44px; }
+.feed-end-acts .gallery-play { min-height: 44px; padding: 0 16px; }
 .feed-restart { min-height: 44px; padding: 0; border: 0; background: none; color: var(--text-dim); font: inherit; font-size: var(--fs-sm); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 /* Большой экран: колонка шире, кадры — ровными рядами (feedRows.js) */
 @media (min-width: 900px) {
@@ -838,7 +904,7 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
 .pics-like span { flex: 1; min-width: 0; color: var(--text); }
 .gallery.covers-hidden .pics-like img { visibility: hidden; }
 .fav-tools { order: 4; display: flex; gap: 8px; flex-wrap: wrap; width: 100%; }
-.fav-tools .gallery-play { padding: 6px 14px; }
+.fav-tools .gallery-play { padding: 0 14px; }
 .fav-where { overflow: hidden; text-overflow: ellipsis; max-width: calc(40 * var(--vw)); }
 .fav-step { min-width: 40px; justify-content: center; }
 /* На весь экран (Fullscreen API) — просмотр без полей */
@@ -856,7 +922,7 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
   max-width: min(520px, calc(100% - 32px));
   margin: 0;
   padding: 16px 20px;
-  border: 1px solid var(--gold-dim);
+  border: 1px solid var(--line-pic);
   border-radius: var(--radius-sm);
   background: var(--bg-deep);
   color: var(--text);
@@ -865,6 +931,8 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
 
 /* Причина под кадром, а не поверх него (набор Spine или модель Live2D не играет, просмотр показывает снятый раньше кадр) */
 .gallery-view-note.low { top: auto; bottom: 88px; transform: translateX(-50%); padding: 8px 14px; background: rgba(8, 7, 6, 0.82); color: var(--text-dim); }
+/* У выбора в сцене — наверху, ниже кнопки «Закрыть»: меню вариантов растёт снизу и на телефоне доходит до середины экрана */
+.gallery-view-note.high { top: calc(64px + var(--safe-top)); transform: translateX(-50%); }
 /* «Загрузить свой» владельцу — продолжением строки, золотом, без рамки кнопки */
 .gallery-view-note .state-action { margin-left: 12px; white-space: nowrap; }
 
@@ -960,7 +1028,13 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
 /* Холст плеера устройства (режим «это устройство»): src у него нет — виден, пока на нём кадр анимации */
 .scene-anim.scene-canvas[data-on] { display: block; }
 .scene-stage.animating > .scene-pic:not(.scene-anim) { visibility: hidden; }
+/* Движение картинки (SceneMove) — слой над готовым кадром и под анимацией: чёрный лист, на нём прежняя картинка или та, что едет */
+.scene-move { position: absolute; inset: 0; background: #000; pointer-events: none; will-change: opacity; }
+.scene-move > .scene-pic { position: absolute; inset: 0; }
+.scene-ride { display: block; transform-origin: 0 0; will-change: transform, opacity; }
 .scene-fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+/* Игра картинку убрала, а разговор идёт: прежняя под чёрным слоем (сила и ход — в SceneView) */
+.scene-gone { position: absolute; inset: 0; background: #000; pointer-events: none; }
 @keyframes scene-flash { from { opacity: var(--flash); } to { opacity: 0; } }
 .gallery.covers-hidden .scene-pic, .gallery.covers-hidden .scene-spine { filter: blur(18px) brightness(0.55) saturate(0.7); }
 /* Врезка Spine (SceneSpine): холст на всю сцену, касание проходит сквозь — реплика листается как обычно */
@@ -969,7 +1043,7 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
 .scene-screen { position: absolute; inset: 0; margin: auto; width: 100%; height: 100%; width: min(100cqw, calc(100cqh * var(--sw) / var(--sh))); height: min(100cqh, calc(100cqw * var(--sh) / var(--sw))); pointer-events: none; overflow: hidden; }
 .scene-vid { position: absolute; display: block; object-fit: fill; }
 .gallery.covers-hidden .scene-vid { filter: blur(18px) brightness(0.55) saturate(0.7); }
-/* Начало сцены до первой CG (SceneView, вариант 21А): на чёрном посередине тихая строка «CG с реплики N» и «К картинке». Слой
+/* Начало сцены до первой CG (SceneView): на чёрном посередине тихая строка «CG с реплики N» и «К картинке». Слой
    пропускает касание к сцене (оно листает), нажимается только кнопка. Низкий экран (телефон лёжа) — выше, над рамкой реплики */
 .scene-intro { position: absolute; inset: var(--safe-top) 0 var(--safe-bottom); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: none; }
 .scene-intro p { margin: 0; color: var(--text-dim); font-size: var(--fs-md); }
@@ -982,7 +1056,7 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
 .scene-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; color: var(--text-dim); }
 .scene-ui { transition: opacity var(--t-fast) ease; }
 .scene-ui.wait { opacity: 0; }
-/* Рамка и панель — столбцом у нижнего края: панель на телефоне идёт в несколько рядов, и рамка встаёт над ней, а не под ней */
+/* Рамка и панель — столбцом у нижнего края: рамка встаёт над панелью, а не под ней */
 .scene-ui {
   position: absolute;
   left: 0;
@@ -1001,7 +1075,7 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
   box-sizing: border-box;
   padding: 10px 18px 14px;
   background: rgba(8,7,6,0.84);
-  border: 1px solid var(--gold-dim);
+  border: 1px solid var(--line-pic);
   border-radius: var(--radius-lg);
   color: var(--text);
 }
@@ -1010,7 +1084,7 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
 /* Ещё не напечатанное держит место: рамка не растёт строка за строкой */
 .scene-rest { visibility: hidden; }
 .scene-end { color: var(--text-dim); text-align: center; }
-/* Список вариантов без веток (SceneView, вариант 22А): простой текст, не кнопки — нажать нечего. Вариант, по которому идёт сцена, —
+/* Список вариантов без веток (SceneView): простой текст, не кнопки — нажать нечего. Вариант, по которому идёт сцена, —
    ярче, с золотым ромбом, как самоцвет полосы; остальные тише. Под списком тихая строка — почему */
 .scene-choices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .scene-choices li { position: relative; padding: 0 0 0 20px; color: var(--text-dim); font-size: clamp(1rem, 2.4 * var(--vw), 1.3rem); line-height: 1.5; overflow-wrap: anywhere; }
@@ -1023,7 +1097,7 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
    3.7:1). Одна рамка, варианты — строками через тонкую черту, без своих рамок и теней */
 .scene-choose {
   align-self: flex-end; position: relative; box-sizing: border-box; width: 300px; max-width: 100%; overflow: hidden;
-  background: var(--plate); border: 1px solid var(--gold-dim); border-radius: var(--radius-sm); color: var(--text); cursor: default;
+  background: var(--plate); border: 1px solid var(--line-pic); border-radius: var(--radius-sm); color: var(--text); cursor: default;
 }
 @media (min-width: 1680px) and (min-height: 501px) {
   .scene-choose { position: absolute; right: 12px; bottom: calc(12px + var(--safe-bottom)); }
@@ -1141,7 +1215,7 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
 .scene-bar, .scene-seek { transition: opacity var(--t-fast) ease; }
 .scene-ui.bar-off > .scene-bar, .scene-ui.bar-off > .scene-seek { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .scene-bar, .scene-seek, .scene-close { transition: none; } }
-/* Телефон лёжа (SceneView, вариант 23А): панель и полоса гаснут через 3 с всегда и уходят совсем — рамка реплики опускается к краю,
+/* Телефон лёжа (SceneView): панель и полоса гаснут через 3 с всегда и уходят совсем — рамка реплики опускается к краю,
    CG над ней свободна. Под рамкой язычок, как у шторки: его касание возвращает панель и ничего не нажимает */
 .scene-ui.land.bar-off { gap: 0; padding-bottom: var(--safe-bottom); }
 .scene-ui.land.bar-off > .scene-bar, .scene-ui.land.bar-off > .scene-seek { display: none; }
@@ -1152,37 +1226,55 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
 .scene-close { top: calc(12px + var(--safe-top)); right: max(12px, env(safe-area-inset-right, 0px)); z-index: 1; transition: opacity var(--t-fast) ease, background var(--t-fast), color var(--t-fast); }
 .scene-ui.bar-off + .scene-close { opacity: 0.45; }
 .scene-ui.bar-off + .scene-close:focus-visible { opacity: 1; }
-/* Палец: кнопки панели плеера — не меньше 44 точек, как в просмотре картинок */
+/* Значок без слова ниже кнопки со словом на 3 точки: в одном ряду, да ещё у сдвоенной кнопки, это видно — высота одна */
+.scene-bar .gallery-play { min-height: 28px; }
+/* Палец: кнопки панели плеера — не меньше 44 точек, как в просмотре картинок; выбор языка, темпа и движения — той же высоты */
 @media (pointer: coarse), (max-width: 560px) {
+  .scene-lang { min-height: 44px; }
   .scene-bar .gallery-play { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding-inline: 10px; }
 }
-@media (max-width: 560px) { .scene-bar { gap: 2px 6px; padding: 0 6px; } }
-/* Во весь экран — с компьютера и планшета; телефону крупная картинка — «Заполнить», а панель остаётся в два ряда */
-@media (max-width: 560px) { .gallery-play.scene-full { display: none; } }
+/* «Назад» и «дальше» — одной сдвоенной кнопкой: общий контур, между половинами черта. В покое её рисует левая половина: две
+   полупрозрачные границы друг на друге были бы ярче контура */
+.step-pair { display: flex; }
+.step-pair > .gallery-play:first-child { border-radius: var(--radius-pill) 0 0 var(--radius-pill); }
+.step-pair > .gallery-play:last-child { margin-left: -1px; border-radius: 0 var(--radius-pill) var(--radius-pill) 0; }
+.step-pair > :last-child { border-left-color: transparent; }
+/* Черта общая: у половины под мышью, пальцем или с фокусом контур — поверх соседней */
+.step-pair > .gallery-play:is(:active, :focus-visible) { position: relative; z-index: 1; }
+@media (hover: hover) { .step-pair > .gallery-play:hover { position: relative; z-index: 1; } }
+/* Телефон стоя: панель во всю ширину, кнопки одной строкой (.bar-btns). Слова не влезли (SceneView, data-tight) — остаётся значок, а
+   совсем узкому экрану и крупному шрифту — перенос: кнопка не уходит за край */
+@media (max-width: 560px) {
+  .scene-bar { box-sizing: border-box; width: 100%; padding: 6px; border-radius: var(--radius-lg); }
+  .scene-bar [data-tight] { flex-wrap: wrap; }
+  .scene-bar [data-tight] .bar-word { display: none; }
+}
+/* «⋯» телефона лёжа: в одну колонку на 360 точках высоты строки не помещались — две, без черты между группами. Панель тут ниже, чем у
+   просмотра картинок, поэтому список выше; не влезло — прокрутка */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .scene-bar .modal-more-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; }
+  .scene-bar .modal-more-list > :is(.sheet-handle, .viewer-more-title) { grid-column: 1 / -1; }
+  .scene-bar .modal-more-sep { display: none; }
+  .scene-bar .modal-more-item { min-height: 44px; }
+  /* Темп — пять строк: в половину низкого окна входили три, до верха экрана помещаются все */
+  .scene-bar .scene-pick { max-height: calc(100 * var(--dvh) - 84px - var(--safe-top) - var(--safe-bottom)); }
+}
+@media (min-width: 701px) and (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .scene-bar .modal-more-list { width: max-content; max-width: min(520px, calc(100 * var(--vw) - 32px)); max-height: calc(100 * var(--dvh) - 84px - var(--safe-top) - var(--safe-bottom)); }
+}
 /* Выбор в панели (BarChoose): таблетка, как кнопки панели, со стрелкой-значком; название обрезается, значок — нет */
 .scene-lang {
-  display: inline-flex; align-items: center; gap: 6px; max-width: 12em; padding: 4px 10px; border: 1px solid var(--gold-dim); border-radius: var(--radius-pill);
-  background: transparent; color: var(--gold-light); font: inherit; font-size: var(--fs-sm); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; max-width: 12em; padding: 4px 10px; border: 1px solid var(--line-chip); border-radius: var(--radius-pill);
+  background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer;
 }
 .scene-lang .bar-choose-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scene-lang svg { width: 14px; height: 14px; flex-shrink: 0; }
-.scene-lang[aria-expanded="true"] { border-color: var(--gold); }
+.scene-lang:is([aria-expanded="true"], :active) { border-color: var(--gold); color: var(--gold-light); }
 @media (hover: hover) {
-  .scene-lang:hover { border-color: var(--gold); }
+  .scene-lang:hover { border-color: var(--gold); color: var(--gold-light); }
 }
 .scene-lang:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-/* Узкий экран: на кнопке выбора — короткое имя или значок (BarChoose, narrow), полное название — в списке. Панель с языками и
-   «Авто» остаётся в три ряда, а не в четыре */
-.bar-choose-narrow { display: none; }
-@media (max-width: 560px) {
-  .bar-choose.has-narrow > .bar-choose-name { display: none; }
-  .bar-choose.has-narrow > .bar-choose-narrow { display: inline-flex; align-items: center; }
-  .bar-choose-narrow svg { width: 16px; height: 16px; }
-}
-@media (max-width: 560px) {
-  .scene-box { padding: 8px 14px 12px; }
-  .scene-bar { border-radius: var(--radius-lg); row-gap: 6px; }
-}
+@media (max-width: 560px) { .scene-box { padding: 8px 14px 12px; } }
 
 /* Значки внизу слева — группой (ролик, анимация, облачко «у альбома есть сцена», голос, выбор): все — SVG одного размера */
 .tile-badges { position: absolute; left: 6px; bottom: 6px; display: flex; gap: 4px; }
@@ -1198,7 +1290,7 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
 .gallery-tile-empty { position: absolute; inset: 0; background: var(--bg-card); }
 /* Набор Spine или модель Live2D, обложку которого ещё не сняли: знак мимика, название — сверху плитки */
 .gallery-tile-empty.rig { display: flex; align-items: center; justify-content: center; color: var(--gold-dim); }
-.gallery-name .tile-sub { display: block; margin-top: 1px; color: var(--gold-muted); font-size: var(--fs-2xs); overflow: hidden; text-overflow: ellipsis; }
+.gallery-name .tile-sub { display: block; margin-top: 1px; color: var(--text-faint); font-size: var(--fs-2xs); overflow: hidden; text-overflow: ellipsis; }
 .gallery-name:has(.tile-sub) { padding-bottom: 12px; background: linear-gradient(rgba(0, 0, 0, 0.88) 60%, transparent); }
 .gallery-tile:has(.gallery-fav-badge) .gallery-name { padding-right: 30px; }
 /* У сцены пилюля — с ▶ и золотой рамкой: по нажатию она играет, а не открывает кадры */
@@ -1221,8 +1313,9 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
 .tile-lock { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; color: var(--gold-light); pointer-events: none; }
 .tile-lock svg { width: 26px; height: 26px; }
 .tile-reveal { padding: 3px 12px; border: 1px solid var(--gold-dim); border-radius: var(--radius-pill); background: rgba(0, 0, 0, 0.75); font-size: var(--fs-sm); }
-.gallery-found { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; width: 100%; font-size: var(--fs-sm); color: var(--text-dim); }
-.gallery-found > span { color: var(--gold-light); }
+/* «Без спойлеров» и «Найдено N из M» — рядом с вкладками; вместо них, пока игру не начали, — предложение включить: своей строкой, оно длинное */
+.gallery-found { display: flex; align-items: center; gap: 8px 14px; font-size: var(--fs-sm); color: var(--text-dim); }
+.gallery-offer { order: 4; flex-wrap: wrap; width: 100%; }
 .gallery-found .set-toggle { gap: 10px; }
 .gallery-found .set-label { font-size: var(--fs-sm); color: var(--text-dim); }
 .gallery-tile.talk img { filter: brightness(0.3) saturate(0.6); object-position: right center; }
@@ -1252,43 +1345,20 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
 
 @media (max-width: 560px) {
   .gallery-head h2 { font-size: var(--fs-lg); }
-  /* Разделы — во всю ширину поровну, без чисел: числа есть у чипов ниже */
-  .gallery-sources { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; overflow: visible; }
-  .gallery-source { text-align: center; padding: 8px 2px 10px; }
-  .gallery-source-count { display: none; }
   /* Чипы переносятся на вторую строку, а не уходят за край; кнопки раздела — значками */
   .gallery-lv2 .gallery-tabs { gap: 6px; }
   /* Нажимаемое — не меньше 44 px */
   .gallery-lv2 .chip { padding: 4px 12px; min-height: 44px; font-size: var(--fs-sm); }
-  .gallery-source { min-height: 44px; }
   .gallery-offer .tag-reset { min-height: 44px; }
   .gallery-lv2 { gap: 6px 10px; }
   .gallery-tools { margin-left: 0; }
-  .gallery-tools .gallery-play, .pics-image { padding: 6px 10px; min-width: 44px; min-height: 44px; justify-content: center; }
+  .gallery-tools .gallery-play, .pics-image { padding: 0 10px; min-width: 44px; min-height: 44px; justify-content: center; }
   .tool-label, .hint-more { display: none; }
   /* «По картинке» — с подписью и на телефоне: строки «Или найти похожее…» под полем больше нет */
   .pics-image .tool-label { display: inline; }
-  .gallery-tools .pics-image { gap: 8px; padding: 6px 14px; }
+  .gallery-tools .pics-image { gap: 8px; padding: 0 14px; }
   /* Окно «Сцены»: черты между вкладками и отбором нет — ряд всё равно переносится */
   .lib-scenes-sep { display: none; }
-  /* Кто в сцене — одной лентой с прокруткой, все имена сразу; затухает край, за которым ещё есть имена (fadeEdges.js) */
-  .gallery-cast { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px; }
-  .gallery-cast::-webkit-scrollbar { display: none; }
-  .gallery-cast .chip { flex-shrink: 0; max-width: 12em; }
-  .gallery-cast .cast-extra { display: inline-flex; }
-  .gallery-cast .cast-more { display: none; }
-  .gallery-cast[data-fade~="right"] {
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
-  }
-  .gallery-cast[data-fade~="left"] {
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 40px);
-    mask-image: linear-gradient(to right, transparent, #000 40px);
-  }
-  .gallery-cast[data-fade~="left"][data-fade~="right"] {
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
-    mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
-  }
   .gallery-name .tile-sub { display: none; }
   .gallery-name:has(.tile-sub) { padding-bottom: 4px; background: linear-gradient(rgba(0, 0, 0, 0.75), transparent); }
   /* Все четыре значка должны уместиться рядом с пилюлей «▶ N реплик», поэтому совсем мелкие */
@@ -1308,12 +1378,18 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
 .scene-cell { position: relative; min-width: 0; }
 .scene-cell > .gallery-tile { display: block; width: 100%; }
 /* Подпись под плиткой (TileCap): Кадры, Сцены, Избранное. Название и число — тусклой строкой под картинкой, на кадре их нет:
-   лицо и тело ничем не перекрыты. Число справа не сжимается — многоточием обрезается название */
+   лицо и тело ничем не перекрыты. Число справа не сжимается — многоточием обрезается название. Говорящие — тише названия. На телефоне
+   рядом с названием от них оставались обрывки («Капит…»), поэтому там они только у сцены без своего названия («Сцена 12»): имя — всё, что
+   её отличает. Не помещаются рядом — целиком уходят строкой ниже */
 .tile-cell, .scene-cell { display: flex; flex-direction: column; min-width: 0; }
 .tile-cell > .gallery-tile { width: 100%; }
 .tile-cap { display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 6px 2px 2px; font-size: var(--fs-xs); line-height: 1.3; color: var(--text-dim); }
 .tile-cap .gallery-name { position: static; flex: 1; min-width: 0; padding: 0; background: none; color: var(--text-dim); }
-.tile-cap .gallery-name .tile-sub { display: inline; margin: 0 0 0 8px; font-size: inherit; }
+@media (min-width: 561px) { .tile-cap .gallery-name .tile-sub { display: inline; margin: 0 0 0 8px; font-size: inherit; } }
+@media (max-width: 560px) {
+  .tile-cap.bare .gallery-name { display: flex; flex-wrap: wrap; column-gap: 8px; }
+  .tile-cap.bare .tile-sub { display: block; margin: 0; font-size: inherit; white-space: normal; }
+}
 .tile-cap-n { flex-shrink: 0; margin-left: auto; font-variant-numeric: tabular-nums; }
 .tile-cap.veiled { visibility: hidden; }
 /* Плитка закрыта «Не показывать» (размытие, data-veil): подпись под ней выдала бы название сцены или героини — прячем и её, место остаётся */
@@ -1355,7 +1431,7 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
   font-size: var(--fs-sm);
   cursor: default;
 }
-.unlock-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 -8px 2px 0; padding-top: 6px; color: var(--gold-light); font-weight: 600; }
+.unlock-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 -8px 2px 0; padding-top: 6px; color: var(--text); font-weight: 600; }
 .unlock-close { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; background: none; border: 0; border-radius: var(--radius-sm); color: var(--text-dim); cursor: pointer; }
 .unlock-close svg { width: 14px; height: 14px; }
 @media (hover: hover) { .unlock-close:hover { color: var(--gold-light); } }
@@ -1374,16 +1450,26 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
 .titles-progress { color: var(--gold-light); font-size: var(--fs-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .titles-error { color: var(--danger); font-size: var(--fs-sm); }
 .gallery-tools .titles-go { border-color: var(--gold); background: var(--gold-wash); }
-/* Поиск по сценам — своей строкой под «Кто в сценах», шириной с поле, а не на всю ширину окна */
-.gallery-scene-search { order: 4; width: 100%; }
-.gallery-scene-search .search-box { width: min(420px, 100%); }
+/* Поиск по сценам — справа от имён, ростом с их ряд. Ширина — по самой длинной подсказке в поле, немецкой */
+.gallery-scene-search { flex: none; width: 310px; }
+.gallery-scene-search .search-box { min-width: 0; }
+.gallery-scene-search input { height: 36px; padding: 8px 8px 8px 32px; font-size: var(--fs-sm); }
+.gallery-scene-search .search-box.has-value input { padding-right: 36px; }
+.gallery-scene-search .search-icon { left: 8px; width: 16px; height: 16px; }
+.gallery-scene-search .search-clear { right: 0; width: 32px; height: 32px; }
+/* Палец: поле под него выше, а буквы — 16 px: от более мелких Safari приближает страницу */
+@media (pointer: coarse) {
+  .gallery-scene-search { width: 340px; }
+  .gallery-scene-search input { height: 44px; font-size: var(--fs-md); }
+  .gallery-scene-search .search-box.has-value input { padding-right: 44px; }
+  .gallery-scene-search .search-clear { width: 44px; height: 44px; }
+}
 /* Начало сцены с названием и строкой о ней: тихо вверху слева, пока идёт первая реплика — дальше не мешает */
 .scene-head { position: absolute; top: calc(16px + var(--safe-top)); left: 20px; right: 20px; max-width: 60ch; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
 .scene-head b { color: var(--text); font-size: var(--fs-lg); font-weight: 600; text-shadow: 0 1px 3px #000; }
 .scene-head span { color: var(--gold-light); font-size: var(--fs-sm); line-height: 1.45; text-shadow: 0 1px 3px #000; }
 @media (max-width: 560px) {
   .gallery-tools .titles-go { white-space: normal; text-align: left; }
-  .gallery-scene-search .search-box { width: 100%; }
 }
 /* Вкладка окна «Галерея», которая не на виду, но осталась в памяти (лента, поиск): не рисуется, прокрутка сохраняется */
 .gallery.gallery-away { visibility: hidden; pointer-events: none; }
@@ -1402,9 +1488,14 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
   .gallery.over-game .gallery-paused { flex: 1 1 0; min-height: 44px; }
 }
 
-/* «Её страница» у ряда «Кто в сцене» (окно игры): ряд и ссылка в одной строке, ссылка справа. Переход на другой экран — текст со «›» */
-.gallery-cast-line { order: 4; width: 100%; display: flex; align-items: center; gap: 8px 16px; min-width: 0; }
-.gallery-cast-line > .gallery-cast { flex: 1 1 0; min-width: 0; width: auto; }
+/* Второй ряд «Сцен» (окно игры): слева кто в сцене (нет имён — «Без спойлеров»), справа «Её страница», «Назвать сцены» и поиск. Левому — всё
+   оставшееся место, но от содержимого оно не зависит: SceneCast меряет свою ширину. Осталось меньше 280 px — правое уходит строкой ниже.
+   Раскрыли «Ещё N» — правое остаётся у первой строки имён; имена и кнопки ниже поля на 4 px, и отступ держит их на месте */
+.gallery-cast-line { order: 4; width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; min-width: 0; }
+.gallery-cast-line:has(> .gallery-cast.open) { align-items: flex-start; }
+.gallery-cast-line > :is(.gallery-cast, .gallery-tools) { padding-block: 2px; }
+.gallery-cast-line > :is(.gallery-cast, .gallery-found) { flex: 1 1 280px; min-width: 0; width: auto; }
+/* «Её страница» — переход на другой экран: текст со «›», а не кнопка */
 .gallery-person { flex: none; display: inline-flex; align-items: center; gap: 2px; min-height: 36px; padding: 0 2px; border: 0; background: none;
   color: var(--gold-light); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
 .gallery-person svg { width: 14px; height: 14px; }
@@ -1417,12 +1508,95 @@ html.lib-gallery-page .gallery.feed.lib-tab .feed-all { margin-inline: var(--pag
   .tag-sort button, .tag-reset { min-height: 44px; padding-block: 0; }
 }
 
+/* Телефон, шапка галереи игры одной строкой (GameGallery, headRow): разделы, у «Сцен» ещё лупа и «Фильтры», закрыть. Липкая и непрозрачная —
+   вместо .gallery-mini; отступы окна съедает, фон идёт от края до края и под вырезом (sticky считает от края внутри полей окна).
+   Разделы начинаются от той же линии, что плитки, и стоят на одном месте в каждом разделе; не влезли — листаются вбок, край затухает */
+.gallery.one-row { --row-l: max(16px, var(--safe-left)); --row-r: max(16px, var(--safe-right)); padding-left: var(--row-l); padding-right: var(--row-r); }
+.gallery-row { position: sticky; top: calc(-16px - var(--safe-top)); z-index: 4; display: flex; align-items: center; min-height: calc(52px + var(--safe-top)); box-sizing: border-box;
+  margin: calc(-16px - var(--safe-top)) calc(-1 * var(--row-r)) 12px calc(-1 * var(--row-l)); padding: var(--safe-top) calc(var(--row-r) - 14px) 0 calc(var(--row-l) - 8px); background: var(--bg-deep); border-bottom: 1px solid var(--hair); }
+/* Вернулись из просмотра к плитке — середина экрана считается без строки: лёжа высокая плитка иначе вставала бы под неё */
+.gallery.one-row .gallery-tile { scroll-margin-top: calc(52px + var(--safe-top)); }
+.gallery-row .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gallery-row .gallery-sources { display: flex; order: 0; flex: 1 1 0; width: auto; min-width: 0; gap: 0; align-self: stretch; overflow-x: auto; border-bottom: 0; }
+.gallery-row .gallery-source { min-height: 51px; padding: 2px 8px 0; margin: 0; border: 0; white-space: nowrap; }
+.gallery-row .gallery-source:focus-visible { outline-offset: -3px; }
+.gallery-row .gallery-source-count { display: none; } /* числа есть у чипов */
+.gallery-row .gallery-sources > .tabs-ink { --ink-inset: 8px; }
+.gallery-row .gallery-sources[data-fade~="right"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.gallery-row .gallery-sources[data-fade~="left"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
+.gallery-row .gallery-sources[data-fade~="left"][data-fade~="right"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.row-ic { flex: none; width: 44px; min-height: 51px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; background: none; color: var(--text-dim); cursor: pointer; }
+.row-ic svg, .gallery-row .gallery-close svg { flex: none; width: 20px; height: 20px; }
+/* Число — рядом со значком, а не на нём */
+.row-filters.set { width: 52px; gap: 3px; color: var(--gold-light); }
+.row-filters .tag-tool-n { flex: none; }
+.row-ic:active { color: var(--gold-light); }
+@media (hover: hover) { .row-ic:hover { color: var(--gold-light); } }
+.row-ic:focus-visible, .row-cancel:focus-visible { outline: 2px solid var(--gold); outline-offset: -3px; }
+/* Поиск: поле на месте разделов, во всю высоту строки; черта фокуса — под всем полем, а не короткой меткой, как у вкладки */
+.gallery-row.finding .gallery-sources { display: none; }
+.gallery-row .search-box { flex: 1 1 0; min-width: 0; margin-left: 8px; }
+.gallery-row .search-box input { height: 51px; min-height: 0; padding: 0 8px 0 28px; border-bottom: 0; font-size: 16px; }
+.gallery-row .search-box input:focus { background-size: 100% 2px; }
+.gallery-row .search-box.has-value input { padding-right: 44px; }
+.gallery-row .search-icon { left: 0; }
+.gallery-row .search-clear { right: 0; width: 44px; height: 44px; }
+.row-cancel { flex: none; min-height: 51px; padding: 0 14px 0 6px; border: 0; background: none; color: var(--gold-light); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+/* Под строкой в «Картинках» и «Звуках» — название игры и прежние ряды; над игрой вместо названия — «Игра на паузе» */
+.gallery-row + .gallery-head { gap: 8px 12px; margin-bottom: 12px; }
+.gallery-row + .gallery-head > :is(.gallery-game, .gallery-paused) { flex: 1 1 100%; min-height: 0; margin: 0; }
+
+/* Лист «Фильтры» галереи игры (headList): группы «Что показывать» и «Кто в сцене», переключатель, кнопки раздела с подписями */
+.find-fsheet-head h3 .gallery-game { margin-left: 10px; }
+.find-fsheet-head h3:has(.gallery-game) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.head-list legend { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.head-list legend .help-mark { width: 1rem; height: 1rem; margin: 0 auto 0 8px; }
+.head-list legend .gallery-person { margin: -10px 0; }
+.head-list .chip:not(.cast-extra) { display: inline-flex; align-items: center; }
+.head-list .chip { min-height: 44px; padding: 0 14px; font-size: var(--fs-sm); }
+.head-list > .gallery-hint { margin: -4px 0 14px; }
+.head-list .find-fmine, .head-list .gallery-offer { min-height: 48px; margin-bottom: 14px; }
+.head-list .gallery-tools { flex-wrap: wrap; margin: 0 0 14px; }
+.head-list .gallery-tools .gallery-play { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.head-list .tool-label { display: inline; }
+/* Есть «Внешность» — кнопок четыре: два на два, а не она одна во втором ряду. «Назвать сцены» — своей строкой под ними, «?» — справа от верхней
+   пары, у самого края: его столбец не тянется, всё место — кнопкам. Ширина столбцов — по подписям: ровно пополам «Смотреть подряд» на 360 px
+   ломалось на две строки */
+@media (max-width: 560px) {
+  .head-list .gallery-tools:has(> .look-tool) { display: grid; grid-template-columns: auto auto; grid-auto-columns: min-content; align-items: stretch; }
+  .head-list .gallery-tools:has(> .look-tool) > .gallery-play { white-space: normal; text-align: left; }
+  .head-list .gallery-tools:has(> .look-tool) > :is(.titles-go, .titles-progress, .titles-error) { grid-column: 1 / 3; }
+  .head-list .gallery-tools:has(> .look-tool) > .help-mark { grid-area: 1 / 3; align-self: center; }
+}
+
 /* «Сцены» на телефоне (LibraryScenes.jsx): над сеткой один ряд — «Фильтры» и кнопки раздела; чипы, «Без спойлеров» и счёт ушли в лист снизу
    (.find-fsheet, catalog.css). Строки «N сцен в M играх» и «Закрыто…» тоже там: на экране 844 px первая сцена встаёт с 359 до ~224 */
 .lib-scenes-phone { flex-wrap: nowrap; gap: 8px; }
 .lib-scenes-phone .gallery-tools { margin-left: 0; gap: 6px; flex: 0 0 auto; }
+.lib-scenes-phone .gallery-play { font-weight: 600; } /* как «Фильтры» рядом */
 .lib-scenes-filters { flex: 1 1 auto; min-width: 0; min-height: 44px; justify-content: center; }
 .lib-scenes-filters .filters-count { min-width: 1.35em; padding: 0 5px; border-radius: var(--radius-pill); background: var(--gold); color: #000; font-size: var(--fs-2xs); font-weight: 600; line-height: 1.35em; text-align: center; }
 .lib-scenes-phone ~ .pics-covered:not(.lib-scenes-shut), .lib-scenes-phone ~ .lib-scenes-shut-in { display: none; }
 .find-fsub { display: block; margin-top: 2px; color: var(--text-dim); font-size: var(--fs-xs); }
 .find-fmine { align-items: center; }
+
+/* Стопка почти одинаковых картинок (nearStack.js). Края двух следующих торчат из-под плитки снизу: на самом кадре ничего нет, и он
+   того же размера, что у соседей */
+.near-edge { display: block; position: relative; height: 7px; margin: 0 8px; overflow: hidden; border: 1px solid var(--gold-dim); border-top: 0; border-radius: 0 0 var(--radius-sm) var(--radius-sm); background: var(--bg-card); }
+.near-edge + .near-edge { margin: 0 17px; }
+.near-edge img { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; }
+.near-edge + .near-edge img { filter: brightness(0.7); }
+/* Раскрыта на месте: плитки стоят как в обычной сетке, у каждой та же рамка, что у стопки, — по ней и видно, что они вместе */
+:is(.near-stack, .near-open) > .gallery-tile { border-color: var(--gold-dim); }
+.near-stack > .near-cap { padding-top: 3px; }
+/* Число ничего не выдаёт о картинке: у стопки, закрытой «Не показывать», оно остаётся, и «Свернуть» — тоже */
+.tile-cell:has(> [data-veil]) > .near-cap { visibility: visible; }
+.near-n { color: var(--gold-light); font-variant-numeric: tabular-nums; }
+.near-fold { position: relative; margin-left: auto; padding: 0; background: none; border: 0; color: var(--text); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* Зона касания — 44 точки, а видна только подпись. Мыши она не нужна: у неё зона отнимала бы у картинки нижний край */
+@media (pointer: coarse) { .near-fold::after { content: ''; position: absolute; inset: -14px -10px; } }
+@media (max-width: 560px) {
+  .near-edge { height: 6px; margin: 0 6px; }
+  .near-edge + .near-edge { margin: 0 13px; }
+  .near-open > .near-cap { padding: 8px 2px; }
+}

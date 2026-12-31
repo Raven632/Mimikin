@@ -93,7 +93,7 @@ const liveIn = (id, game) => loaded && pref(id, 'visible') && (!game || !hidden.
 const blocked = (a, b) => !loaded || (a !== b && (blocks.has(`${a}|${b}`) || blocks.has(`${b}|${a}`)));
 const visibleTo = (viewer, person, game) => viewer === person || (liveIn(person, game) && !blocked(viewer, person));
 const shareState = (id) => (loaded && ['on', 'off'].includes(row(id)?.share) ? row(id).share : '');
-// «Меня видно другим» выключено — не видно ничего, и прогресса тоже (решение владельца: «вас не видно, и вы никого не видите»):
+// «Меня видно другим» выключено — не видно ничего, и прогресса тоже («вас не видно, и вы никого не видите»):
 // невидимый и свой не показывает, и чужой не читает, даже если «Показывать мой прогресс» остался включён
 const sharesProgress = (id, game) => shareState(id) === 'on' && pref(id, 'visible') && (!game || !hiddenGame(id, game));
 

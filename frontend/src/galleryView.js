@@ -7,7 +7,7 @@ import { containIn } from './sceneFold';
 import { fillBy, fillPlan, FILL_MIN } from './fillView';
 import { keyName } from './keyName';
 import { animLinks, sceneHasAnim } from './animStill';
-import { eventOfAlbum } from './foundScenes';
+import { sceneEvent } from './foundScenes';
 import { DEMO } from './demoHooks';
 
 // Общее у просмотра галереи игры (GameGallery) и «Избранного» (FavoritesGallery). Выборы человека — одни на все игры
@@ -40,8 +40,8 @@ export const writeSceneAuto = (on) => write('rpg_scene_auto', on ? '1' : '0');
 // Теги под картинкой в просмотре галереи (кнопка «Теги»): включены ли — на этом браузере
 export const readTagsOn = () => read('rpg_gallery_tags') === '1';
 export const writeTagsOn = (on) => write('rpg_gallery_tags', on ? '1' : '0');
-// Название тега картинки (теги Danbooru от разметчика) — английское, как на Danbooru и сайтах игр, без подчёркиваний (решение владельца
-// 29.11.2026: теги везде по-английски). Перевод из locales/tags.*.js — только для поиска: набранное «лес» находит forest
+// Название тега картинки (теги Danbooru от разметчика) — английское, как на Danbooru и сайтах игр, без подчёркиваний
+// (теги везде по-английски). Перевод из locales/tags.*.js — только для поиска: набранное «лес» находит forest
 export const tagLabel = (t, name) => name.replace(/_/g, ' ');
 // Слово на языке интерфейса, по которому тег ещё находится в поиске (или пусто)
 export const tagWords = (t, name) => t.tag_names?.[name] || '';
@@ -64,11 +64,11 @@ export const SPEEDS = [1, 2, 0.5];
 export const readSpeed = () => { const v = Number(read('rpg_gallery_speed')); return SPEEDS.includes(v) ? v : 1; };
 export const writeSpeed = (v) => write('rpg_gallery_speed', v);
 
-// Кто готовит картинки галереи (решение владельца 10.12.2026): 'device' — этот браузер сам расшифровывает и склеивает кадры из
+// Кто готовит картинки галереи: 'device' — этот браузер сам расшифровывает и склеивает кадры из
 // файлов игры (galleryWork/), 'server' — как раньше, готовые картинки сервера. Свой выбор у каждого устройства: телефону по
 // мобильной сети может быть выгоднее сервер. Без выбора: по http в домашней сети — устройство, по https (через интернет: Cloudflare,
 // свой прокси) — сервер. Там узкое место — домашний канал, а устройство берёт оригиналы: анимация за 22 с — 114 МБ против 21 МБ у
-// сервера, сетка из 48 плиток — 44 МБ против 0,1 (замер 10.12.2026)
+// сервера, сетка из 48 плиток — 44 МБ против 0,1 (замер)
 const remoteOrigin = () => !!globalThis.isSecureContext && !/^(localhost|127\.[\d.]+|\[::1\])$/.test(globalThis.location?.hostname || '');
 // В демо — всегда сервер: «это устройство» берёт файлы игры (/raw) из рабочего потока, мимо ответов демо, а в записи их нет
 export const readGalleryWork = () => {
@@ -440,18 +440,22 @@ export function useGalleryImage(want, viewRef, { instant = false, neighbor, go, 
     st.cut = false;
     // Новое нажатие сразу доводит прежний наплыв до конца: слоёв не больше двух
     drop(st, 'fx');
-    if (!stepping) return;
+    if (!stepping) return undefined;
+    let open = true;
     const probe = new Image();
     // Как сам img (без Referer у картинок сайтов, см. layerOf): иначе проба просила бы картинку второй раз и могла получить отказ
     probe.referrerPolicy = imgOf(viewRef)?.referrerPolicy || '';
     probe.src = want;
     (probe.decode ? probe.decode() : Promise.resolve()).catch(() => { /* не открылась — покажем как есть, ошибку увидит сам img */ }).then(() => {
+      open = false;
       // Пока ждали, нажали ещё: этот кадр уже не нужен
       if (my !== st.seq) return;
       const el = imgOf(viewRef);
       st.swap = { from: shown, to: want, quick, was: el?.naturalHeight ? el.naturalWidth / el.naturalHeight : 0, now: probe.naturalHeight ? probe.naturalWidth / probe.naturalHeight : 0 };
       setShown(want);
     });
+    // Пролистали раньше, чем он загрузился, — загрузку обрываем: иначе быстрое листание копит их, и последний кадр ждёт за всеми
+    return () => { if (open) probe.src = ''; };
   }, [want, instant]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => {
@@ -476,6 +480,12 @@ export function useGalleryImage(want, viewRef, { instant = false, neighbor, go, 
     Promise.all(anims.map((a) => a.finished)).then(() => { if (st.fx === mine) drop(st, 'fx'); }, () => { /* оборвали новым нажатием */ });
   }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { drop(ref.current, 'fx'); drop(ref.current, 'strip'); }, []);
+  // Картинку сняли с экрана недогруженной (быстро листают варианты, закрыли просмотр): браузер продолжал бы её качать, и следующая
+  // ждала бы места в очереди. Адрес снимаем — загрузка обрывается, событий у снятой картинки уже нет
+  useEffect(() => {
+    const el = imgOf(viewRef);
+    return () => { if (el instanceof HTMLImageElement && !el.isConnected && !el.complete) el.removeAttribute('src'); };
+  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const edge = (dx) => (neighbor && neighbor(dx > 0 ? -1 : 1) === null ? dx / 3 : dx);   // у края списка палец тянет втрое слабее
   const slide = (x) => { const s = ref.current.strip; if (s) { s.img.style.transform = `translateX(${x}px)`; s.layers.forEach((l) => { l.style.transform = `translateX(${x + l.off}px)`; }); } };
@@ -615,21 +625,27 @@ export function useGalleryImage(want, viewRef, { instant = false, neighbor, go, 
 // альбома со сценами-гостями (album.scenes) — по строке на гостя (открывается с его номером n). dialogue — альбомы «dialogue»
 // (диалоги без своих картинок), иначе все остальные со сценарием. Порядок — как в игре. Одинаковые названия внутри вкладки
 // нумеруем здесь, по порядку («Herb Doctor 3»): в игре их много, а сервер их не различает. Сводка (album.sum) есть только у
-// оглавления после пересборки — без неё строка просто покажет название. anim — у события сцены есть анимация (animStill.js)
+// оглавления после пересборки — без неё строка просто покажет название. o — место сцены: список самой игры, номера, порядок сюжета,
+// концовки в конце (сервер, sceneOrder.js); у прежнего оглавления его нет — порядок альбомов. anim — у события сцены есть анимация (animStill.js)
+const placeOf = (x) => (Number.isInteger(x.o) ? { o: x.o } : {});
+// look — { cover, peek }: обложка и кадры живой плитки в нынешнем виде героини (lookPick.js), у сцены, которую он меняет. SceneList берёт их
+// вместо обычных
+const lookOf = (x) => (x.look ? { look: x.look } : {});
 export const sceneRows = (albums, dialogue) => {
   const rows = [];
   const links = dialogue ? null : animLinks(albums);
-  // Событие — как у «Найдено в игре» (rowEvent): у гостей альбома его нет
-  const anim = (a, n, files, sum) => !!links && !sum?.a && sceneHasAnim(a.scenes?.length > 1 && n > 0 ? '' : eventOfAlbum(a), files, links);
+  // Событие — как у «Найдено в игре» (rowEvent)
+  const anim = (a, n, files, sum) => !!links && !sum?.a && sceneHasAnim(sceneEvent(a, n), files, links);
   for (const a of albums) {
     if (!a.script || (a.kind === 'dialogue') !== dialogue) continue;
     // Название сцены — последняя часть ключа; «#par», «#loop» и подобное — пометки сервера, а не имя
     const name = a.title || keyName(a.key);
     if (Array.isArray(a.scenes) && a.scenes.length) {
-      a.scenes.forEach((g, n) => rows.push({ album: a, n, title: g.t || name, sum: g.sum, cover: a.files[g.f?.[0]] || a.cover || a.files[0],
-        ...(anim(a, n, (g.f || []).map((i) => a.files[i]), g.sum) ? { anim: true } : {}) }));
-    } else rows.push({ album: a, n: 0, title: name, sum: a.sum, cover: a.cover || a.files[0], ...(anim(a, 0, a.files, a.sum) ? { anim: true } : {}) });
+      a.scenes.forEach((g, n) => rows.push({ album: a, n, title: g.t || name, sum: g.sum, cover: a.files[g.f?.[0]] || a.cover || a.files[0], ...lookOf(g),
+        ...placeOf(g), ...(anim(a, n, (g.f || []).map((i) => a.files[i]), g.sum) ? { anim: true } : {}) }));
+    } else rows.push({ album: a, n: 0, ...placeOf(a), title: name, sum: a.sum, cover: a.cover || a.files[0], ...lookOf(a), ...(anim(a, 0, a.files, a.sum) ? { anim: true } : {}) });
   }
+  if (rows.every((r) => Number.isInteger(r.o))) rows.sort((a, b) => a.o - b.o);
   const total = new Map();
   for (const r of rows) total.set(r.title, (total.get(r.title) || 0) + 1);
   const seen = new Map();
@@ -670,6 +686,7 @@ export const rowFiles = (r) => (r.album.scenes?.length ? (r.album.scenes[r.n]?.f
 // Кадры живой плитки сцены (SceneList): до 5 равномерно по сцене; то же считает сервер для окна «Сцены» (libraryScenes.js,
 // r.peek). У наборов Spine и Live2D и у диалогов менять нечего
 export const peekFrames = (r) => {
+  if (r.look && r.album.kind !== 'dialogue') return r.look.peek || [];
   if (r.peek) return r.peek;
   if (!r.album.files || r.album.spine || r.album.live2d || r.album.kind === 'dialogue') return [];
   const files = rowFiles(r);

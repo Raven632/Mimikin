@@ -14,7 +14,7 @@ NAME="demo-record-$$"
 NOW="${DEMO_NOW:-2026-10-03T12:00:00Z}"
 
 trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
-[ -n "${DEMO_NO_BUILD:-}" ] || docker build -q -t "$IMAGE" . >/dev/null
+[ -n "${DEMO_NO_BUILD:-}" ] || docker build -q --build-arg DEV_PACKAGES=ffmpeg -t "$IMAGE" . >/dev/null   # засев пишет звуки сцен (aevalsrc, vorbis), в маленьком ffmpeg образа их нет
 # Модели — единственное, что берётся из сети, и только в этом шаге; контейнер записи идёт без сети и видит их только на чтение
 MODELS_ARGS=()
 if [ "${DEMO_NO_WORDS:-}" != 1 ]; then MODELS_ARGS=(-v "$(tests/demo/models.sh)":/models:ro); fi

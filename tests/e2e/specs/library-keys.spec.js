@@ -222,8 +222,36 @@ test('библиотека: столбец букв ведёт к букве з�
   await page.setViewportSize({ width: 700, height: 800 });
   await expect(letters).toBeHidden();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.locator('.search-box input').fill('A0');
+  // Найденное стоит по совпадению, а не по алфавиту: букв нет, даже когда игр много. В «Списке» с выбранным столбцом порядок его — и буквы есть
+  await page.locator('.search-box input').fill('game');
   await expect(letters).toHaveCount(0);
+  await setView(page, 'Список');
+  await expect(letters).toBeVisible();
+  await page.keyboard.press('Escape');
+  // Порядок обычный — в «Списке» найденное тоже по совпадению: стрелки у «Добавлена» нет
+  await pickSort(page, 'Сначала новые');
+  await expect(page.locator('.lib-list-head [aria-sort="none"]')).toHaveCount(await page.locator('.lib-list-head [role="columnheader"]').count());
+  await page.locator('.search-box input').fill('');
+  await expect(page.getByRole('columnheader', { name: 'Добавлена', exact: true })).toHaveAttribute('aria-sort', 'descending');
+});
+
+test('узкое окно компьютера: «Порядок» — листом, и клавиши в нём слушает список: стрелки двигают выбор, Enter выбирает', async ({ page }) => {
+  await page.setViewportSize({ width: 650, height: 900 });
+  await openLibrary(page);
+  const btn = page.locator('.sort-order .picker-btn');
+  await btn.focus();
+  await page.keyboard.press('Enter');
+  const list = page.locator('.picker-sheet .picker-list');
+  await expect(list).toBeVisible();
+  // Лист ставит фокус следующим кадром
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await expect(list).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(list).toHaveCount(0);
+  await expect(btn).toHaveAttribute('aria-label', 'Порядок: Недавно играли');
+  await expect(btn).toBeFocused();
 });
 
 test('столбец букв: буквы со штрихом — рядом со своей основой, а не под «…»', async ({ page }) => {
@@ -233,6 +261,23 @@ test('столбец букв: буквы со штрихом — рядом с�
   const letters = page.locator('.lib-letters button');
   await expect(letters.filter({ hasText: /^O$/ })).toHaveCount(1);
   await expect(letters.filter({ hasText: '…' })).toHaveCount(0);
+});
+
+test('столбец букв: в низком окне алфавит виден весь, и при прокрутке буквы не растут', async ({ page }) => {
+  const ALL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZАБВГД';
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await manyGames(page, 62, (g, i) => ({ ...g, title: `${ALL[i % 31]}${i} game`, displayTitle: `${ALL[i % 31]}${i} game` }));
+  await page.addInitScript(() => localStorage.setItem('rpg_sort', 'name'));
+  await openLibrary(page);
+  const letters = page.locator('.lib-letters');
+  await expect(letters.locator('button')).toHaveCount(31);
+  const seen = () => letters.evaluate((el) => ({ cut: el.scrollHeight - el.clientHeight, h: el.firstElementChild.getBoundingClientRect().height, bottom: el.getBoundingClientRect().bottom <= innerHeight }));
+  const { cut, h, bottom } = await seen();
+  expect(cut).toBeLessThanOrEqual(1);
+  expect(bottom).toBe(true);
+  expect(h).toBeGreaterThanOrEqual(15);
+  await page.evaluate(() => scrollTo({ top: 600, behavior: 'instant' }));
+  await expect.poll(async () => (await seen()).h).toBe(h);
 });
 
 test('сортировка из столбца запоминается: после перезагрузки подписана, после смены пропадает из списка', async ({ page }) => {
@@ -311,7 +356,6 @@ test('библиотека: столбцы списка сортируют в о
 
 // Быстрый просмотр, названия на стене и выбор нескольких игр
 
-const firstCard = (page) => page.locator('.library > .game-card').first();
 const bar = (page) => page.locator('.select-bar');
 const barButton = (page, name) => bar(page).getByRole('button', { name, exact: true });
 const pickIn = async (page, label, option) => {
@@ -420,7 +464,7 @@ test('библиотека: статус нескольким — не боль�
   await barButton(page, 'Выбрать все').click();
   await expect(count).toHaveText('Выбрано 12');
   await pickIn(page, 'Статус', 'Пройдено');
-  await expect(toast(page)).toHaveText('Готово: 12');
+  await expect(toast(page).locator('span')).toHaveText('Готово: 12');
   expect(sent).toHaveLength(12);
   expect(sent.every((x) => x.body.status === 'done')).toBe(true);
   expect(most).toBeLessThanOrEqual(4);
@@ -436,7 +480,7 @@ test('библиотека: статус нескольким — не боль�
   await pickIn(page, 'В подборку', 'Новая подборка');
   await bar(page).locator('.select-new input').fill('Лето');
   await page.keyboard.press('Enter');
-  await expect(toast(page)).toHaveText('Готово: 2, не вышло: 1');
+  await expect(toast(page).locator('span')).toHaveText('Готово: 2, не вышло: 1');
   expect(sent.map((x) => x.body.lists)).toEqual([['Старая', 'Лето'], ['Старая', 'Лето'], ['Старая', 'Лето']]);
   await expect(count).toHaveText('Выбрано 1');
   await expect(cards.nth(1)).toHaveClass(/picked/);
@@ -446,6 +490,56 @@ test('библиотека: статус нескольким — не боль�
   await expect(toast(page)).toHaveText('Готово: 0, не вышло: 1');
   expect(sent).toEqual([{ id: failOn, body: { rating: 3 } }]);
   await expect(count).toHaveText('Выбрано 1');
+});
+
+test('библиотека: «Отменить» после массовой смены возвращает каждой игре её прежнее; не вышла отмена — так и сказано, «Ещё раз» дописывает', async ({ page }) => {
+  const before = (i) => ({ status: ['', 'playing', 'done'][i % 3], rating: i % 4, lists: i % 2 ? ['Старая'] : [] });
+  await manyGames(page, 8, (g, i) => ({ ...g, ...before(i) }));
+  await page.addInitScript(() => localStorage.setItem('rpg_sort', 'name'));
+  const now = new Map();   // что на «сервере»: id → поля
+  let failOn = '', gone = '';
+  await page.route(/\/api\/games\/[^/]+\/meta$/, (route) => {
+    const id = decodeURIComponent(route.request().url().split('/').at(-2));
+    if (id === failOn) return route.abort();
+    if (id === gone) return route.fulfill({ status: 404, json: { error: 'Игра не найдена' } });
+    now.set(id, { ...now.get(id), ...route.request().postDataJSON() });
+    return route.fulfill({ json: { success: true } });
+  });
+  await openLibrary(page);
+  const ids = await page.locator('.library > .game-card').evaluateAll((list) => list.map((c) => c.dataset.game));
+  await startSelect(page);
+  await barButton(page, 'Выбрать все').click();
+  await pickIn(page, 'Статус', 'Брошено');
+  await expect(toast(page).locator('span')).toHaveText('Готово: 8');
+  expect([...now.values()]).toEqual(ids.map(() => ({ status: 'dropped' })));
+  // Пустой статус возвращается пустым, а не пропадает из запроса
+  const undone = page.waitForRequest((r) => r.url().endsWith('/meta') && r.method() === 'POST');
+  await toast(page).getByRole('button', { name: 'Отменить' }).click();
+  await undone;
+  await expect.poll(() => ids.map((id) => now.get(id).status)).toEqual(ids.map((_, i) => before(i).status));
+  await expect(toast(page)).toHaveText('Отменено: 8');
+  // Оценка; во время отмены у одной игры пропала сеть
+  await barButton(page, 'Выбрать все').click();
+  await pickIn(page, 'Оценка', 'Моя оценка: 3 из 5');
+  await expect(toast(page).locator('span')).toHaveText('Готово: 8');
+  failOn = ids[1];
+  await toast(page).getByRole('button', { name: 'Отменить' }).click();
+  await expect(toast(page).locator('span')).toHaveText('Готово: 7, не вышло: 1');
+  expect(now.get(ids[1]).rating).toBe(3);
+  failOn = '';
+  await toast(page).getByRole('button', { name: 'Ещё раз' }).click();
+  await expect(toast(page)).toHaveText('Отменено: 1');
+  expect(ids.map((id) => now.get(id).rating)).toEqual(ids.map((_, i) => before(i).rating));
+  // Подборка: у кого была своя — она и остаётся, у кого не было — снова пусто
+  await barButton(page, 'Выбрать все').click();
+  await pickIn(page, 'В подборку', 'Старая');
+  await expect(toast(page).locator('span')).toHaveText('Готово: 8');
+  expect(ids.map((id) => now.get(id).lists)).toEqual(ids.map((_, i) => (i % 2 ? undefined : ['Старая'])));
+  // Одну тем временем удалили: возвращать ей нечего — это не сбой, и «Ещё раз» не зовёт
+  gone = ids[0];
+  await toast(page).getByRole('button', { name: 'Отменить' }).click();
+  await expect(toast(page)).toHaveText('Отменено: 4');
+  expect(ids.slice(1).map((id) => now.get(id).lists)).toEqual(ids.slice(1).map((_, i) => (i % 2 ? [] : undefined)));
 });
 
 test('библиотека: на полку по одной и после вопроса; у человека кнопки нет', async ({ page }) => {
@@ -524,6 +618,11 @@ test('панель выбора: снимки сетки и телефона, н
   await page.mouse.move(0, 0);
   await page.screenshot({ path: 'e2e/report/select-desktop.png' });
 
+  // Маленький планшет стоя — тот же короткий набор: кнопкам компьютера в одной строке не хватало места, немецкие подписи обрезались
+  await page.setViewportSize({ width: 744, height: 1133 });
+  await expect(bar(page).locator('.select-more')).toBeVisible();
+  await expect(bar(page).locator('.picker-btn', { hasText: 'Оценка' })).toHaveCount(0);
+
   await page.setViewportSize({ width: 320, height: 640 });
   await expect(bar(page)).toBeVisible();
   await page.screenshot({ path: 'e2e/report/select-phone.png' });
@@ -536,7 +635,10 @@ test('панель выбора: снимки сетки и телефона, н
     expect(r.x).toBeGreaterThanOrEqual(0);
     expect(r.x + r.width).toBeLessThanOrEqual(320);
   }
-  // Одна строка: «Выбрано N», «Статус», «В подборку», «⋯», «Готово» (раньше три ряда по семь кнопок); оценка и «Снять выбор» — в «⋯»
+  // Счёт — галочкой и числом, целиком: сжатый наезжал на «Статус»; вся фраза — для читалок
+  await expect(bar(page).locator('.select-count-word')).toHaveText('Выбрано 3');
+  expect(await bar(page).locator('.select-count').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // Одна строка: счёт, «Статус», «В подборку», «⋯», «Готово» (раньше три ряда по семь кнопок); оценка и «Снять выбор» — в «⋯»
   expect(box.height).toBeLessThan(72);
   await expect(bar(page).locator('.picker-btn', { hasText: 'Оценка' })).toHaveCount(0);
   await expect(barButton(page, 'Снять выбор')).toHaveCount(0);
@@ -550,7 +652,7 @@ test('панель выбора: снимки сетки и телефона, н
   await page.screenshot({ path: 'e2e/report/select-phone-open.png' });
   // «Оценка» из «⋯» ставится выбранным играм, а «Снять выбор» обнуляет выбор
   await bar(page).getByRole('option', { name: 'Снять выбор', exact: true }).click();
-  await expect(bar(page).locator('.select-count')).toHaveText('Выбрано 0');
+  await expect(bar(page).locator('.select-count-word')).toHaveText('Выбрано 0');
   await bar(page).locator('.select-more .picker-btn').click();
   await page.keyboard.press('Escape');
   await expect(bar(page).locator('.picker-pop')).toHaveCount(0);
@@ -589,4 +691,116 @@ test('библиотека: Enter в поиске открывает перву�
   await input.focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#modal-title')).toHaveText(first);
+});
+
+test('библиотека: в поиске сначала игры с этим словом в названии, потом — с тегом; Enter открывает нужную; в «Списке» со столбцом порядок — столбца', async ({ page }) => {
+  // Новые — с тегом, старая — с самим словом в названии: раньше первой стояла чужая, и Enter открывал её
+  await manyGames(page, 12, (g, i) => ({ ...g, addedAt: 1e12 - i * 1e9, tags: i < 5 ? ['museum'] : [], ...(i === 9 ? { title: 'Night at the Museum', displayTitle: 'Night at the Museum' } : {}) }));
+  await openLibrary(page);
+  const input = page.locator('.search-box input');
+  await input.fill('museum');
+  await expect(page.locator('.library > .game-card')).toHaveCount(6);
+  expect((await titles(page)).slice(0, 2)).toEqual(['Night at the Museum', 'A00 game']);
+  await input.press('Enter');
+  await expect(page.locator('#modal-title')).toHaveText('Night at the Museum');
+  // Фокус в окно переходит кадром позже названия: до того Escape — ещё полю поиска, он очистил бы его, а окно осталось бы
+  await expect(page.locator('#modal-play-btn')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#modal-title')).toHaveCount(0);
+  await setView(page, 'Список');
+  expect((await titles(page))[0]).toBe('Night at the Museum');
+  await page.locator('.lib-list-head button', { hasText: 'Название' }).click();
+  expect((await titles(page)).at(-1)).toBe('Night at the Museum');
+});
+
+// Привязки прокрутки в Safari нет: без неё и проверяем
+const noAnchor = (page) => page.addStyleTag({ content: '* { overflow-anchor: none !important; }' });
+const firstSeen = (page) => page.evaluate(() => {
+  const top = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  return [...document.querySelectorAll('.library > .game-card')].find((c) => { const r = c.getBoundingClientRect(); return r.top + r.height / 2 > top; })?.dataset.game;
+});
+const scrollDown = async (page, y) => {
+  await expect.poll(() => page.evaluate((to) => { scrollTo({ top: to, behavior: 'instant' }); return Math.abs(scrollY - to) < 2; }, y)).toBe(true);
+};
+
+test('библиотека: место в списке — то же после Главной, «Найти», «Назад» и перезагрузки; «Все» с Главной открывает начало и своё место не затирает', async ({ page }) => {
+  await manyGames(page);
+  await openLibrary(page);
+  await noAnchor(page);
+  // Точкой экрана: click() сперва подводит кнопку к виду и сам прокручивает страницу под липкой шапкой
+  const tab = async (name) => { const r = await page.locator('.nav-tab', { hasText: name }).boundingBox(); await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2); };
+  await scrollDown(page, 1500);
+  const at = await firstSeen(page);
+  const same = async (why) => {
+    await expect.poll(() => page.evaluate(() => Math.round(scrollY)), why).toBe(1500);
+    expect(await firstSeen(page), why).toBe(at);
+  };
+  await tab('Главная');
+  await expect(page.locator('.shelf-card').first()).toBeVisible();
+  await tab('Библиотека');
+  await same('с Главной');
+  await tab('Найти');
+  await expect(page.locator('.catalog-page')).toBeVisible();
+  await page.goBack();
+  await same('«Назад» из «Найти»');
+  await tab('Главная');
+  await page.locator('section.shelf .shelf-all', { hasText: 'Все' }).last().click();
+  await expect(page.locator('.library > .game-card').first()).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await tab('Главная');
+  await tab('Библиотека');
+  await same('после разового захода');
+  await page.reload();
+  await expect(page.locator('.library > .game-card').first()).toBeVisible();
+  await same('после перезагрузки');
+  // Перезагрузили посреди захода (iPhone выгрузил вкладку): место — своё, а не захода, и следующий заход снова с начала
+  await tab('Главная');
+  await page.locator('.shelf-tab', { hasText: 'Добавленные' }).click();
+  const all = page.locator('.switch-shelf .shelf-all', { hasText: 'Все' });
+  await all.click();
+  await scrollDown(page, 900);
+  await page.reload();
+  await expect(page.locator('.library > .game-card').first()).toBeVisible();
+  await same('перезагрузка посреди захода');
+  await tab('Главная');
+  await all.click();
+  await expect(page.locator('.library > .game-card').first()).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('библиотека: из середины списка статус и поиск показывают начало, а «/» список не сдвигает', async ({ page }) => {
+  await manyGames(page);
+  await openLibrary(page);
+  await noAnchor(page);
+  const y = () => page.evaluate(() => Math.round(scrollY));
+  await scrollDown(page, 1200);
+  await page.keyboard.press('/');
+  await expect(page.locator('.search-box input')).toBeFocused();
+  expect(await y(), 'поле открыли — список на месте').toBe(1200);
+  for (const q of ['g', 'ga', 'gam']) { await page.locator('.search-box input').pressSequentially(q.at(-1)); await expect.poll(y, q).toBe(0); }
+  await page.locator('.search-box input').fill('');
+  // Кнопки ряда на компьютере наверху: нажимаем их из середины списка так, как это делает липкий ряд телефона
+  for (const press of [
+    () => page.locator('.status-chips .chip', { hasText: 'Все' }).evaluate((el) => el.nextElementSibling.click()),
+    () => page.evaluate(() => document.querySelector('.status-chips .chip').click()),
+  ]) {
+    await page.evaluate(() => scrollTo(0, 400));
+    await press();
+    await expect.poll(y).toBe(0);
+  }
+});
+
+test('библиотека: смена вида и размера посреди списка держит ту же игру на экране', async ({ page }) => {
+  await manyGames(page);
+  await openLibrary(page);
+  await noAnchor(page);
+  await scrollDown(page, 1200);
+  const at = await firstSeen(page);
+  for (const [group, name] of [['.g-view', 'Список'], ['.g-view', 'Сетка'], ['.g-size', 'Средне']]) {
+    await page.evaluate(() => document.querySelector('.look-btn').click());
+    await page.locator(group).getByRole('button', { name, exact: true }).evaluate((el) => el.click());
+    const seen = await page.locator(`.library > .game-card[data-game="${at}"]`).evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+    expect(seen, `${name}: игра на экране`).toBe(true);
+    if (group === '.g-size') await page.keyboard.press('Escape');
+  }
 });

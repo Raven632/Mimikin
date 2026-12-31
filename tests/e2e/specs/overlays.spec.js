@@ -122,6 +122,12 @@ test.describe('окна поверх игры', () => {
     await expect(tabs).toHaveText(['Мои 2', 'Другие прохождения 5']);
     await expect(game.locator('#_rewind ._rw_keys')).toContainText('играть отсюда');
     await expect(game.locator('#_rewind ._rw_keys')).toContainText('оставить');
+    // Окно узкое — подсказок клавиш меньше, а крестик по-прежнему в первой строке справа (падал на вторую, в левый угол)
+    await page.setViewportSize({ width: 900, height: 700 });
+    const [x, title] = await Promise.all(['._rw_x', '._rw_title'].map((s) => game.locator(`#_rewind ${s}`).boundingBox()));
+    expect(x.x).toBeGreaterThan(780);
+    expect(x.y).toBeLessThan(title.y + title.height);
+    await page.setViewportSize({ width: 1440, height: 900 });
     // Выбрана самая новая — свой момент: «Оставить» ему ни к чему
     await expect(game.locator('#_rewind ._rw_keep')).toContainText('Оставлено');
     // «Мои»: по дням — «Вчера», «Сегодня»; вместо «Оставить» — «Подписать»; клавиши «S оставить» нет

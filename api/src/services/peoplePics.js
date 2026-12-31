@@ -3,7 +3,7 @@
 // буква. Кандидатов собирает проход людей (people.js walk): какие картинки на экране, когда человек говорит, на каких страницах
 // событий он стоит; решаем здесь, фоном — после прохода и оглавления галереи: сцены галереи — это события с CG, их картинки человеку
 // не берём. Решение — _media/<игра>/people-pics.json, вырезки — _media/<игра>/people/<отпечаток>.png, в первый запрос. Папку игры
-// только читаем. Правила — из замеров на 11 играх.
+// только читаем. Правила — из замеров на настоящих играх.
 const fsp = require('fs').promises;
 const path = require('path');
 const os = require('os');
@@ -32,7 +32,7 @@ const OUT = 128;
 // Портрет в рост («Её страница»): вся картинка человека, не окно головы; по большей стороне не больше стольких точек
 const FULL_OUT = 720;
 // Голова из CG главнее спрайта карты, если группа лиц есть хотя бы в стольких сценах человека: на двух ошибалась (мужское лицо
-// у героини, чужое у наёмника), а верных голов с порогом теряется мало (замер на 91 игре)
+// у героини, чужое у наёмника), а верных голов с порогом теряется мало
 const CG_OVER = 3;
 const FF_TIMEOUT_MS = 20 * 1000;
 // Замер — по картинке, ужатой до стольких точек по большой стороне (клетку спрайта, наоборот, растягиваем до 4 раз)
@@ -312,7 +312,7 @@ const UI_NAME = /(?:^|[/_\-\s[\]])(?:ui|hud|menu|window|frame|gauge|button|icon|
 const SCENE_NAME = /(?:^|[^a-z])(?:cg|ev|event|scene)(?:[^a-z]|\d|$)/i;
 const STOP = new Set(['the', 'and', 'man', 'woman', 'girl', 'boy', 'guard', 'student', 'male', 'female']);
 const tokens = (name) => (String(name).toLowerCase().match(/[a-z]{3,}/g) || []).filter((t) => !STOP.has(t));
-// Семья вариантов: последнее слово после «_», «-» или пробела прочь, потом цифры на конце («1021-akward» → «1021», «Lily_smile» → «lily»)
+// Семья вариантов: последнее слово после «_», «-» или пробела прочь, потом цифры на конце («2034-puzzled» → «2034», «Lily_smile» → «lily»)
 const family = (name) => { let b = name.replace(/[_\- ][^_\- /\]]*$/, '') || name; b = b.replace(/\d+$/, '') || b; return b.toLowerCase(); };
 
 // ffmpeg: картинка (или клетка crop) → RGBA w×h. Фоном, с низким приоритетом и сроком
@@ -479,7 +479,7 @@ async function decide(input, known = {}) {
         const members = new Map();
         for (const c of asArray(p.pics)) {
             if (rejectWhy(c, { p, own, others, sceneEvs }) || shapeWhy(await mOf(c.n), screen)) continue;
-            // Картинки из кодов реплик (\F[id]) — каждая своя: серии tz_01…tz_10 — разные люди, общая «семья» их склеила бы
+            // Картинки из кодов реплик (\F[id]) — каждая своя: серии px_01…px_12 — разные люди, общая «семья» их склеила бы
             const f = c.code ? c.n : family(c.n);
             fam.set(f, (fam.get(f) || 0) + c.s * (own.some((t) => c.n.includes(t)) ? 3 : 1));
             (members.get(f) || members.set(f, []).get(f)).push(c);
@@ -567,7 +567,6 @@ async function decide(input, known = {}) {
     const wins = [];
     for (const p of shown) {
         if (p.face || (chosen.get(p.id) || []).length || explicit.has(p.id) || ownCell.has(p.id)) continue;
-        const own = tok.get(p.id);
         const others = shown.filter((x) => x.id !== p.id);
         for (const a of altSprites(p)) {
             const key = `${a.f}#${a.i}`.toLowerCase();

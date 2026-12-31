@@ -108,8 +108,10 @@ for (const f of readdirSync(join(SITE, 'img'))) copy(join(SITE, 'img', f), `img/
 // Шрифты, значок и логотип берём из приложения: один источник на файл
 const front = join(ROOT, 'frontend/public');
 for (const f of readdirSync(join(front, 'ui-fonts'))) {
-  if (/^(fira-sans-(latin|cyrillic)-(400|500|600|700)|tiny5-(latin|cyrillic)-400)-normal\.woff2$|^OFL-/.test(f)) copy(join(front, 'ui-fonts', f), `fonts/${f}`);
+  if (/^(fira-sans-(latin|cyrillic)-(400|500|600|700)|tiny5-latin-400)-normal\.woff2$|^OFL-/.test(f)) copy(join(front, 'ui-fonts', f), `fonts/${f}`);
 }
+// Шрифт, которого нет, на сайте не виден — только запасная гарнитура и 404: пусть не соберётся
+for (const [, f] of readFileSync(join(SITE, 'site.css'), 'utf8').matchAll(/url\((fonts\/[^)]+)\)/g)) if (!existsSync(join(out, f))) throw new Error(`site.css просит ${f}, а его нет`);
 copy(join(front, 'favicon.svg'), 'favicon.svg');
 copy(join(front, 'apple-touch-icon.png'), 'apple-touch-icon.png');
 console.error(`site: ${out} (версия ${version}, ${siteUrl})`);

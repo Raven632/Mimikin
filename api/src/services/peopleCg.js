@@ -1,11 +1,12 @@
 const { eventOfAlbum } = require('./sceneUnlock.js');
 const fsp = require('fs').promises;
 const faces = require('./galleryFaces.js');
+const sceneOrder = require('./sceneOrder.js');
 const { analysisOn } = require('./galleryModels.js');
 
 // «Кто есть кто»: лицо человека из CG сцен, где он есть. Ничего не режет и не решает про файлы: берёт лица, что нашёл разбор
-// (gallery.facePass, gallery-faces.json), и отвечает, чьё какое. Правила — из замера на шести играх:
-//  - голова тесная, обрезку проверил разметчик (ворота gate): спокойная по его оценке, ничего во рту, не детская;
+// (gallery.facePass, gallery-faces.json), и отвечает, чьё какое. Правила:
+//  - голова тесная, обрезку проверил разметчик (ворота gate): спокойная по его оценке, рот ничем не закрыт, не детская;
 //  - лица группируются по цвету волос и глаз и полу; группа — один «человек»;
 //  - группа достаётся человеку, если он есть хотя бы в половине её сцен, минимум в двух, и группа не «везде» (больше половины
 //    всех сцен с лицами — это главный персонаж, что есть в каждой; его лицо не раздаём никому, кроме неё самой — главной, LEAD_*), и нет
@@ -14,7 +15,7 @@ const { analysisOn } = require('./galleryModels.js');
 // Без правила «ничьей» и «минимум двух сцен» стражнику-мужчине доставалось женское лицо.
 const HAIR = 'blonde brown black blue pink purple red white grey green orange silver aqua light_brown light_blue light_purple dark_blue multicolored'.split(' ');
 const EYES = 'blue brown green grey orange pink purple red yellow aqua black white heterochromia'.split(' ');
-// Что на обрезке головы делает её непоказываемой: что-то во рту
+// Что на обрезке головы делает её непоказываемой: рот закрыт или показан крупно
 const MOUTH = ['mouth_hold', 'object_in_mouth', 'uvula', 'saliva', 'tongue'];
 // Лицо не в покое (слёзы, пот, румянец, полуприкрытые глаза): такой вид годится, но спокойный лучше
 const UNCALM = 'tongue_out saliva drooling tears crying heavy_breathing sweat trembling half-closed_eyes wavy_mouth blush nose_blush'.split(' ');
@@ -66,7 +67,10 @@ async function load(gal, id, index, cast, scenes) {
         if (!list || !list.length) continue;
         frames.push({ rel: f.rel, albums: f.albums, faces: list });
     }
-    const order = new Map([...albumEv.keys()].map((k, i) => [k, i]));
+    // Какой альбом раньше — по первой его сцене во вкладке «Сцены» (мест нет — как стоят в оглавлении)
+    const places = sceneOrder.placesOf(index.albums);
+    const keys = places ? [...places].sort((a, b) => a[1] - b[1]).map(([row]) => row.slice(0, row.lastIndexOf('\n'))) : albumEv.keys();
+    const order = new Map([...new Set(keys)].map((k, i) => [k, i]));
     const { of, lead } = albumsOf(scenes);
     // Ключ сцены кадра «альбом\nномер» — как у плиток и скрытых тегов (libraryScenes): у альбома со сценами — та, где этот кадр
     const byKey = new Map(index.albums.map((a) => [a.key, a]));
@@ -113,7 +117,7 @@ function penalty(c, crowd) {
 // Главный (cg.lead — спрятанный из ряда «Кто в сцене» или лидер отряда с начала) — в каждой своей сцене по определению, поэтому
 // ему своё правило: только одна группа, самая большая по сценам, и «везде» ему не запрет (героиня, что есть в каждой сцене, и есть
 // «везде»), если он есть почти во всех её сценах (LEAD_SHARE), она — хотя бы в LEAD_COVER его сцен с лицами и сцен не меньше
-// LEAD_MIN. Замер на 64 главных prod: у героев-мужчин доля 0,50–0,63 (её сцены с другими — без него), у героинь 0,85–1,00
+// LEAD_MIN. У героев-мужчин доля 0,50–0,63 (её сцены с другими — без него), у героинь 0,85–1,00
 const LEAD_SHARE = 0.85;
 const LEAD_COVER = 0.4;
 const LEAD_MIN = 3;
@@ -195,7 +199,7 @@ function pick(shown, cg, opts = {}) {
         if (!mine.length) continue;
         mine.sort((a, b) => a.pen - b.pen);
         const cropOf = (c) => [c.head[0], c.head[1], c.head[2], c.head[2]];
-        // Альбом вырезки — его, самый ранний по оглавлению: по нему событие («найдено») и ключ сцены (скрытые теги)
+        // Альбом вырезки — его, самый ранний по порядку сцен: по нему событие («найдено») и ключ сцены (скрытые теги)
         const albumOf = (c) => c.albums.filter((a) => cg.of.get(p.id)?.has(a)).sort((a, b) => (cg.order.get(a) ?? 1e9) - (cg.order.get(b) ?? 1e9))[0];
         // Ранние виды для «Без спойлеров»: только с событием сцены (его и проверяет «найдено»); по одному на сцену, раньше — вперёд
         const early = [];

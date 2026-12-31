@@ -224,6 +224,9 @@ test.describe('сейчас здесь и приглашения', () => {
       await sheet.locator('.inv-game', { hasText: GAME }).first().click();
       await sheet.getByRole('button', { name: 'Начать и позвать' }).click();
       await expect(page.frameLocator(FRAME).locator('#demo-game')).toContainText(GAME, { timeout: 20_000 });
+      // «Вместе» и «Позвать» закрылись с запуском — запись игры в истории на месте (launch-history.spec.js)
+      await page.waitForTimeout(700);
+      await expect(page).toHaveURL(/[?]play=/);
 
       const panel = page.locator('.tg-panel');
       const hers = panel.locator('.tg-item[data-person]', { hasText: 'Ася' });

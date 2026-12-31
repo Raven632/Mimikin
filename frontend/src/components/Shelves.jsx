@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { getCoverUrl } from '../coverUrl';
+import { fitWide, getCoverUrl } from '../coverUrl';
 import { formatPlaytime } from '../formatUnits';
 import { timeAgo } from '../formatAgo';
-import { effectiveStatus } from '../gameStatus';
+import { effectiveStatus, unplayedOfDay } from '../gameStatus';
 import { landingBusy } from '../landing';
 import { pageZoom } from '../pageZoom';
 import { flightFrom } from '../windowFly';
 import MetaLine from './MetaLine';
+import GameScore from './GameScore';
 import { useShelfHead } from '../shelfHead';
 import { useTabInk } from '../tabInk';
 import { IconChevronLeft, IconChevronRight, IconDice, IconPlay } from './icons';
@@ -104,23 +105,28 @@ export const Shelf = ({ title, tabs = [], active, onTab, items, note, render, t,
           if (render) return render(game);
           const cover = getCoverUrl(game);
           const name = game.displayTitle || game.title;
-          const text = note(game);
           return (
             <div key={game.id} data-id={game.id} className={`shelf-card${landed?.includes(game.id) ? ' landed' : ''}`} role="button" tabIndex={0} onClick={(e) => onOpen(game, coverFrom(e.currentTarget))}
               // Предпросмотр на обложке, как у карточки библиотеки (coverPreview.js); на телефоне полка его не играет
               onClickCapture={() => previewLeave(`shelf:${game.id}`)}
               onPointerEnter={game.shelf ? undefined : (e) => previewEnter(e, `shelf:${game.id}`, game)} onPointerLeave={() => previewLeave(`shelf:${game.id}`)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(game, coverFrom(e.currentTarget)); } }}>
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                // Shift+Enter — сразу «Играть», как у карточки Библиотеки (GameCard). Удержанная клавиша второй раз не запускает
+                if (e.key === 'Enter' && e.shiftKey) { if (!e.repeat && !game.shelf) onPlay(game, coverFrom(e.currentTarget)); return; }
+                onOpen(game, coverFrom(e.currentTarget));
+              }}>
               <div className="shelf-cover" {...veil(game)}>
-                {cover ? <img src={cover} alt="" loading="lazy" onLoad={(e) => e.currentTarget.classList.add('loaded')} /> : <CoverEmpty className="shelf-empty" />}
+                {cover ? <img src={cover} alt="" loading="lazy" onLoad={(e) => { e.currentTarget.classList.add('loaded'); fitWide(e, 1); }} /> : <CoverEmpty className="shelf-empty" />}
                 <CoverPreview id={`shelf:${game.id}`} game={game} off={!!game.shelf || !!veil(game)} />
-                <button type="button" className="card-play" tabIndex={-1} aria-hidden="true" data-tip={t.play}
+                <button type="button" className="card-play" tabIndex={-1} aria-hidden="true" data-tip={t.play} data-tip-key="Shift Enter"
                   onClick={(e) => { e.stopPropagation(); onPlay(game, coverFrom(e.currentTarget.closest('.shelf-card'))); }}>
                   <IconPlay />
                 </button>
               </div>
               <div className="shelf-name" data-tip={name} data-tip-clipped="">{name}</div>
-              <MetaLine className="shelf-note" parts={[text]} />
+              <MetaLine className="shelf-note" parts={[GameScore({ game, t }), note(game)]} />
             </div>
           );
         })}
@@ -133,8 +139,15 @@ export const Shelf = ({ title, tabs = [], active, onTab, items, note, render, t,
 // подборки. Было четыре полки друг под другом — пять рядов обложек, и глаза разбегались.
 // Подборка без игр не показывается; выбранная запоминается. Сыгранное — над полкой: сцена и «Недавно играли»
 // (App.jsx). Запомненная когда-то вкладка 'played' теперь просто не находится — откроется первая
-const Shelves = ({ games: allGames, t, lang, onOpen, onPlay, onShowAll, onRandom }) => {
+const Shelves = ({ games: allGames, onStage, t, lang, onOpen, onPlay, onShowAll, onRandom }) => {
   const [chosen, setChosen] = useState(savedTab);
+  // День ряда «Не начато» меняется, когда на страницу вернулись, а не в полночь под рукой: открыл игру из ряда, закрыл — а её там уже нет
+  const [today, setToday] = useState(() => new Date());
+  useEffect(() => {
+    const onShow = () => { if (document.visibilityState === 'visible') setToday(new Date()); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
+  }, []);
   const rootRef = useRef(null);
   // Игра из загрузки с плашкой встаёт на полку после финала плашки (landing.js): пока загрузка идёт, новые игры
   // придерживаем. known — что уже стояло или вправе появиться сразу (пришло без плашки: папка на сервере,
@@ -194,13 +207,16 @@ const Shelves = ({ games: allGames, t, lang, onOpen, onPlay, onShowAll, onRandom
   const friendItems = games.filter((g) => !g.shelf && unreadOf(g.id, mail) > 0).sort((a, b) => newest(mailBy.get(b.id)) - newest(mailBy.get(a.id))).slice(0, MAX_FRIENDS);
   const friendCount = friendItems.reduce((n, g) => n + unreadOf(g.id, mail), 0);
   // Не начатые — их обычно больше половины; те же, что у статуса «Не начата» в библиотеке
-  // («В планах» — у себя). Первыми — новые
-  const unplayedAll = games.filter((g) => effectiveStatus(g) === 'new');
-  const unplayed = [...unplayedAll].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, PER_SHELF);
+  // («В планах» — у себя). onStage — игра на сцене: пока ни во что не играли, там стоит просто последняя запущенная, второй раз
+  // под ней не повторяем
+  const unplayedAll = games.filter((g) => effectiveStatus(g) === 'new' && g.id !== onStage);
+  // Сначала игранные недавно, у остальных — новые
+  const recent = (a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || (b.addedAt || 0) - (a.addedAt || 0);
   const lists = {
     unplayed: {
-      label: t.tab_unplayed, count: unplayedAll.length, items: unplayed,
-      note: (g) => timeAgo(g.addedAt, lang),
+      label: t.tab_unplayed, count: unplayedAll.length, items: unplayedOfDay(unplayedAll, today).slice(0, PER_SHELF),
+      // Открывали посмотреть — сколько наиграно, как в «Недавно играли»: по этому её и узнают
+      note: (g) => formatPlaytime(g.playtime, t) || timeAgo(g.addedAt, lang),
     },
     added: {
       label: t.tab_added,
@@ -215,7 +231,6 @@ const Shelves = ({ games: allGames, t, lang, onOpen, onPlay, onShowAll, onRandom
     };
   }
   // Свои подборки — такие же вкладки, после готовых
-  const recent = (a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || (b.addedAt || 0) - (a.addedAt || 0);
   const own = [...new Set(games.flatMap((g) => g.lists || []))].sort((a, b) => a.localeCompare(b));
   for (const name of own) {
     const all = games.filter((g) => g.lists?.includes(name));

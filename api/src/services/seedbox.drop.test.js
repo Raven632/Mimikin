@@ -48,6 +48,8 @@ function server(files) {
         const err = new Error('No response from server');
         for (const r of [...pending]) { pending.delete(r); r.cb(err); }
     };
+    // Обрыв чуть позже — только той связи, что его попросила: чтений в пути несколько, и опоздавший таймер рвал бы следующий проход
+    const dropSoon = (ms) => { const own = clients.at(-1); setTimeout(() => { if (clients.at(-1) === own) drop(); }, ms); };
     class FakeClient extends EventEmitter {
         constructor() { super(); clients.push(this); st.closed = false; }
         connect() { setImmediate(() => this.emit('ready')); return this; }
@@ -56,7 +58,7 @@ function server(files) {
         destroy() { drop(); }
         end() {}
     }
-    return { files, mtimes, clients, sftp, st, drop, FakeClient };
+    return { files, mtimes, clients, sftp, st, drop, dropSoon, FakeClient };
 }
 
 function setup(t, srv) {
@@ -75,7 +77,7 @@ function setup(t, srv) {
     return { box, inbox };
 }
 
-test('S1: связь закрылась до open (в room) — проход не должен виснеть', async (t) => {
+test('связь закрылась до open (в room) — проход не должен виснеть', async (t) => {
     const srv = server(new Map([['dl/Game.7z', big(CHUNK * 3)]]));
     const { box, inbox } = setup(t, srv);
     box.uploads = { room: async () => { srv.drop(); await new Promise((r) => setTimeout(r, 5)); return { ok: true }; } };
@@ -83,7 +85,7 @@ test('S1: связь закрылась до open (в room) — проход н�
     assert.strictEqual(r, 'done', 'проход завис: open после обрыва не отвечает, а fetch ждёт run');
 });
 
-test('S2: обрыв во время unlink (после переименования) — следующий проход не должен качать архив снова', async (t) => {
+test('обрыв во время unlink (после переименования) — следующий проход не должен качать архив снова', async (t) => {
     const data = big(CHUNK * 2 + 7);
     const srv = server(new Map([['dl/Game.7z', data]]));
     const { box, inbox } = setup(t, srv);
@@ -98,11 +100,11 @@ test('S2: обрыв во время unlink (после переименован
     assert.strictEqual(srv.st.reads.length, 0, 'архив скачан второй раз — второй импорт (дубликат в корзину), 2,5 ГБ впустую');
 });
 
-test('S3: обрыв во время close ручки после последнего байта — то же, что S2', async (t) => {
+test('обрыв во время close ручки после последнего байта — архив второй раз не качается', async (t) => {
     const data = big(CHUNK + 3);
     const srv = server(new Map([['dl/Game.7z', data]]));
     const { box, inbox } = setup(t, srv);
-    srv.sftp.onClose = () => setTimeout(() => srv.drop(), 20); // ответ на close не приходит, связь умирает
+    srv.sftp.onClose = () => srv.dropSoon(20); // ответ на close не приходит, связь умирает
     srv.sftp.onUnlink = () => {}; // unlink ушёл в мёртвую связь
     await within(box.pull(), 1500);
     const arrived = fs.existsSync(path.join(inbox, 'Game.7z'));
@@ -113,7 +115,7 @@ test('S3: обрыв во время close ручки после последн�
     assert.strictEqual(srv.st.reads.length, 0, 'скачан заново');
 });
 
-test('S4: файл вырос во время переноса — нельзя удалять на сервере полный и брать обрезанный', async (t) => {
+test('файл вырос во время переноса — нельзя удалять на сервере полный и брать обрезанный', async (t) => {
     const data = big(CHUNK * 4);
     const srv = server(new Map([['dl/Game.7z', data.subarray(0, CHUNK * 2)]]));
     const { box, inbox } = setup(t, srv);
@@ -127,11 +129,11 @@ test('S4: файл вырос во время переноса — нельзя 
     assert.ok(srv.files.has('dl/Game.7z') || got === data.length, 'обрезанный архив во «Входящих», полный удалён на сервере');
 });
 
-test('S5: файл заменили (другое время) после обрыва — старый временный остаётся сиротой; тома из-за него не встают', async (t) => {
+test('файл заменили (другое время) после обрыва — старый временный остаётся сиротой; тома из-за него не встают', async (t) => {
     const data = big(CHUNK * 3);
     const srv = server(new Map([['dl/Game.part2.rar', data]]));
     const { box, inbox } = setup(t, srv);
-    srv.sftp.onRead = (h, buf, off, len, pos, done) => (pos < CHUNK ? done(null, data.copy(buf, off, pos, pos + len)) : setTimeout(() => srv.drop(), 30));
+    srv.sftp.onRead = (h, buf, off, len, pos, done) => (pos < CHUNK ? done(null, data.copy(buf, off, pos, pos + len)) : srv.dropSoon(30));
     await within(box.pull(), 1500);
     assert.strictEqual(tmps(inbox).length, 1);
     delete srv.sftp.onRead;
@@ -145,20 +147,20 @@ test('S5: файл заменили (другое время) после обр�
     assert.deepStrictEqual(tmps(inbox), [], 'сирота-временный остался (уберёт только перезапуск через 6 ч)');
 });
 
-test('S6: место при докачке — room не знает, что большая часть уже скачана', async (t) => {
+test('место при докачке — room не знает, что большая часть уже скачана', async (t) => {
     const data = big(CHUNK * 8);
     const srv = server(new Map([['dl/Game.7z', data]]));
     const { box, inbox } = setup(t, srv);
     const asked = [];
     box.uploads = { room: async (o) => { asked.push(o); return { ok: true }; } };
-    srv.sftp.onRead = (h, buf, off, len, pos, done) => (pos < CHUNK * 7 ? done(null, data.copy(buf, off, pos, pos + len)) : setTimeout(() => srv.drop(), 30));
+    srv.sftp.onRead = (h, buf, off, len, pos, done) => (pos < CHUNK * 7 ? done(null, data.copy(buf, off, pos, pos + len)) : srv.dropSoon(30));
     await within(box.pull(), 1500);
     delete srv.sftp.onRead;
     await within(box.pull(), 1500);
     assert.ok(asked[1]?.have > 0, 'room({size}) без have: временный файл на диске съел место, а потребность прежняя');
 });
 
-test('S7: список папки не отвечает при живой связи — таймер простоя этого не ловит', async (t) => {
+test('список папки не отвечает при живой связи — таймер простоя этого не ловит', async (t) => {
     const srv = server(new Map([['dl/Game.7z', big(10)]]));
     const { box } = setup(t, srv);
     box.idleMs = 40;
@@ -167,7 +169,7 @@ test('S7: список папки не отвечает при живой свя
     assert.strictEqual(r, 'done');
 });
 
-test('S8: ready() во время идущего прохода — второй архив ждёт следующего тика', async (t) => {
+test('ready() во время идущего прохода — второй архив ждёт следующего тика', async (t) => {
     const a = big(CHUNK * 4);
     const srv = server(new Map([['dl/A.7z', a]]));
     const { box, inbox } = setup(t, srv);
@@ -184,7 +186,7 @@ test('S8: ready() во время идущего прохода — второй
     assert.ok(fs.existsSync(path.join(inbox, 'B.7z')), 'B не забран до следующего тика (до 60 с)');
 });
 
-test('S10: на сервере архива уже нет (JDownloader убрал сам) — не «забран, но не удалён»', async (t) => {
+test('на сервере архива уже нет (JDownloader убрал сам) — не «забран, но не удалён»', async (t) => {
     const srv = server(new Map([['dl/Game.7z', big(CHUNK + 5)]]));
     const { box, inbox } = setup(t, srv);
     srv.sftp.onUnlink = (p, done) => done(Object.assign(new Error('No such file'), { code: 2 }));
@@ -194,10 +196,10 @@ test('S10: на сервере архива уже нет (JDownloader убра�
     assert.strictEqual(box.kept.size, 0);
 });
 
-test('S11: обрыв связи не удваивает паузу, а строка «пробую снова» переживает неудачное подключение', async (t) => {
+test('обрыв связи не удваивает паузу, а строка «пробую снова» переживает неудачное подключение', async (t) => {
     const srv = server(new Map([['dl/Game.7z', big(CHUNK * 3)]]));
     const { box } = setup(t, srv);
-    srv.sftp.onRead = () => setTimeout(() => srv.drop(), 10);
+    srv.sftp.onRead = () => srv.dropSoon(10);
     await within(box.pull(), 1500);
     assert.strictEqual(box.state.problems[0].reason, 'seedbox-lost');
     assert.strictEqual(box.fails, 0, 'обрыв — не сбой сервера');
@@ -206,7 +208,7 @@ test('S11: обрыв связи не удваивает паузу, а стро
     assert.strictEqual(box.state.problems[0].reason, 'seedbox-lost', 'пока связи нет, человек видит «пробую снова»');
 });
 
-test('S12: «готово», которое так и не пришло, через полчаса не ускоряет другой архив с тем же именем', async (t) => {
+test('«готово», которое так и не пришло, через полчаса не ускоряет другой архив с тем же именем', async (t) => {
     const srv = server(new Map([['dl/Game.7z', big(10)]]));
     const { box } = setup(t, srv);
     box.ready(['Game.7z']);

@@ -50,11 +50,11 @@ test.describe('телефон: «По одному»', () => {
     await double();
     await expect(heart).toHaveAttribute('aria-pressed', 'true');
     expect(seen.favs.length).toBe(1);
-    await page.screenshot({ path: 'e2e/report/fix1130/double-liked.png' });   // для глаз владельца (папка не в git)
+    await page.screenshot({ path: 'e2e/report/look/double-liked.png' });   // посмотреть глазами (папка не в git)
     await page.waitForTimeout(500);
     await double();
     await expect(heart).toHaveAttribute('aria-pressed', 'false');
-    await page.screenshot({ path: 'e2e/report/fix1130/double-unliked.png' });
+    await page.screenshot({ path: 'e2e/report/look/double-unliked.png' });
     expect(seen.favs.length).toBe(1);
     expect(seen.unfavs.length).toBe(1);
     // Две пары тапов без пауз: поставить и тут же снять — один PUT и один DELETE, в конце сердечко пустое
@@ -89,7 +89,7 @@ test.describe('телефон: «По одному»', () => {
   test('строка с × лежит под шапкой, а не за ней: × на виду, нажимается и закрывает ленту', async ({ page }) => {
     await start(page);
     const x = page.locator('.one-top .one-btn').last();
-    await page.screenshot({ path: 'e2e/report/fix1130/one-close.png' });
+    await page.screenshot({ path: 'e2e/report/look/one-close.png' });
     await expect(x).toHaveAttribute('aria-label', 'Закрыть');
     const box = await x.boundingBox();
     expect(box.width).toBeGreaterThanOrEqual(44);
@@ -127,7 +127,7 @@ test.describe('телефон: «По одному»', () => {
   });
 
   // Журнала вкуса без «По вкусу» нет (frontend/src/framePicks.js): кадр, на который смотрят дольше 4 секунд, отметки не шлёт
-  test('через 4 секунды на кадре отметки просмотра нет: журнала вкуса в этой версии нет', async ({ page }) => {
+  test('через 4 секунды на кадре отметки просмотра нет: журнал вкуса выключен', async ({ page }) => {
     const { seen } = await start(page);
     await page.waitForTimeout(4600);
     expect(seen.marks).toEqual([]);

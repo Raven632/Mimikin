@@ -12,7 +12,8 @@
 # ============================================================================
 /tests                export-ignore
 /tests/**             export-ignore
-api/server.test.js     export-ignore
+/api/tests            export-ignore
+/api/tests/**         export-ignore
 /scripts              export-ignore
 /scripts/**           export-ignore
 /deploy               export-ignore

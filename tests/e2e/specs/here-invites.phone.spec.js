@@ -111,7 +111,7 @@ test.describe('телефон: сейчас здесь и приглашения
 
       const bar = page.locator('.inv-bar');
       await expect(bar).toContainText('зовёт играть рядом:', { timeout: 10_000 });
-      // С 12.12.2026 (library.css, .handoff-bar на телефоне): × справа в строке с названием, «Открыть» — второй строкой во всю ширину.
+      // library.css, .handoff-bar на телефоне: × справа в строке с названием, «Открыть» — второй строкой во всю ширину.
       // Полоса не выше 130 px: раньше × уходил один на третью строку
       const go = await box(bar.locator('[data-inv="go"]'));
       const no = await box(bar.locator('[data-inv="no"]'));

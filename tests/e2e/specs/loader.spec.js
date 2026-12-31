@@ -66,12 +66,44 @@ test.describe('мимик-загрузчик', () => {
   });
 
   test('запуск игры: мимик 64 на чёрном, пока рамка не загрузилась; потом ушёл сразу', async ({ page }) => {
-    await page.route('**/*', (route) => (route.request().resourceType() === 'document' && route.request().frame() !== page.mainFrame() ? delayed(1800)(route) : route.continue()));
+    // fallback, а не continue: иначе мимо прошла бы и заглушка /api/handoff/now из fixtures.js — после чужого теста с игрой запуск ждал бы её вкладку 10 с
+    await page.route('**/*', (route) => (route.request().resourceType() === 'document' && route.request().frame() !== page.mainFrame() ? delayed(1800)(route) : route.fallback()));
     await openLibrary(page);
     await openGame(page, 'Ember & Frost');
     await page.locator('#modal-play-btn').click();
     await expect(page.locator('.game-frame .game-frame-wait .mimic-wait.show')).toBeVisible();
     await expect(page.frameLocator('.game-frame iframe').locator('#demo-game')).toContainText('Ember & Frost', { timeout: 15_000 });
     await expect(page.locator('.game-frame-wait')).toHaveCount(0);
+  });
+
+  test('страница игры не приходит: через 8 с — «Игра ещё загружается» и «В библиотеку»; «назад» до загрузки закрывает рамку сразу', async ({ page }) => {
+    let free = () => {};
+    const gate = new Promise((r) => { free = r; });
+    await page.route('**/*', async (route) => {
+      if (route.request().resourceType() !== 'document' || route.request().frame() === page.mainFrame()) return route.fallback();
+      await gate;
+      return route.abort().catch(() => {});
+    });
+    await openLibrary(page);
+    await openGame(page, 'Ember & Frost');
+    const frame = page.locator('.game-frame');
+    // «Назад», пока грузится: спросить у игры некого — рамка закрывается без 6 секунд ожидания ответа
+    await page.locator('#modal-play-btn').click();
+    await expect(frame.locator('.mimic-wait.show')).toBeVisible();
+    await page.goBack();
+    await expect(frame).toHaveCount(0, { timeout: 2500 });
+
+    await page.locator('#modal-play-btn').click();
+    const slow = frame.locator('.game-frame-slow');
+    await expect(frame.locator('.mimic-wait.show')).toBeVisible();
+    const mimic = await frame.locator('.mimic').boundingBox();
+    await expect(slow).toHaveCount(0);
+    await expect(slow).toContainText('Игра ещё загружается', { timeout: 12_000 });
+    // Строка под мимиком, а он не сдвинулся
+    expect(await frame.locator('.mimic').boundingBox()).toEqual(mimic);
+    expect((await slow.locator('p').boundingBox()).y).toBeGreaterThan(mimic.y + mimic.height);
+    await slow.getByRole('button', { name: 'В библиотеку' }).click();
+    await expect(frame).toHaveCount(0, { timeout: 2500 });
+    free();
   });
 });

@@ -56,7 +56,7 @@ mkxp-z = pin 5cd3203660d16ab8cfb8dd962e04216662f8f8e9 + two fixes by the same au
   Result: commit 2a6e4be5ba2b993993c754da63470c42992ed353, tree a80220badd19cfcda0a260d76ed04653d9fa6494
   (author kept; committer "mkxp-z kit <kit@localhost>", date fixed 2026-12-06T00:00:00Z, so the commit id is reproducible).
   The kit checks the tree id after the cherry-pick.
-  Why: security review 2026-12-06 (Безопасность.md, section 3, "low"): out-of-bounds read and infinite recursion
+  Why: security review 2026-12-06: out-of-bounds read and infinite recursion
   when parsing game archives (.rgssad/.rgss2a/.rgss3a).
 Since build 3 (kit 2026-12-12), one more change on top, our own: kit/patches/mkxp-z-no-gmgsx.patch
   (sha256 1985e60b05e9ff127c2806f494c663843bd74d061c820a6a8bda33ad9eaa7daf, pinned in kit/steps/fetch.sh)

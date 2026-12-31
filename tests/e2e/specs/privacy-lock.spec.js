@@ -291,14 +291,10 @@ test.describe('замок и маскировка', () => {
     await page.keyboard.press('h');
     await expect(page.locator('.app-container.covers-hidden')).toHaveCount(0);
 
-    // «Библиотека»: крупная картинка последней игры в шапке уходит вместе с обложками
-    await page.locator('.nav-tab', { hasText: 'Библиотека' }).click();
-    const art = page.locator('.lib-mast-art');
-    await expect(art).toBeVisible();
+    // Клавиша снимает размытие так же, как нажатие
     await leave();
     await expect(page.locator('.app-container.away-blur')).toHaveCount(1);
-    await expect(art).toBeHidden();
     await page.keyboard.press('ArrowDown');
-    await expect(art).toBeVisible();
+    await expect(page.locator('.app-container.covers-hidden')).toHaveCount(0);
   });
 });

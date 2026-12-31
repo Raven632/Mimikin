@@ -1,6 +1,6 @@
 import { test, expect, openLibrary, openGame, openTab, settled } from '../fixtures.js';
 
-// Окно игры после «порядка» 12.12.2026 (телефон 390): оценка и статус сразу, статус в один ряд и по-немецки; «Ещё» целиком на экране;
+// Порядок в окне игры (телефон 390): оценка и статус сразу, статус в один ряд и по-немецки; «Ещё» целиком на экране;
 // записка «Без спойлеров» не ложится на лица «Кто есть кто»
 
 const bare = { role: '', manner: '', face: null, pic: null, scenes: 0, found: 0, met: true, party: false, profile: '', start: [], full: [], refs: [], edited: [], gender: 'f', nameFrom: '', strip: [] };

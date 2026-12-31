@@ -1,31 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useFadeEdges } from '../fadeEdges';
+import { fitCount } from '../castFit';
 
 // Кто в сцене: ряд имён над плитками «Сцен» и «Диалогов» (сервер: services/sceneCast.js). Первым — «Все N», дальше имена
 // с числом сцен; выбрать можно одно, второе нажатие на выбранное — снова все. Как «Все N» и чипы игр в «Избранном».
 // value — номера выбранных имён или null: из «Кто есть кто» выбраны сразу все написания человека, нажатие на одно из них оставляет его одно.
 // На компьютере — столько имён, сколько влезает в одну строку вместе с «Ещё N» (раскрывает ряд с переносом); на
-// телефоне — одна лента с прокруткой и затуханием краёв, как у статусов в библиотеке. Выбранное имя видно всегда, даже за «Ещё»
+// телефоне ряд живёт в листе «Фильтры» (GameGallery), там строк две (lines). Выбранное имя видно всегда, даже за «Ещё»
 // Длиннее — обрезано многоточием (CSS), полное имя — в подсказке
 const LONG = 16;
 
-// Сколько первых имён помещается в строку шириной W: «Все», имена, а если влезли не все — «Ещё N» и выбранные из скрытых
-const fitCount = ({ W, gap, all, more, widths }, value) => {
-  const row = (k) => all + widths.slice(0, k).reduce((sum, w) => sum + gap + w, 0)
-    + (k < widths.length ? gap + more + (value || []).filter((v) => v >= k).reduce((sum, v) => sum + gap + widths[v], 0) : 0);
-  let k = widths.length;
-  while (k > 0 && row(k) > W) k--;
-  return k;
-};
-
-const SceneCast = ({ names, total, value, onChange, t }) => {
+const SceneCast = ({ names, total, value, onChange, t, lines = 1 }) => {
   const s = t.scene_list;
   const ref = useRef(null);
   const [open, setOpen] = useState(false);
   // Ширины чипов этих имён; нет — меряем: один проход с каждым чипом в строку без переноса, до показа (useLayoutEffect)
   const [measured, setMeasured] = useState(null);
   const sizes = measured?.names === names ? measured : null;
-  useFadeEdges(ref, [names, open]);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
@@ -43,7 +33,7 @@ const SceneCast = ({ names, total, value, onChange, t }) => {
   useEffect(() => {
     if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => setMeasured(null));
   }, []);
-  const first = sizes ? fitCount(sizes, value) : names.length;
+  const first = sizes ? fitCount(sizes, value, lines) : names.length;
   const on = (i) => !!value?.includes(i);
   const hidden = open ? 0 : names.filter((_, i) => i >= first && !on(i)).length;
   return (

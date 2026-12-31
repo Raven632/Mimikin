@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLayer } from '../layers';
+import { useKeydown } from '../useKeydown';
+import { saveFav } from '../favSave';
+import { loadPicture, usePictureRetry } from '../galleryNet';
+import PictureNote from './PictureNote';
 import { useCoversHidden } from '../coversHidden';
 import { IconClose, IconChevronLeft, IconChevronRight, IconHeart, IconHeartLine, IconExpand, IconPause, IconScene, IconFilm, IconBan } from './icons';
 import { STEPS, readStep, writeStep, useZoom, useGalleryImage, useAutoHide } from '../galleryView';
@@ -14,9 +18,10 @@ import { useBrokenMark } from '../brokenFrame';
 import ViewerMore from './ViewerMore';
 import { BAR_PHONE, fitBar, nextStep, wordW, ICON_W } from '../viewerBar';
 import { useMedia } from '../useMedia';
-import { deviceOn, useDeviceViewer, makeStill, markFailed, useDeviceStill } from '../galleryDevice';
+import { live, deviceOn, useDeviceViewer, makeStill, markFailed, useDeviceStill } from '../galleryDevice';
 import { galleryUrl } from '../apiUrl';
 
+const mine = (e) => e.stopPropagation();
 const imageUrl = (game, file) => galleryUrl(game, 'image', file);
 
 // «Дальше похожие»: слой поверх просмотра. Кадры идут сами с шагом показа, каждый следующий похож на прошлый (сервер:
@@ -49,7 +54,7 @@ const DriftView = ({ t, start, onLand, onClose }) => {
   useDeviceViewer(dev);
   const devUrls = useRef(new Map());
   const [, setRedo] = useState(0);
-  const picOf = (f) => (dev && devUrls.current.get(`${f.game}\n${f.file}`)) || imageUrl(f.game, f.file);
+  const picOf = (f) => (dev && live(devUrls.current.get(`${f.game}\n${f.file}`))) || imageUrl(f.game, f.file);
 
   // Следующий кадр: спрашиваем, когда стоим на последнем кадре цепочки, и сразу грузим картинку, чтобы смена не ждала
   useEffect(() => {
@@ -63,11 +68,8 @@ const DriftView = ({ t, start, onLand, onClose }) => {
         if (r.status === 503 && j?.off) { setNext('off'); return; }
         if (!r.ok) { setNext('error'); return; }
         if (!j.next) { setNext('end'); return; }
-        const decode = (url) => {
-          const img = new Image();
-          img.src = url;
-          (img.decode ? img.decode() : Promise.resolve()).catch(() => {}).then(() => { if (alive) setNext(j.next); });
-        };
+        // Не пришла и после повторов — всё равно встаёт в цепочку: о сбое скажет сам кадр (PictureNote)
+        const decode = (url) => loadPicture(url).catch(() => {}).then(() => { if (alive) setNext(j.next); });
         if (!dev) { decode(imageUrl(j.next.game, j.next.file)); return; }
         makeStill(j.next.game, j.next.file).then((url) => { devUrls.current.set(`${j.next.game}\n${j.next.file}`, url); decode(url); }, () => decode(imageUrl(j.next.game, j.next.file)));
       })
@@ -93,16 +95,20 @@ const DriftView = ({ t, start, onLand, onClose }) => {
   const { shown, swipe, took } = useGalleryImage(wantSrc, viewRef, {
     neighbor, go: (dir) => (dir > 0 ? forward() : back()), blocked: () => zoom.blocks(), fade: film ? FILM_FADE_MS : undefined,
   });
+  // Кадр с сервера не пришёл — ещё попытки, потом строка «Ещё раз» (galleryNet.js)
+  const fullUrl = imageUrl(cur.game, cur.file);
+  const picTry = usePictureRetry(shown === fullUrl ? fullUrl : '');
   const zoom = useZoom(shown || '', viewRef, { wheel: 'ctrl' });
   const ui = useAutoHide(viewRef, { on: true });
   const still = hidden || zoom.zoomed || scene;
   // Кадры идут сами — экран не гаснет (keepAwake.js)
   useKeepAwake(!still && !!ahead, !(film && soundOn));
+  const [moreOpen, setMoreOpen] = useState(false);   // открыто «⋯»: цепочка ждёт, иначе строка меню досталась бы следующему кадру
   useEffect(() => {
-    if (still || !ahead) return undefined;
+    if (still || moreOpen || !ahead) return undefined;
     const timer = setTimeout(forward, seconds * 1000);
     return () => clearTimeout(timer);
-  }, [at, ahead, still, seconds]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [at, ahead, still, moreOpen, seconds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useFilmMotion(viewRef, { on: film && !still, face: cur.film, ms: seconds * 1000 + FILM_FADE_MS, src: shown });
   const sound = useFilmSound({ on: film && soundOn && !still, load: film, game: cur.game, scene: cur.scene, file: cur.file });
@@ -119,24 +125,18 @@ const DriftView = ({ t, start, onLand, onClose }) => {
   const toggleFav = async () => {
     const on = !faved;
     if (on) flash([document.querySelector('.gallery-view.drift .gallery-fav')]);
-    const r = await fetch(on ? '/api/favorites' : `/api/favorites?game=${encodeURIComponent(cur.game)}&f=${encodeURIComponent(cur.file)}`, on
-      ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game: cur.game, file: cur.file, kind: 'cg' }) }
-      : { method: 'DELETE' }).catch(() => null);
-    if (!r?.ok) return;
+    const r = await saveFav(t, on, { game: cur.game, file: cur.file, kind: 'cg' });
+    if (!r.ok) return;
     setFavs((m) => { const s = new Set(m.get(cur.game) || []); if (on) s.add(cur.file); else s.delete(cur.file); return new Map(m).set(cur.game, s); });
   };
 
-  useEffect(() => {
-    const onKey = (e) => {
-      if (scene || (e.ctrlKey || e.metaKey || e.altKey)) return;
-      if (e.target instanceof Element && e.target.closest('.film-pop, .viewer-more .modal-more-list')) return;
-      if (e.key === 'ArrowRight') forward();
-      else if (e.key === 'ArrowLeft') back();
-      else if (e.key === ' ') { e.preventDefault(); land(); }
-      else if (e.code === 'KeyP' && !e.repeat) { e.preventDefault(); toggleFav(); }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+  useKeydown((e) => {
+    if (scene || (e.ctrlKey || e.metaKey || e.altKey)) return;
+    if (e.target instanceof Element && e.target.closest('.film-pop, .viewer-more .modal-more-list')) return;
+    if (e.key === 'ArrowRight') forward();
+    else if (e.key === 'ArrowLeft') back();
+    else if (e.key === ' ') { e.preventDefault(); land(); }
+    else if (e.code === 'KeyP' && !e.repeat) { e.preventDefault(); toggleFav(); }
   });
   useLayer(viewRef, onClose, { focus: 'self' });
   // Панель на телефоне — не больше пяти кнопок в одну строку (viewerBar.js), остальное в «Ещё»
@@ -185,14 +185,16 @@ const DriftView = ({ t, start, onLand, onClose }) => {
       }}
     >
       <img
-        key={shown} src={shown} alt="" {...zoom.props}
+        key={picTry.n ? `${shown}#${picTry.n}` : shown} src={shown} alt="" {...zoom.props}
         // Приготовленная устройством не открылась — этот кадр с сервера
-        onError={() => { if (dev && shown === devStill) { markFailed(cur.game, cur.file); setRedo((n) => n + 1); } }}
+        onError={(e) => { if (dev && shown === devStill) { markFailed(cur.game, cur.file); setRedo((n) => n + 1); } else picTry.failed(e.currentTarget); }}
         onClick={(e) => { e.stopPropagation(); if (ui.firstTap()) return; if (!zoom.blocks()) forward(); }}
       />
+      <PictureNote t={t} why={picTry.why} onAgain={picTry.again} />
       <button type="button" className="lightbox-nav prev" aria-label={t.shelf_prev} onClick={(e) => { e.stopPropagation(); back(); }}><IconChevronLeft /></button>
       <button type="button" className="lightbox-nav next" aria-label={t.shelf_next} onClick={(e) => { e.stopPropagation(); forward(); }}><IconChevronRight /></button>
-      {scene && cur.scene && <SceneView game={{ id: cur.game, title: cur.title }} t={t} album={{ key: cur.scene.key, script: true }} n={cur.scene.n} title={cur.scene.title} atFile={cur.file} speed={1} hidden={hidden} onClose={() => setScene(false)} />}
+      {/* Плеер — внутри слоя: его нажатия и свайпы сюда не пускаем, иначе касание сцены закрывало бы весь просмотр, а сдвиг листал цепочку под ней */}
+      {scene && cur.scene && <div onClick={mine} onPointerDown={mine} onTouchEnd={mine}><SceneView game={{ id: cur.game, title: cur.title }} t={t} album={{ key: cur.scene.key, ev: cur.scene.ev, script: true }} n={cur.scene.n} title={cur.scene.title} atFile={cur.file} speed={1} hidden={hidden} onClose={() => setScene(false)} /></div>}
       <div className="gallery-bar" onClick={(e) => e.stopPropagation()}>
         {/* Название игры — на компьютере в панели; на телефоне — шапка листа «Ещё» */}
         <span className="gallery-where"><span className="gallery-where-name">{cur.title}</span></span>
@@ -208,7 +210,7 @@ const DriftView = ({ t, start, onLand, onClose }) => {
             {faved ? <IconHeart /> : <IconHeartLine />}
           </button>
           {full && <button type="button" className="gallery-play" onClick={fullscreen} aria-label={t.favs_fullscreen} data-tip={t.favs_fullscreen}><IconExpand /></button>}
-          <ViewerMore t={t} items={barItems} onPick={barAct} title={phone ? cur.title : ''} />
+          <ViewerMore t={t} items={barItems} onPick={barAct} title={phone ? cur.title : ''} onOpen={setMoreOpen} />
         </div>
       </div>
       {hush

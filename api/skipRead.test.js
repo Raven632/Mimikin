@@ -1,4 +1,4 @@
-// «Пропуск: только прочитанное» (api/public/rpg-fixes.js, setupTextSkip): код берём прямо из файла и запускаем на заглушках движка
+// «Пропускать прочитанное» (api/public/rpg-fixes.js, setupTextSkip): код берём прямо из файла и запускаем на заглушках движка
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -65,6 +65,12 @@ test('пропуск без переключателя — как раньше: 
   assert.strictEqual(r.win.isTriggered(), false, 'Ctrl не держат');
   r.env.Input.pressed = true;
   assert.strictEqual(r.win.isTriggered(), true);
+  // Кнопка «Пропуск», палец на картинке и RT Ctrl не жмут — у них своё имя в состоянии движка
+  r.env.Input.pressed = false;
+  r.env.Input._currentState = { rpgSkip: true };
+  assert.strictEqual(r.win.isTriggered(), true);
+  r.env.Input._currentState.rpgSkip = false;
+  assert.strictEqual(r.win.isTriggered(), false, 'отпустили');
 });
 
 test('только прочитанное: показанная страница запоминается, при Ctrl листается она, а первая новая — нет', async () => {
@@ -98,7 +104,7 @@ test('только прочитанное: реплика без паузы (ter
   assert.strictEqual(again.win.isTriggered(), false);
 });
 
-test('переключатель в меню ⚙ — «Пропуск: только прочитанное» на эту игру, на трёх языках; запоминается', async () => {
+test('переключатель в меню ⚙ — «Пропускать прочитанное» на эту игру, на трёх языках; запоминается', async () => {
   const r = await rig();
   assert.strictEqual(r.items._sys_skipread.isOn(), false);
   r.items._sys_skipread.onClick();

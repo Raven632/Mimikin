@@ -17,11 +17,12 @@ const { scopeKey } = require('./gameAccess.js');
 const jobs = require('./jobs.js');
 const sceneUnlock = require('./sceneUnlock.js');
 const { keyName } = require('../utils/keyName.js');
+const { compact, WAL_LIMIT } = require('../utils/sqliteCompact.js');
 
 // Другая схема — файл стирается и строится заново: это только кэш
 const SCHEMA = 1;
 // Другие правила отбора реплик (collect) — игры переиндексируются по одной, поиск тем временем идёт по прежним.
-// 2 — без реплик из одного имени («Matis: ...») и системных строк «■…»; 3 — и реплики веток выбора (номера по stopOrder);
+// 2 — без реплик из одного имени («Tobin: ...») и системных строк «■…»; 3 — и реплики веток выбора (номера по stopOrder);
 // 4 — говорящий по общему правилу подписи (utils/speaker.js, словарь игры); 5 — у сцены событие (ev: «Без спойлеров» в окне «Сцены»
 // и в поиске); 6 — переводы сцены тоже по очереди (тайский, китайский оригинал: слова есть только в английском переводе)
 const RULES = 6;
@@ -40,7 +41,7 @@ const BATCH = 2000;
 const SOLID = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}ー々〆]/u;
 const LATIN = /\p{Script=Latin}/u;
 const WORD = /[\p{L}\p{N}]/u;
-// Найти тут нечего: одно имя без слов («Matis: ...», «Мужчина А: …», «ナミ：……» — имя, которое игра пишет в строку) или
+// Найти тут нечего: одно имя без слов («Tobin: ...», «Мужчина А: …», «ナミ：……» — имя, которое игра пишет в строку) или
 // системная строка игры («■Получено ? урона», «■Ямэмото - Атака +2»): ■ и □ в начале — пометка игры, имя с ними speech()
 // уже снял. После двоеточия — пробел и знаки: «Слушай:» и «Yes:)» — реплики
 const EMPTY_SAY = /^[^:：\n]{1,24}(?::\s+|：\s*)[^\p{L}\p{N}\s][^\p{L}\p{N}]*$/u;
@@ -184,7 +185,8 @@ class SceneLines {
             try {
                 await fsp.mkdir(this.mediaDir, { recursive: true });
                 db = await open({ filename: file, driver: sqlite3.Database });
-                await db.exec('PRAGMA busy_timeout = 5000');
+                // Без предела журнал WAL после большой записи так и лежит на сотни МБ
+                await db.exec(`PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = ${WAL_LIMIT}`);
                 const v = (await db.get('PRAGMA user_version')).user_version;
                 if (v !== SCHEMA) {
                     if (v !== 0 || (await db.get("SELECT count(*) c FROM sqlite_master")).c) throw new Error(`схема ${v}`);
@@ -202,6 +204,8 @@ class SceneLines {
                 // Файл прежних правил (до RULES 5): столбец дописываем, игры переиндексирует проход — стирать сто мегабайт незачем
                 if (!(await db.all('PRAGMA table_info(scene)')).some((c) => c.name === 'ev')) await db.exec('ALTER TABLE scene ADD COLUMN ev TEXT');
                 this.db = db;
+                // Журнал и пустое место, оставшиеся от прошлого раза. Не ждём: поиск при этом работает
+                this.shrink();
                 return db;
             } catch (e) {
                 console.warn(`[Реплики] индекс не открылся (${e.message}) — строю заново`);
@@ -225,6 +229,9 @@ class SceneLines {
         this.chain = run.catch(() => {});
         return run;
     }
+
+    // Свести журнал в файл и сжать его, если пустого много: в очереди записи — на это время она стоит, поиск — нет
+    shrink() { return this.serial(() => compact(this.file(), '[Реплики]')); }
 
     // Отпечаток игры: другая схема, другая версия таблиц языков (а с ней и разбор реплик), новая сборка галереи или
     // другой язык перевода Mimikin — переиндексировать
@@ -285,7 +292,7 @@ class SceneLines {
             const many = Array.isArray(a.scenes) && a.scenes.length;
             for (let n = 0; n < (many ? a.scenes.length : 1); n++) {
                 await new Promise((done) => setImmediate(done));
-                const data = await this.gallery.readJson(this.gallery.scriptPath(id, index.scripts, n ? `${a.key}\n${n}` : a.key));
+                const data = await this.gallery.readScript(id, index.scripts, n ? `${a.key}\n${n}` : a.key);
                 if (!data || !Array.isArray(data.steps)) continue;
                 const g = many ? a.scenes[n] : null;
                 const files = Array.isArray(data.files) ? data.files : a.files || [];
@@ -304,29 +311,29 @@ class SceneLines {
                 const no = sceneRows.length;
                 const pics = [];
                 const picNo = new Map();
-                const stops = [];   // по остановке: { pic, seen: Set текстов }
+                const stops = [];   // по остановке: { pic, no, seen: Set текстов }
                 // Номера остановок — по stopOrder, как в плеере: сначала верхний список (прежние номера), потом ветки выбора;
-                // картинка у остановки ветки — от картинки на её выборе
+                // картинка у остановки ветки — от картинки на её выборе. Номер (no) у остановок длинной ветки — по её файлу (stopNumbers)
                 const picOf = (pic, x) => (x.k === 'pic' ? (x.i >= 0 && files[x.i] ? x.i : -1) : x.k === 'anim' ? (Array.isArray(x.f) && x.f[0] >= 0 && files[x.f[0]] ? x.f[0] : pic) : pic);
-                for (const { s: pic } of scenes.stopOrder(base.steps, picOf, -1)) {
+                const number = scenes.stopNumbers();
+                for (const { s: pic, p: part } of scenes.stopOrder(base.steps, picOf, -1)) {
                     let p = -1;
                     if (pic >= 0) {
                         if (!picNo.has(pic)) { picNo.set(pic, pics.length); pics.push(files[pic]); }
                         p = picNo.get(pic);
                     }
-                    stops.push({ pic: p, seen: new Set() });
+                    stops.push({ pic: p, no: number(part), seen: new Set() });
                 }
                 const add = (steps, lang) => {
                     let stop = 0;
                     for (const { x } of scenes.stopOrder(steps)) {
-                        const s = stops[stop];
-                        const no2 = stop++;
+                        const s = stops[stop++];
                         if (!s) break;
                         const text = x.k === 'say' ? String(x.text || '') : x.o.join('\n');
                         // Реплики без букв и цифр («……!?»), одно имя и системные строки не ищутся; одинаковый текст на одной остановке — один раз
                         if (!WORD.test(text) || (x.k === 'say' && noise(text)) || s.seen.has(text)) continue;
                         s.seen.add(text);
-                        lineRows.push([no, no2, lang, x.k === 'say' ? x.who || '' : '', text, s.pic, x.k === 'choice' ? 1 : 0, fold(text, true)]);
+                        lineRows.push([no, s.no, lang, x.k === 'say' ? x.who || '' : '', text, s.pic, x.k === 'choice' ? 1 : 0, fold(text, true)]);
                     }
                 };
                 add(base.steps, 'orig');
@@ -335,9 +342,9 @@ class SceneLines {
                     try { add(serve(o.code).steps, o.code); } catch { /* язык сцены не собрался — только оригинал */ }
                 }
                 const title = (g ? g.t || name : name).slice(0, 200);
-                // Событие — как у строки «Сцен» галереи (rowEvent): у гостей альбома своего нет
+                // Событие — как у строки «Сцен» галереи (rowEvent)
                 sceneRows.push([a.key, n, a.kind || '', title,
-                    (g ? a.files?.[g.f?.[0]] : '') || a.cover || a.files?.[0] || '', JSON.stringify(pics), n ? '' : sceneUnlock.eventOfAlbum(a)]);
+                    (g ? a.files?.[g.f?.[0]] : '') || a.cover || a.files?.[0] || '', JSON.stringify(pics), sceneUnlock.eventOfScene(a, n)]);
             }
         }
         // Сцены без единой найденной реплики не храним
@@ -405,7 +412,10 @@ class SceneLines {
             }
             const keep = new Set(ids);
             for (const id of rows.keys()) if (!keep.has(id) && await this.dropGame(id)) { changed = true; n++; }
-            if (changed) await this.serial(() => db.exec("INSERT INTO line_fts(line_fts) VALUES('optimize')"));
+            if (changed) {
+                await this.serial(() => db.exec("INSERT INTO line_fts(line_fts) VALUES('optimize')"));
+                await this.shrink();
+            }
         } finally {
             this.progress = null;
         }

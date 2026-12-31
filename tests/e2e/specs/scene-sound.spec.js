@@ -1,5 +1,5 @@
 import { test, expect, openLibrary, openGame } from '../fixtures.js';
-import { mockScene, openScene } from '../scene.js';
+import { mockScene, openScene, sceneRow, pressRow, watchAudio, audios } from '../scene.js';
 
 // Плеер сцены: колесо и правая кнопка, как в визуальных новеллах; громкость через soundLevel.js — на iPhone (volume только
 // для чтения) уровни идут узлами Web Audio, на компьютере — volume элемента. Баланса «Голос / Музыка» нет: звук — как в игре
@@ -59,7 +59,7 @@ test.describe('плеер сцены: колесо, правая кнопка, �
     await page.waitForTimeout(400);
     await expect(text).toHaveText('Line 4');
     // Открыт список языков — колесо ему, реплика стоит
-    await page.locator('.scene-lang').click();
+    await (await sceneRow(page, 'Язык текста')).click();
     await expect(page.locator('.scene-pick')).toBeVisible();
     await wheelBurst(page, [100]);
     await page.waitForTimeout(400);
@@ -145,7 +145,7 @@ test.describe('плеер сцены: колесо, правая кнопка, �
       const Ctx = window.AudioContext;
       window.__ctx = 0;
       window.AudioContext = class extends Ctx { constructor(...a) { super(...a); window.__ctx++; } };
-      // Баланс, застрявший у края «Голос» до 12.12: музыка играла бы на нуле
+      // Баланс, застрявший у края «Голос» в прежней версии: музыка играла бы на нуле
       localStorage.setItem('rpg_sound_mix', '-1');
     });
     await page.route(/\/api\/gallery\/Starfall_Inn\/sounds$/, (route) => route.fulfill({ json: { count: 2, albums: [
@@ -157,10 +157,8 @@ test.describe('плеер сцены: колесо, правая кнопка, �
     const bgm = () => page.evaluate(() => window.__audio.find((a) => a.src.includes('bgm'))?.volume);
     await expect.poll(bgm).toBeCloseTo(0.8, 5);
     expect(await page.evaluate(() => localStorage.getItem('rpg_sound_mix'))).toBeNull();
-    // Звук выключили: кнопки панели не уезжают из-под мыши, и второе нажатие на том же месте снова включает звук, а не «Текст сразу»
+    // Звук выключили: кнопки панели не уезжают из-под мыши, и второе нажатие на том же месте снова включает звук
     const soundOff = page.getByRole('button', { name: 'Выключить звук' });
-    const whole = page.locator('.scene-bar .gallery-play', { hasText: 'Текст сразу' });
-    const wholeBefore = await whole.getAttribute('aria-pressed');
     const at = await soundOff.boundingBox();
     await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
     const soundOn = page.getByRole('button', { name: 'Включить звук' });
@@ -168,7 +166,6 @@ test.describe('плеер сцены: колесо, правая кнопка, �
     expect(Math.abs((await soundOn.boundingBox()).x - at.x)).toBeLessThan(1);
     await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
     await expect(soundOff).toBeVisible();
-    await expect(whole).toHaveAttribute('aria-pressed', wholeBefore);
     await page.keyboard.press('Escape');
     await expect(page.locator('.scene')).toHaveCount(0);
     expect(await page.evaluate(() => window.__ctx)).toBe(0);
@@ -243,6 +240,229 @@ test.describe('плеер сцены: колесо, правая кнопка, �
     await expect(text).toHaveText('Line 3', { timeout: 10_000 });
     await expect.poll(played).toEqual(['audio/voice/v1.ogg', 'audio/voice/v2.ogg', 'audio/voice/v3.ogg']);
     expect(await page.evaluate(() => window.__made)).toBe(made);
+  });
+
+  // Плагины слоёного фона (ParallelBgs и другие): фонов разом несколько, у каждого свой канал (ch)
+  const bgs = (f, more = {}) => ({ k: 'snd', kind: 'bgs', f, vol: 90, ...more });
+  const line = (text) => ({ k: 'say', who: '', text });
+  // Что играет сейчас и как громко (в процентах): «fire 90, rain 50»
+  const playing = async (page) => page.evaluate(() => window.__audio.filter((a) => a.__on && a.getAttribute('src') && !a.src.startsWith('data:'))
+    .map((a) => `${new URL(a.src).searchParams.get('f')} ${Math.round(a.volume * 100)}`).sort().join(', '));
+
+  test('фон в несколько слоёв: играют вместе, гаснут по одному и все сразу; назад, выключатель, «с места» и закрытие; джингл прерывает только музыку', async ({ page }) => {
+    await watchAudio(page);
+    await mockScene(page, { scene: () => ({ files: ['pic0.png'], steps: [{ k: 'pic', i: 0 }, { k: 'snd', kind: 'bgm', f: 'song', vol: 80 }, bgs('rain', { vol: 50 }), bgs('wind', { ch: 2, vol: 70 }), line('One'),
+      { k: 'stop', kind: 'bgs', ch: 2, fade: 1 }, bgs('fire', { ch: '+a' }), line('Two'), { k: 'snd', kind: 'me', f: 'jingle', vol: 60 }, line('Three'),
+      { k: 'stop', kind: 'bgs', all: true, fade: 0 }, line('Four'), bgs('rain', { vol: 50 }), bgs('wind', { ch: 2, vol: 70 }), line('Five'), line('Six')] }) });
+    // Джингл — настоящий файл: не открылся бы — кончился бы сразу
+    await page.route(/\/audio\?f=jingle/, (route) => route.fulfill({ body: WAV, contentType: 'audio/wav' }));
+    await openScene(page);
+    const text = page.locator('.scene-text');
+    await pressRow(page, 'Текст сразу');
+    const next = async (name) => { await page.keyboard.press('ArrowRight'); await expect(text).toHaveText(name); };
+    await expect(text).toHaveText('One');
+    await expect.poll(() => playing(page)).toBe('rain 50, song 80, wind 70');
+    // Слой гаснет за секунду, остальные его не замечают
+    await next('Two');
+    await expect.poll(() => playing(page)).toMatch(/^fire 90, rain 50, song 80, wind ([1-9]|[1-6]\d)$/);
+    await expect.poll(() => playing(page), { timeout: 4_000 }).toBe('fire 90, rain 50, song 80');
+    // Джингл играет поверх фона: молчит только музыка. Звук выключили и включили посреди джингла — он оборван, и музыка возвращается вместе с фоном
+    await next('Three');
+    await expect.poll(() => playing(page)).toBe('fire 90, jingle 60, rain 50');
+    await page.keyboard.press('m');
+    await expect.poll(() => playing(page)).not.toMatch(/rain|fire|song/);
+    await page.keyboard.press('m');
+    await expect.poll(() => playing(page)).toBe('fire 90, rain 50, song 80');
+    await next('Four');
+    await expect.poll(() => playing(page)).not.toMatch(/rain|fire/);
+    // Назад: слои — какими были к той реплике
+    await page.keyboard.press('ArrowLeft');
+    await expect(text).toHaveText('Three');
+    await expect.poll(() => playing(page)).toBe('fire 90, rain 50, song 80');
+    await next('Four');
+    await next('Five');
+    await expect.poll(() => playing(page)).toBe('rain 50, song 80, wind 70');
+    // Закрыли — тишина; открыли — сцена с того же места и с теми же слоями
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.scene')).toHaveCount(0);
+    expect((await audios(page)).filter((a) => a.on)).toEqual([]);
+    await page.locator('.gallery-play', { hasText: 'Смотреть сцену' }).click();
+    await expect(text).toHaveText('Five');
+    await expect.poll(() => playing(page)).toBe('rain 50, song 80, wind 70');
+  });
+
+  test('фонов больше, чем играем разом, — слышны четыре самых громких, замолчал один — встаёт следующий; сколько бы ни было каналов, новых Audio нет', async ({ page }) => {
+    await watchAudio(page);
+    const many = Array.from({ length: 12 }, (_, k) => [bgs(`s${k}`, { ch: `+s${k}` }), { k: 'stop', kind: 'bgs', ch: `+s${k}`, fade: 0 }]).flat();
+    await mockScene(page, { scene: () => ({ files: ['pic0.png'], steps: [{ k: 'pic', i: 0 }, bgs('a', { vol: 40 }), bgs('b', { ch: 2, vol: 50 }), bgs('c', { ch: 3, vol: 60 }), bgs('d', { ch: 4, vol: 70 }), line('One'),
+      bgs('e', { ch: 5, vol: 80 }), bgs('f', { ch: 6, vol: 30 }), line('Two'), { k: 'stop', kind: 'bgs', ch: 4, fade: 0 }, line('Three'), { k: 'stop', kind: 'bgs', all: true, fade: 0 }, ...many, bgs('z', { ch: '+z' }), line('Four')] }) });
+    await openScene(page);
+    const text = page.locator('.scene-text');
+    await expect(text).toHaveText('One');
+    await expect.poll(() => playing(page)).toBe('a 40, b 50, c 60, d 70');
+    const made = await page.evaluate(() => window.__audio.length);
+    await pressRow(page, 'Текст сразу');
+    for (const [name, on] of [['Two', 'b 50, c 60, d 70, e 80'], ['Three', 'a 40, b 50, c 60, e 80'], ['Four', 'z 90']]) {
+      await page.keyboard.press('ArrowRight');
+      await expect(text).toHaveText(name);
+      await expect.poll(() => playing(page)).toBe(on);
+    }
+    expect(await page.evaluate(() => window.__audio.length)).toBe(made);
+  });
+
+  test('«Авто» ждёт конца голоса, а звук выключили — дальше листает по времени', async ({ page }) => {
+    // Звук настоящий, на 20 секунд: у подставного нет ни «играет», ни конца
+    const long = Buffer.alloc(44 + 20 * 16000);
+    WAV.copy(long, 0, 0, 44);
+    long.writeUInt32LE(long.length - 8, 4);
+    long.writeUInt32LE(long.length - 44, 40);
+    await page.addInitScript(() => {
+      const Real = window.Audio;
+      window.__audio = [];
+      window.Audio = function Audio(src) { const el = new Real(src); window.__audio.push(el); return el; };
+    });
+    await mockScene(page, { scene: () => ({ files: ['pic0.png'], steps: [{ k: 'pic', i: 0 }, { k: 'snd', kind: 'voice', f: 'v1' }, line('One'), line('Two')] }) });
+    await page.route(/\/audio\?f=v1/, (route) => route.fulfill({ body: long, contentType: 'audio/wav' }));
+    await openScene(page);
+    await expect(page.locator('.scene-text')).toHaveText('One');
+    const sounding = () => page.evaluate(() => window.__audio.some((a) => a.src.includes('f=v1') && !a.paused && a.currentTime > 0));
+    await expect.poll(sounding).toBe(true);
+    await page.locator('.scene-bar .gallery-play', { hasText: 'Авто' }).click();
+    await page.keyboard.press('m');
+    await expect.poll(sounding).toBe(false);
+    await expect(page.locator('.scene-text')).toHaveText('Two', { timeout: 10_000 });
+  });
+
+  test('«Авто»: скрыли (H) — реплика стоит, вернули — листает дальше, хоть голос и оборван', async ({ page }) => {
+    const long = Buffer.alloc(44 + 20 * 16000);
+    WAV.copy(long, 0, 0, 44);
+    long.writeUInt32LE(long.length - 8, 4);
+    long.writeUInt32LE(long.length - 44, 40);
+    await page.addInitScript(() => {
+      const Real = window.Audio;
+      window.__audio = [];
+      window.Audio = function Audio(src) { const el = new Real(src); window.__audio.push(el); return el; };
+    });
+    await mockScene(page, { scene: () => ({ files: ['pic0.png'], steps: [{ k: 'pic', i: 0 }, { k: 'snd', kind: 'voice', f: 'v1' }, line('One'), line('Two')] }) });
+    await page.route(/\/audio\?f=v1/, (route) => route.fulfill({ body: long, contentType: 'audio/wav' }));
+    await openScene(page);
+    const text = page.locator('.scene-text');
+    await expect(text).toHaveText('One');
+    const sounding = () => page.evaluate(() => window.__audio.some((a) => a.src.includes('f=v1') && !a.paused && a.currentTime > 0));
+    await expect.poll(sounding).toBe(true);
+    await page.locator('.scene-bar .gallery-play', { hasText: 'Авто' }).click();
+    await page.keyboard.press('h');
+    await expect(text).toHaveCount(0);
+    await expect.poll(sounding).toBe(false);
+    // Дольше, чем реплика стояла бы без голоса: под скрытием ничего не уходит
+    await page.waitForTimeout(2500);
+    await page.keyboard.press('h');
+    await expect(text).toHaveText('One');
+    await expect(text).toHaveText('Two', { timeout: 10_000 });
+  });
+
+  test('«Смотреть подряд» с «Авто»: на конце сцены скрыли (H) — следующая ждёт, вернули — открывается', async ({ page }) => {
+    await mockScene(page, { albums: ['events/00001/One', 'events/00002/Two'], scene: (url) => ({ files: ['pic0.png'], steps: [{ k: 'pic', i: 0 }, line(/Two/.test(url.searchParams.get('key')) ? 'Zwei' : 'Eins')] }) });
+    await openLibrary(page);
+    await openGame(page, 'Starfall Inn');
+    await page.locator('.act-gallery').click();
+    await page.getByRole('tab', { name: /^Сцены/ }).first().click();
+    await page.locator('.gallery-tools .gallery-play', { hasText: 'Смотреть подряд' }).click();
+    const text = page.locator('.scene-text');
+    await expect(text).toHaveText('Eins');
+    // На конец сцены — руками, «Авто» — уже скрытой: паузу перед следующей сценой (1,5 с) медленной машине не обогнать
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.scene')).toContainText('Конец сцены');
+    await page.keyboard.press('h');
+    await expect(page.locator('.scene')).not.toContainText('Конец сцены');
+    await page.keyboard.press('a');
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('h');
+    await expect(page.locator('.scene')).toContainText('Конец сцены');
+    await expect(text).toHaveText('Zwei', { timeout: 10_000 });
+  });
+
+  test('звук кадра анимации не открывается — на каждом круге его заново не просим', async ({ page }) => {
+    let asked = 0;
+    await mockScene(page, { scene: () => ({ files: ['pic0.png', 'pic1.png'], steps: [{ k: 'pic', i: 0 }, { k: 'anim', f: [0, 1], d: [6, 6], loop: true, r: 0, s: [{ t: 0, f: 'hit', vol: 90 }] }, line('One')] }) });
+    await page.route(/\/audio\?f=hit/, (route) => { asked++; return route.fulfill({ status: 404, body: '' }); });
+    await openScene(page);
+    await expect(page.locator('.scene-text')).toHaveText('One');
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    // Круг — 0,2 с: за это время их больше десятка, а просьб — не больше, чем дорожек у звуков анимации
+    await page.waitForTimeout(4000);
+    expect(asked).toBeLessThanOrEqual(6);
+  });
+
+  test('музыка не загрузилась с первого раза — выключили и включили звук, и она играет', async ({ page }) => {
+    await page.addInitScript(() => {
+      const Real = window.Audio;
+      window.__audio = [];
+      window.Audio = function Audio(src) { const el = new Real(src); window.__audio.push(el); return el; };
+    });
+    await mockScene(page, { scene: () => ({ files: ['pic0.png'], steps: [{ k: 'pic', i: 0 }, { k: 'snd', kind: 'bgm', f: 'song' }, line('One'), line('Two')] }) });
+    let down = true;
+    await page.route(/\/audio\?f=song/, (route) => (down ? route.fulfill({ status: 503, body: '' }) : route.fulfill({ body: WAV, contentType: 'audio/wav' })));
+    await openScene(page);
+    await expect(page.locator('.scene-text')).toHaveText('One');
+    await expect.poll(() => page.evaluate(() => window.__audio.some((a) => a.src.includes('f=song') && !!a.error))).toBe(true);
+    down = false;
+    await page.keyboard.press('m');
+    await page.keyboard.press('m');
+    await expect.poll(() => page.evaluate(() => window.__audio.some((a) => a.src.includes('f=song') && !a.error && !a.paused && a.readyState >= 2))).toBe(true);
+  });
+
+  test('iPhone, «Смотреть подряд» с «Авто»: вторая сцена звучит без касания — дорожки прежней переходят к ней', async ({ page }) => {
+    await page.addInitScript(() => {
+      let until = 0;
+      for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, () => { until = performance.now() + 1000; }, true);
+      window.__now = new Map();
+      const proto = HTMLMediaElement.prototype;
+      proto.play = function play() {
+        if (!this.__ok && performance.now() > until) return Promise.reject(new DOMException('без касания', 'NotAllowedError'));
+        this.__ok = true;
+        if (this.src.includes('/audio?')) window.__now.set(this, new URL(this.src, location.href).searchParams.get('f'));
+        return Promise.resolve();
+      };
+      proto.pause = function pause() { window.__now.delete(this); };
+    });
+    await mockScene(page, { albums: ['events/00001/One', 'events/00002/Two'], scene: (url) => {
+      const [name, k] = /Two/.test(url.searchParams.get('key')) ? ['Zwei', 2] : ['Eins', 1];
+      return { files: ['pic0.png'], steps: [{ k: 'pic', i: 0 }, { k: 'snd', kind: 'bgm', f: `song${k}` }, bgs(`rain${k}`), bgs(`wind${k}`, { ch: 2 }), { k: 'snd', kind: 'voice', f: `voice${k}` }, line(name)] };
+    } });
+    await openLibrary(page);
+    await openGame(page, 'Starfall Inn');
+    await page.locator('.act-gallery').click();
+    await page.getByRole('tab', { name: /^Сцены/ }).first().click();
+    await page.locator('.gallery-tools .gallery-play', { hasText: 'Смотреть подряд' }).click();
+    await expect(page.locator('.scene-text')).toHaveText('Eins');
+    // Голос здесь сам не кончается: реплику человек пролистывает, дальше — сами
+    await page.locator('.scene-bar .gallery-play', { hasText: 'Авто' }).click();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.scene-text')).toHaveText('Zwei', { timeout: 20_000 });
+    await expect.poll(() => page.evaluate(() => [...window.__now.values()].sort().join(' '))).toBe('rain2 song2 voice2 wind2');
+  });
+
+  test('iPhone без касания: музыка и четыре фона начинаются в «Авто» сами — дорожки разбудило прежнее касание', async ({ page }) => {
+    await page.addInitScript(() => {
+      let until = 0;
+      for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, () => { until = performance.now() + 1000; }, true);
+      window.__now = new Map();    // дорожка → что на ней играет без касания
+      const proto = HTMLMediaElement.prototype;
+      proto.play = function play() {
+        if (!this.__ok && performance.now() > until) return Promise.reject(new DOMException('без касания', 'NotAllowedError'));
+        this.__ok = true;
+        if (!this.src.startsWith('data:') && performance.now() > until) window.__now.set(this, new URL(this.src, location.href).searchParams.get('f'));
+        return Promise.resolve();
+      };
+      proto.pause = function pause() { window.__now.delete(this); };
+    });
+    await mockScene(page, { scene: () => ({ files: ['pic0.png'], steps: [{ k: 'pic', i: 0 }, line('One'), line('Two'), { k: 'snd', kind: 'bgm', f: 'song' }, bgs('a'), bgs('b', { ch: 2 }), bgs('c', { ch: 3 }), bgs('d', { ch: '+x' }), line('Three')] }) });
+    await openScene(page);
+    await expect(page.locator('.scene-text')).toHaveText('One');
+    await page.locator('.scene-bar .gallery-play', { hasText: 'Авто' }).click();
+    await expect(page.locator('.scene-text')).toHaveText('Three', { timeout: 10_000 });
+    await expect.poll(() => page.evaluate(() => [...window.__now.values()].sort())).toEqual(['a', 'b', 'c', 'd', 'song']);
   });
 
   test('музыка титула в окне игры: плавно до 20 %, старый баланс не в счёт; закрыли — затихла и встала', async ({ page }) => {

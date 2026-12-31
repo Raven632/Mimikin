@@ -84,6 +84,36 @@ test.describe('окно игры: компьютер', () => {
     await expect(page.locator('#modal-mine')).toBeHidden();
   });
 
+  test('планшет и телефон лёжа: статусы без переноса; на планшете «Моя игра» рядом со звёздами — ничего не уходит за край окна', async ({ page }) => {
+    await page.setViewportSize({ width: 834, height: 1112 });
+    await openLibrary(page);
+    await openGame(page, 'Starfall Inn');
+    const [win, fold] = await Promise.all([page.locator('.modal-content').boundingBox(), page.locator('.mine-quick .mine-fold').boundingBox()]);
+    expect(fold.x + fold.width).toBeLessThanOrEqual(win.x + win.width);
+    const tallest = () => page.locator('.mine-quick .status-row .chip').evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().height)));
+    expect(await tallest(), 'слово статуса порвалось на строки').toBeLessThan(40);
+    await page.setViewportSize({ width: 844, height: 390 });
+    expect(await tallest(), 'лёжа').toBeLessThan(40);
+    await page.setViewportSize({ width: 834, height: 1112 });
+    await page.locator('.mine-quick .mine-fold').click();
+    await expect(page.locator('#modal-mine')).toBeVisible();
+  });
+
+  test('по-немецки на 1200 и 1340: время в строке «Моя игра» видно целиком, она в окне', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('rpg_lang', 'de'));
+    await patchGame(page, 'Moonlit_Library', { playtime: 18720, progress: null, status: 'playing', notes: 'x' });
+    await page.goto('/');
+    await page.locator('.nav-tab').nth(1).click();
+    await page.locator('.library > .game-card', { hasText: 'Moonlit Library' }).first().click();
+    const time = page.locator('.mine-quick .mine-fold-time');
+    for (const width of [1200, 1340]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(time).toHaveText('5 Std 12 Min');
+      expect(await time.evaluate((el) => el.scrollWidth - el.clientWidth), `срезано на ${width}`).toBeLessThanOrEqual(0);
+      await expect(page.locator('.mine-quick .mine-fold-note')).toBeInViewport();
+    }
+  });
+
   test('вкладки: не больше пяти, «Сведения» — конец «Обзора»; «Перевод игры…» из «Изменить» открывает временную вкладку, крестик возвращает', async ({ page }) => {
     await openLibrary(page);
     await openGame(page, 'Starfall Inn');

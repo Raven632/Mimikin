@@ -8,7 +8,7 @@ const { GAMES_DIR, SAVES_DIR, OLD_DIR, TRASH_DIR, OFFLINE } = require('../config
 const { offlineMeta } = require('../utils/offline.js');
 const sitePace = require('../utils/sitePace.js');
 const { coverUpload } = require('../utils/upload.js');
-const { getFolderSize } = require('../utils/archive.js');
+const { getFolderSize, ownSize } = require('../utils/archive.js');
 const { validateIdParam } = require('../utils/validate.js');
 const { redisClient, invalidateGamesList, GAMES_LIST_KEY, emitToPerson } = require('../utils/cache.js');
 const { normalizeTags, shownTag } = require('../utils/tags.js');
@@ -368,7 +368,7 @@ router.get('/audit', async (req, res) => {
         };
         const orphans = [
             ...await orphanDirs(SAVES_DIR, 'saves'),
-            // _models — модели разбора картинок (galleryModels.js), общие для всех игр: не «картинки удалённой игры». _sites — картинки сайтов (siteImages.js), тоже ничьи.
+            // _models — модели разбора картинок (galleryModels.js), общие для всех игр: не «картинки удалённой игры». _sites — тоже общая.
             // Именно это имя, а не всё с «_»: папка игры вправе начинаться с подчёркивания
             ...await orphanDirs(path.join(GAMES_DIR, '_media'), 'media', ['_models', '_sites']),
             ...await orphanDirs(OLD_DIR, 'old'),
@@ -431,21 +431,6 @@ router.get('/space', async (req, res) => {
 });
 
 // --- ПРЕЖНИЕ ВЕРСИИ: отложенные при обновлении игры (services/uploads.js) — посмотреть, вернуть, удалить ---
-// Сколько места освободит удаление: после патча прежняя версия делит с нынешней неизменённые файлы
-// (жёсткие ссылки, services/uploads.js) — их удаление не освобождает, считаем только свои
-async function ownSize(dir) {
-    let total = 0;
-    for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
-        const p = path.join(dir, e.name);
-        if (e.isDirectory()) total += await ownSize(p);
-        else if (e.isFile()) {
-            const st = await fsp.stat(p).catch(() => null);
-            if (st && st.nlink === 1) total += st.size;
-        }
-    }
-    return total;
-}
-
 // Сколько сейвов можно положить в архив: окно игры по этому решает, предлагать ли выбор «с сейвами / без»
 router.get('/:id/archive-info', async (req, res) => {
     // Путь к сейвам строится из id — только для игры, что есть в базе (id «..» вывел бы из SAVES_DIR)
@@ -469,7 +454,7 @@ router.get('/:id/archive', async (req, res) => {
     try {
         const row = await dbService.get().get('SELECT * FROM games WHERE id = ?', [id]);
         if (!row) { release(); return res.status(404).json({ error: 'Игра не найдена' }); }
-        // Папка игры в dev бывает ссылкой на игру прода — саму её разыменовываем (plan делает realpath)
+        // Папка игры бывает ссылкой (игры лежат на другом диске) — саму её разыменовываем (plan делает realpath)
         const dir = path.join(GAMES_DIR, id);
         const st = await fsp.stat(dir).catch(() => null);
         if (!st || !st.isDirectory()) { release(); return res.status(404).json({ error: 'Папка игры не найдена' }); }
@@ -786,10 +771,6 @@ router.post('/:id/about', async (req, res) => {
 });
 
 // --- ПЕРЕВОД ИГРЫ (services/translate.js) ---
-// Сколько знаков каждая служба перевела в этом месяце и не кончился ли её лимит — для «Настроек»
-router.get('/translation/usage', async (req, res) => {
-    try { res.json(await translateService.usageReport()); } catch (e) { res.status(500).json({ error: 'Не удалось' }); }
-});
 // Словарь терминов: стандартные слова и как их перевели игры библиотеки (services/termlib.js)
 router.get('/translation/terms', async (req, res) => {
     try { res.json(await translateService.termsReport()); } catch (e) { res.status(500).json({ error: 'Не удалось' }); }

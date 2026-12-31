@@ -100,9 +100,9 @@ const FriendSend = ({ game, mode, pic, t, onClose }) => {
                 );
               })}
             </ul>
-            <label className="auth-field fs-field">
-              <span className="auth-label">{picture ? F.caption_label : F.line_label}</span>
-              <input type="text" value={text} maxLength={LINE_MAX} onChange={(e) => setText(e.target.value)} placeholder={picture ? F.caption_ph : F.line_ph} autoComplete="off" data-fm="line"
+            <label className="fs-field">
+              <span className="tg-sub">{picture ? F.caption_label : F.line_label}</span>
+              <input type="text" className="inv-find" value={text} maxLength={LINE_MAX} onChange={(e) => setText(e.target.value)} placeholder={picture ? F.caption_ph : F.line_ph} autoComplete="off" data-fm="line"
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } }} />
               {text.length >= COUNT_FROM && <span className="auth-hint">{F.left(left)}</span>}
             </label>

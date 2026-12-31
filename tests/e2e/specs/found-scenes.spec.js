@@ -21,7 +21,7 @@ test.describe('найдено в игре и концовки', () => {
     await openGame(page, 'Starfall Inn');
     await page.locator('.act-gallery').click();
     await page.locator('.gallery-source').nth(1).click();
-    await expect(page.locator('.gallery-found > span')).toHaveText('Найдено в игре: 1 из 3');
+    await expect(page.locator('.gallery-found > span')).toHaveText('Найдено 1 из 3');
     const tiles = page.locator('.gallery-tile.scene-tile');
     await expect(tiles).toHaveCount(3);
     await expect(page.locator('.scene-tile.found')).toHaveCount(1);
@@ -62,7 +62,7 @@ test.describe('найдено в игре и концовки', () => {
     await page.locator('.gallery-offer button').click();
     await expect(page.locator('.gallery-offer')).toHaveCount(0);
     await expect(page.locator('.scene-tile.veiled')).toHaveCount(3);
-    await expect(page.locator('.gallery-found > span')).toHaveText('Найдено в игре: 0 из 3');
+    await expect(page.locator('.gallery-found > span')).toHaveText('Найдено 0 из 3');
     // Переключатель не начатой игры — её собственный: выключили, и всё снова открыто, общий режим остался включённым
     // Строка с переключателем при этом исчезает (её заменяет предложение), поэтому нажимаем, а не uncheck
     await page.getByRole('switch', { name: 'Без спойлеров' }).click();

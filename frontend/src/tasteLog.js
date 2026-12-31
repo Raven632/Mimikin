@@ -13,12 +13,10 @@ export const markKey = (kind, game, file) => `${kind}\n${game}\n${file}`;
 export const shouldSend = (sent, key, now) => { const at = sent.get(key); return at === undefined || now - at >= RESEND_MS; };
 // Картинки скрыты (H, два пальца) или человек ушёл со вкладки: пока так, просмотры не записываются
 export const quiet = (doc = document) => !!doc.hidden || !!doc.querySelector('.app-container.covers-hidden');
-// Картинки сайтов в журнал не идут (правила строгого отсева к ним не применить): сервер их тоже отклонит
-const own = (file) => typeof file === 'string' && !file.startsWith('@web/');
 
 const sent = new Map();
 export function tasteMark(kind, game, file) {
-  if (!FRAME_PICKS || !own(file) || !game || (kind === 'look' && quiet())) return;
+  if (!FRAME_PICKS || typeof file !== 'string' || !game || (kind === 'look' && quiet())) return;
   const key = markKey(kind, game, file);
   const now = Date.now();
   if (!shouldSend(sent, key, now)) return;
@@ -31,7 +29,7 @@ export function tasteMark(kind, game, file) {
 export function useLookMark(game, file, on) {
   const covered = useCoversHidden();
   useEffect(() => {
-    if (!FRAME_PICKS || !on || covered || !game || !own(file)) return undefined;
+    if (!FRAME_PICKS || !on || covered || !game || typeof file !== 'string') return undefined;
     const timer = setTimeout(() => tasteMark('look', game, file), LOOK_MS);
     const leave = () => { if (document.hidden) clearTimeout(timer); };
     document.addEventListener('visibilitychange', leave);

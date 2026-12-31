@@ -152,6 +152,23 @@ test.describe('кнопка-клавиша', () => {
     expect(ring.ringW).toBe('2px');
   });
 
+  test('тихая кнопка — слова без плиты: кромки под ней нет, нажали — не съезжает', async ({ page }) => {
+    await openLibrary(page);
+    await menu(page, 'Настройки');
+    await openSettingsTab(page, 'Источники');
+    const quiet = page.locator('.meta-status-btn.subtle.svc-refresh');
+    await expect(quiet).toBeEnabled();
+    expect((await look(quiet)).shadow).toBe('none');
+    const b = await quiet.boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    const down = await look(quiet);
+    expect([down.shadow, down.move]).toEqual(['none', 'none']);
+    // Отпускаем в стороне: проверка источников не нужна
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height + 60);
+    await page.mouse.up();
+  });
+
   test('«Вперемешку» в галерее: значок на секунду становится отметкой, кнопка той же ширины, потом значок возвращается', async ({ page }) => {
     await mockGallery(page);
     await openLibrary(page);

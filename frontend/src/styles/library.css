@@ -45,8 +45,7 @@
 
 .game-card:focus-visible { outline-offset: 3px; outline: none; }
 
-/* Карточка: сведения прижаты к низу — под коротким названием больше нет пустых двух строк,
-   а ряды по-прежнему ровные (высоту выравнивает сетка) */
+/* Карточка: обложка, под ней название и сведения столбиком. Высоту ряда и линию сведений выравнивает «Сетка» (ниже, subgrid) */
 .game-card {
   position: relative;
   cursor: pointer;
@@ -176,7 +175,7 @@
 
 .card-playtime { white-space: nowrap; }
 
-.card-info { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; padding: 10px 2px 0; }
+.card-info { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; padding: 10px 0 0; }
 
 /* Версия, статус и время в игре. Высота постоянная, даже когда сведений нет:
    иначе карточки одного ряда выходили бы разной высоты */
@@ -221,9 +220,40 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
-/* В сетке под название всегда два ряда: версия и оценка стоят на одной высоте у всех карточек ряда, а не прыгают
-   от названия в одну строку к названию в две. Стена, список и «Описание» — свои раскладки */
-.library.look-grid .card-title { min-height: calc(2 * 1.35em); }
+.card-name, .card-facts { display: contents; }
+
+/* В сетке обложка, название и сведения всех карточек ряда лежат в общих строках (subgrid): версия и оценка стоят на одной высоте,
+   а место под вторую строку названия есть только в том ряду, где она кому-то нужна. Стена, список и «Описание» — свои раскладки */
+@supports (grid-template-rows: subgrid) {
+  /* Промежуток между рядами — полем под карточкой: row-gap встал бы и между строками внутри неё. Нижнее поле последнего ряда
+     сетка забирает обратно, чтобы запас под ней остался прежним */
+  .library.look-grid { --row-gap: 24px; row-gap: 0; }
+  .library.look-grid:has(> .game-card, > .lib-group) { margin-bottom: calc(-1 * var(--row-gap)); }
+  .library.look-grid > :is(.game-card, .lib-group, .lib-add-tile) { margin-bottom: var(--row-gap); }
+  .look-grid > .game-card { display: grid; grid-row: span 3; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); }
+  /* Название и сведения — прямо в строках карточки: вторая подсетка внутри .card-info на сотнях игр вдвое дороже браузеру */
+  .look-grid .card-info { display: contents; }
+  .look-grid :is(.card-name, .card-facts) { display: block; }
+  .look-grid .card-name { padding-top: 10px; }
+  /* Плитка «Добавить игру» высотой с обложку, а строк занимает столько же, сколько карточка */
+  .look-grid > .lib-add-tile { grid-row: span 3; align-self: start; }
+  @media (max-width: 560px) {
+    .library.look-grid { --row-gap: 18px; }
+    .look-grid .card-name { padding-top: 8px; }
+    /* Две колонки: японское название — одной строкой, под ним латиница. С третьей строкой у соседа справа под коротким названием оставалась дыра */
+    .look-grid:not(.roomy, .size-l) .card-name:has(.card-title-latin) .card-title { -webkit-line-clamp: 1; line-clamp: 1; }
+  }
+  /* С мышью — одна строка: целиком название в подсказке (data-tip-clipped). Без мыши подсказки нет, поэтому там две. Ширина — потому
+     что и телефон иногда говорит браузеру, что наведение у него есть. --card-text — высота под обложкой (libraryLook.js) */
+  @media (min-width: 701px) and (hover: hover) {
+    .library.look-grid { --card-text: 48; }
+    .look-grid .card-title { display: block; white-space: nowrap; text-overflow: ellipsis; }
+  }
+}
+/* Браузер без subgrid: место под две строки у каждого названия, иначе версии соседей прыгают */
+@supports not (grid-template-rows: subgrid) {
+  .library.look-grid .card-title { min-height: calc(2 * 1.35em); }
+}
 
 .library-info {
   position: relative;
@@ -276,6 +306,29 @@
   .home-wide .continue-body { gap: 16px; padding: 24px 32px; }
   .home-wide .continue-title { font-size: calc(var(--fs-xl) * 4 / 3); }
   .home-wide .continue-shot { max-width: 240px; }
+  /* Высоту сцены задаёт обложка, а скриншотам — то, что осталось под текстом: от 72 точек до трёх в ряд во всю колонку, но не выше половины
+     сцены. Раньше длинное название и оценка поднимали сцену вместе с ними. Браузер без cqh оставит им прежний размер */
+  @supports (width: 1cqh) {
+    .home-wide .continue-shots { --shots-h: min(var(--stage-h) * 0.52, (100cqw - 16px) / 4); flex: 1 1 0; min-height: min(72px, var(--shots-h)); max-height: var(--shots-h); container-type: size; }
+    .home-wide .continue-shot { flex: none; width: calc(100cqh * 4 / 3); max-width: none; }
+  }
+}
+/* Планшет и узкое окно: колонка текста узкая, и название шрифтом 32 обрывалось на второй строке. Ноутбук и телефон лёжа: сцена ниже, и две
+   строки таким шрифтом съедали скриншоты */
+@media (min-width: 701px) and (max-width: 1099.98px), (min-width: 701px) and (max-height: 859.98px) {
+  .home-wide .continue-title { font-size: var(--fs-xl); }
+  .home-wide .continue-body { gap: 12px; padding: 16px 20px; }
+}
+/* Телефон лёжа: сцена не выше обложки и без скриншотов, как и стоя, — иначе на экране нет ничего, кроме неё */
+@media (min-width: 701px) and (max-height: 500px) {
+  .home-top .continue-shots { display: none; }
+  .home-wide .continue-body { padding: 12px 24px; }
+}
+/* Большой экран: обложка целиком (4:3 — почти все обложки RPG Maker), кадр чуть уже, скриншоты крупнее. Ниже и уже — 16:10: на обложку
+   4:3 той же ширины ушла бы высота, и ряд под сценой опустился бы за край */
+@media (min-width: 1400px) and (min-height: 860px) {
+  .home-wide .continue-strip { grid-template-columns: min(58%, calc(var(--stage-h) * 4 / 3)) minmax(0, 1fr); }
+  .home-wide .continue-cover::before { padding-top: 75%; }
 }
 
 .home-continue { display: flex; min-width: 0; }
@@ -289,8 +342,9 @@
   overflow: hidden;
 }
 
-/* Кадр всегда 16:10. Текст справа бывает выше него: кадр не тянется вслед, иначе картинку резало бы по бокам */
-.continue-cover { position: relative; align-self: center; overflow: hidden; background: var(--bg-cover); cursor: pointer; }
+/* Кадр 16:10, на большом экране — 4:3 (выше, .home-wide). Текст рядом бывает выше него — тогда кадр тянется на всю плиту: полос над и под
+   обложкой нет, а картинки 4:3 видно только больше */
+.continue-cover { position: relative; overflow: hidden; background: var(--bg-cover); cursor: pointer; }
 .continue-cover::before { content: ''; display: block; padding-top: 62.5%; }
 .continue-cover img, .continue-cover .shelf-empty { position: absolute; inset: 0; width: 100%; height: 100%; }
 .continue-cover img { display: block; object-fit: cover; }
@@ -322,9 +376,10 @@
 
 .continue-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 
+/* Кремовое, как название в окне игры (#modal-title): золото на сцене — у «Играть» */
 .continue-title {
   font: 700 var(--fs-xl)/1.2 var(--font-ui);
-  color: var(--gold-light);
+  color: var(--text);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -335,11 +390,11 @@
 }
 
 @media (hover: hover) {
-  .continue-open:not(:disabled):hover .continue-title { color: var(--gold); }
+  .continue-open:not(:disabled):hover .continue-title { color: var(--gold-light); }
 }
 
-/* Где остановился: строкой под названием, со значком места */
-.continue-where {
+/* Где остановился: строкой под названием, со значком места. Тем же видом — «Сейчас на компьютере» (HandoffBar, HandoffLine) */
+.continue-where, .continue-now {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -349,13 +404,18 @@
   color: var(--text);
 }
 
-.continue-where .glyph { flex-shrink: 0; color: var(--gold-muted); }
+.continue-where .glyph, .continue-now svg { flex-shrink: 0; color: var(--text-dim); }
+.continue-now svg { width: 14px; height: 14px; }
 
 /* До двух строк: уровень стоит после места, и в одну строку длинное название места съедало его */
 .continue-where > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
-/* Сколько и когда */
-.continue-meta {
+/* Сколько наиграно (или «Сейчас на компьютере»), рядом оценка; не поместились — переносятся */
+.continue-played { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
+/* Высота одна: одна встаёт на место другой, и «Играть» не должна сдвинуться. «≈» рисует запасной шрифт, без своей высоты он раздвигал строку */
+.continue-meta, .continue-now, .continue-facts { line-height: 15px; }
+
+.continue-meta, .continue-facts {
   font-family: var(--font-ui);
   font-size: var(--fs-xs);
   color: var(--text-dim);
@@ -365,11 +425,18 @@
 }
 
 /* Своя заметка — одной строкой: сцена не должна расти от длинного текста, целиком он в окне игры */
-.continue-note { color: var(--gold-light); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.continue-note { color: var(--text-dim); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Сцена подбора (PickScene): над названием — почему эта игра, под ним описание до двух строк вместо «где остановился» */
-.pick-scene .continue-where svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--gold-muted); }
+.pick-scene .continue-where svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--text-dim); }
 .continue-desc { color: var(--text); font-size: var(--fs-sm); line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* Рост плиты — с описанием в две строки, даже если оно короче: «Другую» не прыгает от игры к игре, а пустая плита, пока подбор думает, того
+   же роста. До 1100 под ней занято и место «Ещё на выбор»: иначе полки ниже прыгали бы на треть экрана */
+.pick-scene .continue-body { min-height: 306px; }
+@media (max-height: 500px) { .pick-scene .continue-body { min-height: 203px; } }
+@media (max-width: 700px) { .pick-scene .continue-body { min-height: 187px; } }
+@media (max-width: 1099.98px) { .pick-scene[aria-hidden]::after { content: ''; height: 210px; } }
+@media (max-width: 700px) { .pick-scene[aria-hidden]::after { height: 60px; } }
 
 .continue-shots { display: flex; gap: 8px; }
 
@@ -424,12 +491,21 @@
     .continue-more .continue-more-text { display: none; }
     .continue-more .btn4 { padding: 0 8px; }
   }
+  /* «Кадры» и «Вместе» рядом (HandoffJoin): в строку слова не входят — они под значком, как на телефоне стоя, а на планшете тесно и значкам */
+  @container (max-width: 430px) {
+    .continue-more .btn4:not(:only-child) { flex-direction: column; gap: 4px; min-width: 44px; padding: 0 8px; font-size: var(--fs-2xs); }
+    .continue-more .btn4:not(:only-child) .continue-more-text { line-height: 1; }
+  }
+  @container (max-width: 345px) {
+    .continue-actions:has(.btn4 + .btn4) { gap: 6px; }
+    .continue-actions:has(.btn4 + .btn4) .continue-btn { padding: 0 12px; }
+  }
 }
 
 /* «Недавно играли»: строки делят высоту сцены и сами её не задают — обёртка вынута из потока */
 .home-recent { position: relative; min-width: 0; }
 
-/* Вровень с картинками строк и «Все игры»: в узкой колонке сдвиг заметен */
+/* Вровень с картинками строк: в узкой колонке сдвиг заметен */
 .home-recent .shelf-title { padding-left: 6px; }
 
 .home-recent-in { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -502,7 +578,7 @@
 }
 
 /* Телефон: сцена столбиком, кадр на всю ширину, без скриншотов; «Галерея» и «Сейвы» — значками. Список — лента вбок,
-   без заголовка и «Все игры»: на них ушла бы половина экрана */
+   без заголовка и «Все»: на них ушла бы половина экрана */
 @media (max-width: 700px) {
   .home-top { margin-bottom: 22px; }
   .continue-strip, .home-top.solo .continue-strip { grid-template-columns: minmax(0, 1fr); }
@@ -513,11 +589,18 @@
   .continue-meta { white-space: normal; }
   /* Слово под значком, как у значков в окне игры; без касания (узкое окно мыши) — только значок */
   .continue-more .btn4 { flex-direction: column; gap: 4px; padding: 0 8px; font-size: var(--fs-2xs); }
+  /* «Играть» — на всё место ряда, как в окне игры и в подборе: короткая оставляла справа пустую треть сцены */
+  .continue-actions .continue-btn { flex: 1 1 auto; padding: 0 12px; }
   .continue-more .continue-more-text { display: none; }
   .home-recent .shelf-title, .recent-all, .recent-play { display: none; }
   .recent-rows { display: flex; flex-direction: row; gap: 10px; margin-right: calc(-1 * var(--page-pad)); padding-right: var(--page-pad); overflow-x: auto; scrollbar-width: none; }
   .recent-rows::-webkit-scrollbar { display: none; }
   .recent-row { flex: 0 0 240px; padding-right: 10px; background: var(--surface-plate); }
+}
+/* Маленький телефон лёжа (iPhone SE, 667×375): столбиком «Продолжить» уходила под край — обложка слева, текст справа, как на телефонах шире */
+@media (min-width: 501px) and (max-width: 700px) and (max-height: 500px) {
+  .continue-strip, .home-top.solo .continue-strip { grid-template-columns: 44% minmax(0, 1fr); }
+  .continue-cover { max-height: none; }
 }
 @media (max-width: 700px) and (pointer: coarse) {
   .continue-more .continue-more-text { display: block; line-height: 1; }
@@ -527,7 +610,7 @@
   .continue-more .continue-more-text { display: none; }
 }
 
-/* Значки чипов статуса — как у вкладок полки «Что дальше» (Shelves.jsx), и чипы той же высоты, что кнопки ряда рядом */
+/* Чипы статуса — той же высоты, что кнопки ряда рядом. Статусы — словами; значок только у «На полке»: это не статус */
 .status-chips .chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--btn-h); }
 .status-chips .chip svg { width: 16px; height: 16px; flex-shrink: 0; }
 
@@ -576,11 +659,10 @@
 
 .shelf-all svg { width: 16px; height: 16px; }
 
-/* Своя оценка игры — золотом, чтобы выбирать по ней */
+/* Своя оценка (GameScore) — золотом, чтобы выбирать по ней. Размер — от строки, где стоит */
 .card-score { color: var(--gold-muted); font-weight: 600; }
-
-.card-score { font-size: var(--fs-2xs); letter-spacing: 0; }
-/* Своя оценка на плитке — залитая золотая звезда; оценка сайта — контурная (GameCard). Чья она — в подсказке */
+.card-meta .card-score { font-size: var(--fs-2xs); }
+/* Залитая золотая звезда; что это за число — в подсказке */
 .card-score.mine { color: var(--gold-light); }
 .card-score.mine .glyph { color: var(--gold); }
 
@@ -588,6 +670,7 @@
 .shelf-tools .shelf-random { min-width: 32px; justify-content: center; padding: 0; color: var(--text-dim); }
 .shelf-random svg { width: 18px; height: 18px; }
 @media (hover: hover) { .shelf-tools .shelf-random:hover { color: var(--gold-light); text-decoration: none; } }
+@media (pointer: coarse) { .shelf-tools .shelf-random { min-width: 44px; } }
 
 .hot-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; min-width: 0; }
 
@@ -605,7 +688,7 @@
 .shelf-tab:active { color: var(--text); }
 .shelf-tab.active { color: var(--gold); }
 .shelf-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
-/* Число — только у «Обновлений» и «От друзей» (Shelves.jsx): то, что ждёт дела */
+/* Число — только у «От друзей» (Shelves.jsx): то, что ждёт дела */
 .shelf-tab-count { padding: 0 6px; border-radius: var(--radius-pill); background: var(--gold-fill); color: var(--gold); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
 @media (pointer: coarse) { .shelf-tab { min-height: 44px; box-sizing: border-box; } }
 
@@ -676,6 +759,12 @@
   .shelf-row { grid-auto-columns: calc((100% - 5 * 16px) / 6); }
 }
 
+/* Уже: ряд листается, и обложки уходят за край экрана — поля страницы отданы внутрь ряда. Иначе последняя обрывалась ровной линией,
+   не дойдя до края. Открытый сеткой ряд (.find-open) не листается — он стоит в полях */
+@media (max-width: 1199.98px) {
+  .shelves .shelf-row:not(.find-open) { margin-inline: calc(-1 * var(--page-pad)); padding-inline: var(--page-pad); scroll-padding-inline: var(--page-pad); }
+}
+
 .shelf-row::-webkit-scrollbar { display: none; }
 
 .shelf-card { scroll-snap-align: start; cursor: pointer; min-width: 0; outline: none; }
@@ -727,15 +816,15 @@
 
 .shelf-cover img.loaded { opacity: 1; }
 
-/* Широкий баннер — целиком, поверх своей же размытой копии (coverUrl.js, fitWide). Копия — под картинкой (z-index −1
-   внутри плитки), значки «в библиотеке» и звёздочка остаются сверху */
-.shelf-cover img.wide, .catalog-cover img.wide { object-fit: contain; }
-.shelf-cover:has(img.wide), .catalog-cover:has(img.wide) { isolation: isolate; }
-.shelf-cover:has(img.wide)::before, .catalog-cover:has(img.wide)::before {
+/* Широкий баннер и вертикальная обложка — целиком, поверх своей же размытой копии (coverUrl.js, fitWide). Копия — под картинкой
+   (z-index −1 внутри плитки), значки «в библиотеке» и звёздочка остаются сверху. В Библиотеке — «Сетка» и «Стена»: в «Описании» своя
+   раскладка, а в «Списке» обложка с ноготь. Скрытая (H) или закрытая («Не показывать») — во всю плитку и без копии: копия размыта слабее
+   самой картинки, а полоса посередине выдавала бы, что под ней */
+:is(.shelf-cover, .catalog-cover, :is(.look-grid, .look-wall) .card-cover):not(.covers-hidden *, [data-veil]) img.wide { object-fit: contain; }
+:is(.shelf-cover, .catalog-cover, :is(.look-grid, .look-wall) .card-cover):not(.covers-hidden *, [data-veil]):has(img.wide) { isolation: isolate; }
+:is(.shelf-cover, .catalog-cover, :is(.look-grid, .look-wall) .card-cover):not(.covers-hidden *, [data-veil]):has(img.wide)::before {
   content: ''; position: absolute; inset: 0; z-index: -1; background: var(--cover) center / cover; filter: blur(14px) brightness(0.55); transform: scale(1.15);
 }
-/* Обложки скрыты — копии нет: размыта она слабее, чем сама картинка в этом режиме */
-.covers-hidden .shelf-cover:has(img.wide)::before, .covers-hidden .catalog-cover:has(img.wide)::before { content: none; }
 
 .shelf-card:focus-visible .shelf-cover { border-color: var(--gold); }
 @media (hover: hover) {
@@ -771,6 +860,23 @@
   line-clamp: 2;
   overflow: hidden;
   margin-top: 2px;
+}
+
+/* Ряды Главной. Высота строк своя: иероглифы и «≈» рисует запасной шрифт, он выше, и строка под такой карточкой сползала ниже соседних.
+   В «Найти» те же классы, там высоту строки задаёт catalog.css (.shelf-line) */
+:is(.recent-shelf, .switch-shelf) .shelf-name { line-height: 1.35; }
+:is(.recent-shelf, .switch-shelf) .shelf-note { line-height: 16px; }
+/* «Недавно играли» и «Что дальше» — с тем же шагом, что от сцены до них */
+@media (min-width: 701px) { .recent-shelf { margin-bottom: 24px; } }
+/* Без мыши подсказки с полным названием нет, поэтому названию две строки, как в Библиотеке (.look-grid); ширина — потому что и телефон
+   иногда говорит браузеру, что наведение у него есть. Сведения всего ряда — на одной линии (subgrid); браузер без него оставит их под
+   своим названием. «От друзей» (.friends) — своя карточка */
+@media (max-width: 700px), (hover: none) {
+  :is(.recent-shelf, .switch-shelf) .shelf-row:not(.friends) .shelf-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; margin-top: 8px; }
+  @supports (grid-template-rows: subgrid) {
+    :is(.recent-shelf, .switch-shelf) .shelf-row:not(.friends) { grid-template-rows: auto auto auto; row-gap: 0; }
+    :is(.recent-shelf, .switch-shelf) .shelf-row:not(.friends) > .shelf-card { display: grid; grid-row: span 3; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); }
+  }
 }
 
 .covers-hidden .shelf-cover img { filter: blur(14px) brightness(0.5); }
@@ -868,6 +974,7 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
   .game-card.shelved:hover .card-cover img { filter: grayscale(1) brightness(0.75); }
 }
 .covers-hidden .game-card.shelved .card-cover img { filter: blur(18px) brightness(0.45) grayscale(1); }
+.game-card.shelved .card-cover:has(img.wide)::before { filter: blur(14px) grayscale(1) brightness(0.3); }
 .game-card.shelved .card-title { color: var(--text-dim); }
 @media (hover: hover) {
   .game-card.shelved:hover .card-title { color: var(--gold-light); }
@@ -992,7 +1099,7 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
   .library { padding-bottom: 60px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
   .card-lang { right: 6px; bottom: 6px; padding: 2px 6px; letter-spacing: 0.04em; }
   .card-rating { top: 6px; left: 6px; }
-  .card-info { padding: 8px 2px 0; }
+  .card-info { padding: 8px 0 0; }
   .card-title { font-size: var(--fs-sm); }
 }
 
@@ -1003,7 +1110,6 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
 @media (max-width: 560px) {
   .shelf-head .shelf-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .shelf-head .shelf-tools { flex-shrink: 0; }
-  .shelf-tools .shelf-random { min-width: 44px; }
 }
 
 /* Шапка полок главной — раскладка по месту, а не по ширине экрана (shelfHead.js, data-layout): подписи
@@ -1046,6 +1152,9 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
    а подпись на .55 читалась на 2.3:1 */
 .chip-count { margin-left: 7px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 
+/* Чип со своим gap: вместе с отступом выше число стояло от своего слова дальше, чем соседний чип */
+.status-chips .chip-count { margin-left: 0; }
+
 .chip.active .chip-count { color: var(--gold-muted); }
 
 .chip.chip-empty:not(.active, :active, :hover) { border-color: transparent; }
@@ -1070,23 +1179,18 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
   .card-cover img, .shelf-cover img { transition: none; }
 }
 
-/* Шапка вкладки «Библиотека», как у Steam: название и сводка слева, картинка последней запущенной игры справа — своей ширины,
-   не растянутая на весь экран. Картинка только в шапке: под поиском и «Фильтрами» чистый фон, иначе подписи там не читались */
-.lib-mast { position: relative; }
-.lib-mast-art { position: absolute; top: 0; right: 0; bottom: 0; width: min(900px, 64%); overflow: hidden; pointer-events: none; }
-.lib-mast-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; opacity: 0; filter: brightness(0.62) saturate(0.15); transition: opacity var(--t-fade) ease; }
-.lib-mast-art img.on { opacity: 1; }
-/* Размытие при уходе ставит .covers-hidden: крупная картинка последней игры уходит вместе с обложками (H убирает её в LibraryMast) */
-.covers-hidden .lib-mast-art { visibility: hidden; }
-/* Затемнение рабочее: слева картинка уходит в страницу под названием, снизу — в панель поиска */
-.lib-mast-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to right, var(--bg-deep) 0%, rgba(8,7,6,0) 45%), linear-gradient(to bottom, rgba(8,7,6,0) 55%, var(--bg-deep) 100%); }
+/* Шапка вкладки «Библиотека»: название и сводка */
 .lib-mast-text { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; max-width: var(--content-width); margin: 0 auto; padding: 54px var(--page-pad) 30px; }
 .lib-mast h1 { margin: 0; font: 700 40px/1 var(--font-ui); letter-spacing: -0.01em; color: var(--gold); }
 .lib-mast-stats { margin: 0; color: var(--text); font-size: var(--fs-sm); }
-/* Телефон: шапки со сводкой нет. Название вкладки уже в панели вкладок, число игр — в ряду над играми («N игр», .lib-top-count), картинка при таком росте
-   была бы полосой в 30–44 px: срезанные глаза и лбы. Заголовок остаётся читалкам */
-@media (max-width: 700px) {
-  .lib-mast-art, .lib-mast-stats { display: none; }
+/* Низкое окно (ноутбук с панелями): шапка ниже, иначе первый ряд игр уходит под край экрана */
+@media (max-height: 700px) and (min-width: 701px) {
+  .lib-mast-text { padding: 14px var(--page-pad) 8px; }
+}
+/* Телефон стоя и лёжа: шапки со сводкой нет. Название вкладки уже в панели вкладок, число игр — в ряду над играми («N игр», .lib-top-count; лёжа — на чипе «Все»).
+   Заголовок остаётся читалкам */
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .lib-mast-stats { display: none; }
   .lib-mast h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .lib-mast-text { padding: 12px var(--page-pad) 0; }
 }
@@ -1101,11 +1205,6 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
   .lib-top .status-chips { order: 3; flex: 1 1 100%; }
   .lib-top .hid-count { order: 4; }
 }
-/* Низкое окно (ноутбук с панелями, телефон боком): шапка прежней высоты, иначе первый ряд игр уходит под край экрана */
-@media (max-height: 700px) and (min-width: 701px) {
-  .lib-mast-text { padding: 14px var(--page-pad) 0; }
-}
-.lib-mast + .controls-zone { margin-top: 0; }
 
 /* «Вид» (LibraryLook.jsx): значок в ряду над играми, настройки — в меню под ним: окошко на компьютере, лист на телефоне. Группы стоят
    столбцом; вид — строками списка (как «Порядок»), размер и группировка — рядом стоящими кнопками */
@@ -1125,6 +1224,7 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
 .look-opt:disabled { cursor: default; opacity: 0.4; }
 .look-opt:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .g-size .look-opts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.g-size .look-opts[data-n="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .g-wall .look-opts, .g-select .look-opts { grid-template-columns: minmax(0, 1fr); }
 /* Три способа — в ряд, четыре («По подборке») — два на два: в четыре на 320px слова не помещаются */
 .g-group .look-opts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1142,7 +1242,9 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
 .lib-vpop .look-row { gap: 12px; }
 .lib-vpop .g-size, .lib-vpop .g-wall, .lib-vpop .g-group { padding: 0 4px; }
 .lib-vsheet .find-fsheet-body { padding-bottom: calc(14px + var(--safe-bottom)); }
-@media (max-width: 700px) {
+/* Телефон лёжа: виды в одну строку — столбиком они занимали весь лист, и о размере и группах под краем никто бы не догадался */
+@media (min-width: 501px) and (max-height: 500px) { .lib-vsheet .g-view .look-opts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 700px), (pointer: coarse) {
   .look-opt, .look-opt.look-vrow { min-height: 44px; }
 }
 
@@ -1159,7 +1261,8 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
 .look-feat .game-card { display: grid; grid-template-columns: minmax(0, min(46%, var(--feat-w, 46%))) minmax(0, 1fr); gap: 28px; align-items: center; padding-bottom: 26px; border-bottom: 1px solid var(--line-window); }
 .look-feat .game-card:last-of-type, .look-feat .game-card:has(+ .lib-group) { border-bottom: 0; }
 .look-feat .card-info { padding: 0; align-items: flex-start; }
-.look-feat .card-title { font-size: 26px; font-weight: 700; line-height: 1.2; }
+/* flex: none — в тесной плите ужимается описание, а не название: у него срезало хвосты букв */
+.look-feat .card-title { flex: none; font-size: 26px; font-weight: 700; line-height: 1.2; }
 .card-desc { margin: 12px 0 0; max-width: 62ch; color: #c4baa3; font-size: var(--fs-sm); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
 /* «Играть» — та же золотая кнопка со значком, что в сцене «Продолжить» (controls.css, .continue-btn), а не своя */
 .card-feat-play { margin-top: 16px; }
@@ -1170,8 +1273,11 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
    Маленькая картинка (bannerFit.js, .pic-small) не растягивается: резкая стоит справа, фоном — её же размытая тёмная копия */
 @media (min-width: 761px) {
   .library.look-feat { gap: 16px; }
-  .look-feat .game-card { display: block; position: relative; height: clamp(240px, calc(40 * var(--dvh)), 380px); padding: 0; border: 1px solid var(--gold-fill); border-radius: var(--radius-sm); overflow: hidden; }
+  .look-feat .game-card { display: block; position: relative; height: clamp(240px, calc(40 * var(--dvh)), min(380px, calc(37 * var(--vw)))); padding: 0; border: 1px solid var(--gold-fill); border-radius: var(--radius-sm); overflow: hidden; }
   .look-feat .game-card:last-of-type, .look-feat .game-card:has(+ .lib-group) { border-bottom: 1px solid var(--gold-fill); }
+  /* Рамка — у всей плиты: у обложки её срезает overflow, и с клавиатуры не было видно, какая игра выбрана */
+  .look-feat .game-card:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .look-feat .game-card:focus-visible .card-cover { outline: none; }
   .look-feat .card-cover { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; }
   .look-feat .card-cover img { object-position: center 30%; }
   .look-feat .card-cover.pic-small img { position: relative; z-index: 1; width: auto; height: auto; max-width: 100%; max-height: 100%; margin-left: auto; object-fit: contain; }
@@ -1183,6 +1289,26 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
     display: flex; flex-direction: column; justify-content: flex-end; background: linear-gradient(90deg, rgba(8,7,6,0.94) 0%, rgba(8,7,6,0.86) 70%, rgba(8,7,6,0) 100%); }
   .look-feat .card-title, .look-feat .card-desc { text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7); }
   .look-feat .card-lang { z-index: 3; }
+}
+@media (min-width: 761px) and (hover: hover) { .look-feat .game-card:hover { border-color: var(--gold); } }
+/* Планшет и окно в пол-экрана: текст занимает левую половину плиты, обложка — правую, целиком, и крупная тоже (высота выше считана от
+   ширины окна под 4:3): буквы не лежат на картинке. Только стилями, без bannerFit.js: он меряет один раз, а планшет поворачивают.
+   .game-card в селекторе картинки — чтобы пересилить .pic-small выше */
+@media (min-width: 761px) and (max-width: 1000px) {
+  .look-feat .card-info { width: 48%; padding: 24px 24px 24px 28px; }
+  .look-feat .card-cover { display: flex; align-items: center; }
+  .look-feat .game-card .card-cover img { position: relative; z-index: 1; width: auto; height: auto; max-width: 52%; max-height: 100%; margin-left: auto; object-fit: contain; }
+  .look-feat .card-cover::before { content: ''; position: absolute; inset: -48px; background: var(--cover) center / cover; filter: blur(28px) brightness(0.6); }
+  /* «Показать» — посередине обложки, а не на стыке с текстом */
+  .look-feat .card-cover[data-veil]::after { left: 74%; }
+}
+/* Лишняя строка под названием (латиница, «Часть 1 из 2») — за счёт описания: иначе его последнюю строку срезало бы посередине */
+@media (min-width: 761px) and (min-height: 601px) { .look-feat .card-info:has(.card-title-latin, .card-part) .card-desc { -webkit-line-clamp: 3; line-clamp: 3; } }
+/* Телефон лёжа: плита низкая, поля меньше — иначе не помещаются название в две строки, описание и «Играть» */
+@media (min-width: 761px) and (max-height: 600px) {
+  .look-feat .card-info { justify-content: center; padding-block: 14px; }
+  .look-feat .card-desc { margin-top: 6px; }
+  .card-feat-play { margin-top: 10px; }
 }
 
 /* Список: всё столбцами, для большой библиотеки */
@@ -1205,26 +1331,46 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
 .card-col-none { color: var(--text-dim); opacity: 0.6; }
 .lib-list-head { padding: 8px 4px 8px 94px; border-top: 1px solid var(--line-window); border-bottom: 1px solid var(--line-window); color: var(--text-dim); font-size: var(--fs-2xs); font-weight: 600; }
 
-/* Стена: только обложки встык, название появляется по наведению */
+/* Стена: только обложки встык, название появляется по наведению. Спрятано с запасом: высота плитки дробная, и черта плашки проступала под обложкой */
 .library.look-wall { grid-template-columns: repeat(auto-fill, minmax(min(var(--wall-min, 150px), 100%), 1fr)); gap: 3px; }
 .look-wall .game-card { overflow: hidden; }
 .look-wall .card-cover { border: 0; border-radius: 0; }
 .look-wall .card-rating, .look-wall .card-lang, .look-wall .card-meta { display: none; }
-.look-wall .card-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; background: var(--plate); box-shadow: inset 0 1px 0 var(--gold); transform: translateY(101%); transition: transform var(--t-fast); pointer-events: none; }
+.look-wall .card-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; background: var(--plate); box-shadow: inset 0 1px 0 var(--gold); transform: translateY(calc(100% + 2px)); transition: transform var(--t-fast); pointer-events: none; }
 .look-wall .game-card:focus-visible .card-info { transform: none; }
 @media (hover: hover) {
   .look-wall .game-card:hover .card-info { transform: none; }
 }
 
-/* Наведения на телефоне нет: название видно сразу. «Играть» во «Крупно» одно, в тексте */
-@media (hover: none) { .look-wall .card-info { transform: none; } }
+/* Без наведения — только обложки: плитка мелкая, и название закрывало её больше чем наполовину. По «Названия всегда» — одна строка */
+@media (hover: none) {
+  .look-wall .card-info { padding: 3px 6px; }
+  .look-wall .card-title { display: block; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-2xs); }
+  .look-wall :is(.card-title-latin, .card-why) { display: none; }
+  /* Обложки скрыты (H) или одна размыта «Не показывать»: плитки одинаковы, и по ним игру не узнать — название видно и так. Без золотой
+     черты: на каждой плитке экрана её слишком много. Два правила, а не список: браузер без :has выбросил бы его целиком */
+  .covers-hidden .look-wall .card-info { transform: none; box-shadow: none; }
+  .look-wall .game-card:has(> .card-cover[data-veil]) .card-info { transform: none; box-shadow: none; }
+  .look-wall .card-cover[data-veil]::after { top: 36%; }
+}
+/* «Играть» в «Описании» одно, в тексте */
 .look-feat .card-play { display: none; }
 
-@media (max-width: 760px) {
-  .look-list .game-card { grid-template-columns: 76px minmax(0, 1fr); }
+/* Телефон, лёжа и планшет: столбцам нужно больше 1000 px — иначе от названия оставалось два обрубленных слова. Сведения строкой под ним */
+@media (max-width: 1000px) {
   .look-list .card-info { display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
   .look-list .card-meta { display: flex; }
   .card-cols, .lib-list-head { display: none; }
+}
+/* Игра из серии: «Часть 1 из 2» — сразу под названием, а ячейки — посередине строки, вровень с соседними играми */
+@media (min-width: 1001px) {
+  .look-list .card-info { row-gap: 1px; }
+  .look-list .card-titlecell { grid-area: 1 / 1; }
+  /* Ряд назван и ячейкам: строка «почему подошла» (.card-why) занимает свой ряд целиком и столкнула бы их ниже, под чужие заголовки */
+  .look-list .card-cols > span { grid-row: 1; }
+  .look-list .card-info:has(.card-part) .card-titlecell { align-self: end; }
+  .look-list .card-part { align-self: start; }
+  .look-list .card-info:has(.card-part) .card-cols > span { grid-row: 1 / span 2; }
 }
 @media (max-width: 560px) {
   .library.look-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1236,7 +1382,7 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
   .look-feat .game-card { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .look-feat .card-title { font-size: 22px; }
 }
-@media (prefers-reduced-motion: reduce) { .lib-mast-art img, .look-wall .card-info { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .look-wall .card-info { transition: none; } }
 
 /* Фокус с клавиатуры: у стены край плитки обрезан, у строки списка обложка слишком мала, чтобы её заметить */
 .look-wall .game-card:focus-visible .card-cover { outline-offset: -2px; }
@@ -1254,9 +1400,10 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
 .lib-list-head svg { flex: none; width: 12px; height: 12px; color: var(--gold); }
 
 /* Буквы — в поле справа от сетки (.library, поля --page-pad): сетку не сужают и страницу не расширяют. На плите и с отступом от края:
-   без неё мелкие буквы терялись на светлой картинке шапки. Строка 22 px и шрифт --fs-2xs, на касании 24; ширина 18 — поле страницы 20, сетку и кнопки колонка не перекрывает */
-.lib-letters { position: fixed; z-index: 5; right: 2px; top: calc(var(--sticky-total, 0px) + 8px); display: flex; flex-direction: column; width: 18px; max-height: calc(100 * var(--vh) - var(--sticky-total, 0px) - 16px); overflow-y: auto; scrollbar-width: none; background: var(--plate); border-radius: var(--radius-sm); }
-.lib-letters button { flex: none; height: 22px; padding: 0; border: 0; background: none; color: var(--text-dim); font-size: var(--fs-2xs); font-weight: 600; line-height: 22px; text-align: center; cursor: pointer; }
+   без неё мелкие буквы терялись на обложках. Строка 22 px, в низком окне до 15 (LibraryLetters.jsx), на касании 24; ширина 18 — поле страницы 20, сетку и кнопки колонка не перекрывает.
+   Телефон лёжа: поле шире на вырез экрана, и буквы стоят у сетки, а не под вырезом */
+.lib-letters { position: fixed; z-index: 5; right: max(2px, calc(var(--safe-right) - 18px)); top: calc(var(--sticky-total, 0px) + 8px); display: flex; flex-direction: column; width: 18px; max-height: calc(100 * var(--vh) - var(--sticky-total, 0px) - 16px); overflow-y: auto; scrollbar-width: none; background: var(--plate); border-radius: var(--radius-sm); }
+.lib-letters button { flex: none; height: var(--letter-h, 22px); padding: 0; border: 0; background: none; color: var(--text-dim); font-family: inherit; font-size: var(--fs-2xs); font-weight: 600; line-height: var(--letter-h, 22px); text-align: center; cursor: pointer; }
 @media (pointer: coarse) { .lib-letters button { height: 24px; line-height: 24px; } }
 @media (hover: hover) {
   .lib-letters button:hover { color: var(--gold); }
@@ -1279,7 +1426,6 @@ button.welcome-drop:focus-visible { outline: 2px solid var(--gold); outline-offs
 .look-list .game-card.picked { background: var(--gold-wash); }
 .look-list .card-check { position: static; grid-column: 1; grid-row: 1; width: 22px; height: 22px; }
 .library.picking.look-list .game-card { grid-template-columns: 22px 76px minmax(0, 1fr); }
-.library.picking.look-list .card-part { grid-column: 2; }
 /* Шапка столбцов сдвигается на колонку с отметкой (22 + 14) — иначе заголовки стоят левее своих данных */
 .app-container:has(.select-bar) .lib-list-head { padding-left: 130px; }
 
@@ -1303,17 +1449,19 @@ html:has(.select-bar) { scroll-padding-bottom: calc(var(--select-bar, 0px) + 12p
 .select-new input { width: 170px; height: var(--btn-h); padding: 0 10px; background: var(--bg-mid); border: 1px solid var(--gold-dim); border-radius: var(--radius-sm); color: var(--text); font: var(--fs-xs) var(--font-ui); }
 .select-new input:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 .app-container:has(.select-bar) .toast { bottom: calc(var(--select-bar, 0px) + 12px); }
-@media (max-width: 760px) {
-  /* Одна строка: «Выбрано N», «Статус», «В подборку», «⋯» (оценка, выбрать все, снять выбор, на полку), «Готово». Раньше было три ряда по семь кнопок */
-  .select-bar { flex-wrap: nowrap; padding-left: 10px; padding-right: 10px; gap: 6px; }
-  .select-count { flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  /* Одна строка: галочка и число выбранных, «Статус», «В подборку», «⋯» (оценка, выбрать все, снять выбор, на полку), «Готово». Раньше было три ряда по семь кнопок */
+  .select-bar { flex-wrap: nowrap; padding-left: max(10px, var(--safe-left)); padding-right: max(10px, var(--safe-right)); gap: 6px; }
+  /* Счёт не сжимается: сжатый наезжал на «Статус». Слово «Выбрано» — для читалок (LibrarySelect), его место отдано подписям списков */
+  .select-count { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+  .select-count .glyph { width: 16px; height: 16px; }
   .select-bar .picker { flex: 1 1 auto; min-width: 0; }
   /* Стрелка списка поменьше и ближе к краю: иначе пять частей в 370 px не помещаются */
   .select-bar .picker .picker-btn { padding-left: 8px; padding-right: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background-position: left bottom, right 0 center; background-size: 0 2px, 20px 20px; }
   .select-bar .picker .picker-btn[aria-expanded="true"] { background-size: 28px 2px, 20px 20px; }
   .select-bar .picker.select-more { flex: 0 0 var(--btn-h); }
   /* Слово «Ещё» — для читалок (имя кнопки); первая строка списка — тот же заголовок, нажимать в ней нечего */
-  .select-more-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .select-more-word, .select-count-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .select-more .picker-opt:first-child { display: none; }
   .select-bar .picker.select-more .picker-btn { display: grid; place-items: center; width: 100%; padding: 0; background-image: none; }
   .select-bar .picker.select-more .picker-btn svg { width: 20px; height: 20px; }
@@ -1324,11 +1472,15 @@ html:has(.select-bar) { scroll-padding-bottom: calc(var(--select-bar, 0px) + 12p
   .select-new { flex: 1 1 100%; }
   .select-new input { flex: 1; width: 0; min-width: 0; }
 }
+/* 360 и уже: у трёхзначного счёта («Выбрать все») и на немецком подписям списков не хватало 5–9 точек — их отдают зазоры и поля панели */
+@media (max-width: 374.98px) {
+  .select-bar { gap: 4px; padding-left: 8px; padding-right: 8px; }
+}
 
 /* Группы: заголовок прямо в сетке, на всю её ширину. Весь заголовок — кнопка, сворачивает группу */
 .library > .lib-group { grid-column: 1 / -1; margin: 8px 0 0; font: inherit; }
-.lib-group button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 12px 0 0; background: none; border: 0; border-top: 1px solid var(--gold-dim); text-align: left; cursor: pointer; }
-.lib-group-name { color: var(--text); font: 600 28px/1.1 var(--font-ui); overflow-wrap: anywhere; }
+.lib-group button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 12px 0 0; background: none; border: 0; border-top: 1px solid var(--line-window); font-family: inherit; text-align: left; cursor: pointer; }
+.lib-group-name { color: var(--text); font: 600 var(--fs-xl)/1.1 var(--font-ui); overflow-wrap: anywhere; }
 .lib-group-n { color: var(--text-dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .lib-group-do { flex: none; margin-left: auto; color: var(--text-dim); font-size: var(--fs-xs); }
 @media (hover: hover) {
@@ -1340,7 +1492,7 @@ html:has(.select-bar) { scroll-padding-bottom: calc(var(--select-bar, 0px) + 12p
 .look-wall > .lib-group { margin: 12px 0 6px; }
 
 /* Часть серии на карточке */
-.card-part { display: block; margin-top: 3px; color: var(--gold); font-size: var(--fs-2xs); font-weight: 600; }
+.card-part { display: block; margin-top: 3px; color: var(--text-dim); font-size: var(--fs-2xs); }
 .look-list .card-part { grid-column: 1; grid-row: 2; margin-top: 0; }
 .look-wall .card-part { display: none; }
 
@@ -1358,14 +1510,14 @@ html:has(.select-bar) { scroll-padding-bottom: calc(var(--select-bar, 0px) + 12p
   line-clamp: 3;
   overflow: hidden;
 }
-.look-list .card-why { grid-column: 1 / -1; margin-top: 0; }
+.look-list .card-why { grid-column: 1 / -1; }
 .look-wall .card-why { -webkit-line-clamp: 2; line-clamp: 2; }
 
 /* Ошибка поиска по смыслу — той же строкой, цветом ошибки (toolbar.css, .words-line) */
 .words-line[role="alert"] .words-text { color: var(--danger); }
 
-/* «Сейчас на компьютере: <игра>, <место>» над сценой главной (HandoffBar): игра открыта на другом устройстве этого человека.
-   Плита с золотой чертой слева — не карточка и не тост: строка, на которую можно ответить. Та же ширина, что у сцены под ней */
+/* «Сейчас на компьютере: <игра>, <место>» под сценой Главной (HandoffBar): на другом устройстве этого человека открыта другая игра.
+   Плита с золотой чертой слева — не карточка и не тост: строка, на которую можно ответить. Та же ширина, что у сцены над ней */
 .handoff-bar {
   position: relative;
   z-index: 1;
@@ -1373,21 +1525,22 @@ html:has(.select-bar) { scroll-padding-bottom: calc(var(--select-bar, 0px) + 12p
   align-items: center;
   flex-wrap: wrap;
   gap: 10px 14px;
-  width: calc(min(100%, var(--content-width)) - 40px);
+  width: calc(min(100%, var(--content-width)) - 2 * var(--page-pad));
   box-sizing: border-box;
-  margin: 0 auto 16px;
+  margin: 0 auto 24px;
   padding: 8px 8px 8px 16px;
   background: var(--surface-plate);
   border: 1px solid var(--line-window);
   border-left: 2px solid var(--gold);
   border-radius: var(--radius-sm);
 }
-.handoff-ic { display: inline-flex; color: var(--gold); }
+.handoff-ic { display: inline-flex; color: var(--text-dim); }
 .handoff-text { flex: 1 1 260px; min-width: 0; margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: var(--fs-sm); color: var(--text-dim); }
 .handoff-game { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; }
-.handoff-place { color: var(--gold-muted); }
-/* Кнопка — обычная, не золотая: главное действие главной — «Играть» на сцене под строкой */
-.handoff-go { flex: none; color: var(--gold-light); }
+/* Кнопки обычные: золото Главной — у «Продолжить» на сцене. Внизу экрана (.handoff-away, приглашения) полоса сама — главное, там оно есть */
+.handoff-go { flex: none; }
+.handoff-away .handoff-ic { color: var(--gold); }
+.handoff-away .handoff-go { color: var(--gold-light); }
 .handoff-wait { padding: 0 8px; }
 .handoff-close { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; background: none; border: 0; border-radius: var(--radius-sm); color: var(--text-dim); cursor: pointer; }
 .handoff-close svg { width: 16px; height: 16px; }
@@ -1407,12 +1560,15 @@ html:has(.select-bar) { scroll-padding-bottom: calc(var(--select-bar, 0px) + 12p
   border-color: var(--line-window);
 }
 /* Телефон: × — справа в строке с названием, кнопки — второй строкой. Раньше × уходил один на третью строку, и полоса занимала
-   почти 150 px над сценой. Текст берёт всё, кроме значка и × (их 92 px с промежутками), — так кнопки не встают в первую строку */
+   почти 150 px. Текст берёт всё, кроме значка и × (их 92 px с промежутками), — так кнопки не встают в первую строку */
 @media (max-width: 560px) {
-  .handoff-bar { width: calc(100% - 24px); row-gap: 6px; padding: 4px 4px 8px 14px; }
+  .handoff-bar { row-gap: 6px; padding: 4px 4px 8px 14px; }
   .handoff-bar .handoff-text { flex: 1 1 calc(100% - 100px); }
-  .handoff-bar .handoff-go { flex: 1; order: 2; }
+  .handoff-bar .handoff-go { flex: 1; order: 2; padding: 0 8px; }
   .handoff-bar .handoff-wait { order: 2; }
+  /* На Главной — поля внутри поровну: × и кнопки не упираются в правый край */
+  .handoff-bar:not(.handoff-away) { margin-bottom: 22px; padding: 4px 14px 12px; }
+  .handoff-bar:not(.handoff-away) .handoff-close { margin-right: -10px; }
 }
 
 /* Предпросмотр на обложке, «Кадры по кругу» (coverPreview.js, CoverPreview.jsx). Слой лежит поверх картинки обложки и её
@@ -1463,7 +1619,7 @@ html:has(.select-bar) { scroll-padding-bottom: calc(var(--select-bar, 0px) + 12p
 }
 /* Под закрытой обложкой не видно и её кнопок: «Играть», звёзды и метки вернутся вместе с картинкой */
 .card-cover[data-veil] > :not(img, .cover-placeholder), .shelf-cover[data-veil] > :not(img, .shelf-empty) { visibility: hidden; }
-/* Мелким миниатюрам (строки «Недавние», плитки подбора, ленты людей) табличка не по размеру: хватает размытия, подсказка — в data-tip */
+/* Мелким миниатюрам (строки «Недавние», плитки подбора) табличка не по размеру: хватает размытия, подсказка — в data-tip */
 .recent-thumb[data-veil]::after, .pick-thumb[data-veil]::after { content: none; }
 
 /* «N скрыто» рядом с числами: у чипов статусов в библиотеке, над сеткой в «Найти», в шапке галереи */
@@ -1498,5 +1654,5 @@ html:has(.select-bar) { scroll-padding-bottom: calc(var(--select-bar, 0px) + 12p
 @keyframes playing-live { from { box-shadow: 0 0 0 1px var(--ok-fill); } to { box-shadow: 0 0 0 4px var(--ok-fill); } }
 .card-titlecell { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .card-titlecell .card-title { min-width: 0; }
-@media (max-width: 760px) { .card-titlecell .card-playing { display: none; } }
+@media (max-width: 1000px) { .card-titlecell .card-playing { display: none; } }
 .modal-summary > .card-playing { font-size: inherit; display: inline-flex; vertical-align: baseline; }

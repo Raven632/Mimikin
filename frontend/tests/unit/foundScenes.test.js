@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gameLocked, setGameSpoil, startedOf, readGameOpen, readGameLock } from '../../src/foundScenes.js';
+import { gameLocked, setGameSpoil, startedOf, readGameOpen, readGameLock, rowEvent } from '../../src/foundScenes.js';
 import { lockOf } from '../../src/peopleView.js';
 
 // Хранилище браузера — подставное: в node его нет
@@ -25,6 +25,16 @@ test('не начатая игра: вкладку (lockOf) закрывает �
   assert.equal(lockOf({ noSpoil: true, started: true, byHand: false }), true);
   assert.equal(lockOf({ noSpoil: true, started: undefined, byHand: false }), true, 'Путь не пришёл — закрыто');
   assert.equal(lockOf({ noSpoil: false, started: false, byHand: true }), true, 'замок этой игры — всегда');
+});
+
+test('событие строки сцен: у гостя альбома — своё, у первой сцены — события альбома; гость прежней сборки и диалог — без события', () => {
+  const album = { key: 'events/1/A', ev: 'm5e1p0', scenes: [{ t: 'A' }, { t: 'Б', ev: 'm6e2p1' }, { t: 'В', ev: 'ce3' }, { t: 'Г' }] };
+  assert.deepEqual([0, 1, 2, 3].map((n) => rowEvent({ album, n })), ['m5e1', 'm6e2', 'ce3', '']);
+  // Своей сцены у альбома нет — и первая строка гостя
+  assert.equal(rowEvent({ album: { key: 'pictures/p', scenes: [{ t: 'Д', ev: 'm7e1p0' }] }, n: 0 }), 'm7e1');
+  assert.equal(rowEvent({ album: { key: 'pictures/p' }, n: 0 }), '');
+  // Событие у альбома есть, а первая его строка — гость: событие у неё своё
+  assert.equal(rowEvent({ album: { key: 'events/3/C', ev: 'm8e1p0', scenes: [{ t: 'Е', ev: 'm9e2p0' }] }, n: 0 }), 'm9e2');
 });
 
 test('раскрытые невстреченные помнятся по игре в этом браузере; кривое значение — как пусто', async () => {

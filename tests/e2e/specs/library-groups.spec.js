@@ -34,7 +34,7 @@ const head = (page, name) => page.locator('.library > .lib-group button', { hasT
 
 test('группы: по статусу в нужном порядке, заголовок сворачивает и это помнится, у каждого способа своё', async ({ page }) => {
   const STATUS = ['done', 'dropped', 'wish', 'playing', '', ''];
-  await stubGames(page, 6, (base, i) => ({ status: STATUS[i], shelf: i === 5 ? { at: 1, key: 'x', until: 0 } : null, playtime: i === 4 ? 100 : 0, lastPlayed: i === 4 ? 1000 : 0 }));
+  await stubGames(page, 6, (base, i) => ({ status: STATUS[i], shelf: i === 5 ? { at: 1, key: 'x', until: 0 } : null, playtime: i === 4 ? 900 : 0, lastPlayed: i === 4 ? 1000 : 0 }));
   await openLibrary(page);
   await expect(page.locator('.library > .lib-group')).toHaveCount(0);
 

@@ -52,7 +52,7 @@ const TogetherHub = ({ t, shared, owner, here, out, onInvite, onOpenGame, onJoin
             <button type="button" className="meta-status-btn" onClick={onPhone}><IconPhone />{T.show_code}</button>
           </div>
         )}
-        {shared && <button type="button" className="others-link tg-hub-others" data-hub="others" onClick={onOthers}>{T.others_link}</button>}
+        {shared && <button type="button" className="btn3 tg-hub-others" data-hub="others" onClick={onOthers}>{T.others_link}</button>}
       </div>
     </div>
   );

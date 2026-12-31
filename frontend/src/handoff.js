@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { socket } from './socket';
 
 // «Продолжить на телефоне» (сервер: api/src/routes/handoff.js). Рамка игры раз в минуту говорит серверу «у меня открыта эта
@@ -37,6 +37,45 @@ export function useHandoffBeat(gameId) {
       send(null);
     };
   }, [gameId]);
+}
+
+// Что у этого человека открыто на другом устройстве: { game, place, device } или null. Спрашиваем, пока on (Главная на экране): сразу,
+// по событиям сервера, вернувшись на вкладку и раз в минуту — вкладку, закрытую молча, сервер забывает сам (3 минуты без «я здесь») и
+// никому не говорит. Ушли с Главной и вернулись — до нового ответа стоит прежний, и страница не прыгает.
+// clear — игру забрали сюда: там её уже нет, даже если та вкладка не ответила
+const POLL_MS = 60e3;
+const same = (a, b) => a?.game === b?.game && a?.device === b?.device && a?.place === b?.place;
+export function useHandoffNow(on) {
+  const [now, setNow] = useState(null);
+  useEffect(() => {
+    if (!on) return undefined;
+    // Ответы приходят вразнобой: слушаем только последний вопрос, иначе опоздавшее «играет» вернуло бы уже закрытую там игру
+    let asked = 0;
+    const load = () => {
+      const n = ++asked;
+      fetch(`/api/handoff/now?tab=${TAB}`).then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (n === asked) setNow((was) => (d?.game ? (same(was, d) ? was : d) : null)); }, () => {});
+    };
+    // Своё «я здесь» (эта же вкладка играла) — не новость
+    const onNow = (d) => { if (d?.tab !== TAB) load(); };
+    const onShow = () => { if (document.visibilityState === 'visible') load(); };
+    load();
+    const timer = setInterval(onShow, POLL_MS);
+    socket.on('handoff-now', onNow);
+    socket.on('handoff-ready', onNow);
+    socket.on('connect', load);
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      asked = -1;
+      clearInterval(timer);
+      socket.off('handoff-now', onNow);
+      socket.off('handoff-ready', onNow);
+      socket.off('connect', load);
+      document.removeEventListener('visibilitychange', onShow);
+    };
+  }, [on]);
+  const clear = useCallback(() => setNow(null), []);
+  return [now, clear];
 }
 
 // Ждать, пока вкладка с игрой выйдет из неё (handoff-ready на наш номер) — не дольше ms: компьютер уснул или игра не

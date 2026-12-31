@@ -158,7 +158,7 @@ test('createStore: база не открылась (приватное окно
   await none.put('a', { buf: bytes(1), type: 'image/png' });
 });
 
-test('F2: dropOther с правилом work.js (keepOf): версия B~p2 оставляет файлы версии B, склейки прежних версий уходят', async () => {
+test('dropOther с правилом work.js (keepOf): версия B~p2 оставляет файлы версии B, склейки прежних версий уходят', async () => {
   const be = memoryBackend();
   const st = createStore({ backend: be, budget: 10000, now });
   const put = (key, v, game = 'g') => st.put(key, { buf: bytes(10), type: 'image/png' }, { game, v });

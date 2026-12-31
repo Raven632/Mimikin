@@ -11,3 +11,9 @@
   object-position: -10000px 0 !important;
   image-rendering: auto !important;
 }
+/* Чёткий оригинал лежит в том же <img>: долгое нажатие на iPhone показало бы его крупно, с «Сохранить в Фото», а Android поднял бы для переноса.
+   Пока картинка скрыта, ни того, ни другого; мышью обложку переносят как раньше (обложка на знак в шапке) */
+:is(.covers-hidden, [data-veil], .scene-tile.veiled) img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+@media (pointer: coarse) {
+  :is(.covers-hidden, [data-veil], .scene-tile.veiled) img { -webkit-user-drag: none; }
+}

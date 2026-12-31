@@ -59,7 +59,7 @@ const FeedOne = ({ slides, start, games, favs, t, hidden, more, onFav, onOpen, o
   const veiled = isFrame && !!veilOf(hid, slide.frame.veil, `pic:${slide.game}:${slide.frame.file}`, t);
   // Журнал вкуса: кадр на экране и его смотрят — четыре секунды подряд
   useLookMark(isFrame ? slide.game : '', isFrame ? slide.frame.file : '', isFrame && !veiled && !hidden);
-  // Название сцены — только человеческое, из «Назвать сцены»; сырых «807_806の文章» не показываем
+  // Название сцены — только человеческое, из «Назвать сцены»; сырых «412_411の文章» не показываем
   const titles = useSceneTitles(isFrame ? slide.game : '', t.lang_id, isFrame, false);
   const sceneTitle = isFrame && slide.frame.scene ? titles.rows?.[`${slide.frame.scene.key}\n${slide.frame.scene.n}`]?.t || '' : '';
 

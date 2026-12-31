@@ -45,8 +45,9 @@ test('кадр без паузы и без реплики посреди сме�
   // С репликой «p_c» виден: смена — только хвост после него
   const talk = clipsOf(seq.map((n) => fr(n, n === 'p_c' ? 0 : 15, n === 'p_c')));
   assert.deepStrictEqual(talk.map(names), [['p_b', 'p_a', 'p_b', 'p_a']]);
-  // С паузой — три картинки, смены двух нет
-  assert.deepStrictEqual(clipsOf(seq.map((n) => fr(n, 15))), []);
+  // С паузой — три картинки: обычный клип, а не смена двух; медленнее предела (ANIM_WAIT) — и не клип
+  assert.deepStrictEqual(clipsOf(seq.map((n) => fr(n, 15))).map((k) => [!!k.swap, k.length]), [[false, 9]]);
+  assert.deepStrictEqual(clipsOf(seq.map((n) => fr(n, 21))), []);
 });
 
 test('сердечко склейки «CG + фигуры поверх» уходит на кадр с той же CG, а не на одни фигуры, даже если те стоят в оглавлении раньше', () => {

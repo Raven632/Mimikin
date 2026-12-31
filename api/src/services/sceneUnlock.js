@@ -130,9 +130,9 @@ async function busyMaps(id, ix) {
         if (!add.length) break;
         for (const m of add) ix.replay.add(m);
     }
-    // Предметы-«воспоминания»: BUSY_MIN и больше предметов, каждый зовёт свою сцену («Воспоминание 1…31», «Записывающий камень II»), —
+    // Предметы-«воспоминания»: BUSY_MIN и больше предметов, каждый зовёт свою сцену («Воспоминание 1…31», «Поющая раковина II»), —
     // набор для повтора, как комната; общее событие, что зовут BUSY_MIN предметов, — обработчик предметов («Item: Additional Effects»), а не
-    // сцена. Ни то, ни другое — не путь. Навыки — нет: у врагов свой навык на каждую сцену боя («Goblin Ambush 1…4»), это и есть путь
+    // сцена. Ни то, ни другое — не путь. Навыки — нет: у врагов свой навык на каждую сцену боя («Wolf Ambush 1…4»), это и есть путь
     const uses = [...ix.effects].filter(([ce]) => scenes.has(ce)).map(([ce, list]) => [ce, list.filter((e) => e.kind === 'item')]).filter(([, list]) => list.length);
     const own = uses.filter(([, list]) => list.length === 1);
     ix.replayUse = new Set(own.length >= BUSY_MIN ? own.map(([, [e]]) => `item:${e.id}`) : []);
@@ -507,7 +507,7 @@ async function mapEvent(ix, mapId, evId) {
 }
 
 // Имя события, что совпадает с названием сцены галереи, — само название сцены: у альбомов событий плитка и называется именем
-// события («Alice garden», «夏祭り(EV)» — так у 30 из 32 ответов одной игры и 25 из 29 у другой, проверка 12.11). Окно пишет его и
+// события («Alice garden», «夏祭り(EV)» — так у 30 из 32 ответов одной игры и 25 из 29 у другой). Окно пишет его и
 // под «Без спойлеров» — такое имя не отдаём ни у места сцены, ни у тех, кто ставит условие (там бывает чужая сцена): остаётся
 // «Событие на карте «…»». Сравниваем без регистра, знаков и номера двойника «(2)»; одно внутри другого — тоже оно, если это не
 // меньше трёх букв и половины длинного: «Alice» в «Alice garden», «夏祭り» в «村の夏祭り», а «Сон» в «Персона» — нет
@@ -572,7 +572,7 @@ async function answerOf(ix, id, ev, person, names, live) {
     const ce = c && ix.ces.get(Number(c[1]));
     if (!ce) return unsure();
     const answers = [];
-    // «Если…» вокруг первой реплики внутри самой сцены общего события не берём: это старая дыра всех таких сцен (замер 25.11: −193
+    // «Если…» вокруг первой реплики внутри самой сцены общего события не берём: это старая дыра всех таких сцен (замер: −193
     // уверенных и +485 условий), отдельный шаг
     for (const r of routesOf(ix, Number(c[1]))) {
         const a = routeAnswer(ix, r, now, names);
@@ -682,7 +682,7 @@ function battleAt(ix, troop) {
 // ---- Для игры (gameHints.state) ----------------------------------------------------------------------------------
 // Событие альбома без страницы (как frontend/src/foundScenes.js): ev или часть ключа ролика scenes/<id>/…
 // Имя события карты для окна: «EV016» (имя по умолчанию в редакторе), номер и пробел человеку ничего не говорят — тогда без
-// имени, «Событие на карте «…»» (на настоящих играх 12.11: «Событие « »», «Событие «EV002»», «Событие «1»»)
+// имени, «Событие на карте «…»» (бывало: «Событие « »», «Событие «EV002»», «Событие «1»»)
 function eventName(v) {
     const t = String(v || '').trim();
     return !t || /^(?:EV)?\d+$/i.test(t) ? '' : t;
@@ -691,6 +691,10 @@ const eventOfAlbum = (a) => {
     const id = a.ev || (/^scenes\/([^/]+)\//.exec(a.key || '') || [])[1] || '';
     return /^(?:m\d+e\d+(?:p\d+)?|ce\d+)$/.test(id) ? id.replace(/p\d+$/, '') : '';
 };
+// Событие строки списка сцен (номер n в a.scenes): у гостя альбома — своё (g.ev), и у первой строки, если она гость; у своей сцены альбома —
+// событие альбома. У другого хода сцены и у оглавления прежней сборки гость своего события не знает — ''
+const eventOfScene = (a, n) => eventOfAlbum({ ev: asArray(a.scenes)[n]?.ev }) || (n > 0 && asArray(a.scenes).length > 1 ? '' : eventOfAlbum(a));
+const eventsOfAlbum = (a) => new Set([eventOfAlbum(a), ...asArray(a.scenes).map((_, n) => eventOfScene(a, n))].filter(Boolean));
 const eventOfKey = (key) => {
     const m = /^(\d+):(\d+):\d+$/.exec(String(key || ''));
     if (m) return `m${m[1]}e${m[2]}`;
@@ -710,14 +714,14 @@ async function sceneMaps(id, entries) {
     const unseenCes = new Set();
     for (const a of index.albums) {
         if (!a || a.kind === 'dialogue') continue;
-        const ev = eventOfAlbum(a);
-        if (!ev) continue;
-        const ce = /^ce(\d+)$/.exec(ev);
-        // Сцена для значков выбора — любой альбом события; ненайденная — только плитка «Сцен» (как «Найдено в игре»)
-        if (ce) ces.add(Number(ce[1]));
-        if (!a.script || found.has(ev)) continue;
-        if (ce) unseenCes.add(Number(ce[1]));
-        else maps.add(Number(/^m(\d+)/.exec(ev)[1]));
+        for (const ev of eventsOfAlbum(a)) {
+            const ce = /^ce(\d+)$/.exec(ev);
+            // Сцена для значков выбора — любой альбом события; ненайденная — только плитка «Сцен» (как «Найдено в игре»)
+            if (ce) ces.add(Number(ce[1]));
+            if (!a.script || found.has(ev)) continue;
+            if (ce) unseenCes.add(Number(ce[1]));
+            else maps.add(Number(/^m(\d+)/.exec(ev)[1]));
+        }
     }
     // Сцена в общем событии — на картах понятных путей к ней (sceneMapsOf, как в unlock)
     if (unseenCes.size) {
@@ -741,8 +745,7 @@ async function sceneCounts(id, entries) {
     const all = new Set();
     for (const a of index.albums) {
         if (!a || a.kind === 'dialogue' || !a.script) continue;
-        const ev = eventOfAlbum(a);
-        if (ev) all.add(ev);
+        for (const ev of eventsOfAlbum(a)) all.add(ev);
     }
     return all.size ? { total: all.size, found: [...all].filter((ev) => found.has(ev)).length } : null;
 }
@@ -785,15 +788,18 @@ async function sceneMapsOf(id, { wait = true } = {}) {
     const out = new Map();
     for (const a of asArray(index?.albums)) {
         if (!a || a.kind === 'dialogue') continue;
-        const c = /^ce(\d+)$/.exec(eventOfAlbum(a));
-        if (!c || out.has(Number(c[1]))) continue;
-        out.set(Number(c[1]), mapsOfCe(ix, Number(c[1])));
-        // Первый раз — разбор путей всех сцен: отдаём ход запросам
-        if (out.size % 32 === 0) await new Promise((done) => setImmediate(done));
+        // С гостями: их сцены тоже встают на карты («Места», people.view)
+        for (const ev of eventsOfAlbum(a)) {
+            const c = /^ce(\d+)$/.exec(ev);
+            if (!c || out.has(Number(c[1]))) continue;
+            out.set(Number(c[1]), mapsOfCe(ix, Number(c[1])));
+            // Первый раз — разбор путей всех сцен: отдаём ход запросам
+            if (out.size % 32 === 0) await new Promise((done) => setImmediate(done));
+        }
     }
     return out;
 }
 
 const forget = (id) => memo.delete(id);
 
-module.exports = { routesOf, sceneMapsOf, unlock, sceneMaps, sceneCounts, eventOfAlbum, eventOfKey, eventName, foundOf, branchNeeds, pageNeeds, forget, indexOf, isReady, isOpen, seenMaps, withSeen, likeScene, fold, sceneNames, nowOf, dataOf };
+module.exports = { routesOf, sceneMapsOf, unlock, sceneMaps, sceneCounts, eventOfAlbum, eventOfScene, eventsOfAlbum, eventOfKey, eventName, foundOf, branchNeeds, pageNeeds, forget, indexOf, isReady, isOpen, seenMaps, withSeen, likeScene, fold, sceneNames, nowOf, dataOf };

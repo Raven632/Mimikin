@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNoSpoilers } from './foundScenes';
 import { spoilQuery } from './spoilQuery';
+import { optionName } from './sceneName';
 
 // Поиск по репликам сцен (сервер: /api/lines/search, services/sceneLines.js). Общее для полки под поиском библиотеки
 // (LineShelf) и окна «Поиск по репликам» (LineSearch)
@@ -34,6 +35,20 @@ export const lineParts = (text, hl) => {
   }
   if (at < text.length) out.push({ text: text.slice(at), hit: false });
   return out;
+};
+
+// То же для показа: у выбора варианты — строками, и кнопки-картинки пишем, как плеер (optionName). Буквы имени на своих местах, поэтому
+// подсветка в нём та же, а что осталось за именем — без неё
+export const shownParts = ({ text, hl, choice }, s) => {
+  if (!choice) return lineParts(text, hl);
+  let at = 0;
+  return text.split('\n').flatMap((label, k) => {
+    const from = at;
+    at += label.length + 1;
+    const name = optionName(label, k, s);
+    const own = name === label || /\p{L}/u.test(label) ? (hl || []).map(([a, b]) => [Math.max(a - from, 0), Math.min(b - from, name.length)]) : [];
+    return [...(k ? [{ text: '\n', hit: false }] : []), ...lineParts(name, own)];
+  });
 };
 
 // Что передать галерее (GameGallery, initialScene), чтобы плеер открылся на этой реплике. Обрезанный текст («…») для

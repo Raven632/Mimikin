@@ -40,7 +40,7 @@
  "shots": [
   {
    "caption": "Startseite: das zuletzt gespielte Spiel, „Weiterspielen“ ist einen Klick entfernt.",
-   "alt": "Startseite von Mimikin: das zuletzt gespielte Spiel mit Weiterspielen-Knopf, zuletzt gespielte und noch nicht begonnene Spiele",
+   "alt": "Startseite von Mimikin: das zuletzt gespielte Spiel mit Weiterspielen-Knopf und zuletzt gespielte Spiele",
    "thumb": "Startseite"
   },
   {
@@ -83,7 +83,7 @@
  ],
  "installH": "Zu Hause starten",
  "installP": "Du brauchst Linux mit Docker Engine. Compose baut alles aus dem Repository, Redis und der OCR-Dienst starten mit.",
- "installSmall": "Danach http://dein-server öffnen und das Konto des Besitzers anlegen. Beim ersten Bau werden die OCR-Modelle geladen, einige hundert MB.",
+ "installSmall": "Danach http://dein-server öffnen und das Konto des Besitzers anlegen. Der erste Bau dauert: Er kompiliert FFmpeg und lädt die OCR-Modelle, einige hundert MB.",
  "copy": "Kopieren",
  "copied": "Kopiert",
  "copyFailed": "Markieren und kopieren",

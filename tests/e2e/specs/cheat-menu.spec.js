@@ -8,8 +8,7 @@ const startGame = async (page, viewport) => (await startCheats(page, viewport)).
 const measure = (frame) => frame.evaluate(() => {
   const box = (s) => document.querySelector(`#_cheats ${s}`).getBoundingClientRect();
   const panel = document.querySelector('#_cheats').getBoundingClientRect();
-  // Прокручивается тело (компьютер) или вся середина (шторка на телефоне: наборы и шаг уходят вместе со списком)
-  const scroller = [...document.querySelectorAll('#_cheats ._ch_body, #_cheats ._ch_sc')].find((n) => getComputedStyle(n).overflowY === 'auto');
+  const scroller = document.querySelector('#_cheats ._ch_body');
   return {
     rail: box('._ch_rail').height,
     rb: [...document.querySelectorAll('#_cheats ._ch_rb')].map((n) => n.getBoundingClientRect().height).find((h) => h > 0),
@@ -45,12 +44,12 @@ test('чит-меню: числа — одно правило: [−] значе�
   // Характеристики — теми же строками, что уровень и деньги
   const attack = panel.locator('._ch_nr', { hasText: /^Атака/ });
   await expect(attack.locator('._ch_val')).toHaveText('64');
-  await panel.locator('._ch_step button', { hasText: /^10$/ }).click();
+  await panel.locator('._ch_bar ._ch_seg button', { hasText: /^10$/ }).click();
   await attack.getByRole('button', { name: 'Больше' }).click();
   await expect(attack.locator('._ch_val')).toHaveText('74');
   // Шаг один на всю панель и запоминается на игру
   await panel.getByRole('tab', { name: 'Вещи' }).click();
-  await expect(panel.locator('._ch_step button._on')).toHaveText('10');
+  await expect(panel.locator('._ch_bar ._ch_seg button._on')).toHaveText('10');
   expect(await frame.evaluate(() => JSON.parse(localStorage.getItem(`rpgCheatsStars_${window.__RPG.id}`) || '{}').step)).toBe(10);
   // «−» гаснет на нуле
   const item = panel.locator('._ch_nr', { hasText: /^1\. Item 1/ });
@@ -204,7 +203,7 @@ test('чит-меню: подписи переменных — кнопка вл
   const frame = await startGame(page, { width: 1280, height: 720 });
   await frame.evaluate(() => {
     Object.assign(window.$dataSystem.variables, { 1: '好感度_リラ', 2: '\\C[2]所持金', 3: 'EV012', 4: 'カメラX' });
-    window.$dataSystem.switches[1] = '鍛冶場シーン見た';
+    window.$dataSystem.switches[1] = '鍛冶場シーン確認済';
   });
   const panel = page.frameLocator(FRAME).locator('#_cheats');
   await panel.getByRole('tab', { name: 'Тонкая настройка' }).click();

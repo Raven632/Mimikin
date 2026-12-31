@@ -6,7 +6,6 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { useLayer } from '../layers';
 import { useClosing } from '../useClosing';
 import { confirmDialog } from '../confirm';
-import { forgetFindAnswers } from '../findData';
 import { errorText, httpError, passWhy, reasonText, serverWords } from '../apiError';
 import AccountsPanel from './AccountsPanel';
 import ProfileEditor from './ProfileEditor';
@@ -128,7 +127,6 @@ const DismissedPicks = ({ t, showToast }) => {
       const res = await fetch('/api/recommend/dismissed', { method: 'DELETE' });
       if (!res.ok) throw await httpError(res);
       setCount(0);
-      forgetFindAnswers();
       showToast?.(t.pick_restored, 'success');
     } catch (err) { showToast?.(errorText(t, err), 'error'); }
   };
@@ -1392,9 +1390,12 @@ const quotaLine = (t, lang, name, s) => {
   if (!s?.key) return '';
   if (name === 'libre') return t.svc_unlimited;
   if (!(s.limit > 0)) return '';
+  // Служба отказывает, а счётчик полный: «осталось 1 000 000» рядом с «Лимит исчерпан» только путает
+  if (s.exhausted && s.left >= s.limit) return t.svc_refuses;
   const num = (n) => Number(n || 0).toLocaleString(lang);
   const date = (at) => new Date(at).toLocaleDateString(lang, { day: 'numeric', month: 'long' });
-  return [t.svc_left(num(s.left), num(s.limit), t.svc_unit[s.unit]), s.resetAt ? t.svc_reset(date(s.resetAt)) : t.svc_reset_monthly, s.from === 'local' ? t.svc_local : '']
+  // DeepL даты не назвал — не обещаем: у бесплатного ключа запас бывает разовым, а не на месяц
+  return [t.svc_left(num(s.left), num(s.limit), t.svc_unit[s.unit]), s.resetAt ? t.svc_reset(date(s.resetAt)) : name === 'deepl' ? '' : t.svc_reset_monthly, s.from === 'local' ? t.svc_local : '']
     .filter(Boolean).join(', ');
 };
 
@@ -2304,7 +2305,6 @@ const stateLines = ({ t, lang, info, up, box, trash, backupAt, copies, people, j
   };
   // Под названием — только состояние, а не то, что и так написано в названии
   const out = {};
-  out.look = [LANGS.find(([code]) => code === lang)?.[1] || lang];
   // Замок включён у этого устройства и у человека есть PIN (PrivacySettings: lockOn)
   if (privacy?.lock && me?.pin) out.lock = [S.lock_on(t.priv.idle_n(privacy.idle))];
   // «Для других»: кем видят человека; выключено — так и сказано (имя тогда не важно)
@@ -2704,7 +2704,11 @@ const SettingsModal = ({ tab: initialTab = 'look', t, lang, onLangChange, socket
     if (!aim) return undefined;
     let tries = 0;
     let timer;
+    let keep;
     let target = null;
+    // Человек сам листает или нажимает — к строке больше не возвращаем
+    const drop = () => clearInterval(keep);
+    const HANDS = ['wheel', 'pointerdown', 'keydown'];
     const seek = () => {
       // Спрятанный заголовок (повтор заголовка части) не в счёт: к нему не прокрутить. Строка в свёрнутом блоке — в счёт, блок раскроем
       const node = [...(panelRef.current?.querySelectorAll(FIND_NODES) || [])]
@@ -2718,14 +2722,28 @@ const SettingsModal = ({ tab: initialTab = 'look', t, lang, onLangChange, socket
         const scroller = land ? panelRef.current : phone ? contentRef.current : paneRef.current;
         reveal(scroller, target);
         target.classList.add('set-found');
-        timer = setTimeout(() => { target.classList.remove('set-found'); setAim(null); }, 2600);
+        // Блоки выше ещё ждут сервер и потом подрастают (список копий над «Корзиной») — строка уезжала с экрана: пока она
+        // подсвечена и высота прокрутки меняется, показываем её снова
+        let tall = scroller?.scrollHeight;
+        keep = setInterval(() => {
+          if (!target.isConnected || scroller?.scrollHeight === tall) return;
+          tall = scroller.scrollHeight;
+          reveal(scroller, target);
+        }, 100);
+        for (const ev of HANDS) window.addEventListener(ev, drop, { capture: true, passive: true });
+        timer = setTimeout(() => { drop(); target.classList.remove('set-found'); setAim(null); }, 2600);
         return;
       }
       // Строка рисуется, когда ответил сервер: ждём её до двух секунд
       if (++tries < 20) timer = setTimeout(seek, 100); else setAim(null);
     };
     timer = setTimeout(seek, 60);
-    return () => { clearTimeout(timer); target?.classList.remove('set-found'); };
+    return () => {
+      clearTimeout(timer);
+      drop();
+      for (const ev of HANDS) window.removeEventListener(ev, drop, { capture: true });
+      target?.classList.remove('set-found');
+    };
   }, [aim, land, phone]);
   const findBox = <FindBox t={t} query={query} setQuery={setQuery} onEnter={() => { if (found?.[0]) pick(found[0]); }} />;
   const hits = found && <FindResults t={t} found={found} query={query} where={where} onPick={pick} />;
@@ -2925,7 +2943,8 @@ const SettingsModal = ({ tab: initialTab = 'look', t, lang, onLangChange, socket
                   <span className="set-pane-ico" aria-hidden="true">{markOf(tab)}</span>
                   <div>
                     <h2 className="set-pane-title">{label}</h2>
-                    {here && <p className={`set-pane-state${here[1] ? ` ${here[1]}` : ''}`}>{here[0]}</p>}
+                    {/* Обычное состояние уже стоит слева, под выбранным разделом; здесь — только то, что требует внимания */}
+                    {here?.[1] && <p className={`set-pane-state ${here[1]}`}>{here[0]}</p>}
                     {DEVICE_TABS.includes(tab) && <p className="set-device">{t.set_device_only}</p>}
                   </div>
                 </div>

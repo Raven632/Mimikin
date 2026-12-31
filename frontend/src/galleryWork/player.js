@@ -5,6 +5,7 @@
 import { playLength, frameAt, delayAt, posOf, RETRY_MS } from '../animTiming.js';
 import { CG_PREFIX } from './compose.js';
 import { RECIPES_MAX, isAbort } from './work.js';
+import { WAITS } from '../netWaits.js';
 
 // Кадров в работе сразу: ближние уходят первыми
 const INFLIGHT = 6;
@@ -12,8 +13,10 @@ const INFLIGHT = 6;
 const NEAR = 3;
 // Дальше этого вперёд не готовим, сколько бы памяти ни было: сеть и рабочий поток нужны и другим
 const WINDOW_MAX = 240;
+// Прошли столько пропавших кадров подряд (или все, кроме одного, если их меньше) — это уже не кадр пропал, а связь: плеер встаёт
+const LOST_MAX = 6;
 // Кадр ложится на холст к ближайшему обновлению экрана, а не по таймеру: в WebKit экран обновлялся 8–11 раз в секунду, а таймер
-// рисовал 25–29 кадров (замер 10.12.2026) — drawImage на каждый кадр, которого никто не увидит. Темп, onFrame (звуки кадров,
+// рисовал 25–29 кадров (замер) — drawImage на каждый кадр, которого никто не увидит. Темп, onFrame (звуки кадров,
 // номер на полосе) — по таймеру, как раньше. Нет requestAnimationFrame (node) — сразу
 const later = () => typeof requestAnimationFrame === 'function';
 const cancelPaint = (id) => { if (id && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id); };
@@ -51,6 +54,12 @@ export function makePlayer(canvas, opts, { call, budget, warn }) {
   const ctx = canvas.getContext('2d');
   const have = new Map();    // номер кадра → ImageBitmap
   const asked = new Map();   // номер кадра → AbortController
+  // Сбой сети: сколько раз кадр не пришёл (пришёл — забываем); кто ждёт повтора (номер → таймер); без кого пока играем (на их время
+  // остаётся прежний кадр) и сколько таких прошли подряд; последняя ошибка
+  const tries = new Map();
+  const resting = new Map();
+  const lost = new Set();
+  let passed = 0, netErr = null;
   let pos = 0, shown = -1, playing = false, dead = false, broken = false, stalled = false, timer = 0, due = 0, painting = 0;
   let bytes = opts.w > 0 && opts.h > 0 ? opts.w * opts.h * 4 : 0;
   // Рецепты склеек запрошены для files[0 … warmed)
@@ -101,6 +110,20 @@ export function makePlayer(canvas, opts, { call, budget, warn }) {
     }
   }
 
+  // Кадр i не пришёл из-за сети: ещё попытки с паузой, потом играем без него
+  function miss(err, i) {
+    const k = tries.get(i) || 0;
+    tries.set(i, k + 1);
+    if (k < WAITS.length) { resting.set(i, setTimeout(() => { resting.delete(i); pump(); }, WAITS[k])); return; }
+    lost.add(i);
+    netErr = err;
+    // На паузе смотрят именно этот кадр — обойти его нечем
+    if (!playing && i === frameAt(a, pos) && shown !== i) { fail(err, i); return; }
+    // Анимация стояла и ждала именно его
+    if (playing && stalled) { clearTimeout(timer); tick(); }
+    pump();
+  }
+
   function fail(err, i) {
     broken = true;
     pause();
@@ -117,12 +140,13 @@ export function makePlayer(canvas, opts, { call, budget, warn }) {
     for (const [i, ctl] of asked) if (!keep.has(i)) { ctl.abort(); asked.delete(i); }
     warm(Math.max(...want) + 1 + RECIPES_MAX / 4);
     want.forEach((i, k) => {
-      if (asked.size >= INFLIGHT || have.has(i) || asked.has(i)) return;
+      if (asked.size >= INFLIGHT || have.has(i) || asked.has(i) || resting.has(i) || lost.has(i)) return;
       const ctl = new AbortController();
       asked.set(i, ctl);
       call('frame', { ...job, rel: files[i], priority: k < NEAR ? 'high' : 'low' }, ctl.signal).then((bmp) => {
         if (asked.get(i) !== ctl || dead) { bmp.close(); return; }
         asked.delete(i);
+        tries.delete(i);
         if (!bytes) bytes = bmp.width * bmp.height * 4;
         have.set(i, bmp);
         if (i === frameAt(a, pos) && shown !== i) {
@@ -137,8 +161,8 @@ export function makePlayer(canvas, opts, { call, budget, warn }) {
         pump();
       }, (err) => {
         if (asked.get(i) === ctl) asked.delete(i);
-        if (dead || isAbort(err)) return;
-        fail(err, i);
+        if (dead || broken || isAbort(err)) return;
+        if (err?.net) miss(err, i); else fail(err, i);
       });
     });
   }
@@ -161,7 +185,7 @@ export function makePlayer(canvas, opts, { call, budget, warn }) {
     // Вкладка в фоне — стоим (как <img>-плеер)
     if (hidden()) { retry(); return; }
     const cur = frameAt(a, pos);
-    if (shown !== cur) {
+    if (shown !== cur && !lost.has(cur)) {
       // Текущий ещё не показан (начало, выбор кадра): ждём его
       if (!draw(cur)) { setStall(true); pump(); retry(); return; }
       setStall(false);
@@ -173,10 +197,14 @@ export function makePlayer(canvas, opts, { call, budget, warn }) {
     if (opts.once && pos >= len - 1) { pause(); opts.onEnd?.(); return; }
     const next = (pos + 1) % len;
     const i = frameAt(a, next);
-    if (!have.has(i)) { setStall(true); pump(); retry(); return; }
+    if (!have.has(i) && !lost.has(i)) { setStall(true); pump(); retry(); return; }
     setStall(false);
+    // Прошли место пропавшего — к следующему кругу просим его снова, но уже одной попыткой
+    if (lost.delete(cur)) tries.set(cur, WAITS.length);
     pos = next;
-    draw(i);
+    // Считаем пройденные, а не «впереди нет ни одного»: пока идём, впереди всегда есть только что спрошенный
+    if (draw(i)) passed = 0;
+    else if (++passed >= Math.max(1, Math.min(n - 1, LOST_MAX))) { fail(netErr, i); return; }
     pump();
     // Срок — от прежнего срока, а не от «сейчас»: таймер опаздывает на миллисекунды, и 25 кадров в секунду иначе стали бы 22.
     // После остановки (ждали кадр, вкладка в фоне) — темп заново, без рывка вдогонку
@@ -205,6 +233,8 @@ export function makePlayer(canvas, opts, { call, budget, warn }) {
   function seek(i, at) {
     if (dead || !Number.isInteger(i) || i < 0 || i >= n) return;
     pos = posOf(a, i, Number.isInteger(at) && at >= 0 && at < len ? at : pos);
+    // Выбрали пропавший — просим его снова
+    if (lost.delete(i)) tries.set(i, WAITS.length);
     pump();
     if (draw(frameAt(a, pos))) {
       if (playing) { due = now() + delay(pos); schedule(); }
@@ -226,6 +256,8 @@ export function makePlayer(canvas, opts, { call, budget, warn }) {
     dead = true;
     for (const ctl of asked.values()) ctl.abort();
     asked.clear();
+    for (const id of resting.values()) clearTimeout(id);
+    resting.clear();
     for (const bmp of have.values()) bmp.close();
     have.clear();
   }

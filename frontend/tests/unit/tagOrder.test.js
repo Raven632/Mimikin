@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sortTags } from '../../src/tagOrder.js';
 
-// Владелец, 11.12.2026: теги игры — по алфавиту и сначала цифры, а не как пришли с сайта
+// Теги игры — по алфавиту и сначала цифры, а не как пришли с сайта
 
 test('цифры раньше букв, числа сравниваются как числа', () => {
   assert.deepEqual(sortTags(['visual novel', '10 heroes', 'adventure', '2dcg', '3dcg', '2d game']),

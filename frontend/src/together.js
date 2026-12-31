@@ -238,7 +238,6 @@ export function useTogetherHost({ game, frameRef, origin, labels }) {
     give: (peer) => { setAsks((list) => list.filter((a) => a.peer !== peer)); return setMode({ mode: 'turns', holder: peer }); },
     takeBack: () => setMode({ holder: 'host' }),
     dismissAsk: (peer) => setAsks((list) => list.filter((a) => a.peer !== peer)),
-    clearError: () => setError(''),
   };
 }
 

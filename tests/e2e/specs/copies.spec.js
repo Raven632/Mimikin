@@ -1,7 +1,7 @@
 import { test, expect, openLibrary, openGame, menu } from '../fixtures.js';
 
 // Новая версия вместо второй карточки и две копии в ревизии. Сравнение имени — настоящий сервер, а сама загрузка и склейка
-// подменены: правила и сейвы проверяют тесты API (server.test.js, http.test.js)
+// подменены: правила и сейвы проверяют тесты API (tests/server.uploads.test.js, http.test.js)
 const GAME = "Wanderer's Almanac";
 const file = (name) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(`${name} bytes`) });
 

@@ -8,7 +8,7 @@
 # 17–18.11.2026 Microsoft убрала этот репозиторий с GitHub (404 и на релизы). Те же файлы той же сборки лежат в пакете NuGet
 # Microsoft.ML.OnnxRuntime.Gpu.Linux; берём их оттуда и сверяем sha256. Версия — из settings.js: сменили её — меняйте и ORT_NUGET_SHA256
 # (sha256sum скачанного .nupkg), иначе сборка остановится на проверке. Отдельный этап: unzip и сам пакет (225 МБ) в образ не идут
-FROM node:22-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS ort
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS ort
 ARG ORT_NUGET_SHA256=9d99b06491a3d09a23d261873401f36437ed0be93b55e28bd5ae3ad8ec08f8c5
 COPY api/src/helper/settings.js /tmp/settings.js
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates unzip && rm -rf /var/lib/apt/lists/* \
@@ -19,14 +19,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
     && mv /ort/libonnxruntime.so "/ort/libonnxruntime.so.${v}" && rm /tmp/ort.nupkg && ls -l /ort
 
 # Основа — та же, что у сервера (Debian 12), поэтому ffmpeg тот же, 5.1.9-0+deb12u1, и пиксели кадра готовятся так же, как на
-# сервере. Дайджест — индекс node:22-slim от 11.11.2026, тот же, что в Dockerfile сервера: свежий образ мог бы принести другой ffmpeg
-FROM node:22-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
+# сервере. Дайджест закреплён, тот же, что в Dockerfile сервера: свежий образ мог бы принести другой ffmpeg
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
 # cuDNN не младше 9.7 и cuBLAS не младше 12.8: младшие Blackwell (RTX 50, sm_120) не знают
 ARG CUDNN_PKG=libcudnn9-cuda-12=9.8.0.87-1
 ARG CUDA_PKG=12-8
 
-# ffmpeg и curl — как в образе сервера
+# ffmpeg — пакетом Debian: версия та же, что у собранного для сервера (Dockerfile, этап 3); curl — для ключа NVIDIA ниже
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 

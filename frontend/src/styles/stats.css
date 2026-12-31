@@ -244,7 +244,7 @@ a.audit-item { text-decoration: none; }
 .st-dropped { background: var(--danger); }
 .st-wish { background: var(--wish); }
 .st-new { background: repeating-linear-gradient(135deg, rgba(232,223,200,0.4) 0 2px, transparent 2px 5px); }
-.st-none { background: rgba(255,255,255,0.18); }
+.st-none { background: rgba(232,223,200,0.22); }
 /* Легенда словами со счётом; рядом тонкая отметка той же заливки, чтобы найти долю в полосе */
 .stats-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); color: var(--text-dim); }
 .stats-legend li { display: inline-flex; align-items: center; gap: 7px; }
@@ -278,7 +278,7 @@ a.audit-item { text-decoration: none; }
   flex: 0 0 auto;
   min-width: 70px;
   text-align: right;
-  color: var(--gold-light);
+  color: var(--text);
   font-family: var(--font-ui);
   font-size: var(--fs-xs);
 }
@@ -302,7 +302,7 @@ a.audit-item { text-decoration: none; }
   min-height: 2px;
 }
 
-.stats-month-num { font-size: var(--fs-2xs); color: var(--gold-light); }
+.stats-month-num { font-size: var(--fs-2xs); color: var(--text-dim); }
 
 .stats-month-label { font-size: var(--fs-2xs); color: var(--text-dim); white-space: nowrap; }
 
@@ -491,6 +491,8 @@ button.days-cell { cursor: pointer; }
 .space-bar-part.trash, .space-dot.trash { background: var(--danger); }
 .space-bar-part.other, .space-dot.other { background: #6f5a2a; }
 .space-bar-part.uploads, .space-dot.uploads { background: #8a7a5a; }
+.space-bar-part.failed, .space-dot.failed { background: #c9b27a; }
+.space-bar-part.backups, .space-dot.backups { background: #4d4430; }
 .space-bar-part.free, .space-dot.free { background: var(--veil); }
 .space-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 14px; padding: 0; list-style: none; font-size: var(--fs-sm); color: var(--text-dim); }
 .space-legend li { display: inline-flex; align-items: center; gap: 6px; }

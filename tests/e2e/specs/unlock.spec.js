@@ -13,7 +13,7 @@ const SURE = {
   sure: true,
   at: { map: 'Таверна', event: 'Бармен', how: 'talk' },
   need: [
-    { kind: 'var', name: '星の村度', want: 50, now: 45, where: [{ map: 'Бар', event: 'Стойка' }, { map: 'Спальня', event: 'Кровать' }, { map: 'Бар', event: 'Окно' }] },
+    { kind: 'var', name: '月の町度', want: 50, now: 45, where: [{ map: 'Бар', event: 'Стойка' }, { map: 'Спальня', event: 'Кровать' }, { map: 'Бар', event: 'Окно' }] },
     { kind: 'sw', name: 'Знакомы с барменом', want: true, now: true, where: [{ map: 'Таверна', event: 'Бармен' }] },
   ],
 };
@@ -31,7 +31,7 @@ async function openScenes(page) {
   await openGame(page, 'Starfall Inn');
   await page.locator('.act-gallery').click();
   await page.locator('.gallery-source').nth(1).click();
-  await expect(page.locator('.gallery-found > span')).toHaveText('Найдено в игре: 1 из 3');
+  await expect(page.locator('.gallery-found > span')).toHaveText('Найдено 1 из 3');
   return asked;
 }
 
@@ -50,7 +50,7 @@ test.describe('как открыть сцену', () => {
     await expect(hint.locator('.unlock-at small')).toHaveText('Подойти и нажать кнопку действия');
     const need = hint.locator('.unlock-need li');
     await expect(need).toHaveCount(2);
-    await expect(need.first()).toContainText('«星の村度» от 50');
+    await expect(need.first()).toContainText('«月の町度» от 50');
     await expect(need.first().locator('.unlock-now')).toHaveText('у вас 45');
     await expect(need.first().locator('small')).toHaveText('Меняется: «Бар», «Спальня»');
     await expect(need.nth(1)).toHaveClass('met');

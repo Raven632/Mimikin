@@ -462,7 +462,7 @@ const codes = (v) => String(v ?? '').toLowerCase().split(',').map((c) => c.trim(
 // Таблица перевода склеила имя с репликой («Сейбер: Фух…»): имя обратно в рамку, только если у оригинала оно было
 const MERGED = /^([^\n:：「『"“（(.!?。！？]{1,40}?)\s*[:：]\s*([\s\S]+)$/;
 
-// Подпись варианта выбора без условия плагина в начале («en(v[292]>=1)Personal Quest 1», «if(!s[125])Pretend you lost», show, hide,
+// Подпись варианта выбора без условия плагина в начале («en(v[120]>=1)Errand 1», «if(!s[40])Pretend to sleep», show, hide,
 // dis — условия вида YEP/«Choice Control»: игра их не показывает). Скобки внутри условия — парами; без пары или без текста после
 // условия — подпись как есть. hidden — «if(false)»: такого варианта в игре не видно вовсе
 const COND_HEAD = /^\s*(en|if|show|hide|dis)\s*\(/i;
@@ -491,6 +491,8 @@ function choiceStep(x, label, branch) {
     const idx = new Map(at.map((k, n) => [k, n]));
     return { k: 'choice', o: at.map((k) => label(shown[k].text)), i: idx.has(x.i) ? idx.get(x.i) : x.i, ...(x.c ? { c: x.c } : {}),
         ...(Array.isArray(x.b) ? { b: at.map((k) => (Array.isArray(x.b[k]) ? branch(x.b[k]) : x.b[k])) } : {}),
+        // Длинные ветки (far: вариант → номер файла, galleryScenes.putParts) — тоже по оставшимся
+        ...(x.far ? { far: Object.fromEntries(Object.entries(x.far).filter(([k]) => idx.has(Number(k))).map(([k, p]) => [idx.get(Number(k)), p])) } : {}),
         ...(Array.isArray(x.lk) ? { lk: x.lk.filter((k) => idx.has(k)).map((k) => idx.get(k)) } : {}), ...(x.e ? { e: 1 } : {}) };
 }
 
@@ -568,7 +570,7 @@ function serve(data, T, { want = [], ui = '', known = [], mt = '', tr = null, cl
                     (v) => speech([v], '', {}, cast(x)).text || String(v).replace(/\\[A-Za-z]+\[[^\]]*\]|\\./g, '').trim(), one));
             } else if (x.k === 'snd') {
                 const f = data.sounds?.[x.f];
-                if (f) steps.push({ k: 'snd', kind: x.kind, f, vol: x.vol, pitch: x.pitch, pan: x.pan });
+                if (f) steps.push({ ...x, f });
             } else steps.push(x);
         }
         return steps;
@@ -583,7 +585,7 @@ function serve(data, T, { want = [], ui = '', known = [], mt = '', tr = null, cl
 // Вариант — по номеру, если число вариантов совпало, иначе по тексту без кодов игры (как rpg-fixes plainText и short 60).
 // Звать надо на шагах из файла сцены, до перевода (gallery.scene): тексты «Пути» — на языке игры, и по переведённым они не находятся.
 // Вопрос не нашли или игру не начинали — замков нет: не закрываем то, чего не знаем. Ветки — тем же правилом, вглубь
-const plainOption = (s) => String(s || '').replace(/⁠/g, '').replace(/(?:\x1b|\\)[A-Za-z]+\d*\[[^\]]*\]|(?:\x1b|\\)[A-Za-z]+\d*<[^>]*>|\x1b|\\[A-Za-z{}|.!<>^$]/g, '').replace(/\s+/g, ' ').trim().slice(0, 59).toLowerCase();
+const plainOption = (s) => String(s || '').replace(/⁠/g, '').replace(/(?:\x1b|\\)[A-Za-z]+\d*\[[^\]]*\]|(?:\x1b|\\)[A-Za-z]+\d*<[^>]*>|\x1b|\\[A-Za-z{}|.!<>^$#_-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 59).toLowerCase();
 function lockChoices(steps, questions) {
     const byKey = new Map();
     for (const q of Array.isArray(questions) ? questions : []) if (q && q.key && Array.isArray(q.options)) byKey.set(q.key, q);

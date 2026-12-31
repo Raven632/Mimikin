@@ -1,10 +1,9 @@
 import { test, expect } from '../fixtures.js';
-import { startCheats, roomScenes } from './cheat-demo.js';
+import { startCheats, roomScenes, later } from './cheat-demo.js';
 
 // Чит-меню, шаг 2: ★ у чего угодно и вкладка «Отмечено», один поиск сверху, «Найти число с экрана» с заморозкой, сцены
 // («Открыто 3 из 13», «Подробнее»), отмеченные карты в списке переноса
 const DESK = { width: 1440, height: 900 };
-const PHONE = { width: 390, height: 844 };
 
 const stars = (frame) => frame.evaluate(() => JSON.parse(localStorage.getItem(`rpgCheatsStars_${window.__RPG.id}`) || '{}'));
 const modes = (frame) => frame.evaluate(() => JSON.parse(localStorage.getItem(`rpgCheatsModes_${window.__RPG.id}`) || '{}'));
@@ -112,7 +111,6 @@ test('чит-меню: найти число с экрана — ввёл 35, ч
   // ★ и заморозка
   await box.locator('._ch_found').getByRole('button', { name: 'Отметить звёздочкой' }).click();
   await box.getByRole('button', { name: 'Заморозить' }).click();
-  await expect(panel.locator('._ch_strip')).toContainText('заморожено: Любовь Селесты');
   expect((await modes(frame)).frozen).toEqual({ v: { 12: 36 }, gold: null });
   expect((await modes(frame)).rates).toBe(true);
   expect((await stars(frame)).vars).toEqual([12]);
@@ -123,10 +121,13 @@ test('чит-меню: найти число с экрана — ввёл 35, ч
   await expect(panel.locator('._ch_nr', { hasText: /^Любовь Селесты/ })).toBeVisible();
   await q.press('Escape');
   // Снять: из «Включено»
-  await panel.locator('._ch_exp').click();
+  await later(frame);
+  await panel.getByRole('tab', { name: 'Тонкая настройка' }).click();
+  await panel.getByRole('button', { name: 'Включено: 1' }).click();
   await panel.getByRole('button', { name: 'Снять: Заморожено: Любовь Селесты' }).click();
   expect((await modes(frame)).frozen).toEqual({ v: {}, gold: null });
-  // «Начать заново»
+  // «Начать заново» — раскрытый список сначала свернуть: под ним читы не нажимаются
+  await panel.locator('._ch_onb').click();
   await box.getByRole('button', { name: 'Начать заново' }).click();
   await expect(box).toContainText('Введите число, которое видите в игре');
 });
@@ -136,7 +137,10 @@ test('чит-меню: деньги — значок заморозки в ст�
   await panel.getByRole('tab', { name: 'Вещи' }).click();
   await panel.locator('._ch_nr', { hasText: /^Деньги/ }).getByRole('button', { name: /Заморозить/ }).click();
   expect((await modes(frame)).frozen).toEqual({ v: {}, gold: 12450 });
-  await expect(panel.locator('._ch_strip')).toContainText('деньги заморожены');
+  await later(frame);
+  await panel.getByRole('tab', { name: 'Вещи' }).click();
+  await panel.getByRole('button', { name: 'Включено: 1' }).click();
+  await expect(panel.locator('._ch_onrow')).toHaveText('Деньги заморожены');
   await panel.getByRole('button', { name: 'Снять всё' }).click();
   expect((await modes(frame)).frozen).toEqual({ v: {}, gold: null });
   // Число, которого нет ни в одной переменной: понятный тупик

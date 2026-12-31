@@ -58,7 +58,7 @@ test.describe('телефон: просмотр картинки', () => {
   });
 });
 
-// Панель на телефоне (владелец 12.12, вариант A): не больше пяти кнопок в одну строку, сердце и «Ещё» — всегда справа на своих местах,
+// Панель на телефоне: не больше пяти кнопок в одну строку, сердце и «Ещё» — всегда справа на своих местах,
 // редкое — в листе «Ещё» снизу (как «Ещё» окна игры)
 const btnsOf = (page) => page.locator('.gallery-view .bar-btns > button, .gallery-view .bar-btns > .viewer-more > button');
 const boxesOf = (page) => btnsOf(page).evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { label: e.getAttribute('aria-label') || e.textContent.trim(), x: r.x, y: r.y, w: r.width }; }));

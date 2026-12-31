@@ -207,7 +207,7 @@ const RESTORE_TABLES = [
     // «Кто есть кто» — тоже оплачен; в game_people ещё и правки владельца
     { table: 'game_people', game: 'game_id', newer: true },
     { table: 'recaps', game: 'game_id', where: "(user_id = 'owner' OR user_id IN (SELECT id FROM main.users))", newer: true },
-    // «Не учитывать» в профиле «Для вас» (services/forMe.js): выбор человека, второй раз спрашивать незачем
+    // «Не учитывать»: выбор человека, второй раз спрашивать незачем
     { table: 'user_taste_excludes', where: "(user_id = 'owner' OR user_id IN (SELECT id FROM main.users))" },
     // «Для других» (services/others.js): выбор человека, владельца тоже. Блокировка — только если оба человека есть здесь. UNIQUE в этих
     // таблицах нет (кроме первичного ключа): иначе повтор имени в копии откатил бы всё восстановление. Копия постарше вернёт снятую после
@@ -221,9 +221,11 @@ const RESTORE_TABLES = [
     { table: 'map_notes', game: 'game_id', where: "(author = 'owner' OR author IN (SELECT id FROM main.users))", newer: true },
     { table: 'friendmail_recs', game: 'game_id', where: "(from_id = 'owner' OR from_id IN (SELECT id FROM main.users)) AND (to_id = 'owner' OR to_id IN (SELECT id FROM main.users))", newer: true },
     { table: 'friendmail_pics', game: 'game_id', where: "(from_id = 'owner' OR from_id IN (SELECT id FROM main.users)) AND (to_id = 'owner' OR to_id IN (SELECT id FROM main.users))", newer: true },
+    // Вид героини в сценах (services/lookPick.js): выбор человека, владельца тоже
+    { table: 'gallery_looks', where: "(user_id = 'owner' OR user_id IN (SELECT id FROM main.users))", newer: true },
     // «Не показывать» у людей (services/hidden.js); список владельца едет в settings
     { table: 'user_hidden', where: 'user_id IN (SELECT id FROM main.users)', newer: true },
-    // Запросы (services/requests.js). Записи о загрузках в копии нет, а «да» из копии не должно само открыть игру, закрытую с тех пор:
+    // Запросы игр. Записи о загрузках в копии нет, а «да» из копии не должно само открыть игру, закрытую с тех пор:
     // шедшие — сразу «не вышло», их можно повторить или нажать снова
     { table: 'user_requests', where: 'user_id IN (SELECT id FROM main.users)', newer: true, values: {
         status: "CASE WHEN status = 'approved' THEN 'failed' ELSE status END",

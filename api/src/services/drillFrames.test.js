@@ -103,8 +103,8 @@ test('Drill: темп альбома — кадры без повторов, п�
     assert.deepEqual(drill.timing(['a', 'b', 'c'], [4, 4, 4]), { files: ['a', 'b', 'c'], fps: 15 });
     // «帧间隔» длиннее минуты — задержка не больше той, что примет «Избранное» (иначе сердечко отказывало бы)
     assert.deepEqual(drill.timing(['a', 'b'], [6, 9000]).delays, [100, animTiming.DELAY_MAX]);
-    assert.equal(drill.stemOf(['img/x/SceneA-a-Priest_p01Lean_0.png', 'img/x/SceneA-a-Priest_p01Lean_1.png']), 'SceneA-a-Priest_p01Lean');
-    assert.equal(drill.stemOf(['img/x/Priest_p01Lean_0.png', 'img/x/Priest_p10Hit_0.png']), 'Priest');
+    assert.equal(drill.stemOf(['img/x/ActB-c-Monk_p01Lean_0.png', 'img/x/ActB-c-Monk_p01Lean_1.png']), 'ActB-c-Monk_p01Lean');
+    assert.equal(drill.stemOf(['img/x/Monk_p01Lean_0.png', 'img/x/Monk_p10Hit_0.png']), 'Monk');
 });
 
 test('Drill: папки из шапки и поиск файлов — сначала папка плагина, регистр не важен, нет всех — нет списка', () => {
@@ -183,13 +183,13 @@ async function drillGame(root) {
         { id: 1, name: 'Scene', trigger: 0, switchId: 1, list: [
             c(231, [1, 'Room', 0, 0, 0, 0, 100, 100, 255, 0]),
             c(231, [99, 'Mosaic', 0, 0, 0, 0, 100, 100, 255, 0]),
-            c(356, ['>图片动画序列 : 图片[99] : 创建动画序列 : 动画序列[2]']),
+            c(356, ['>图片动画序列 : 图片[77] : 创建动画序列 : 动画序列[2]']),
             c(231, [3, '../Special__actionSeq/SceneA_0', 0, 50, 50, 0, 100, 100, 255, 0]),
             c(356, ['>图片动画序列 : 图片[3] : 创建动画序列 : 动画序列[1]']),
             ...msg('First line'),
             c(356, ['>简易对话图 : 执行 : 图[2]']),
             ...msg('Second line'),
-            c(356, ['>图片动画序列 : 图片[99] : 销毁动画序列']),
+            c(356, ['>图片动画序列 : 图片[77] : 销毁动画序列']),
             ...msg('Third line'),
             c(235, [99]), c(235, [3]), c(235, [1]), c(0)] },
         { id: 2, name: 'Talk', trigger: 0, switchId: 1, list: [c(356, ['>简易对话图 : 执行 : 图[1]']), ...msg('Hello'), c(0)] }];

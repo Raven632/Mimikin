@@ -23,7 +23,7 @@ import { landingBegin, landingEnd } from '../landing';
 import { DEMO } from '../demoHooks';
 import { tipOf } from '../richTip';
 import { FiltersPop, FiltersSheet } from './FindFilters';
-import { useMedia } from '../useMedia';
+import { PHONE, useMedia } from '../useMedia';
 import { reducedMotion } from '../motion';
 
 const IDLE = { active: false };
@@ -79,13 +79,11 @@ const Toolbar = ({
   // «Искать по смыслу» (LibraryWords.jsx): { ordered } — пока порядок задаёт найденное нейросетью, сортировка выключена, как и при тегах картинок
   words = null,
   // Свои подборки (App.jsx): список есть, когда есть хоть одна
-  lists = [], listFilter = '', setListFilter,
+  lists = [], listFilter = '', setListFilter, setFilters,
   // На главной — только поиск (и «глаз» с «Добавить игру» на компьютере): жанры, языки и сортировка
-  // относятся к библиотеке. Сама панель стоит на обеих страницах — в ней живёт загрузка архива
+  // относятся к библиотеке. Сам Toolbar стоит на всех страницах — в нём живёт загрузка (очередь, пароль архива, отмена,
+  // «Добавить игру» из меню телефона): её карточка и перетаскивание архива выводятся поверх страницы
   filters = true,
-  // На «Найти» строку прячем, но не убираем: в панели живёт загрузка (очередь, пароль архива, отмена,
-  // «Добавить игру» из меню телефона) — её карточка и перетаскивание архива выводятся поверх страницы
-  hideBar = false,
   // Место поля поиска в шапке (App.jsx, Header.jsx → .header-search): на Главной и в Библиотеке поле — порталом туда, на любой ширине.
   // Узел тот же и остаётся на месте в дереве: поиск с главной уводит в библиотеку, и поле не должно терять фокус и набранное.
   // Нет узла — поля нет, в самой зоне его не рисуем
@@ -142,7 +140,7 @@ const Toolbar = ({
     targetRef.current = target;
     fileInputRef.current?.click();
   };
-  const phone = useMedia('(max-width: 700px)');
+  const phone = useMedia(PHONE);
   // «Добавить игру» у владельца — выбор: файлы или ссылка (AddGameMenu.jsx). Окошко стоит под кнопкой в шапке; нет кнопки на виду
   // (плитка пустой библиотеки, меню шапки на планшете) — на её месте; на телефоне шторка. Новая версия игры (target) и человек
   // с правом загрузки — сразу файлы: ссылки — только владельцу
@@ -175,14 +173,14 @@ const Toolbar = ({
   // Кнопка «Фильтры» — опора и для окна «Что на картинках» (App.jsx): оно открывается из окошка и встаёт под ту же кнопку
   const ownBtn = useRef(null);
   const fBtn = picRef || ownBtn;
-  // Панель прилипает к верху под шапкой (index.css, .controls-zone): фильтровать и искать можно, не
+  // Ряд над играми прилипает к верху под шапкой (toolbar.css, .lib-top): фильтровать можно, не
   // прокручивая к началу. Высота прилипшей шапки на компьютере и телефоне разная — меряем её и отдаём
-  // в --header-stuck; прилипла ли панель — в data-stuck (тень и фон), без перерисовки React
+  // в --header-stuck; прилип ли ряд — в data-stuck (тень и фон), без перерисовки React
   const zoneRef = useRef(null);
   useLayoutEffect(() => {
     const header = document.querySelector('header');
-    // Библиотека: кнопки стоят в ряду над играми (.lib-top, App.jsx), зона без головы. Прилипает, прячется и тенью обзаводится
-    // тогда ряд, а не зона: от 1100 он остаётся на месте, как и раньше
+    // Прилипает, прячется и тенью обзаводится ряд над играми (.lib-top, App.jsx), а от 1100 он остаётся на месте. Нет ряда — меряем зону:
+    // ящика у неё нет, и сверху закрыта одна шапка
     const row = filters && barEl ? barEl.closest('.lib-top') : null;
     const zone = row || zoneRef.current;
     if (!header || !zone) return undefined;
@@ -192,31 +190,31 @@ const Toolbar = ({
       stuckAt = Math.max(0, header.offsetHeight + (parseFloat(getComputedStyle(header).top) || 0));
       root.setProperty('--header-stuck', `${stuckAt}px`);
       // Сколько сверху закрыто прилипшими шапкой и панелью: на столько отступает прокрутка к заголовку
-      // или к карточке в фокусе (html { scroll-padding-top }) — иначе они уезжали под панель. Зона без кнопок (headless) места не
-      // занимает, а открытая строка поиска — часть шапки и уже в stuckAt
-      // Ряд над играми липнет только до 1100 (library.css); дальше он обычный и места наверху не занимает
+      // или к карточке в фокусе (html { scroll-padding-top }) — иначе они уезжали под ряд. Открытая строка поиска — часть шапки и уже в stuckAt.
+      // Ряд над играми липнет только до 1100 (toolbar.css); дальше он обычный и места наверху не занимает
       const sticks = !row || getComputedStyle(zone).position === 'sticky';
       root.setProperty('--sticky-total', `${stuckAt + (sticks ? zone.offsetHeight : 0) + 12}px`);
       onScroll();
     };
     // Телефон: строка поиска занимала пятую часть экрана при прокрутке. Вниз — уходит, вверх — возвращается; пока в ней
     // фокус — остаётся (data-away, toolbar.css)
-    // 700 — граница телефона во всей Библиотеке (ряд над играми, листы, значки вместо подписей), здесь тот же порог
-    const narrow = window.matchMedia('(max-width: 700px)');
+    const narrow = window.matchMedia(PHONE);
     let lastY = window.scrollY;
     let heading = 0;
     let anchor = lastY;
     const AWAY_STEP = 28;
     const onScroll = () => {
-      // Зона без кнопок (display: contents) ящика не имеет — тени и фона у неё быть не может
+      // Зона (display: contents) ящика не имеет — тени и фона у неё быть не может
       zone.dataset.stuck = zone.offsetHeight > 0 && getComputedStyle(zone).position === 'sticky' && zone.getBoundingClientRect().top / pageZoom() <= stuckAt + 1 && window.scrollY > 0 ? '1' : '';
       const y = window.scrollY;
       const busy = zone.contains(document.activeElement);
       // Гистерезис: сдвиг копится в одну сторону с места, где сменилось направление, — медленная прокрутка тоже прячет
       // строку, а дрожание на пару точек её не возвращает
-      const dir = Math.sign(y - lastY);
-      if (dir && dir !== heading) { heading = dir; anchor = lastY; }
+      const step = y - lastY;
+      if (step && Math.sign(step) !== heading) { heading = Math.sign(step); anchor = lastY; }
       lastY = y;
+      // Полэкрана за одно событие — не палец, а сама страница: вернулась на своё место, удержала игру при смене вида. Ряд стоит как стоял
+      if (Math.abs(step) > window.innerHeight / 2) { heading = 0; anchor = y; }
       if (!narrow.matches || busy || y < 120) zone.dataset.away = '';
       else if (heading > 0 && y - anchor >= AWAY_STEP) zone.dataset.away = '1';
       else if (heading < 0 && anchor - y >= AWAY_STEP) zone.dataset.away = '';
@@ -623,7 +621,10 @@ const Toolbar = ({
       const ok = await confirmDialog({ title: t.up_forget_title, name: u.name, text: t.up_forget_text, confirmLabel: t.up_forget, danger: true });
       if (!ok) return;
     }
-    cancelUpload(u.id).catch(() => {}).finally(refreshPending);
+    // Архив «Входящих» не перенести (их диск полон) — строка останется: без слова об этом «Скрыть» выглядит сломанным
+    const r = await cancelUpload(u.id).catch(() => null);
+    if (r?.cancelled === false) showToast(errorText(t, { status: 422, reason: r.reason }), 'error');
+    refreshPending();
   };
 
   const pct = ['processing', 'password', 'done'].includes(upload.phase) ? 100 : Math.floor(((upload.received || 0) / (upload.size || 1)) * 100);
@@ -692,7 +693,8 @@ const Toolbar = ({
   // Пока выбран тег картинок, порядок — по числу таких кадров. При открытой панели список остаётся, но выключен: иначе
   // кнопки в ряду разъезжались бы прямо под рукой, и панель оказывалась не под своей кнопкой
   // Одним значком, как «Найти» на телефоне: значение — в подсказке и aria-label, золотая метка на значке — когда порядок не по умолчанию
-  const sortPicker = (!picTags?.ordered || picTags.open) && <Picker options={sortOptions} value={currentSort} onChange={setCurrentSort} label={t.list_sort} plate iconOnly icon={<IconSort />} name={t.lib_sort_name} highlight={currentSort !== 'newest' && !words?.ordered} className="sort-order" face={words?.ordered ? t.words.by_meaning : ''} disabled={!!picTags?.ordered || !!words?.ordered} />;
+  const sortPicker = (!picTags?.ordered || picTags.open) && <Picker options={sortOptions} value={currentSort} onChange={setCurrentSort} label={t.list_sort} plate iconOnly icon={<IconSort />} name={t.lib_sort_name} highlight={currentSort !== 'newest' && !words?.ordered} className="sort-order" face={words?.ordered ? t.words.by_meaning : ''} disabled={!!picTags?.ordered || !!words?.ordered}
+    sheet={phone ? { title: t.cat_sort, close: t.close } : null} />;
 
   // Кнопка глаза без текста, поэтому смысл — в подсказке и в aria-label:
   // иначе назначение приходится угадывать, а экранный диктор читает «кнопка»
@@ -729,8 +731,8 @@ const Toolbar = ({
     </span>
   );
 
-  // Библиотека: «Фильтры» и «Порядок» стоят над играми в одном ряду с чипами статуса и «Видом» на любой ширине (App.jsx кладёт туда
-  // узел). Список фильтров под этим рядом. Узла нет — всё в панели, как было
+  // Библиотека: «Фильтры» и «Порядок» стоят над играми в одном ряду с чипами статуса и «Видом» на любой ширине (App.jsx даёт узел),
+  // выбранное — чипами под этим рядом. Узла нет (список ещё грузится или не пришёл) — нет и кнопок: фильтровать нечего
   const split = filters && !!barEl;
   // Содержимое окошка и шторки: одно и то же, меняется только то, куда идёт выбор. «Что на картинках» — отдельное окно (App.jsx):
   // перед ним окошко закрывается, а черновик шторки применяется — иначе выбранное пропало бы
@@ -743,7 +745,12 @@ const Toolbar = ({
 
   const current = { tag: selectedTag === 'all' ? '' : selectedTag, lang: langFilter === 'all' ? '' : langFilter, list: listFilter || '' };
   // noPics в черновике — «Сбросить» нажато в шторке: теги картинок снимаются вместе с остальным по «Показать», а не сразу (закрыли крестиком — остаются)
-  const commit = (v) => { setSelectedTag(v.tag || 'all'); setLangFilter(v.lang || 'all'); setListFilter?.(v.list || ''); if (v.noPics) picTags?.reset?.(); };
+  // Только изменённое и одним разом: посреди разового захода нетронутый «язык: все» записался бы человеку вместо его собственного (libraryPick.js, choose)
+  const commit = (v) => {
+    const was = { tag: selectedTag, lang: langFilter, list: listFilter || '' }, next = { tag: v.tag || 'all', lang: v.lang || 'all', list: v.list || '' };
+    setFilters(Object.fromEntries(Object.entries(next).filter(([key, x]) => x !== was[key])));
+    if (v.noPics) picTags?.reset?.();
+  };
   const resetAll = () => { commit({}); picTags?.reset?.(); };
   const filtersBtn = filters && (
     <div className="find-fwrap">
@@ -759,10 +766,12 @@ const Toolbar = ({
         <span className="filters-label">{t.filters}</span>
         {activeFilters > 0 && <span className="filters-count">{activeFilters}</span>}
       </button>
+      {/* Подложка, как у «Порядка» (Picker.jsx): нажатие мимо только закрывает окошко, а не открывает игру под курсором */}
+      {filtersOpen && <div className="picker-backdrop" />}
       {filtersOpen && <FiltersPop t={t} anchor={fBtn} onClose={() => setFiltersOpen(false)} className="lib-fpop">{filtersBody(current, commit, () => setFiltersOpen(false))}</FiltersPop>}
     </div>
   );
-  // Что отфильтровано — одним рядом чипов над сеткой (вид — как «Все игры» в «Найти»): окошко закрыто, а видно, почему игр мало;
+  // Что отфильтровано — одним рядом чипов над сеткой: окошко закрыто, а видно, почему игр мало;
   // пустой ряд места не занимает
   const chipList = filters && !noSearch ? [
     selectedTag !== 'all' && { key: 'genre', label: `${t.list_genre}: ${selectedTag}`, off: () => setSelectedTag('all') },
@@ -777,15 +786,13 @@ const Toolbar = ({
       ))}
       {picChip && <button type="button" className="chip active all-chip" onClick={picTags.reset} data-tip={t.all_chip_remove(`${t.lib_pic_tags}: ${picTags.n}`)} aria-label={t.all_chip_remove(`${t.lib_pic_tags}: ${picTags.n}`)}>{t.lib_pic_tags}: {picTags.n}<IconClose /></button>}
       {chipList.length + (picChip ? 1 : 0) > 1 && (
-        <button type="button" className="tag-reset all-reset" onClick={resetAll}>{t.reset_filters}</button>
+        <button type="button" className="tag-reset all-reset" onClick={resetAll}>{t.gallery_tags_reset}</button>
       )}
     </div>
   );
   return (
     <>
-    <div ref={zoneRef} className={`controls-zone${filters ? '' : ' compact'}${hideBar ? ' bar-hidden' : ''}${!hideBar && (!filters || split) ? ' headless' : ''}`}>
-      {/* «Голова» — ряд кнопок; display: contents — раскладка зоны от неё не зависит */}
-      <div className="zone-head">
+    <div ref={zoneRef} className="controls-zone">
       {/* Поле поиска — в шапке на любой ширине */}
       {!noSearch && searchEl && createPortal(<SearchBox
         value={searchQuery} onChange={setSearchQuery} placeholder={t.search} clearLabel={t.search_clear}
@@ -794,13 +801,9 @@ const Toolbar = ({
         // Стрелка вниз — на первую карточку, дальше стрелки ведёт libraryKeys; карточек нет — стрелка не занята
         onDown={() => { const card = document.querySelector('.library .game-card'); if (card) showCard(card); return !!card; }}
       />, searchEl)}
-      {!split && filtersBtn}
 
       {/* Порядок — отдельной кнопкой рядом с «Фильтры» на любой ширине, как в «Найти»: в окошко фильтров он не входит */}
-      {!split && filters && sortPicker}
-
       {split && createPortal(<>{filtersBtn}{sortPicker}</>, barEl)}
-      </div>
 
       {sheetOpen && createPortal(
         <FiltersSheet
@@ -835,7 +838,7 @@ const Toolbar = ({
 
       <TransferBar t={t} current={currentItem} pending={pendingItems} pendingLoaded={pendingLoaded} queue={queueItems} onAdd={() => openUpload()} onOpenGame={onOpenGame} />
     </div>
-    {split && chipsEl ? (appliedChips ? createPortal(appliedChips, chipsEl) : null) : appliedChips}
+    {split && chipsEl && appliedChips && createPortal(appliedChips, chipsEl)}
     </>
   );
 };

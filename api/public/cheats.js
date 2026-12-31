@@ -13,31 +13,30 @@
     const TEXT = {
         ru: {
             tab_heroes: 'Герои', tab_things: 'Вещи', tab_battle: 'Бой', tab_map: 'Карта', tab_tune: 'Тонкая настройка', tab_tune_short: 'Настройка',
-            sheet_toggle: 'Потянуть вверх или вниз: полэкрана или весь экран', changes: 'Изменения', changes_title: 'Последние изменения', changes_back: 'Назад', changes_empty: 'Пока ничего не меняли.',
+            sheet_toggle: 'Потянуть вверх — весь экран, вниз — закрыть', changes: 'Изменения', changes_title: 'Последние изменения', changes_back: 'Назад', changes_empty: 'Пока ничего не меняли.',
             changes_foot: 'Здесь — последние 20 изменений в этой игре. «Отменить» возвращает прежнее значение.',
             undo: 'Отменить', undone: 'отменено', other_save: 'в другом сейве', one_way: 'вернуть нельзя', one_way_hint: 'Кнопки «Отменить» нет: это уже случилось. Вернуться можно перемоткой.',
             ago_now: 'только что', ago_min: (n) => `${n} мин`, ago_hour: (n) => `${n} ч`,
-            undo_scenes_ask: 'Всё, что было после этой точки, пропадёт. Нажмите ещё раз.', undo_scenes_do: 'Играть отсюда', undo_place: 'Вернуться на прежнее место', clear_q: 'Стереть', undo_failed: 'Не получилось вернуть. Попробуйте ещё раз.', place_at: (x, y) => `Клетка ${x}, ${y}`, place_have: 'Это место уже запомнено', place_saved: 'Место запомнено', remember_here: 'Запомнить, где стою',
-            warn_hint: 'Плагины игры, которые следят за уровнем и местом, при откате не сработают.', was: (v) => `было ${v}`, max: 'Макс', step_all: 'Шаг для всех чисел', n_less: 'Меньше', n_more: 'Больше', num_exact: (min, max) => (max == null ? `своё число, от ${min}` : `своё число, от ${min} до ${max}`),
+            undo_scenes_ask: 'Всё, что было после этой точки, пропадёт', undo_scenes_do: 'Играть отсюда', undo_scenes_sure: 'Точно, играть отсюда', undo_place: 'Вернуться на прежнее место', clear_q: 'Стереть', undo_failed: 'Не получилось вернуть. Попробуйте ещё раз.', place_at: (x, y) => `Клетка ${x}, ${y}`, place_have: 'Это место уже запомнено', place_saved: 'Место запомнено', remember_here: 'Запомнить, где стою',
+            warn_hint: 'Плагины игры, которые следят за уровнем и местом, при откате не сработают.', was: (v) => `было ${v}`, max: 'Макс', step: 'Шаг', step_all: 'Шаг для всех чисел', n_less: 'Меньше', n_more: 'Больше', num_exact: (min, max) => (max == null ? `своё число, от ${min}` : `своё число, от ${min} до ${max}`),
             num_done: 'Готово', num_edit: 'Ввести число', hint_btn: 'Подсказка',
-            presets: 'Наборы', as_game: 'Как в игре', preset_story: 'Только сюжет', preset_story_sub: 'Без случайных боёв, автобой, бег быстрее', preset_easy: 'Лёгкая игра', preset_easy_sub: 'Бессмертие, опыт ×2, бои реже',
+            presets: 'Наборы', preset_story: 'Только сюжет', preset_story_sub: 'Без случайных боёв, автобой, бег быстрее', preset_easy: 'Лёгкая игра', preset_easy_sub: 'Бессмертие, опыт ×2, бои реже',
             preset_on: 'включён', preset_go: 'Включить', c_preset: (n) => `Набор «${n}»`,
-            on_now: 'Включено', clear_all: 'Снять всё', off_one: 'Снять', on_expand: 'Что включено', on_collapse: 'Свернуть',
-            act_god_all: 'Бессмертие — весь отряд', act_god_n: (n) => `Бессмертие — героев: ${n}`, act_enc_none: 'без случайных боёв', act_enc_less: 'бои реже', act_enc_more: 'бои чаще',
-            act_exp: (v) => `Опыт ×${v}`, act_gold: (v) => `Деньги ×${v}`, act_drop: (v) => `Добыча ×${v}`, act_speed: (v) => `Скорость ${v}`,
+            on_now: 'Включено', clear_all: 'Снять всё', off_one: 'Снять',
+            act_god_all: 'Бессмертие — весь отряд', act_god_n: (n) => `Бессмертие — героев: ${n}`,
             act_enemy_half: 'Враги вдвое слабее', act_enemy_one: 'Враги: 1 HP', act_eased: 'Этот бой облегчён',
             foes: 'Враги', enemy_power: 'Сила врагов', enemy_power_hint: 'Во всех боях, пока не вернёте', enemy_words: ['как в игре', 'вдвое слабее', '1 HP'],
             rewards: 'Награда за бой', drop_hint: 'Вещи с врагов выпадают чаще', enc_how: 'Как часто нападают', enc_words: ['нет', 'реже', 'как в игре', 'чаще'],
             in_battle: (n) => `Идёт бой, врагов: ${n}`, win_hint: 'Победа — с обычной наградой. Отменить её нельзя: вернуться можно перемоткой, к точке «Перед боем».',
-            god_scope_hint: 'Для всего отряда или только для выбранного героя', scope_all: 'Весь отряд', scope_one: (n) => `Только ${n}`,
-            heal_all: 'Вылечить всех', heal_hint: 'Вернёт HP и MP и снимет яд, сон и другие состояния — всему отряду. «Снять состояния» HP не трогает.',
-            states: 'Состояния', states_none: 'нет', numbers_of: (n) => `Числа — ${n}`, exp_next: (n, lv) => `ещё ${num(n)} до ${lv}-го`,
+            scope_all: 'Весь отряд', scope_one: (n) => `Только ${n}`,
+            heal_all: 'Вылечить всех', heal_hint: 'Вернёт HP и MP и снимет состояния всему отряду',
+            states: 'Состояния', states_none: 'нет', exp_next: (n, lv) => `ещё ${num(n)} до ${lv}-го`,
             c_level: (n) => `Уровень — ${n}`, c_exp: (n) => `Опыт — ${n}`, c_param: (n, p) => `${p} — ${n}`, c_heal: 'Лечение отряда', c_clear: 'Состояния сняты',
             walk: 'Ходьба', speed_words: ['медленно', 'как в игре', 'быстрее', 'очень быстро'], noclip_hint: 'Герой проходит сквозь стены и людей',
             things_kind: (label, n) => `${label} ${n}`,
             title: 'Чит-меню', close: 'Закрыть', not_started: 'Откроется в игре: начните новую или загрузите сейв.', party_empty: 'В отряде пока никого.',
-            god: 'Бессмертие', god_hint: 'HP, MP и TP не убывают, герой не погибает',
-            clear_states: 'Снять состояния', level: 'Уровень', exp: 'Опыт', stats: 'Характеристики',
+            god: 'Бессмертие', god_hint: 'HP, MP и TP не убывают',
+            clear_states: 'Снять состояния', level: 'Уровень', level_short: 'Ур.', exp: 'Опыт', stats: 'Характеристики',
             gold: 'Деньги', params: ['Макс. HP', 'Макс. MP', 'Атака', 'Защита', 'Маг. атака', 'Маг. защита', 'Ловкость', 'Удача'],
             kind_items: 'Предметы', kind_weapons: 'Оружие', kind_armors: 'Броня', search: 'Поиск по названию или номеру',
             have: 'есть', nothing: 'Ничего не нашлось', more: (n) => `и ещё ${n} — уточните поиск`,
@@ -51,7 +50,7 @@
             g_all: 'Все', g_money: 'Деньги', g_love: 'Симпатия', g_stat: 'Параметры', g_story: 'Сюжет', g_scene: 'Сцены',
             speed: 'Скорость героя', speed_lock: 'Не сбрасывать (события её не меняют)', noclip: 'Сквозь стены',
             battle: 'Бой', win: 'Победить сразу', not_in_battle: 'Сейчас не бой',
-            lose: 'Проиграть сразу', lose_hint: 'Бой кончится поражением, как его обрабатывает игра: у многих игр на него есть сцены. Если бой проиграть нельзя, игра покажет «Игра окончена» — вернитесь перемоткой (Backspace) к точке «Перед боем», её игра ставит сама.',
+            lose: 'Проиграть сразу', lose_hint: 'Бой кончится поражением, как его обрабатывает игра: у некоторых игр это отдельная ветка сюжета. Если бой проиграть нельзя, игра покажет «Игра окончена» — вернитесь перемоткой к точке «Перед боем», её игра ставит сама.',
             auto_battle: 'Автобой', auto_battle_hint: 'Герои сражаются сами: ход за них выбирает движок игры',
             exp_rate: 'Опыт за бой', gold_rate: 'Деньги за бой', drop_rate: 'Добыча', encounters: 'Случайные бои',
             teleport: 'Телепорт', map: 'Карта', go: 'Перенести', places: 'Запомненные места',
@@ -80,7 +79,7 @@
             star_tip: 'Закрыли панель на этой вкладке — откроется на ней. Отметить можно что угодно — звёздочка в конце любой строки.',
             g_cheats: 'Читы', g_items: 'Вещи', g_vars: 'Переменные', g_sw: 'Переключатели', g_maps: 'Карты', num_hit: (id) => `№${id}`, num_hint: (id) => `Номер в игре: ${id}`, var_n: (id) => `Число №${id}`,
             find_title: 'Найти число с экрана', find_again: 'Начать заново', find_hint: 'Введите число, которое видите в игре: деньги, очки, симпатию. Найду, где оно лежит.',
-            find_input: 'Число на экране', find_go: 'Найти', find_left: (n) => `Подходит: ${num(n)}`,
+            find_input: 'Число на экране', find_num: 'Число', find_go: 'Найти', find_left: (n) => `Подходит: ${num(n)}`,
             find_next_hint: 'Пусть число в игре изменится — поговорите, подарите, подождите. Потом введите новое или скажите, как оно изменилось.',
             find_more: 'Стало больше', find_less: 'Стало меньше', find_same: 'Не изменилось', find_diff: 'Стало другим',
             find_one: 'Осталось одно — вот оно', find_none: 'Такого числа нет среди переменных: его считает сама игра.', find_zero: 'Ноль подходит тысячам чисел. Введите число, когда оно станет другим.',
@@ -93,31 +92,30 @@
         },
         en: {
             tab_heroes: 'Heroes', tab_things: 'Items', tab_battle: 'Battle', tab_map: 'Map', tab_tune: 'Fine tuning', tab_tune_short: 'Tuning',
-            sheet_toggle: 'Drag up or down: half screen or full screen', changes: 'Changes', changes_title: 'Recent changes', changes_back: 'Back', changes_empty: 'Nothing changed yet.',
+            sheet_toggle: 'Drag up for full screen, down to close', changes: 'Changes', changes_title: 'Recent changes', changes_back: 'Back', changes_empty: 'Nothing changed yet.',
             changes_foot: 'The last 20 changes in this game. “Undo” puts the old value back.',
             undo: 'Undo', undone: 'undone', other_save: 'in another save', one_way: 'cannot be undone', one_way_hint: 'No “Undo” here: it has already happened. Go back with rewind.',
             ago_now: 'just now', ago_min: (n) => `${n} min`, ago_hour: (n) => `${n} h`,
-            undo_scenes_ask: 'Everything after this point will be lost. Press again.', undo_scenes_do: 'Play from here', undo_place: 'Go back to the old place', clear_q: 'Clear', undo_failed: 'Could not go back. Try again.', place_at: (x, y) => `Tile ${x}, ${y}`, place_have: 'This place is already saved', place_saved: 'Place saved', remember_here: 'Remember where I stand',
-            warn_hint: 'Game plugins that watch level and place will not react to the undo.', was: (v) => `was ${v}`, max: 'Max', step_all: 'Step for all numbers', n_less: 'Less', n_more: 'More', num_exact: (min, max) => (max == null ? `your own number, from ${min}` : `your own number, ${min} to ${max}`),
+            undo_scenes_ask: 'Everything after this point will be lost', undo_scenes_do: 'Play from here', undo_scenes_sure: 'Yes, play from here', undo_place: 'Go back to the old place', clear_q: 'Clear', undo_failed: 'Could not go back. Try again.', place_at: (x, y) => `Tile ${x}, ${y}`, place_have: 'This place is already saved', place_saved: 'Place saved', remember_here: 'Remember where I stand',
+            warn_hint: 'Game plugins that watch level and place will not react to the undo.', was: (v) => `was ${v}`, max: 'Max', step: 'Step', step_all: 'Step for all numbers', n_less: 'Less', n_more: 'More', num_exact: (min, max) => (max == null ? `your own number, from ${min}` : `your own number, ${min} to ${max}`),
             num_done: 'Done', num_edit: 'Enter a number', hint_btn: 'Hint',
-            presets: 'Sets', as_game: 'As in the game', preset_story: 'Story only', preset_story_sub: 'No random battles, auto battle, faster walking', preset_easy: 'Easy mode', preset_easy_sub: 'God mode, EXP ×2, fewer battles',
+            presets: 'Sets', preset_story: 'Story only', preset_story_sub: 'No random battles, auto battle, faster walking', preset_easy: 'Easy mode', preset_easy_sub: 'God mode, EXP ×2, fewer battles',
             preset_on: 'on', preset_go: 'Turn on', c_preset: (n) => `Set “${n}”`,
-            on_now: 'On', clear_all: 'Turn all off', off_one: 'Turn off', on_expand: 'What is on', on_collapse: 'Collapse',
-            act_god_all: 'God mode — whole party', act_god_n: (n) => `God mode — heroes: ${n}`, act_enc_none: 'no random battles', act_enc_less: 'fewer battles', act_enc_more: 'more battles',
-            act_exp: (v) => `EXP ×${v}`, act_gold: (v) => `Gold ×${v}`, act_drop: (v) => `Drops ×${v}`, act_speed: (v) => `Speed ${v}`,
+            on_now: 'On', clear_all: 'Turn all off', off_one: 'Turn off',
+            act_god_all: 'God mode — whole party', act_god_n: (n) => `God mode — heroes: ${n}`,
             act_enemy_half: 'Enemies at half strength', act_enemy_one: 'Enemies: 1 HP', act_eased: 'This battle is eased',
             foes: 'Enemies', enemy_power: 'Enemy strength', enemy_power_hint: 'In every battle until you switch it back', enemy_words: ['as in the game', 'half', '1 HP'],
             rewards: 'Battle rewards', drop_hint: 'Enemies drop items more often', enc_how: 'How often they attack', enc_words: ['none', 'fewer', 'as in the game', 'more'],
             in_battle: (n) => `In a battle, enemies: ${n}`, win_hint: 'The win comes with the usual reward. It cannot be undone: go back with rewind, to the “Before a battle” point.',
-            god_scope_hint: 'For the whole party or only the chosen hero', scope_all: 'Whole party', scope_one: (n) => `Only ${n}`,
-            heal_all: 'Heal everyone', heal_hint: 'Restores HP and MP and clears poison, sleep and other states for the whole party. “Clear states” leaves HP alone.',
-            states: 'States', states_none: 'none', numbers_of: (n) => `Numbers — ${n}`, exp_next: (n, lv) => `${num(n)} more to level ${lv}`,
+            scope_all: 'Whole party', scope_one: (n) => `Only ${n}`,
+            heal_all: 'Heal everyone', heal_hint: 'Restores HP and MP and clears states for the whole party',
+            states: 'States', states_none: 'none', exp_next: (n, lv) => `${num(n)} more to level ${lv}`,
             c_level: (n) => `Level — ${n}`, c_exp: (n) => `EXP — ${n}`, c_param: (n, p) => `${p} — ${n}`, c_heal: 'Party healed', c_clear: 'States cleared',
             walk: 'Walking', speed_words: ['slow', 'as in the game', 'faster', 'very fast'], noclip_hint: 'The hero walks through walls and people',
             things_kind: (label, n) => `${label} ${n}`,
             title: 'Cheat menu', close: 'Close', not_started: 'Opens in the game: start a new one or load a save.', party_empty: 'Nobody is in the party yet.',
-            god: 'God mode', god_hint: 'HP, MP and TP never drop, the hero cannot die',
-            clear_states: 'Clear states', level: 'Level', exp: 'EXP', stats: 'Stats',
+            god: 'God mode', god_hint: 'HP, MP and TP never drop',
+            clear_states: 'Clear states', level: 'Level', level_short: 'Lv.', exp: 'EXP', stats: 'Stats',
             gold: 'Gold', params: ['Max HP', 'Max MP', 'Attack', 'Defense', 'M. Attack', 'M. Defense', 'Agility', 'Luck'],
             kind_items: 'Items', kind_weapons: 'Weapons', kind_armors: 'Armor', search: 'Search by name or number',
             have: 'have', nothing: 'Nothing found', more: (n) => `and ${n} more — narrow the search`,
@@ -131,7 +129,7 @@
             g_all: 'All', g_money: 'Money', g_love: 'Affection', g_stat: 'Stats', g_story: 'Story', g_scene: 'Scenes',
             speed: 'Hero speed', speed_lock: 'Keep it (events cannot change it)', noclip: 'Walk through walls',
             battle: 'Battle', win: 'Win now', not_in_battle: 'Not in battle',
-            lose: 'Lose now', lose_hint: 'The battle ends as a defeat, handled by the game itself: many games have scenes for it. If the battle cannot be lost, the game shows Game Over — go back with rewind (Backspace) to the “Before a battle” point, the game sets it by itself.',
+            lose: 'Lose now', lose_hint: 'The battle ends as a defeat, handled by the game itself: some games continue the story from there. If the battle cannot be lost, the game shows Game Over — go back with rewind to the “Before a battle” point, the game sets it by itself.',
             auto_battle: 'Auto battle', auto_battle_hint: 'The heroes fight on their own: the game engine picks their moves',
             exp_rate: 'EXP per battle', gold_rate: 'Gold per battle', drop_rate: 'Drops', encounters: 'Random battles',
             teleport: 'Teleport', map: 'Map', go: 'Go', places: 'Saved places',
@@ -160,7 +158,7 @@
             star_tip: 'Close the panel on this tab and it opens here next time. You can star anything — the star at the end of any row.',
             g_cheats: 'Cheats', g_items: 'Items', g_vars: 'Variables', g_sw: 'Switches', g_maps: 'Maps', num_hit: (id) => `#${id}`, num_hint: (id) => `Number in the game: ${id}`, var_n: (id) => `Number #${id}`,
             find_title: 'Find a number from the screen', find_again: 'Start over', find_hint: 'Type a number you see in the game: money, points, affection. I will find where it is kept.',
-            find_input: 'Number on screen', find_go: 'Find', find_left: (n) => `Matching: ${num(n)}`,
+            find_input: 'Number on screen', find_num: 'Number', find_go: 'Find', find_left: (n) => `Matching: ${num(n)}`,
             find_next_hint: 'Let the number change in the game — talk, give a gift, wait. Then type the new one or say how it changed.',
             find_more: 'Went up', find_less: 'Went down', find_same: 'Did not change', find_diff: 'Changed',
             find_one: 'One left — here it is', find_none: 'No such number among the variables: the game counts it itself.', find_zero: 'Zero fits thousands of numbers. Type a number once it becomes different.',
@@ -173,31 +171,30 @@
         },
         de: {
             tab_heroes: 'Helden', tab_things: 'Dinge', tab_battle: 'Kampf', tab_map: 'Karte', tab_tune: 'Feintuning', tab_tune_short: 'Tuning',
-            sheet_toggle: 'Nach oben oder unten ziehen: halber oder ganzer Bildschirm', changes: 'Änderungen', changes_title: 'Letzte Änderungen', changes_back: 'Zurück', changes_empty: 'Noch nichts geändert.',
+            sheet_toggle: 'Nach oben ziehen: ganzer Bildschirm, nach unten: schließen', changes: 'Änderungen', changes_title: 'Letzte Änderungen', changes_back: 'Zurück', changes_empty: 'Noch nichts geändert.',
             changes_foot: 'Hier die letzten 20 Änderungen in diesem Spiel. „Rückgängig“ stellt den alten Wert wieder her.',
             undo: 'Rückgängig', undone: 'rückgängig gemacht', other_save: 'in einem anderen Spielstand', one_way: 'nicht umkehrbar', one_way_hint: 'Kein „Rückgängig“: Es ist schon passiert. Zurück geht es mit dem Zurückspulen.',
             ago_now: 'gerade eben', ago_min: (n) => `${n} Min.`, ago_hour: (n) => `${n} Std.`,
-            undo_scenes_ask: 'Alles nach diesem Punkt geht verloren. Noch einmal drücken.', undo_scenes_do: 'Ab hier spielen', undo_place: 'Zurück an den alten Ort', clear_q: 'Löschen', undo_failed: 'Zurück ging nicht. Noch einmal versuchen.', place_at: (x, y) => `Feld ${x}, ${y}`, place_have: 'Dieser Ort ist schon gemerkt', place_saved: 'Ort gemerkt', remember_here: 'Merken, wo ich stehe',
-            warn_hint: 'Plugins des Spiels, die auf Stufe und Ort achten, reagieren auf das Rückgängigmachen nicht.', was: (v) => `war ${v}`, max: 'Max', step_all: 'Schritt für alle Zahlen', n_less: 'Weniger', n_more: 'Mehr', num_exact: (min, max) => (max == null ? `eigene Zahl, ab ${min}` : `eigene Zahl, ${min} bis ${max}`),
+            undo_scenes_ask: 'Alles nach diesem Punkt geht verloren', undo_scenes_do: 'Von hier spielen', undo_scenes_sure: 'Ja, von hier spielen', undo_place: 'Zurück an den alten Ort', clear_q: 'Löschen', undo_failed: 'Zurück ging nicht. Noch einmal versuchen.', place_at: (x, y) => `Feld ${x}, ${y}`, place_have: 'Dieser Ort ist schon gemerkt', place_saved: 'Ort gemerkt', remember_here: 'Merken, wo ich stehe',
+            warn_hint: 'Plugins des Spiels, die auf Stufe und Ort achten, reagieren auf das Rückgängigmachen nicht.', was: (v) => `war ${v}`, max: 'Max', step: 'Schritt', step_all: 'Schritt für alle Zahlen', n_less: 'Weniger', n_more: 'Mehr', num_exact: (min, max) => (max == null ? `eigene Zahl, ab ${min}` : `eigene Zahl, ${min} bis ${max}`),
             num_done: 'Fertig', num_edit: 'Zahl eingeben', hint_btn: 'Hinweis',
-            presets: 'Sets', as_game: 'Wie im Spiel', preset_story: 'Nur Handlung', preset_story_sub: 'Keine Zufallskämpfe, Autokampf, schneller laufen', preset_easy: 'Leichtes Spiel', preset_easy_sub: 'Unsterblich, EP ×2, seltener Kämpfe',
+            presets: 'Sets', preset_story: 'Nur Handlung', preset_story_sub: 'Keine Zufallskämpfe, Autokampf, schneller laufen', preset_easy: 'Leichtes Spiel', preset_easy_sub: 'Unsterblich, EP ×2, seltener Kämpfe',
             preset_on: 'an', preset_go: 'Einschalten', c_preset: (n) => `Set „${n}“`,
-            on_now: 'Aktiv', clear_all: 'Alles aus', off_one: 'Ausschalten', on_expand: 'Was aktiv ist', on_collapse: 'Einklappen',
-            act_god_all: 'Unsterblich — ganze Gruppe', act_god_n: (n) => `Unsterblich — Helden: ${n}`, act_enc_none: 'keine Zufallskämpfe', act_enc_less: 'seltener Kämpfe', act_enc_more: 'öfter Kämpfe',
-            act_exp: (v) => `EP ×${v}`, act_gold: (v) => `Geld ×${v}`, act_drop: (v) => `Beute ×${v}`, act_speed: (v) => `Tempo ${v}`,
+            on_now: 'Aktiv', clear_all: 'Alles aus', off_one: 'Ausschalten',
+            act_god_all: 'Unsterblich — ganze Gruppe', act_god_n: (n) => `Unsterblich — Helden: ${n}`,
             act_enemy_half: 'Gegner halb so stark', act_enemy_one: 'Gegner: 1 HP', act_eased: 'Dieser Kampf ist erleichtert',
             foes: 'Gegner', enemy_power: 'Stärke der Gegner', enemy_power_hint: 'In jedem Kampf, bis du es zurückstellst', enemy_words: ['wie im Spiel', 'halb so stark', '1 HP'],
             rewards: 'Belohnung pro Kampf', drop_hint: 'Gegner lassen öfter Gegenstände fallen', enc_how: 'Wie oft sie angreifen', enc_words: ['nie', 'seltener', 'wie im Spiel', 'öfter'],
             in_battle: (n) => `Im Kampf, Gegner: ${n}`, win_hint: 'Der Sieg kommt mit der üblichen Belohnung. Er lässt sich nicht rückgängig machen: Mit dem Zurückspulen kommst du zum Punkt „Vor dem Kampf“ zurück.',
-            god_scope_hint: 'Für die ganze Gruppe oder nur für den gewählten Helden', scope_all: 'Ganze Gruppe', scope_one: (n) => `Nur ${n}`,
-            heal_all: 'Alle heilen', heal_hint: 'Stellt HP und MP wieder her und entfernt Gift, Schlaf und andere Zustände — für die ganze Gruppe. „Zustände entfernen“ lässt HP in Ruhe.',
-            states: 'Zustände', states_none: 'keine', numbers_of: (n) => `Zahlen — ${n}`, exp_next: (n, lv) => `noch ${num(n)} bis Stufe ${lv}`,
+            scope_all: 'Ganze Gruppe', scope_one: (n) => `Nur ${n}`,
+            heal_all: 'Alle heilen', heal_hint: 'Stellt HP und MP wieder her und entfernt Zustände der ganzen Gruppe',
+            states: 'Zustände', states_none: 'keine', exp_next: (n, lv) => `noch ${num(n)} bis Stufe ${lv}`,
             c_level: (n) => `Stufe — ${n}`, c_exp: (n) => `EP — ${n}`, c_param: (n, p) => `${p} — ${n}`, c_heal: 'Gruppe geheilt', c_clear: 'Zustände entfernt',
             walk: 'Laufen', speed_words: ['langsam', 'wie im Spiel', 'schneller', 'sehr schnell'], noclip_hint: 'Der Held geht durch Wände und Leute',
             things_kind: (label, n) => `${label} ${n}`,
             title: 'Cheat-Menü', close: 'Schließen', not_started: 'Öffnet sich im Spiel: starte ein neues oder lade einen Spielstand.', party_empty: 'In der Gruppe ist noch niemand.',
-            god: 'Unsterblich', god_hint: 'HP, MP und TP sinken nicht, der Held stirbt nicht',
-            clear_states: 'Zustände entfernen', level: 'Stufe', exp: 'EP', stats: 'Werte',
+            god: 'Unsterblich', god_hint: 'HP, MP und TP sinken nicht',
+            clear_states: 'Zustände entfernen', level: 'Stufe', level_short: 'St.', exp: 'EP', stats: 'Werte',
             gold: 'Geld', params: ['Max. HP', 'Max. MP', 'Angriff', 'Verteidigung', 'Mag. Angriff', 'Mag. Abwehr', 'Agilität', 'Glück'],
             kind_items: 'Gegenstände', kind_weapons: 'Waffen', kind_armors: 'Rüstung', search: 'Nach Name oder Nummer suchen',
             have: 'hast', nothing: 'Nichts gefunden', more: (n) => `und ${n} weitere — Suche eingrenzen`,
@@ -211,7 +208,7 @@
             g_all: 'Alle', g_money: 'Geld', g_love: 'Zuneigung', g_stat: 'Werte', g_story: 'Handlung', g_scene: 'Szenen',
             speed: 'Tempo des Helden', speed_lock: 'Beibehalten (Ereignisse ändern es nicht)', noclip: 'Durch Wände',
             battle: 'Kampf', win: 'Sofort gewinnen', not_in_battle: 'Gerade kein Kampf',
-            lose: 'Sofort verlieren', lose_hint: 'Der Kampf endet mit einer Niederlage, die das Spiel selbst abwickelt: Viele Spiele haben dafür Szenen. Lässt sich der Kampf nicht verlieren, zeigt das Spiel Game Over — mit dem Zurückspulen (Backspace) kommst du zum Punkt „Vor dem Kampf“ zurück, den das Spiel selbst setzt.',
+            lose: 'Sofort verlieren', lose_hint: 'Der Kampf endet mit einer Niederlage, die das Spiel selbst abwickelt: Manche Spiele führen die Handlung dann weiter. Lässt sich der Kampf nicht verlieren, zeigt das Spiel Game Over — mit dem Zurückspulen kommst du zum Punkt „Vor dem Kampf“ zurück, den das Spiel selbst setzt.',
             auto_battle: 'Autokampf', auto_battle_hint: 'Die Helden kämpfen allein: Die Spiel-Engine wählt ihre Züge',
             exp_rate: 'EP pro Kampf', gold_rate: 'Geld pro Kampf', drop_rate: 'Beute', encounters: 'Zufallskämpfe',
             teleport: 'Teleport', map: 'Karte', go: 'Los', places: 'Gemerkte Orte',
@@ -240,7 +237,7 @@
             star_tip: 'Schließt du das Fenster auf diesem Reiter, öffnet es sich dort wieder. Markieren kannst du alles — der Stern am Ende jeder Zeile.',
             g_cheats: 'Cheats', g_items: 'Dinge', g_vars: 'Variablen', g_sw: 'Schalter', g_maps: 'Karten', num_hit: (id) => `Nr. ${id}`, num_hint: (id) => `Nummer im Spiel: ${id}`, var_n: (id) => `Zahl Nr. ${id}`,
             find_title: 'Zahl vom Bildschirm finden', find_again: 'Neu anfangen', find_hint: 'Gib eine Zahl ein, die du im Spiel siehst: Geld, Punkte, Zuneigung. Ich finde, wo sie liegt.',
-            find_input: 'Zahl auf dem Bildschirm', find_go: 'Suchen', find_left: (n) => `Passend: ${num(n)}`,
+            find_input: 'Zahl auf dem Bildschirm', find_num: 'Zahl', find_go: 'Suchen', find_left: (n) => `Passend: ${num(n)}`,
             find_next_hint: 'Lass die Zahl im Spiel sich ändern — sprich, schenke, warte. Dann gib die neue ein oder sag, wie sie sich geändert hat.',
             find_more: 'Gestiegen', find_less: 'Gesunken', find_same: 'Gleich geblieben', find_diff: 'Anders geworden',
             find_one: 'Eine übrig — hier ist sie', find_none: 'Diese Zahl steckt in keiner Variablen: das Spiel zählt sie selbst.', find_zero: 'Null passt zu Tausenden Zahlen. Gib eine Zahl ein, sobald sie anders ist.',
@@ -416,7 +413,7 @@
     // Название без кодов игры («\I[12]Зелье» → «Зелье»)
     const plain = (s) => String(s || '').replace(/\\[A-Za-z]+\[[^\]]*\]|\\[A-Za-z{}|.!<>^$]/g, '').trim();
 
-    // Действия — отдельно от панели: их проверяют тесты (server.test.js), без страницы
+    // Действия — отдельно от панели: их проверяют тесты (tests/server.game.test.js), без страницы
     // Конец боя проверяет сам движок (BattleManager.checkBattleEnd), но не пока игрок выбирает команды: в фазе ввода MV и MZ
     // ждут начала хода, а MV с YEP Battle Engine Core после падения всего отряда не начинает его вовсе — бой висел (проверено
     // в настоящих играх). Поэтому в фазе ввода ту же проверку зовём сами; дальше processDefeat или processVictory, сообщение
@@ -680,32 +677,32 @@
 
     // ------------------------------------------------------------------------------------------------------------
     // Сцены: что открыть, чтобы в комнате воспоминаний были все сцены. Спрашиваем саму игру, а не угадываем:
-    //   all    — переключатель «открыть всё», который оставил автор («回想全開放», «全開放スイッチ», «Unlock Defeated
+    //   all    — переключатель «открыть всё», который оставил автор («回想全開放», «全開放スイッチ», «Unlock Hidden
     //            Scenes», параметр плагина вроде allUnlockSwitchId). Самое надёжное — им игра и открывает всё сама;
     //   lists  — список сцен плагина комнаты (RecollectionMode MV и MZ): у каждой сцены свой переключатель и название;
     //   комната — карта «回想部屋», «Recollection Room», «Memory Room»: событие, которое со своим переключателем
     //            запускает сцену (зовёт общее событие, переносит на карту сцены), а без него закрыто.
     // Переключатели состояния («回想中», «昼», «移動禁止», «毒状態») не трогаем: включённые, они ломают игру.
-    // Проверено на 97 играх библиотеки: что-то нашлось у 61
+    // У большинства игр что-то из этого находится
     // «回憶室» (WILLOW GLEN), «回忆空间» (Ashen Crown), «回想の部屋» (Hollow Spire), «CG ROOM» (Brine), «Reminiscence room»,
-    // «Flashback Room», «recall theater», «Screening Room» (Clockwork Vale), «recolection_room» (опечатка, Salt Bay), «CG» (Seven Keys), «Комната воспоминаний», «Вспоминания» (Ashen Crown) — так тоже называют комнату
+    // «Flashback Room», «recall theater», «Screening Room» (Clockwork Vale), «recolection_hall» (опечатка, Salt Bay), «CG» (Seven Keys), «Комната воспоминаний», «Вспоминания» (Ashen Crown) — так тоже называют комнату
     const ROOM = /回想(?:部屋|室|の間|ルーム|房|屋|空間)|回想の部屋|回[憶忆](?:部屋|室|の間|房|屋|空间|空間)|recoll?ection\s*(?:room|hall)|memor(?:y|ies)\s*(?:room|hall)|hall of memor|gallery|ギャラリー|鑑賞(?:室|部屋)|\bcg\s*room\b|reminisc(?:ent|ence)\s*room|flashback\s*room|screening\s*room|^[\s★☆■◆]*flashback\s*scenes?[\s★☆■◆]*$|recall\s*theater|комнат\S*\s+вос+поминани|^[\s★☆✨️■◆]*(?:回想|recoll?ection|memory|memories|cg|в(?:ос|с)поминани[яе])[\s★☆■◆]*$/iu;
     // Карты самих сцен и служебные («回想用MAP», «回想部屋初期化», «体験版回想») — не комната
     const NOT_ROOM = /用|初期化|test|テスト|前の|trial|体験版/i;
     const ALL_WORD = /全.{0,4}(?:開放|解放|开放|解锁|开)|一括(?:開放|解放)|(?:unlock|open)\s*all|(?:all|full)\s*open|all\s*(?:scenes?|recollections?|memories)|unlock\s+.*scenes|gallery\s*unlock|回想.{0,3}(?:開放|解放|解锁)|recollection.{0,6}unlock|unlock.{0,6}recollection|全回想|回想全/i;
-    // «全開放» — сцен, а не района («东区已完全开放» — открыт восточный район, это сюжет)
+    // «全開放» — сцен, а не района («南门已完全开放» — открыт восточный район, это сюжет)
     const SCENE_WORD = /回想|【回】|シーン|scene|cg|ｃｇ|gallery|ギャラリー|イベント|event|エクストラ|extra|図鑑|recollection|memor|裏切り/i;
     const STATE = /禁止|不可|不能|一時|準備|初期化|フェード|スキップ|テスト|デバッグ|ワープ|移動|テレポ|体験版|封印|説明|チュートリアル|ヒント|待機|汎用|便利|表示|画面|カーソル|音量|演出|時間帯|横スク|立ち絵|操作|自動|管理|状態|カットイン|処理|曜日|天気|メニュー|開閉|切り?替え?|モード|にいる|居る|保存用|^\s*(?:昼|夜|深夜|朝|夕方|白天|晚上|夜间|day|night)\s*$/i;
-    // Латиница — целыми словами, и в camelCase тоже: «unlockedModelingJob2» — не «mode», «Trademore», «Demon» — не «demo»
+    // Латиница — целыми словами, и в camelCase тоже: «unlockedModelShip2» — не «mode», «Trademore», «Demon» — не «demo»
     // и в формах «Skipping», «Debugging», «Menus»; «BGMOff», «BGMVolume» — по началу слова. «Tests» — нет: у Seven Keys
-    // «u_testsAreOut…» — счётчик сюжета про экзамены, а отладочный флаг пишут «Test»
+    // «u_testsPassed…» — счётчик сюжета про экзамены, а отладочный флаг пишут «Test»
     const STATE_WORDS = new Set(['skip', 'test', 'debug', 'warp', 'trial', 'demo', 'sealed', 'explanation', 'tutorial', 'hint', 'menu', 'mode', 'cutin',
         'skipping', 'skips', 'debugging', 'warping', 'hints', 'menus', 'tutorials', 'modes']);
     const latinWords = (name) => String(name || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/cut-in/gi, 'cutin')
         .toLowerCase().split(/[^a-z]+/).filter(Boolean);
     const stateWord = (w) => STATE_WORDS.has(w) || /^bgm/.test(w);
     const stripTail = (s) => String(s || '').replace(/[\s\p{P}\p{S}_]+$/u, '');
-    // «【回想】宿舎の管理兵２», «回想：ガブリーヌA» — флаг сцены, хоть в названии и есть «管理»: слабые слова состояния его
+    // «【回想】港の管理人２», «回想：ベルリーヌA» — флаг сцены, хоть в названии и есть «管理»: слабые слова состояния его
     // не делают состоянием. Сильные — делают всегда: «回想：禁止», «Recollection Mode», «…中»
     const SCENE_FLAG = /^\s*(?:【(?:回想|回憶|回忆)】|(?:回想|回憶|回忆)[：:])/;
     const STRONG_STATE = /禁止|不可|不能|モード|スキップ|テスト|デバッグ|メニュー|体験版|待機/;
@@ -723,8 +720,8 @@
     // оно зовёт. Решатель проходит закрытые входы и выставляет то, что их держит: переключатель — ВКЛ, переменную — не
     // меньше нужного, личный переключатель события комнаты, предмет. Не трогает: переключатели и переменные состояния
     // (STATE: «回想中», «昼», «移動禁止»), «выключить», «переменная = числу» (это выбор сцены или координаты возврата).
-    // Проверено на всех играх библиотеки (57 с комнатой): в новой игре открыто 1764 входа из 5414, после решателя — 5315;
-    // поиск по одним именам переключателей открывал 3767
+    // В новой игре открыта примерно треть входов, после решателя — почти все; поиск по одним именам переключателей
+    // открывал две трети
     const SCENE_START = new Set([201, 231, 261, 301, 356, 357]);
     const OPS = [(a, b) => a === b, (a, b) => a >= b, (a, b) => a <= b, (a, b) => a > b, (a, b) => a < b, (a, b) => a !== b];
     const MAX_DEPTH = 4;
@@ -775,7 +772,7 @@
         if (p[0] === 1 && p[2] === 0) {
             const op = p[4];
             // «= N» — обычно выбор сцены или координаты, такое не подгоняем. Но если в комнате переменную сравнивают
-            // только с одним N («JC01 = 1» у Seven Keys) — это флаг «сцена открыта»: поднимаем до N
+            // только с одним N («KV01 = 1» у Seven Keys) — это флаг «сцена открыта»: поднимаем до N
             const flag = op === 0 && !inElse && p[3] > 0 && ctx.flagEq && ctx.flagEq(p[1], p[3]);
             const min = flag ? p[3] : !inElse ? (op === 1 ? p[3] : op === 3 ? p[3] + 1 : null) : (op === 4 ? p[3] : op === 2 ? p[3] + 1 : null);
             return min !== null ? { vr: p[1], min } : { impossible: true };
@@ -785,7 +782,7 @@
         return { impossible: true };
     }
     // Условие пункта выбора в его тексте (MPP_ChoiceEX и похожие): «if(…)» — пункт скрыт, «en(…)» — серый, пока условие
-    // ложно. Так закрывают сцены в меню комнаты («подкатегории»: персонаж → список его сцен, у каждой «en(s[1001])»).
+    // ложно. Так закрывают сцены в меню комнаты («подкатегории»: персонаж → список его сцен, у каждой «en(s[305])»).
     // Понимаем «s[N]», «v[N]» и сравнение с числом, «!», «&&», «||», скобки, true/false; остальное (скрипт) — не знаем,
     // такой пункт считаем доступным, как непонятное «Если…»
     const GATE_TOKEN = /\s*(s\[\d+\]|v\[\d+\]|\d+|true|false|&&|\|\||[!=]==?|>=|<=|[<>!()])/y;
@@ -908,7 +905,7 @@
             if (pending.length) pending = pending.filter((b) => cmd.indent >= b.indent);
             if (cmd.code === 411 && stack.length && stack[stack.length - 1].indent === cmd.indent) { stack[stack.length - 1].inElse = true; continue; }
             if (cmd.code === 111) { stack.push({ indent: cmd.indent, p: cmd.parameters, inElse: false }); continue; }
-            // Ветка выбора: условия в тексте пункта («en(s[1001])Event 01») держат её, как «Если…». Пункт без условий — не
+            // Ветка выбора: условия в тексте пункта («en(s[305])Event 03») держат её, как «Если…». Пункт без условий — не
             // рамка: ничего не держит (обход и так самый горячий у больших игр)
             if (cmd.code === 402 || cmd.code === 403) {
                 const gates = cmd.code === 402 && !ctx.noGates ? choiceGates(cmd.parameters[1]) : [];
@@ -958,8 +955,8 @@
     }
     const reachable = (list, st, ctx, ces) => scenePaths(list, st, ctx, ces, 0).some((r) => r.length === 0);
     // Меню, где у пунктов свои условия в тексте: сама страница события комнаты или общее событие воспоминаний, которое она
-    // зовёт прямо («回想シーンRP01» у Clockwork Vale), — каждый такой пункт своя сцена. Общее событие с другим именем — не меню
-    // сцен («◆SaveEvent» у Tidecaller переносит по фермам, «if(s[90])» — где уже был). Глубже — уже сама сцена: выбор в
+    // зовёт прямо («回想シーンAB01» у Clockwork Vale), — каждый такой пункт своя сцена. Общее событие с другим именем — не меню
+    // сцен («◆StampEvent» у Tidecaller переносит по фермам, «if(s[90])» — где уже был). Глубже — уже сама сцена: выбор в
     // её шаблоне («Вспомнить (простая версия)» у Hollow Spire) — не замок. Без таких пунктов — как всегда: один путь на вход
     const isGated = (c) => !!c && c.code === 402 && choiceGates(c.parameters[1]).length > 0;
     const gatedCeMemo = new WeakMap();
@@ -991,7 +988,7 @@
         return ok;
     }
     // Комнаты: карты с именем комнаты воспоминаний и карты, куда переносит общее событие с таким именем («回想部屋» в
-    // Starfall Inn ведёт на «●True Debug Room»)
+    // Starfall Inn ведёт на «●Old Debug Room»)
     const ROOM_CE = /回想(?:部屋|室|の間|ルーム|房|屋)|回想の部屋|回[憶忆](?:部屋|室|空间|空間)|recoll?ection\s*room|screening\s*room|memor(?:y|ies)\s*room|ギャラリー|gallery|\bcg\s*room\b|reminisc(?:ent|ence)\s*room|flashback\s*room|комнат\S*\s+вос+поминани/iu;
     function roomMaps(infos, ces) {
         const ids = new Set((infos || []).filter((m) => m && ROOM.test(m.name || '') && !NOT_ROOM.test(m.name || '')).map((m) => m.id));
@@ -1001,7 +998,7 @@
         }
         return [...ids].map((id) => infos[id]).filter(Boolean);
     }
-    // Комната без «комнатного» имени («Chamber of Fate» у Tidepool, «Recollection Test» у cinder hearth, «Residential Area» у
+    // Комната без «комнатного» имени («Hall of Whispers» у Tidepool, «Recollection Check» у cinder hearth, «Harbour Lane» у
     // Hollow): узнаём по устройству — на карте не меньше HUB_MIN событий, которые включают «воспоминание»: переключатель
     // или общее событие с «回想», «memory», «replay»… в имени, команду плагина про это. Только если по имени нет ни одной.
     // У настоящих комнат таких событий от 18; 8–9 — склад событий и карта концовок у Pinemoor
@@ -1017,7 +1014,7 @@
     // Сколько событий карты начинают воспоминание (страницы «по кнопке», «касанием»)
     const hubScore = (map, isRec) => ((map && map.events) || []).filter((ev) => ev && (ev.pages || []).some((pg) => pg && (pg.trigger || 0) <= 2
         && (pg.list || []).some((c) => c && isRec(c)))).length;
-    // Второй признак — «зал сцен» («between memories» у Kestrel, «Warehouse» у GrandpasSaga, «Library» у Agent Vega,
+    // Второй признак — «зал сцен» («among echoes» у Kestrel, «Warehouse» у GrandpasSaga, «Library» у Agent Vega,
     // «資料室» у Pine Crest): не меньше SCENE_HALL_MIN событий по нажатию запускают сцену — сами показывают картинки
     // (две и больше), ролик или зовут общее событие с картинками, — это не меньше трети событий карты, и сцен, которые
     // начинаются сами (автозапуск, касание), почти нет: на сюжетных картах их много (у Juniper Hollow в городе — 31).
@@ -1052,7 +1049,7 @@
         return pick((m, id) => hall(m, (infos[id] || {}).name));
     }
 
-    // Общее событие «открыть всё», которое оставил автор («回想全开», «●回想全解放»): игра выставит всё сама. Имя — явно
+    // Общее событие «открыть всё», которое оставил автор («回想全开», «◎回想全解放»): игра выставит всё сама. Имя — явно
     // про сцены (не «All Open Door Event»), и только у игры с комнатой или списком сцен; берём одно — первое
     const EVENT_ALL = /回想|【回】|recollect|memor|gallery|ギャラリー|シーン|scene|ｃｇ|\bcg\b/i;
     const allEvents = (ces) => (ces || []).filter((c) => c && c.list && c.list.length > 1 && isAll(plain(c.name)) && EVENT_ALL.test(plain(c.name)) && !isState(plain(c.name)))
@@ -1110,8 +1107,8 @@
     // открывает глоссарий CG плагина) — или есть меню воспоминаний. Иначе — пустая карта, ищем по устройству
     const roomLive = (rooms, maps, ces, vnames) => rooms.length > 0 && roomEntries(rooms, maps, ces, vnames).length > 0
         || rooms.some((m) => ((maps[m.id] && maps[m.id].events) || []).some((ev) => ev && (ev.pages || []).some((pg) => pg && hasSceneStart(pg.list, ces))));
-    // Меню воспоминаний из картинок (Moon Witch: «回想復帰用» ставит картинки сцен и привязывает к каждой общее событие
-    // сцены — PictureCallCommon «P_CALL_CE 10 366»): общее событие с «回想», «memory»… в имени, где не меньше трёх
+    // Меню воспоминаний из картинок (Moon Witch: «回想戻し用» ставит картинки сцен и привязывает к каждой общее событие
+    // сцены — PictureCallCommon «P_CALL_CE 10 240»): общее событие с «回想», «memory»… в имени, где не меньше трёх
     // привязок к общим событиям со сценой. Каждая привязка — вход: её держат ветвления меню перед ней
     const PIC_CALL = /(?:P_CALL_CE|ピクチャのボタン化)\s+\d+\s+(\d+)/i;
     function picCallTarget(c) {
@@ -1137,7 +1134,7 @@
         menuMemo.set(ces, out);
         return out;
     }
-    // Одна сцена — один вход, даже если её ставят несколько меню (у Moon Witch — «回想代表», «全開放)回想代表», «回想復帰用»)
+    // Одна сцена — один вход, даже если её ставят несколько меню (у Moon Witch — «回想代表», «全開放)回想代表», «回想戻し用»)
     function menuEntries(ces) {
         const seen = new Set();
         const out = [];
@@ -1161,7 +1158,7 @@
         return false;
     }
 
-    // «Открыть всё» автора бывает только отметкой «уже открыли» («全開放した», «★全開放実行済», «全開放後»): кнопка игры
+    // «Открыть всё» автора бывает только отметкой «уже открыли» («全開放した», «★全開放済み», «全開放後»): кнопка игры
     // включает её вместе с десятками переключателей сцен, а пункты комнаты смотрят на них. Одна отметка сцен не открывает,
     // а кнопка игры потом отвечает «уже всё открыто». Поэтому берём и то, что кнопка включает рядом с отметкой — в той же
     // ветке, на том же уровне вложенности, — если там не меньше BULK_MIN других переключателей. Ищем во всех картах
@@ -1269,7 +1266,7 @@
         // По кругу, пока что-то меняется: открытое одним входом может понадобиться следующему. Для входа — один путь
         // к сцене, самый короткий из выполнимых целиком; невыполнимый (держит состояние, «= числу») не трогаем вовсе:
         // менять счётчики без толку нельзя. Меню в событии комнаты, где у пунктов свои условия («подкатегории»: персонаж →
-        // список его сцен, «en(s[1001])Event 01») — путь на каждый такой пункт, и у открытого входа тоже: открыт один
+        // список его сцен, «en(s[305])Event 03») — путь на каждый такой пункт, и у открытого входа тоже: открыт один
         // пункт — ещё не все. Прочие выборы (сюжетные вопросы на картах сцен) — как раньше, один путь на вход
         for (let round = 0; round < 8; round++) {
             let changed = false;
@@ -1397,12 +1394,12 @@
     }
 
     // ---- Вход в комнату воспоминаний ----
-    // Как игры туда пускают (входы всех игр библиотеки с комнатой разобраны по их файлам): своё окно плагина (RecollectionMode, …MZ, …2,
-    // TS_ReplayMode); общее событие «回想部屋に飛ぶ», «ギャラリー移動», «0_回想部屋に移動»; событие на карте — кристалл,
-    // дверь, «回想部屋へ», «Recollection Crystal» (так у большинства); у пары игр — только телепорт с отладочной карты.
+    // Как игры туда пускают (входы игр с комнатой разобраны по их файлам): своё окно плагина (RecollectionMode, …MZ, …2,
+    // TS_ReplayMode); общее событие «回想部屋へ飛ぶ», «ギャラリー移動», «0_回想部屋へ移動»; событие на карте — кристалл,
+    // дверь, «回想部屋へ», «Recollection Lantern» (так у большинства); у пары игр — только телепорт с отладочной карты.
     // Идём своим путём игры: она сама спросит «пойти?» и выставит, что ей нужно. Нет пути — просто перенос в комнату
     const ENTRANCE = /回想|recollect|memor(?:y|ies)|gallery|ギャラリー|鑑賞/i;
-    // Общее событие — только «переход в комнату» («回想部屋に飛ぶ», «ギャラリー移動», «回想部屋開始»): события с
+    // Общее событие — только «переход в комнату» («回想部屋へ飛ぶ», «ギャラリー移動», «回想部屋案内»): события с
     // «回想» в имени чаще всего — сама сцена («花火回想»), её запуск проиграл бы сцену
     const ENTRANCE_CE = /(?:回想|recollect|memor(?:y|ies)|gallery|ギャラリー).{0,6}(?:部屋|室|ルーム|room|hall|へ|に|移動|飛ぶ|入口|導入|ワープ|warp|開始)|^[\s\d_.:：・★☆■◆✨️]*(?:回想部屋|回想室|ギャラリー|gallery)/i;
     const NOT_ENTRANCE = /初期化|終了|戻る|復帰|出口|exit|leave|debug|デバッグ|テスト|test|体験版|trial/i;
@@ -1572,7 +1569,7 @@
         const roomIds = new Set(named.map((m) => m.id));
         // Комнаты по имени нет — ищем по устройству: такие карты держим целиком
         // Признаки устройства считаем всегда: комната по имени бывает пустой («回想部屋» без событий у Mira — настоящие
-        // «Product Version 'Other' Room» и соседние)
+        // «Full Version 'Side' Room» и соседние)
         const isRec = recTest((typeof $dataSystem !== 'undefined' && $dataSystem && $dataSystem.switches) || [], ces);
         const hall = hallTest(ces);
         const hubs = [];
@@ -1723,7 +1720,8 @@
 
     // ------------------------------------------------------------------------------------------------------------
     // Панель. Раскладка «лента значков»: разделы столбиком значков с подписями — на компьютере слева, на телефоне внизу
-    // шторки под большим пальцем. Над содержимым — наборы и строка «Включено»; чисел везде одно правило
+    // шторки под большим пальцем. Над содержимым — только поиск; наборы, шаг чисел и «Отменить» — одной строкой у ленты; чисел
+    // везде одно правило
     const CSS = `
         /* Цвета, скругления и шрифт — общие для окон поверх игры (rpg-fixes, setupUiLook: --mk-…), как в библиотеке */
         /* Место П (rpg-fixes, __rpgPanel): полоса справа во всю высоту, вплотную к краю, той же ширины, что карточка и «Подсказки»
@@ -1736,19 +1734,22 @@
         #_cheats * { box-sizing: border-box; }
         #_cheats svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
         #_cheats button { font: inherit; color: inherit; }
-        #_cheats ._ch_head { position: relative; z-index: 1; flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid var(--mk-hair); }
+        #_cheats ._ch_head { position: relative; z-index: 1; flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 12px 6px; border-bottom: 1px solid var(--mk-hair); }
         #_cheats ._ch_title { flex: none; color: var(--mk-gold-light); font-size: 16px; font-weight: 600; }
         /* Открыто шагом из карточки «Кто есть кто» — «‹ Vesna» слева в шапке, без рамки: вернуться к ней */
         #_cheats ._ch_pback { flex: none; display: none; align-items: center; gap: 4px; min-height: 44px; max-width: 45%; padding: 0 6px 0 0; border: 0; background: transparent;
             color: var(--mk-gold-light); font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         #_cheats._step ._ch_pback { display: inline-flex; }
         #_cheats._step ._ch_title { display: none; }
-        #_cheats ._ch_handle { position: relative; z-index: 0; display: none; flex: none; height: 44px; margin-bottom: -24px; align-items: center; justify-content: center; border: 0; background: transparent; touch-action: none; cursor: grab; }
-        #_cheats ._ch_handle::before { content: ''; margin-top: -8px; width: 36px; height: 4px; border-radius: 2px; background: var(--mk-text-faint, #958872); }
-        /* Закрыть — значком: символ «×» каждый шрифт рисует по-своему */
+        #_cheats ._ch_handle { position: relative; z-index: 0; display: none; flex: none; height: 44px; margin-bottom: -24px; align-items: flex-start; justify-content: center; border: 0; background: transparent; touch-action: none; cursor: grab; }
+        #_cheats ._ch_handle::before { content: ''; margin-top: 10px; width: 44px; height: 4px; border-radius: 2px; background: var(--mk-gold-line-strong); }
+        /* Закрыть — общий круглый крестик окон поверх игры (_mk_x, rpg-fixes); правила панели для кнопок и значков выше перебили бы его */
+        #_cheats ._mk_x svg { width: 20px; height: 20px; stroke-width: 1.8; }
+        #_cheats ._mk_x:active { color: var(--mk-gold-light); }
+        @media (hover: hover) { #_cheats ._mk_x:hover { color: var(--mk-gold-light); } }
+        /* Снять одно из «Включено» — квадратный крестик в строке списка */
         #_cheats ._ch_x { flex: none; width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--mk-radius-sm); border: 1px solid var(--mk-gold-line);
             background: transparent; color: var(--mk-text-dim); cursor: pointer; }
-        #_cheats ._ch_x svg { width: 18px; height: 18px; }
         #_cheats ._ch_x2 { display: none; }
         @media (hover: hover) { #_cheats ._ch_x:hover { color: var(--mk-text); border-color: var(--mk-gold-line-strong); } }
         #_cheats ._ch_x:active { color: var(--mk-text); border-color: var(--mk-gold-line-strong); }
@@ -1756,32 +1757,56 @@
         #_cheats ._ch_main { flex: 1 1 auto; min-height: 0; display: flex; }
         /* Лента значков: слева на компьютере, внизу на телефоне */
         #_cheats ._ch_rail { flex: none; width: 72px; display: flex; flex-direction: column; padding: 6px 0; border-right: 1px solid var(--mk-hair); overflow-y: auto; }
-        #_cheats ._ch_rb { position: relative; min-height: 58px; padding: 8px 4px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; background: transparent;
-            color: var(--mk-text-dim); font-size: 11px; line-height: 1.15; text-align: center; cursor: pointer; }
+        #_cheats ._ch_rb { position: relative; min-height: 58px; padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; background: transparent;
+            color: var(--mk-text-dim); font-size: 12px; line-height: 1.15; text-align: center; cursor: pointer; }
         #_cheats ._ch_rb svg { width: 22px; height: 22px; }
         #_cheats ._ch_rb._on { color: var(--mk-gold-light); background: var(--mk-gold-fill); box-shadow: inset 2px 0 0 var(--mk-gold); }
         #_cheats ._ch_rb._last { margin-top: auto; }
         #_cheats ._ch_ls { display: none; }
         @media (hover: hover) { #_cheats ._ch_rb:hover { color: var(--mk-text); } }
         #_cheats ._ch_col { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
-        #_cheats ._ch_sc { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-        #_cheats ._ch_pre { flex: none; max-height: 62%; overflow-y: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--mk-hair); }
-        #_cheats ._ch_pre1 { display: flex; align-items: center; gap: 8px; padding: 8px 12px; flex-wrap: wrap; }
-        #_cheats ._ch_pre1 ._ch_dim { margin-right: 2px; }
-        #_cheats ._ch_pbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: var(--mk-radius-sm); border: 1px solid var(--mk-gold-line); background: transparent; cursor: pointer; white-space: nowrap; }
-        #_cheats ._ch_pbtn._on { border-color: var(--mk-gold); color: var(--mk-gold-light); background: var(--mk-gold-fill); }
-        #_cheats ._ch_strip { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--mk-gold-wash); border-top: 1px solid var(--mk-hair); }
-        #_cheats ._ch_strip ._ch_grow { font-size: 13px; }
-        #_cheats ._ch_strip b { color: var(--mk-gold); font-weight: 500; }
-        #_cheats ._ch_strip ._ch_sx { font-weight: 600; }
-        #_cheats ._ch_exp { flex: none; width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--mk-text-dim); cursor: pointer; }
-        #_cheats ._ch_exp._open svg { transform: rotate(180deg); }
-        #_cheats ._ch_onrow { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-top: 1px solid rgba(255,255,255,0.05); }
-        #_cheats ._ch_preset { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-top: 1px solid rgba(255,255,255,0.05); }
+        /* Одна строка на всё меню (renderBar): слева «Наборы» или «Включено: 3», справа шаг чисел; «Отменить» и сообщения встают в неё же.
+           Высота её постоянна: раньше всё это стояло над списком, росло и сдвигало «+» из-под пальца. Длинное сообщение растёт поверх
+           списка (_ch_bar1), а не отодвигает его */
+        #_cheats { --ch-bar: 47px; }
+        #_cheats ._ch_bar { flex: none; position: relative; height: var(--ch-bar); }
+        #_cheats ._ch_bar1 { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 8px; min-height: 100%; padding: 6px 12px; border-top: 1px solid var(--mk-hair); background: var(--mk-bg-card, #171512); }
+        #_cheats ._ch_bl { flex: 1 1 0; min-width: 0; display: flex; }
+        #_cheats ._ch_br { flex: none; max-width: 100%; margin-left: auto; display: flex; align-items: center; gap: 8px; }
+        #_cheats ._ch_bl:empty, #_cheats ._ch_br:empty { display: none; }
+        #_cheats ._ch_bb { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 8px 0 12px; border: 1px solid var(--mk-line-chip); border-radius: var(--mk-radius-sm); background: transparent; cursor: pointer; white-space: nowrap; }
+        #_cheats ._ch_bb > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+        #_cheats ._ch_bb svg { transition: transform .15s; }
+        /* Стрелка смотрит туда, где раскроется список: строка внизу — вверх, лёжа строка вверху — вниз */
+        #_cheats ._ch_onb[aria-expanded=false] svg { transform: rotate(180deg); }
+        #_cheats ._ch_onb._has { border-color: var(--mk-gold); color: var(--mk-gold-light); background: var(--mk-gold-fill); }
+        #_cheats ._ch_off { padding: 0 12px; }
+        #_cheats ._ch_stepb { display: none; }
+        #_cheats ._ch_sl { color: var(--mk-text-dim); font-size: 13px; }
+        /* Тесно рядом с «Включено: 11» — слово «Шаг» уступает место (fitBar) */
+        #_cheats ._undo ._ch_sl, #_cheats ._tight ._ch_sl { display: none; }
+        /* «Отменить» — золотая своим правилом: обычные кнопки в покое без золота */
+        #_cheats ._ch_undo { padding: 0 10px 0 8px; border-color: var(--mk-gold); color: var(--mk-gold-light); background: var(--mk-gold-fill); font-size: 13px; font-weight: 600; line-height: 1.15; text-align: left; }
+        #_cheats ._ch_undo > span { display: flex; align-items: baseline; gap: 6px; }
+        #_cheats ._ch_undo small { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--mk-text); font-size: 12px; font-weight: 500; }
+        /* И так не помещается (экран 320, «было 88 888 888») — без значка: обрезанное число обмануло бы */
+        #_cheats ._tighter ._ch_undo { padding: 0 6px; }
+        #_cheats ._tighter ._ch_undo svg { display: none; }
+        /* Сообщение; не видно — только читалке экрана («Готово» рядом с «Отменить» ничего не добавляет) */
+        #_cheats ._ch_note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); font-size: 13px; }
+        #_cheats ._ch_note._show { position: static; flex: 1 1 0; min-width: 0; width: auto; height: auto; clip: auto; overflow-wrap: anywhere; }
+        #_cheats._hist ._ch_bar:not(._said) { display: none; }
+        /* Раскрытое «Наборы» / «Включено» — поверх списка; список под ним притушен и нажатий не берёт, касание по нему закрывает раскрытое */
+        #_cheats ._ch_sets { display: none; }
+        #_cheats._sets ._ch_sets { display: block; position: absolute; left: 0; right: 0; bottom: var(--ch-bar); z-index: 4; max-height: calc(100% - var(--ch-bar)); overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--mk-line-window); background: var(--mk-bg-raise, #1c1a17); }
+        #_cheats._sets ._ch_body { opacity: .35; }
+        #_cheats._sets ._ch_body > * { pointer-events: none; }
+        #_cheats ._ch_onrow { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; }
+        #_cheats ._ch_onrow + ._ch_onrow, #_cheats ._ch_preset + ._ch_preset { border-top: 1px solid rgba(255,255,255,0.05); }
+        #_cheats ._ch_sets ._ch_label { padding: 10px 12px 0; }
+        #_cheats ._ch_preset { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
         #_cheats ._ch_preset ._ch_dim { display: block; }
-        #_cheats ._ch_step { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--mk-hair); }
-        #_cheats._hist ._ch_pre1, #_cheats._hist ._ch_step { display: none; }
-        #_cheats ._ch_body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+        #_cheats ._ch_body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
         /* Дети тела не сжимаются: у блоков с overflow:hidden (выбор героя, рамка выбора) минимальная высота — ноль, и они пропадали */
         #_cheats ._ch_body > * { flex: none; }
         #_cheats ._ch_body > ._ch_label { padding-top: 6px; }
@@ -1789,8 +1814,11 @@
         #_cheats ._ch_chips { display: flex; gap: 6px; flex-wrap: wrap; }
         #_cheats ._ch_chip, #_cheats ._ch_btn { min-height: 32px; padding: 5px 11px; border-radius: var(--mk-radius-pill); border: 1px solid var(--mk-gold-line); background: transparent; cursor: pointer; white-space: nowrap; }
         #_cheats ._ch_chip._on { border-color: var(--mk-gold); color: var(--mk-gold-light); background: var(--mk-gold-fill); }
-        #_cheats ._ch_btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--mk-radius-sm); border-color: var(--mk-gold-line-strong); color: var(--mk-gold-light); }
-        #_cheats ._ch_btn:disabled { opacity: .4; cursor: default; }
+        #_cheats ._ch_btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--mk-radius-sm); border-color: var(--mk-line-chip); color: var(--mk-text); }
+        #_cheats ._ch_btn svg { color: var(--mk-text-dim); }
+        /* Длинная подпись («Подписать понятными словами — около 0,4 ¢») переносится: цена платного — на виду, а не за краем */
+        #_cheats ._ch_row > ._ch_btn { max-width: 100%; white-space: normal; }
+        #_cheats ._ch_btn:disabled { opacity: .45; cursor: default; }
         #_cheats ._ch_btn:active:not(:disabled), #_cheats ._ch_chip:active { background: var(--mk-gold-fill); }
         /* Выбор из нескольких: одна рамка, золотая черта под выбранным (как вкладки галереи) */
         #_cheats ._ch_seg { display: flex; border: 1px solid var(--mk-gold-line); border-radius: var(--mk-radius-sm); overflow: hidden; }
@@ -1799,10 +1827,18 @@
         #_cheats ._ch_seg button._on { color: var(--mk-gold-light); background: var(--mk-gold-fill); border-bottom-color: var(--mk-gold); }
         #_cheats ._ch_seg._fit { flex: none; }
         #_cheats ._ch_seg._fit button { flex: none; }
-        #_cheats ._ch_seg._heroes button { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 6px 10px; min-height: 48px; text-align: left; }
-        #_cheats ._ch_seg._heroes button span { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 4px; }
+        /* Герои не поместились — ряд ездит вбок: у панели touch-action pan-y, поэтому вбок разрешаем здесь. Больше четырёх — кнопки
+           чуть уже, чтобы последняя была обрезана: видно, что ряд листается */
+        #_cheats ._ch_seg._heroes { overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x pan-y; scrollbar-width: none; }
+        #_cheats ._ch_seg._heroes::-webkit-scrollbar { display: none; }
+        #_cheats ._ch_seg._heroes button { flex: 1 0 82px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; padding: 6px 10px; min-height: 48px; text-align: left; }
+        #_cheats ._ch_seg._many button { flex-basis: 78px; padding: 6px 8px; }
+        #_cheats ._ch_seg._heroes b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #_cheats ._ch_seg._heroes button > span:first-child { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 4px; }
         #_cheats ._ch_seg._heroes ._ch_hl { font-size: 12px; color: var(--mk-text-dim); }
         #_cheats ._ch_seg._heroes button._on ._ch_hl { color: var(--mk-text-dim); }
+        /* Слово и его короткий вид («Уровень» / «Ур.», «Шаг» / «±»): второй — где тесно */
+        #_cheats ._ch_ws { display: none; }
         #_cheats ._ch_sec { display: flex; flex-direction: column; gap: 6px; }
         #_cheats ._ch_label { color: var(--mk-text-dim); font-size: 12px; text-transform: none; }
         #_cheats ._ch_row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1813,8 +1849,11 @@
         #_cheats input[type=text], #_cheats input[type=number], #_cheats input[inputmode] { min-height: 32px; padding: 5px 8px; border-radius: var(--mk-radius-sm); border: 1px solid var(--mk-gold-line);
             background: rgba(0,0,0,0.35); color: inherit; font: inherit; -webkit-user-select: text; user-select: text; min-width: 0; }
         #_cheats input:focus { outline: none; border-color: var(--mk-gold); }
+        #_cheats :focus-visible { outline: 2px solid var(--mk-gold); outline-offset: 2px; }
+        /* Внутри рамок с overflow рамку фокуса снаружи обрезало бы */
+        #_cheats ._ch_seg button:focus-visible, #_cheats ._ch_stepper button:focus-visible, #_cheats ._ch_rb:focus-visible, #_cheats ._ch_toggle:focus-visible { outline-offset: -2px; }
         /* Строка с одним значением: слева название и пояснения, справа то, чем меняют */
-        #_cheats ._ch_nr, #_cheats ._ch_item { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 6px 4px 6px 6px; border-bottom: 1px solid rgba(255,255,255,0.05); border-left: 2px solid transparent; }
+        #_cheats ._ch_nr, #_cheats ._ch_item { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 0 -8px; padding: 6px 4px 6px 6px; border-bottom: 1px solid rgba(255,255,255,0.05); border-left: 2px solid transparent; }
         #_cheats ._ch_rl { flex: 1 1 96px; min-width: 0; display: flex; flex-direction: column; }
         #_cheats ._ch_rt { font-weight: 600; overflow-wrap: anywhere; }
         #_cheats ._ch_rsub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; color: var(--mk-text-dim); font-size: 12px; }
@@ -1827,10 +1866,11 @@
         #_cheats ._ch_flash { background: var(--mk-gold-wash); border-left-color: var(--mk-gold); animation: _ch_pulse .9s ease-out; }
         @keyframes _ch_pulse { from { background: var(--mk-gold-dim); } to { background: var(--mk-gold-wash); } }
         @media (prefers-reduced-motion: reduce) { #_cheats ._ch_flash { animation: none; } }
-        #_cheats ._ch_undo { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 2px; border: 0; background: transparent; color: var(--mk-gold-light); font-weight: 600; font-size: 12px; cursor: pointer; }
-        #_cheats ._ch_undo svg { width: 14px; height: 14px; }
-        #_cheats ._ch_ctl { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-        #_cheats ._ch_stepper { display: flex; align-items: stretch; border: 1px solid var(--mk-gold-line-strong); border-radius: var(--mk-radius-sm); overflow: hidden; }
+        /* «Начать заново» у поиска числа */
+        #_cheats ._ch_again { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 2px; border: 0; background: transparent; color: var(--mk-text-dim); font-weight: 600; font-size: 12px; cursor: pointer; }
+        #_cheats ._ch_again svg { width: 14px; height: 14px; }
+        #_cheats ._ch_ctl { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+        #_cheats ._ch_stepper { display: flex; align-items: stretch; border: 1px solid var(--mk-line-chip); border-radius: var(--mk-radius-sm); overflow: hidden; }
         #_cheats ._ch_pm { width: 32px; min-height: 32px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--mk-text); cursor: pointer; }
         #_cheats ._ch_pm:disabled { opacity: .3; cursor: default; }
         #_cheats ._ch_pm:active:not(:disabled) { background: var(--mk-gold-fill); }
@@ -1838,12 +1878,21 @@
             font-variant-numeric: tabular-nums; font-weight: 600; cursor: text; }
         #_cheats button._ch_val span { border-bottom: 1px dashed var(--mk-text-dim); line-height: 1.15; }
         #_cheats input._ch_val { width: 88px; text-align: center; border-radius: 0; min-height: 32px; }
-        #_cheats ._ch_max { min-height: 32px; min-width: 40px; padding: 0 4px; border: 0; background: transparent; color: var(--mk-gold); font-size: 13px; cursor: pointer; }
+        #_cheats ._ch_max { min-height: 32px; min-width: 40px; padding: 0 4px; border: 0; background: transparent; color: var(--mk-text-dim); font-size: 13px; cursor: pointer; }
+        #_cheats ._ch_max:active:not(:disabled) { color: var(--mk-gold-light); }
         #_cheats ._ch_max:disabled { opacity: .3; cursor: default; }
         #_cheats ._ch_toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 40px; padding: 6px 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
-        #_cheats ._ch_tg { display: flex; flex-direction: column; padding: 2px 4px 2px 6px; border-bottom: 1px solid rgba(255,255,255,0.05); border-left: 2px solid transparent; }
-        #_cheats ._ch_tg ._ch_rsub { padding-bottom: 4px; }
+        #_cheats ._ch_tg { display: flex; flex-direction: column; margin: 0 -8px; padding: 2px 4px 2px 6px; border-bottom: 1px solid rgba(255,255,255,0.05); border-left: 2px solid transparent; }
         #_cheats ._ch_toggle ._ch_rl { flex: 1 1 auto; }
+        /* Деньги: справа ещё и снежинка — подписи хватит меньшего, иначе число уходит под неё второй строкой */
+        #_cheats [data-cid=gold] ._ch_rl { flex-basis: 56px; }
+        /* «Бессмертие»: пояснение рядом с названием, а кому — под ним, в той же строке (_scoped), а не отдельным рядом */
+        #_cheats ._scoped { position: relative; }
+        #_cheats ._scoped ._ch_toggle { min-height: 64px; }
+        #_cheats ._scoped ._ch_rl { align-self: flex-start; flex-direction: row; align-items: baseline; gap: 0 8px; }
+        #_cheats ._scoped ._ch_rt { flex: none; }
+        #_cheats ._scoped ._ch_rl ._ch_dim { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #_cheats ._scoped > ._ch_seg { position: absolute; left: 6px; bottom: 4px; max-width: calc(100% - 118px); }
         /* Тот же переключатель, что и в меню игры и в Настройках библиотеки: 44×24, золотая рамка */
         #_cheats ._ch_sw { position: relative; flex-shrink: 0; width: 44px; height: 24px; border-radius: var(--mk-radius-pill); background: rgba(255,255,255,0.12); border: 1px solid var(--mk-gold-line); }
         #_cheats ._ch_sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--mk-text-dim); transition: transform .15s; }
@@ -1887,8 +1936,6 @@
         @media (hover: hover) { #_cheats ._ch_map:hover { background: var(--mk-gold-wash); } }
         #_cheats ._ch_map._act { background: var(--mk-gold-fill); }
         #_cheats ._ch_map._pick { color: var(--mk-gold-light); }
-        #_cheats ._ch_note { flex: none; color: var(--mk-gold); font-size: 12px; min-height: 16px; padding: 0 12px 8px; }
-        #_cheats ._ch_note:empty { display: none; }
         /* Своё число: на телефоне — полоса над клавиатурой, на компьютере число меняется прямо в строке */
         #_cheats ._ch_edit { flex: none; display: none; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--mk-hair); background: var(--mk-bg-card, #171512); }
         #_cheats ._ch_edit._open { display: flex; }
@@ -1896,6 +1943,7 @@
         #_cheats ._ch_hist ._ch_nr { align-items: flex-start; }
         #_cheats ._ch_hist ._ch_nr._gone ._ch_rt { text-decoration: line-through; color: var(--mk-text-dim); }
         #_cheats ._ch_hist ._ch_ago { color: var(--mk-text-dim); font-size: 12px; white-space: nowrap; }
+        #_cheats ._ch_hist ._ch_ask { flex: 1 0 100%; font-size: 13px; }
         #_cheats ._ch_back { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px 0 2px; border: 0; background: transparent; color: var(--mk-gold-light); cursor: pointer; font-weight: 600; font-size: 15px; }
         /* ★ в конце строки: пустая — контур, отмеченная — золотая заливка. Заморозка — тот же значок-кнопка */
         #_cheats ._ch_star { flex: none; width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--mk-text-dim); cursor: pointer; }
@@ -1904,8 +1952,14 @@
         #_cheats ._ch_star._on svg { fill: currentColor; }
         #_cheats ._ch_frz._on svg { fill: none; }
         @media (hover: hover) { #_cheats ._ch_star:hover { color: var(--mk-gold-light); } }
-        #_cheats ._ch_tg._star { position: relative; padding-right: 38px; }
-        #_cheats ._ch_tg._star > ._ch_star { position: absolute; right: 0; top: 4px; }
+        /* ★ — всегда у правого края: у переключателя на одной линии с ним, у ряда кнопок — на линии первой */
+        #_cheats ._ch_tg._star { flex-flow: row wrap; align-items: center; gap: 0 6px; }
+        #_cheats ._ch_tg._star > ._ch_toggle { flex: 1 1 0; min-width: 0; }
+        #_cheats ._ch_row._star { align-items: flex-start; gap: 4px; margin-right: -4px; }
+        #_cheats ._ch_btns { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+        /* Под «Победить» и «Проиграть»: слева слова, справа «i» — под звездой */
+        #_cheats ._ch_under { padding-right: 10px; }
+        #_cheats ._ch_under > ._ch_dim { flex: 1 1 0; min-width: 0; }
         #_cheats ._ch_map ._ch_star { width: 28px; height: 28px; margin: -4px -4px -4px 0; }
         #_cheats ._ch_rb[hidden] { display: none; }
         #_cheats ._ch_rs { display: none; order: -1; }
@@ -1913,6 +1967,9 @@
         #_cheats ._ch_find { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
         #_cheats ._ch_find > svg { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--mk-text-dim); pointer-events: none; }
         #_cheats input._ch_q { flex: 1 1 auto; width: 100%; padding-left: 32px; padding-right: 34px; }
+        /* Пусто — крестика справа нет, и место под него отдаём подсказке: иначе она обрывается на полуслове */
+        #_cheats input._ch_q:placeholder-shown { padding-right: 2px; }
+        #_cheats input::placeholder { color: var(--mk-text-dim); opacity: 1; }
         #_cheats ._ch_qx { position: absolute; top: 0; right: 0; bottom: 0; width: 32px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--mk-text-dim); cursor: pointer; }
         #_cheats ._ch_qx[hidden] { display: none; }
         /* «Найти число с экрана»: полоса с золотой чертой слева, без рамки-карточки */
@@ -1920,11 +1977,18 @@
         #_cheats ._ch_fh { display: flex; align-items: center; gap: 8px; color: var(--mk-gold-light); }
         #_cheats ._ch_fh svg { width: 16px; height: 16px; }
         #_cheats ._ch_fn { color: var(--mk-gold-light); font-size: 18px; font-weight: 600; }
-        #_cheats ._ch_fq { width: 150px; }
+        #_cheats ._ch_fq { flex: 1 1 100px; }
         #_cheats ._ch_nm { flex: 1 1 140px; }
         #_cheats ._ch_fv { color: var(--mk-gold-light); font-weight: 600; font-variant-numeric: tabular-nums; }
         #_cheats ._ch_found { display: flex; flex-direction: column; gap: 4px; padding: 2px 0 8px; border-bottom: 1px solid rgba(255,255,255,0.08); }
         #_cheats ._ch_btn._on { border-color: var(--mk-gold); background: var(--mk-gold-fill); }
+        @media (hover: hover) {
+            #_cheats ._ch_btn:hover:not(:disabled), #_cheats ._ch_pm:hover:not(:disabled), #_cheats ._ch_chip:hover, #_cheats ._ch_bb:hover, #_cheats ._ch_seg button:hover { background: var(--mk-gold-fill); }
+            #_cheats ._ch_btn:hover:not(:disabled) { border-color: var(--mk-gold); }
+            #_cheats ._ch_chip:hover, #_cheats ._ch_bb:hover { border-color: var(--mk-gold-line-strong); }
+            #_cheats ._ch_chip._on:hover, #_cheats ._ch_onb._has:hover, #_cheats ._ch_undo:hover { border-color: var(--mk-gold); }
+            #_cheats ._ch_max:hover:not(:disabled) { color: var(--mk-gold-light); }
+        }
         /* Сцены: счёт, клетки (сколько открыто), строка про момент, «Подробнее» */
         #_cheats ._ch_cnt { color: var(--mk-gold-light); font-size: 18px; font-weight: 600; }
         #_cheats ._ch_cells { display: flex; gap: 3px; height: 6px; }
@@ -1935,66 +1999,117 @@
         #_cheats ._ch_morebtn { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 2px; border: 0; border-top: 1px solid rgba(255,255,255,0.06); background: transparent; color: var(--mk-text-dim); font-size: 13px; cursor: pointer; }
         #_cheats ._ch_morebtn svg { width: 16px; height: 16px; }
         #_cheats ._ch_morebtn._open svg { transform: rotate(180deg); }
-        /* Места мало (телефон стоя и боком): наборы, шаг и список прокручиваются вместе, на месте остаётся только строка «Включено» */
-        @media (orientation: portrait), (max-height: 500px) {
-            #_cheats ._ch_sc { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-            #_cheats ._ch_pre { display: contents; }
-            #_cheats ._ch_pre > *, #_cheats ._ch_step { flex: none; }
-            #_cheats ._ch_strip { position: sticky; top: 0; z-index: 2; background: var(--mk-bg-card, #171512); box-shadow: inset 0 0 0 100vmax var(--mk-gold-wash); }
-            #_cheats ._ch_body { overflow: visible; flex: none; }
-        }
-        /* Высота окна больше ширины — шторка снизу: на полэкрана (игра видна сверху), за ручку — во весь экран; лента значков внизу */
+        /* Высота окна больше ширины — шторка снизу: до низа картинки игры (growSheet), за ручку — во весь экран; лента значков внизу */
         @media (orientation: portrait) {
             #_cheats { top: auto; left: 0; right: 0; width: auto; bottom: 0; height: var(--ch-h, 50dvh); border-radius: var(--mk-radius-lg, 12px) var(--mk-radius-lg, 12px) 0 0; border-width: 1px 0 0; padding-right: 0; padding-bottom: env(safe-area-inset-bottom); }
-            #_cheats._full { height: 100dvh; border-radius: 0; border-width: 0; padding-top: env(safe-area-inset-top); }
+            #_cheats._full { height: var(--ch-h, 100dvh); border-radius: 0; border-width: 0; padding-top: env(safe-area-inset-top); }
             #_cheats ._ch_handle { display: flex; }
             #_cheats ._ch_head { padding: 4px 12px 8px; border-bottom: 0; pointer-events: none; }
             #_cheats ._ch_head > * { pointer-events: auto; }
             #_cheats ._ch_title { display: none; }
             #_cheats ._ch_hbtn { display: inline-flex; }
+            /* Шагом из карточки в шапке ещё и «‹ Имя»: «Изменения» — одним значком, иначе от заданного поиска видна одна буква */
+            #_cheats._step ._ch_hbtn { gap: 0; font-size: 0; }
+            /* Экран 320, «Включено: 11»: число важнее стрелки */
+            #_cheats ._tighter ._ch_onb { padding: 0 6px; }
+            #_cheats ._tighter ._ch_onb svg { display: none; }
             #_cheats ._ch_main { flex-direction: column-reverse; }
             #_cheats ._ch_rail { width: auto; flex-direction: row; padding: 0; border-right: 0; border-top: 1px solid var(--mk-hair); overflow: hidden; }
-            #_cheats ._ch_rb { flex: 1 1 0; min-width: 0; min-height: 54px; padding: 6px 2px; font-size: 11px; }
+            /* Ширина — по подписи: поровну «Настройка» на 360 px не помещалась */
+            #_cheats ._ch_rb { flex: 1 1 auto; min-width: 44px; min-height: 54px; padding: 6px 0; font-size: 12px; }
             #_cheats ._ch_rb._on { box-shadow: inset 0 2px 0 var(--mk-gold); }
             #_cheats ._ch_rb._last { display: none; }
             #_cheats ._ch_lf { display: none; }
             #_cheats ._ch_ls { display: inline; }
             #_cheats ._ch_h { display: none; }
-            #_cheats._edit ._ch_rail { display: none; }
-            #_cheats._edit._full ._ch_pre, #_cheats._edit ._ch_pre { display: none; }
+            #_cheats._edit ._ch_rail, #_cheats._edit ._ch_bar, #_cheats._edit ._ch_sets { display: none; }
         }
-        /* Телефон боком: полоса 320, лента слева только значками (56), шапки нет — крестик в строке наборов */
+        /* Телефон боком: полоса 320, лента слева только значками (56), шапки нет. Крестик — справа в строке меню, а она здесь вверху:
+           поверх списка он закрывал бы переключатели и звёзды */
         @media (max-height: 500px) and (orientation: landscape) {
-            #_cheats ._ch_head { display: none; }
-            #_cheats._step ._ch_head { display: flex; }
-            /* Поиск — кнопкой «Поиск» вверху ленты: открыла — над списком встала шапка с полем и крестиком */
+            #_cheats ._ch_head { display: none; padding: 2px 6px 2px 8px; }
+            /* Поиск — кнопкой «Поиск» вверху ленты: открыла — над строкой встала шапка с полем и крестиком, на том же месте */
+            #_cheats._find ._ch_head, #_cheats._step ._ch_head { display: flex; }
             #_cheats ._ch_rs { display: flex; }
-            #_cheats._find ._ch_head { display: flex; }
-            #_cheats._find ._ch_title, #_cheats._find ._ch_x2 { display: none; }
-            #_cheats ._ch_x2 { display: flex; position: absolute; top: 6px; right: 8px; z-index: 3; }
-            #_cheats ._ch_pre1, #_cheats ._ch_strip { padding-right: 52px; }
+            #_cheats._find ._ch_title { display: none; }
+            #_cheats ._ch_x2 { display: flex; position: absolute; top: 2px; right: 6px; z-index: 6; }
+            #_cheats._find ._ch_x2, #_cheats._step ._ch_x2 { display: none; }
+            #_cheats ._ch_bar { order: -1; }
+            #_cheats ._ch_bar1 { top: 0; bottom: auto; padding: 2px 8px; border-top: 0; border-bottom: 1px solid var(--mk-hair); }
+            #_cheats:not(._find):not(._step) ._ch_bar1 { padding-right: 56px; }
+            #_cheats ._ch_onb[aria-expanded=false] svg { transform: none; }
+            #_cheats ._ch_onb[aria-expanded=true] svg { transform: rotate(180deg); }
+            #_cheats._sets ._ch_sets { top: var(--ch-bar); bottom: auto; border-top: 0; border-bottom: 1px solid var(--mk-line-window); }
+            #_cheats ._ch_bb { padding: 0 6px 0 10px; }
+            /* Рядом с крестиком и «Включено: 3» четыре шага не помещаются: шаг — кнопкой, нажали — строка стала выбором шага */
+            #_cheats ._ch_stepb { display: inline-flex; }
+            #_cheats ._ch_sl, #_cheats ._ch_br ._ch_seg, #_cheats ._steps ._ch_bl, #_cheats ._steps ._ch_stepb { display: none; }
+            #_cheats ._steps ._ch_br ._ch_seg { display: flex; }
+            #_cheats ._steps ._ch_br { margin-left: 0; }
+            #_cheats ._tight ._ch_stepb ._ch_w { display: none; }
+            #_cheats ._tight ._ch_stepb ._ch_ws { display: inline; }
+            #_cheats ._tighter ._ch_stepb { gap: 0; padding: 0 8px; }
+            #_cheats ._tighter ._ch_stepb svg { display: none; }
+            /* Раскрыто: справа ещё «Снять всё» или «Отменить» — число включённых видно и по строкам списка */
+            #_cheats._sets ._ch_onb ._ch_n, #_cheats ._ch_br ._ch_undo small, #_cheats._sets ._ch_br ._ch_undo svg { display: none; }
+            #_cheats._sets ._ch_bar1 { gap: 4px; }
+            #_cheats._sets ._ch_br ._ch_bb { padding: 0 8px; }
+            /* Длинное сообщение — во всю ширину, кнопка под ним */
+            #_cheats ._ch_bar1._long { flex-wrap: wrap; }
+            #_cheats ._long ._ch_note._show { flex: 1 0 100%; }
+            /* «Изменения»: слева в строке у крестика — «Назад» */
+            #_cheats._hist:not(._find):not(._step) ._ch_bar:not(._said) { display: block; visibility: hidden; }
+            #_cheats:not(._find):not(._step) ._ch_top { position: absolute; top: 0; left: 0; right: 56px; z-index: 1; height: 48px; margin: 0; padding: 0 0 0 8px; flex-wrap: nowrap; }
+            #_cheats ._ch_body { padding: 4px 8px 8px; gap: 8px; }
+            /* Строка с числом: снежинка и ★ — на линии названия, иначе за край уходят обе */
+            #_cheats ._ch_nr, #_cheats ._ch_tg, #_cheats ._ch_item { position: relative; margin: 0; padding-left: 4px; padding-right: 0; }
+            #_cheats ._ch_nr > ._ch_ctl > ._ch_star, #_cheats ._ch_nr._star > ._ch_star { position: absolute; top: 0; right: 0; height: 40px; }
+            /* Выбор из трёх («Добыча»): со звёздочкой в строке не помещается — название своей строкой, как у чисел */
+            #_cheats ._ch_nr._star > ._ch_rl { flex: 1 0 100%; padding-right: 48px; }
+            #_cheats ._ch_nr > ._ch_ctl > ._ch_frz:not(:last-child) { right: 44px; }
+            #_cheats ._ch_nr._ch_item > ._ch_rl { flex: 1 0 100%; min-height: 34px; padding-right: 48px; justify-content: center; }
+            #_cheats ._ch_nr._frz > ._ch_rl { padding-right: 92px; }
+            /* «Бессмертие»: в 247 px пояснение и выбор героя рядом с переключателем не встают — выбор своей строкой ниже */
+            #_cheats ._scoped ._ch_rl { flex-wrap: wrap; }
+            #_cheats ._scoped ._ch_rl ._ch_dim { white-space: normal; }
+            #_cheats ._ch_tg._scoped > ._ch_toggle { flex-basis: calc(100% - 50px); }
+            #_cheats ._scoped > ._ch_seg { position: static; order: 3; max-width: 100%; margin: 2px 0 6px; }
+            #_cheats ._ch_btns > ._ch_btn { padding: 0 8px; }
+            /* Четверо героев в ряд: с обычными полями имени рядом со щитом бессмертия не оставалось места */
+            #_cheats ._ch_seg._heroes button { flex-basis: 60px; padding: 6px 4px; }
+            #_cheats ._ch_seg._many button { flex-basis: 56px; }
+            #_cheats ._ch_hl ._ch_w { display: none; }
+            #_cheats ._ch_hl ._ch_ws { display: inline; }
+            #_cheats ._ch_seg._heroes svg { width: 14px; height: 14px; }
+            /* Четыре слова в ряд не помещаются — два на два */
+            #_cheats ._ch_wide ._ch_seg._four { display: grid; grid-template-columns: 1fr 1fr; }
+            #_cheats ._ch_seg._four button:nth-child(odd) { border-left: 0; }
+            #_cheats ._ch_seg._four button:nth-child(n+3) { border-top: 1px solid var(--mk-gold-line); }
             #_cheats ._ch_rail { width: 56px; padding: 0; }
             #_cheats ._ch_rb { min-height: 44px; padding: 4px 2px; gap: 2px; font-size: 10px; }
             /* Подписи ленты — только читалке экрана: в 56 px слово не влезает */
             #_cheats ._ch_rb > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
             #_cheats ._ch_rb._ch_rs { font-size: 0; }
-            #_cheats._step ._ch_x2 { display: none; }
             #_cheats ._ch_rb svg { width: 20px; height: 20px; }
             #_cheats ._ch_h { display: none; }
-            /* Что-то включено — наборы доступны из раскрытой строки «Включено»: на низком экране не занимаем под них место */
-            #_cheats ._ch_pre._has_on ._ch_pre1 { display: none; }
         }
         /* Цели на пальце — от 44 px; телефон боком — тоже палец */
         @media (orientation: portrait), (max-height: 500px), (pointer: coarse) {
+            #_cheats { --ch-bar: 59px; }
+            #_cheats ._ch_bb { height: 44px; }
+            /* «Отменить» — в две строки: слово и прежнее значение */
+            #_cheats ._ch_undo { gap: 8px; padding: 0 12px 0 10px; font-size: 14px; }
+            #_cheats ._ch_undo > span, #_cheats ._ch_undo small { display: block; }
+            #_cheats ._ch_undo small { margin-top: 2px; }
             #_cheats ._ch_seg button { min-width: 44px; }
-            #_cheats ._ch_x, #_cheats ._ch_exp { width: 44px; height: 44px; }
-            #_cheats ._ch_hbtn, #_cheats ._ch_pbtn, #_cheats ._ch_chip, #_cheats ._ch_btn, #_cheats ._ch_back, #_cheats ._ch_undo { min-height: 44px; }
+            #_cheats ._ch_x { width: 44px; height: 44px; }
+            #_cheats ._ch_hbtn, #_cheats ._ch_chip, #_cheats ._ch_btn, #_cheats ._ch_back { min-height: 44px; }
             #_cheats ._ch_seg button { min-height: 44px; }
-            #_cheats ._ch_seg._heroes button { min-height: 56px; }
+            #_cheats ._ch_seg._heroes button { min-height: 48px; }
+            #_cheats ._scoped ._ch_toggle { min-height: 76px; }
             #_cheats ._ch_pm { width: 44px; min-height: 44px; }
             #_cheats ._ch_val, #_cheats input._ch_val { min-height: 44px; min-width: 60px; }
             #_cheats ._ch_rl { flex-basis: 72px; }
-            #_cheats ._ch_ctl > ._ch_star { margin-left: -6px; }
             #_cheats ._ch_max { min-height: 44px; min-width: 48px; }
             #_cheats ._ch_toggle { min-height: 44px; }
             #_cheats ._ch_i { width: 44px; height: 44px; margin: -10px; }
@@ -2003,23 +2118,28 @@
             #_cheats ._ch_map { min-height: 44px; }
             #_cheats ._ch_rb { min-height: 54px; }
             #_cheats ._ch_onrow { min-height: 52px; }
-            #_cheats ._ch_undo { padding: 0 8px; }
+            #_cheats ._ch_again { min-height: 44px; padding: 0 8px; }
             #_cheats ._ch_star { width: 44px; height: 44px; }
             #_cheats ._ch_map ._ch_star { width: 44px; height: 44px; margin: -8px -8px -8px 0; }
-            #_cheats ._ch_tg._star { padding-right: 48px; }
-            #_cheats ._ch_tg._star > ._ch_star { top: 0; }
             #_cheats ._ch_qx { width: 44px; }
             #_cheats ._ch_morebtn { min-height: 44px; }
-            #_cheats ._ch_fq { width: 120px; }
         }
         /* Телефон боком: кнопок ленты девять, высота экрана 390 — ровно 44 px на кнопку (правило стоит после «целей на пальце»,
            иначе они его перебивают), подписи короткие */
         @media (max-height: 500px) and (orientation: landscape) {
+            #_cheats { --ch-bar: 49px; }
+            #_cheats ._ch_undo { padding: 0 10px 0 8px; }
+            #_cheats ._scoped ._ch_toggle { min-height: 44px; }
             #_cheats ._ch_rail { overflow-y: auto; }
             #_cheats ._ch_rb { min-height: 44px; flex: none; padding: 2px 2px; gap: 1px; }
             #_cheats ._ch_rb svg { width: 18px; height: 18px; }
             #_cheats ._ch_lf { display: none; }
             #_cheats ._ch_ls { display: inline; }
+        }
+        @media (max-width: 374px) {
+            #_cheats ._ch_bar1 { gap: 6px; }
+            #_cheats ._ch_undo { gap: 6px; padding: 0 8px; }
+            #_cheats ._ch_btns > ._ch_btn { gap: 4px; padding: 0 6px; }
         }
     `;
 
@@ -2066,11 +2186,12 @@
 
     let root = null;
     let body = null;
-    let scroller = null;   // ._ch_sc: на телефоне прокручивается он, а не тело
-    const toTop = () => { if (body) body.scrollTop = 0; if (scroller) scroller.scrollTop = 0; };
+    const toTop = () => { if (body) body.scrollTop = 0; };
+    let bar = null;          // строка у ленты (renderBar) и её части: слева, сообщение, справа
+    let barL = null;
     let note = null;
-    let pre = null;
-    let stepBar = null;
+    let barR = null;
+    let setsBox = null;      // раскрытое «Наборы» / «Включено»
     let qInput = null;       // поле поиска сверху
     let qClear = null;
     let backBtn = null;      // «‹ Имя» в шапке: открыли шагом из карточки «Кто есть кто»
@@ -2079,7 +2200,7 @@
     let editBar = null;
     let tab = 'heroes';
     let view = 'tabs';       // tabs — разделы, history — «Последние изменения»
-    let sheetFull = false;   // шторка на телефоне: false — полэкрана, true — во весь экран
+    let sheetFull = false;   // шторка на телефоне: false — до низа картинки (growSheet), true — во весь экран
     let keyboard = 0;        // высота клавиатуры телефона (visualViewport), px
     // Шаг чисел — общий на всю панель, помним на игру (тот же ключ, что у отмеченного — шаг 2)
     const starsKey = () => `rpgCheatsStars_${(window.__RPG && window.__RPG.id) || location.pathname}`;
@@ -2106,7 +2227,9 @@
         writeStars({ labels });
     }
     const state = { actor: 0, step: STEPS.includes(Number(readStars().step)) ? Number(readStars().step) : 1, godScope: 'all', itemKind: 'items', itemQuery: '', varKind: 'vars', varQuery: '', varGroup: 'all',
-        mapQuery: '', mapPick: 0, mapOpen: false, onOpen: false, scenesMore: false, query: '' };
+        mapQuery: '', mapPick: 0, mapOpen: false, onOpen: false, stepOpen: false, scenesMore: false, query: '' };
+    // Свернуть раскрытое в строке: список наборов и включённого, а лёжа — ещё и выбор шага
+    const fold = () => Object.assign(state, { onOpen: false, stepOpen: false });
 
     const el = (tag, props = {}, kids = []) => {
         const node = document.createElement(tag);
@@ -2136,28 +2259,46 @@
     // Отмена годится, пока это та же игра: запись помнит $gameSystem, а загрузили другой сейв — «Отменить» гаснет
     const history = [];
     let historySeq = 0;
-    let lastChange = null;   // {cid, e, until}: что только что поменяли — подсветка и «Отменить» рядом, 6 с
+    let lastChange = null;   // {cid, e, until}: что только что поменяли — подсветка строки и «Отменить» в строке у ленты, 6 с
     const curSys = () => (typeof $gameSystem !== 'undefined' ? $gameSystem : null);
     const fmtVal = (v) => (typeof v === 'number' ? num(v) : String(v));
     function record(meta, undo) {
-        const e = { id: ++historySeq, at: Date.now(), label: undo.label || meta.label || '', was: meta.was, now: meta.now, undo, sys: undo.anySave ? null : curSys(), oneWay: !!undo.oneWay, warn: !!undo.warn, ask: undo.ask || '', undoText: undo.undoText || '', undone: false };
+        const sys = undo.anySave ? null : curSys();
+        // Второе нажатие по тому же числу подряд — та же запись: 25 нажатий «+» занимали весь список, и каким число было сначала,
+        // не узнать. Отмены — цепочкой, новая первой: снимок героя и вещи (возвращаются разницей) придут к первому значению
+        const prev = history[0];
+        if (prev && meta.cid && prev.cid === meta.cid && prev.sys === sys && !prev.undone && !prev.oneWay && !undo.oneWay && meta.was != null && prev.now === meta.was && Date.now() - prev.at < 6000) {
+            const older = prev.undo;
+            Object.assign(prev, { at: Date.now(), now: meta.now, undo: () => { undo(); older(); } });
+            keepChange({ cid: meta.cid, e: prev }, 6000);
+            return prev;
+        }
+        const e = { id: ++historySeq, at: Date.now(), label: undo.label || meta.label || '', was: meta.was, now: meta.now, undo, cid: meta.cid || '', sys, oneWay: !!undo.oneWay, warn: !!undo.warn, ask: undo.ask || '', undoText: undo.undoText || '', undone: false };
         history.unshift(e);
         history.length = Math.min(history.length, 20);
-        lastChange = { cid: meta.cid || '', e, until: Date.now() + 6000 };
-        clearTimeout(record.t);
-        record.t = setTimeout(() => {
-            lastChange = null;
-            // Что-то печатают — не рисуем заново, чтобы не потерять ввод
-            const a = document.activeElement;
-            if (root && window.__rpgCheatsOpen && !(a && root.contains(a) && a.tagName === 'INPUT')) render();
-        }, 6000);
+        keepChange({ cid: meta.cid || '', e }, 6000);
         return e;
     }
+    // Сколько строка подсвечена и «Отменить» стоит в строке у ленты
+    function keepChange(what, ms) {
+        lastChange = { ...what, until: Date.now() + ms };
+        clearTimeout(keepChange.t);
+        keepChange.t = setTimeout(() => {
+            lastChange = null;
+            if (!root) return;
+            renderBar();
+            // Список заново не рисуем, только гасим подсветку: касание, начатое в этот миг, пришлось бы на снятую кнопку, а поле
+            // потеряло бы ввод. В «Изменениях» погас ещё и вопрос «Точно…» — там перерисовать
+            body.querySelectorAll('._ch_flash').forEach((n) => n.classList.remove('_ch_flash'));
+            if (window.__rpgCheatsOpen && view === 'history') render();
+        }, ms);
+    }
+    const askedNow = (e) => !!e.asked && Date.now() - e.asked < 8000;
     function undoEntry(e) {
         if (e.undone || e.oneWay) return;
         if (e.sys && e.sys !== curSys()) { flash(T.other_save); return; }
         // Откат точкой: всё после неё пропадёт — спрашиваем вторым нажатием
-        if (e.ask && !(e.asked && Date.now() - e.asked < 8000)) { e.asked = Date.now(); flash(e.ask); render(); return; }
+        if (e.ask && !askedNow(e)) { e.asked = Date.now(); keepChange({ cid: '', e }, 8000); render(); return; }
         let r;
         try { r = e.undo(); } catch (err) { flash(String(err && err.message || err)); render(); return; }
         // Откат точкой идёт по сети и при неудаче отдаёт false: запись остаётся, нажать можно ещё раз
@@ -2171,8 +2312,21 @@
         if (lastChange && lastChange.e === e) lastChange = null;
         render();
     }
+    const rowOf = (cid, box = body) => (box && cid ? [...box.querySelectorAll('[data-cid]')].find((n) => n.dataset.cid === cid) : null);
+    // Нажатая строка остаётся под пальцем: строка состояний или фактов над ней могла стать выше — на столько же прокручиваем. Safari
+    // сам так не умеет, а Chrome — не от самого верха, поэтому его способ выключен (overflow-anchor)
+    function holdRow(cid) {
+        const row = rowOf(cid);
+        if (!row) return () => {};
+        const top = row.getBoundingClientRect().top;
+        return () => {
+            const now = window.__rpgCheatsOpen && rowOf(cid);
+            if (now) body.scrollTop += now.getBoundingClientRect().top - top;
+        };
+    }
     // Изменение: сделать, записать в историю (если действие вернуло отмену), показать «Готово» и подсветить строку cid
     function change({ cid, label, read, fn, msg = T.done }) {
+        const stay = holdRow(cid);
         let was = null;
         try { was = read ? read() : null; } catch (e) { was = null; }
         try {
@@ -2185,40 +2339,19 @@
             flash(msg);
         } catch (e) { flash(String(e && e.message || e)); }
         render();
+        stay();
     }
-    // Подпись, которая не гаснет сама (пока идёт поиск)
-    const hold = (kids) => {
-        if (!note) return;
-        clearTimeout(flash.t);
-        note.textContent = '';
-        for (const kid of [].concat(kids)) if (kid) note.appendChild(typeof kid === 'string' ? document.createTextNode(kid) : kid);
-    };
-    const flash = (msg) => {
-        if (!note) return;
-        note.textContent = msg;
-        clearTimeout(flash.t);
-        // Длинную подсказку («сохранись…») — дольше: её надо успеть прочитать
-        flash.t = setTimeout(() => { if (note) { note.textContent = ''; placeUndo(); } }, Math.max(2500, String(msg).length * 60));
-    };
-    // Рядом с изменённым: строка вспыхивает, под названием — «было 12 · Отменить». Нет такой строки (кнопка без числа, список,
-    // вкладка другая) — «Отменить» в полосе внизу
-    function placeUndo() {
-        if (!root || !lastChange || Date.now() > lastChange.until || lastChange.e.undone) return;
-        const { cid, e } = lastChange;
-        note.querySelectorAll('._ch_undo').forEach((n) => n.remove());
-        const button = () => el('button', { type: 'button', class: '_ch_undo', onclick: () => undoEntry(e) }, [icon('undo'), e.oneWay ? T.one_way : e.ask ? T.undo_scenes_do : e.undoText || T.undo]);
-        const host = cid ? [...body.querySelectorAll('[data-cid]')].find((n) => n.dataset.cid === cid) : null;
-        if (host && !e.oneWay) {
-            host.classList.add('_ch_flash');
-            let sub = host.querySelector('._ch_rsub');
-            if (!sub) { sub = el('div', { class: '_ch_rsub' }); (host.querySelector('._ch_rl') || host).appendChild(sub); }
-            if (e.was != null && e.was !== e.now) sub.appendChild(el('span', {}, T.was(fmtVal(e.was))));
-            sub.appendChild(button());
-        } else if (note && !e.oneWay) {
-            note.appendChild(document.createTextNode(' '));
-            note.appendChild(button());
-        }
+    // Сообщение в строке у ленты. hold — не гаснет само (пока идёт поиск); flash — гаснет: длинную подсказку («сохранись…») держим
+    // дольше, её надо успеть прочитать
+    let said = null;   // [текст или узел, …]
+    function say(kids, ms) {
+        clearTimeout(say.t);
+        said = kids;
+        if (ms) say.t = setTimeout(() => say(null), ms);
+        renderBar();
     }
+    const hold = (kids) => say([].concat(kids).filter(Boolean));
+    const flash = (msg) => say([msg], Math.max(2500, String(msg).length * 60));
     // Действие → перерисовать вкладку и показать «Готово» (или ошибку — в игре бывает всякое)
     const act = (fn, msg = T.done, meta = {}) => () => change({ ...meta, fn, msg });
     const btn = (label, fn, opts = {}) => el('button', { type: 'button', class: '_ch_btn', disabled: opts.disabled, title: opts.title, onclick: act(fn, opts.msg, { label: opts.label || (typeof label === 'string' ? label : ''), cid: opts.cid }) },
@@ -2240,14 +2373,14 @@
         } }, icon('info'));
         return b;
     };
-    // Переключатель. cid — чтобы после нажатия строка вспыхнула и рядом встало «Отменить»; hint — текст под названием;
+    // Переключатель. cid — чтобы после нажатия строка вспыхнула; hint — текст под названием;
     // square — для длинных списков: квадрат слева вместо переключателя справа
     const toggle = (label, on, fn, hint, square, cid) => {
         const button = el('button', { type: 'button', class: `_ch_toggle${on ? ' _on' : ''}${square ? ' _sq' : ''}`, 'aria-pressed': String(on), title: square ? hint : undefined,
             onclick: act(() => fn(!on), T.done, { label: typeof label === 'string' ? label : '', cid }) },
         square ? [el('span', { class: '_ch_sw' }), el('span', { class: '_ch_grow' }, label)]
             : [el('span', { class: '_ch_rl' }, [el('span', { class: '_ch_rt' }, label), hint ? el('span', { class: '_ch_dim' }, hint) : null]), el('span', { class: '_ch_sw' })]);
-        return square ? button : el('div', { class: '_ch_tg', 'data-cid': cid }, [button, el('div', { class: '_ch_rsub' })]);
+        return square ? button : el('div', { class: '_ch_tg', 'data-cid': cid }, button);
     };
     // Числа, которые меняет сама игра (HP, деньги), — обновляются на месте, без перерисовки вкладки: перерисовка
     // между касанием и отпусканием пальца съела бы нажатие кнопки
@@ -2295,7 +2428,7 @@
         if (hasMax) ctl.push(el('button', { type: 'button', class: '_ch_max', disabled: cur >= max, onclick: () => go(max) }, T.max));
         ctl.push(...extra.filter(Boolean));
         if (star) ctl.push(starBtn(star[0], star[1]));
-        return el('div', { class: '_ch_nr _ch_item', 'data-cid': cid }, [el('div', { class: '_ch_rl' }, [el('span', { class: `_ch_rt${tech ? ' _ch_tech' : ''}`, title: hint }, [label, orig ? el('span', { class: '_ch_orig' }, orig) : null]), el('div', { class: '_ch_rsub' }, sub ? [sub] : [])]), el('div', { class: '_ch_ctl' }, ctl)]);
+        return el('div', { class: `_ch_nr _ch_item${extra.some(Boolean) ? ' _frz' : ''}`, 'data-cid': cid }, [el('div', { class: '_ch_rl' }, [el('span', { class: `_ch_rt${tech ? ' _ch_tech' : ''}`, title: hint }, [label, orig ? el('span', { class: '_ch_orig' }, orig) : null]), el('div', { class: '_ch_rsub' }, sub ? [sub] : [])]), el('div', { class: '_ch_ctl' }, ctl)]);
     }
     // Полоса «своё число» над клавиатурой телефона
     let editing = null;
@@ -2317,7 +2450,8 @@
     }
     function closeEditor() {
         editing = null;
-        if (!editBar) return;
+        // Не открыт — и место просить незачем: каждая просьба перемеряет картинку (growSheet), а меню при открытии зовёт это первым делом
+        if (!editBar || !editBar.classList.contains('_open')) return;
         editBar.classList.remove('_open');
         editBar.replaceChildren();
         if (root) root.classList.remove('_edit');
@@ -2336,8 +2470,8 @@
             onclick: (e) => { e.stopPropagation(); toggleStar(kind, id); after(); } }, icon('star'));
         return b;
     };
-    // Звезда у уже готовой строки: у переключателя — справа поверх, у строки с числом — в конец органов управления, у широкого
-    // выбора — рядом с названием (сам выбор уходит под него)
+    // Звезда у уже готовой строки: у переключателя — справа от него, у строки с числом — в конец органов управления, у широкого
+    // выбора — рядом с названием (сам выбор уходит под него), у ряда кнопок — справа (кнопки в своей обёртке переносятся без неё)
     function withStar(node, kind, id) {
         if (!node || !node.classList) return node;
         const b = starBtn(kind, id);
@@ -2345,7 +2479,8 @@
         if (node.classList.contains('_ch_tg')) { node.classList.add('_star'); node.appendChild(b); }
         else if (ctl) ctl.appendChild(b);
         else if (node.classList.contains('_ch_wide')) node.querySelector('._ch_rl').after(b);
-        else node.appendChild(b);
+        else if (node.classList.contains('_ch_row')) { node.classList.add('_star'); node.append(el('div', { class: '_ch_btns' }, [...node.childNodes]), b); }
+        else { node.classList.add('_star'); node.appendChild(b); }
         return node;
     }
     // Значок заморозки у числа: у денег — всегда, у переменной — когда заморожена (снять)
@@ -2366,17 +2501,20 @@
     // Выбор «как в игре / …» для режима: items — [[значение, подпись]]; do(v) — действие (возвращает отмену)
     const choiceRow = ({ id, label, rec, sub, items, current, get = () => current, apply, wide }) => el('div', { class: `_ch_nr${wide ? ' _ch_wide' : ''}`, 'data-cid': id }, [
         el('div', { class: '_ch_rl' }, [el('span', { class: '_ch_rt' }, label), el('div', { class: '_ch_rsub' }, sub ? [sub] : [])]),
-        el('div', { class: '_ch_flow' }, [seg(items, current, (v) => { if (v !== current) change({ cid: id, label: rec || label, read: () => (items.find(([k]) => k === get()) || [])[1], fn: () => apply(v) }); }, '_fit')])]);
+        el('div', { class: '_ch_flow' }, [seg(items, current, (v) => { if (v !== current) change({ cid: id, label: rec || label, read: () => (items.find(([k]) => k === get()) || [])[1], fn: () => apply(v) }); }, items.length === 4 ? '_fit _four' : '_fit')])]);
     const rateItems = (kind) => RATE_STEPS[kind].map((v) => [v, `×${v}`]);
     const rateChoice = (kind, label, sub) => choiceRow({ id: `${kind}_rate`, label, sub, items: rateItems(kind), current: mode[kind], get: () => mode[kind], apply: (v) => actions.rate(kind, v) });
     const SPEEDS = [3, 4, 5, 6];
+    const speedWord = (v) => T.speed_words[SPEEDS.indexOf(v)] || v;
 
     const CHEATS = [
         { id: 'god', tab: 'heroes', kind: 'toggle', label: () => T.god, words: () => 'god immortal invincible бессмертие бессмертный неуязвимость неуязвимый unsterblich unverwundbar', build() {
             const targets = godTargets();
             const on = targets.length > 0 && targets.every((a) => actions.isGod(a));
-            const picked = el('div', { class: '_ch_row' }, [seg([['all', T.scope_all], ['one', T.scope_one(heroName(curActor()))]], state.godScope, (v) => { state.godScope = v; render(); }, '_fit')]);
-            return [toggle(T.god, on, (want) => godSet(godTargets(), want), `${T.god_hint}. ${T.god_scope_hint}`, false, 'god'), picked];
+            const line = toggle(T.god, on, (want) => godSet(godTargets(), want), T.god_hint, false, 'god');
+            line.classList.add('_scoped');
+            line.appendChild(seg([['all', T.scope_all], ['one', T.scope_one(heroName(curActor()))]], state.godScope, (v) => { state.godScope = v; render(); }, '_fit'));
+            return [line];
         } },
         { id: 'heal', tab: 'heroes', kind: 'action', label: () => T.heal_all, words: () => 'heal hp mp лечение лечить вылечить здоровье восстановить heilen gesundheit', build: () => [row([btn(T.heal_all, actions.heal, { icon: 'heal', cid: 'heal', label: T.c_heal }), btn(T.clear_states, actions.clearStates, { icon: 'cure', cid: 'clear_states', label: T.c_clear })]),
             el('div', { class: '_ch_dim' }, T.heal_hint)] },
@@ -2402,8 +2540,8 @@
             extra: [frzBtn(mode.frozen.gold !== null, T.gold, (want) => actions.freezeGold(want))] })] },
         { id: 'win', tab: 'battle', kind: 'action', label: () => T.win, words: () => 'win victory победа победить выиграть sieg gewinnen', build() {
             const fight = inBattleNow();
-            return [row([btn(T.win, actions.win, { disabled: !fight, icon: 'flag', cid: 'win' }), btn(T.lose, actions.lose, { disabled: !fight, icon: 'xcirc', cid: 'lose' }), infoBtn(T.lose_hint)]),
-                el('div', { class: '_ch_dim' }, fight ? T.win_hint : T.not_in_battle)];
+            return [row([btn(T.win, actions.win, { disabled: !fight, icon: 'flag', cid: 'win' }), btn(T.lose, actions.lose, { disabled: !fight, icon: 'xcirc', cid: 'lose' })]),
+                el('div', { class: '_ch_row _ch_under' }, [el('span', { class: '_ch_dim' }, fight ? T.win_hint : T.not_in_battle), infoBtn(T.lose_hint)])];
         } },
         { id: 'enemy', tab: 'battle', kind: 'choice', group: () => T.foes, label: () => T.enemy_power, words: () => 'enemy enemies hp враги сила слабее gegner schwächer', build: () => [choiceRow({ id: 'enemy', label: T.enemy_power, sub: T.enemy_power_hint,
             items: ENEMY_STEPS.map((v, i) => [v, T.enemy_words[i]]), current: mode.enemy, get: () => mode.enemy, apply: (v) => actions.enemy(v), wide: true })] },
@@ -2427,6 +2565,17 @@
         out[0] = withStar(out[0], 'cheats', c.id);
         return out;
     }
+    // В поиске и в «Отмечено»: строки героя правят выбранного, поэтому выбор — на экране. Стоит под первой такой строкой: над ней он
+    // отодвигал бы за край то, что искали
+    function heroPicker() {
+        let put = false;
+        return (c) => {
+            const rows = cheatNodes(c);
+            if (put || c.tab !== 'heroes' || !hasParty()) return rows;
+            put = true;
+            return [...rows, heroSeg(members(), curActor())];
+        };
+    }
     // Построить вкладку из реестра: подзаголовок, когда группа меняется
     function fromRegistry(name) {
         const out = [];
@@ -2439,16 +2588,17 @@
         return out;
     }
 
-    const heroSeg = (list, actor) => el('div', { class: '_ch_seg _heroes', role: 'group' }, list.map((a, i) => el('button', { type: 'button', class: a === actor ? '_on' : '', 'aria-pressed': String(a === actor), onclick: () => { state.actor = i; render(); } },
-        [el('span', {}, [el('b', {}, heroName(a)), actions.isGod(a) ? icon('shield') : null]), el('span', { class: '_ch_hl' }, `${T.level} ${a.level}`)])));
+    const heroSeg = (list, actor) => el('div', { class: `_ch_seg _heroes${list.length > 4 ? ' _many' : ''}`, role: 'group' }, list.map((a, i) => el('button', { type: 'button', class: a === actor ? '_on' : '', 'aria-pressed': String(a === actor), onclick: () => { state.actor = i; render(); } },
+        [el('span', {}, [el('b', {}, heroName(a)), actions.isGod(a) ? icon('shield') : null]), el('span', { class: '_ch_hl' }, [el('span', { class: '_ch_w' }, T.level), el('span', { class: '_ch_ws' }, T.level_short), ` ${a.level}`])])));
     function heroesTab() {
         const list = members();
         const actor = curActor();
         const out = [];
-        out.push(heroSeg(list, actor));
-        out.push(live(el('div', { class: '_ch_dim _ch_facts' }), () => [`HP ${actor.hp}/${actor.mhp}`, `MP ${actor.mp}/${actor.mmp}`, `${T.states}: ${stateNames(actor)}`]));
-        const first = entriesOf('heroes').filter((c) => !c.group);
-        for (const c of first) { out.push(...cheatNodes(c)); if (c.id === 'heal') out.push(el('div', { class: '_ch_label' }, T.numbers_of(heroName(actor)))); }
+        // Герой нужен только числам, поэтому его выбор — после «Бессмертия» и лечения, прямо над уровнем
+        for (const c of entriesOf('heroes').filter((x) => !x.group)) {
+            out.push(...cheatNodes(c));
+            if (c.id === 'heal') out.push(heroSeg(list, actor), live(el('div', { class: '_ch_dim _ch_facts' }), () => [`HP ${actor.hp}/${actor.mhp}`, `MP ${actor.mp}/${actor.mmp}`, `${T.states}: ${stateNames(actor)}`]));
+        }
         let group = null;
         for (const c of entriesOf('heroes').filter((x) => x.group)) {
             if (c.group() !== group) { group = c.group(); out.push(el('div', { class: '_ch_label' }, group)); }
@@ -2466,7 +2616,7 @@
     }
 
     // ------------------------------------------------------------------------------------------------------------
-    // Наборы и строка «Включено». Набор — несколько режимов за одно нажатие; «Как в игре» — не набор, а состояние:
+    // Наборы и «Включено». Набор — несколько режимов за одно нажатие; «Как в игре» — не набор, а состояние:
     // когда ничего не включено, и «снять всё» возвращает именно его
     const DEFAULT_MODE = { speed: 0, lockSpeed: false, noclip: false, autoBattle: false, exp: 1, gold: 1, drop: 1, enc: 1, enemy: 1, easyTroop: 0 };
     const PRESETS = {
@@ -2480,15 +2630,16 @@
         if (!p) return () => {};
         patchGame();
         const before = snapMode();
+        const wasEasy = presetNow() === 'easy';
         const snaps = members().map((a) => snapActor(a, ['hp', 'states']));
         const speedBefore = typeof $gamePlayer !== 'undefined' && $gamePlayer && typeof $gamePlayer.moveSpeed === 'function' ? $gamePlayer.moveSpeed() : 0;
-        // «Только сюжет» и «Лёгкая игра» заменяют бои, опыт и скорость, но не трогают заморозки и «Сквозь стены»: их ставили
-        // отдельно. Снимает всё только «Как в игре»
+        // «Только сюжет» и «Лёгкая игра» заменяют бои, опыт и скорость, но не трогают заморозки, «Сквозь стены» и бессмертие: их ставили
+        // отдельно (бессмертие уходит, только если его поставила «Лёгкая игра»). Снимает всё только «Как в игре»
         const keepOwn = id === 'game' ? {} : { noclip: mode.noclip };
         const keepFrozen = id === 'game' ? emptyFrozen() : mode.frozen;
         if (p.set.speed) noteSpeedBase();
         Object.assign(mode, DEFAULT_MODE, keepOwn, p.set);
-        mode.god = new Set();
+        if (id === 'game' || wasEasy) mode.god = new Set();
         mode.frozen = keepFrozen;
         if (p.god) for (const a of members()) { mode.god.add(a.actorId()); a.recoverAll(); }
         if (p.set.speed && playerReady()) $gamePlayer.setMoveSpeed(p.set.speed);
@@ -2503,7 +2654,8 @@
         };
     }
     // Какой набор сейчас в точности (режимы совпали до последнего поля) — его кнопка подсвечена. Бессмертие из «Лёгкой игры»
-    // после перезапуска не вернётся (оно у героя) — подсветка тогда гаснет, и это честно
+    // после перезапуска не вернётся (оно у героя) — подсветка тогда гаснет, и это честно. «Только сюжет» на бессмертие не смотрит:
+    // своё, поставленное отдельно, он не снимает
     function presetNow() {
         const list = members();
         for (const id of ['story', 'easy']) {
@@ -2511,26 +2663,26 @@
             const want = { ...DEFAULT_MODE, ...p.set };
             if (!Object.keys(want).every((k) => k === 'noclip' || mode[k] === want[k])) continue;
             const god = list.length > 0 && list.every((a) => mode.god.has(a.actorId())) && mode.god.size === list.length;
-            if (p.god ? god : mode.god.size === 0) return id;
+            if (!p.god || god) return id;
         }
         return null;
     }
-    // Что сейчас не «как в игре»: [{ id, short, full }]; short — для строки «Включено: …», full — для списка под ней
+    // Что сейчас не «как в игре»: [{ id, text }] — строки раскрытого «Включено»
     function activeModes(m, { godCount = 0, partySize = 0, nameOf = (id) => T.var_n(id) } = {}) {
         const out = [];
-        if (godCount) out.push({ id: 'god', short: T.god, full: partySize && godCount >= partySize ? T.act_god_all : T.act_god_n(godCount) });
-        if (m.noclip) out.push({ id: 'noclip', short: T.noclip, full: T.noclip });
-        if (m.enc !== 1) out.push({ id: 'enc', short: m.enc === 0 ? T.act_enc_none : m.enc < 1 ? T.act_enc_less : T.act_enc_more, full: `${T.encounters} — ${T.enc_words[RATE_STEPS.enc.indexOf(m.enc)]}` });
-        if (m.autoBattle) out.push({ id: 'autoBattle', short: T.auto_battle, full: T.auto_battle });
-        if (m.exp !== 1) out.push({ id: 'exp', short: T.act_exp(m.exp), full: `${T.exp_rate} ×${m.exp}` });
-        if (m.gold !== 1) out.push({ id: 'gold', short: T.act_gold(m.gold), full: `${T.gold_rate} ×${m.gold}` });
-        if (m.drop !== 1) out.push({ id: 'drop', short: T.act_drop(m.drop), full: `${T.drop_rate} ×${m.drop}` });
-        if (m.lockSpeed && m.speed) out.push({ id: 'speed', short: T.act_speed(m.speed), full: `${T.speed} — ${m.speed}` });
-        if (m.enemy !== 1) out.push({ id: 'enemy', short: m.enemy === 'one' ? T.act_enemy_one : T.act_enemy_half, full: m.enemy === 'one' ? T.act_enemy_one : T.act_enemy_half });
-        if (m.easyTroop) out.push({ id: 'easy', short: T.act_eased, full: T.act_eased });
+        if (godCount) out.push({ id: 'god', text: partySize && godCount >= partySize ? T.act_god_all : T.act_god_n(godCount) });
+        if (m.noclip) out.push({ id: 'noclip', text: T.noclip });
+        if (m.enc !== 1) out.push({ id: 'enc', text: `${T.encounters} — ${T.enc_words[RATE_STEPS.enc.indexOf(m.enc)]}` });
+        if (m.autoBattle) out.push({ id: 'autoBattle', text: T.auto_battle });
+        if (m.exp !== 1) out.push({ id: 'exp', text: `${T.exp_rate} ×${m.exp}` });
+        if (m.gold !== 1) out.push({ id: 'gold', text: `${T.gold_rate} ×${m.gold}` });
+        if (m.drop !== 1) out.push({ id: 'drop', text: `${T.drop_rate} ×${m.drop}` });
+        if (m.lockSpeed && m.speed) out.push({ id: 'speed', text: `${T.speed} — ${speedWord(m.speed)}` });
+        if (m.enemy !== 1) out.push({ id: 'enemy', text: m.enemy === 'one' ? T.act_enemy_one : T.act_enemy_half });
+        if (m.easyTroop) out.push({ id: 'easy', text: T.act_eased });
         const fz = m.frozen || emptyFrozen();
-        for (const id of Object.keys(fz.v)) { const t = T.act_frozen(nameOf(Number(id))); out.push({ id: `freeze:v:${id}`, short: t, full: t }); }
-        if (fz.gold !== null && fz.gold !== undefined) out.push({ id: 'freeze:gold', short: T.act_frozen_gold, full: T.act_frozen_gold });
+        for (const id of Object.keys(fz.v)) out.push({ id: `freeze:v:${id}`, text: T.act_frozen(nameOf(Number(id))) });
+        if (fz.gold !== null && fz.gold !== undefined) out.push({ id: 'freeze:gold', text: T.act_frozen_gold });
         return out;
     }
     // Снять одну позицию из «Включено»; возвращает отмену
@@ -2548,49 +2700,75 @@
             default: return /^freeze:v:\d+$/.test(id) ? actions.freezeVar(Number(id.slice(9)), false) : () => {};
         }
     }
-    // В строке — со строчной буквы («бессмертие, опыт ×2»): русский и английский так и читаются; в немецком имена пишут с большой
-    const lowerFirst = (s) => (LANG === 'de' ? s : s.replace(/^(\p{Lu})(?=\p{Ll}|\s|$)/u, (c) => c.toLowerCase()));
-
-    function renderPre() {
-        const list = activeModes(mode, { godCount: mode.god.size, partySize: members().length, nameOf: varName });
+    // Строки раскрытого: что включено, каждое со своим «Снять», и под ними наборы; ничего не включено — только наборы
+    function setsRows(list) {
         const now = presetNow();
-        if (!list.length) state.onOpen = false;
-        const open = state.onOpen;
-        const kids = [];
-        if (!open) {
-            kids.push(el('div', { class: '_ch_pre1' }, [el('span', { class: '_ch_dim' }, list.length ? T.presets : T.as_game),
-                ...['story', 'easy'].map((id) => el('button', { type: 'button', class: `_ch_pbtn${now === id ? ' _on' : ''}`, 'aria-pressed': String(now === id),
-                    onclick: () => change({ label: T.c_preset(now === id ? T.as_game : PRESETS[id].name()), fn: () => applyPreset(now === id ? 'game' : id) }) }, [icon(PRESETS[id].icon), PRESETS[id].name()]))]));
-        }
-        if (list.length) {
-            kids.push(el('div', { class: '_ch_strip' }, [
-                el('span', { class: '_ch_grow' }, [el('b', {}, `${T.on_now}: `), el('span', { class: '_ch_sx' }, list.map((x) => lowerFirst(x.short)).join(', '))]),
-                el('button', { type: 'button', class: `_ch_exp${open ? ' _open' : ''}`, 'aria-expanded': String(open), 'aria-label': open ? T.on_collapse : T.on_expand, onclick: () => { state.onOpen = !open; render(); } }, icon('down')),
-                el('button', { type: 'button', class: '_ch_btn', onclick: () => change({ label: T.clear_all, fn: () => applyPreset('game') }) }, T.clear_all)]));
-        }
-        if (open) {
-            for (const x of list) {
-                kids.push(el('div', { class: '_ch_onrow' }, [el('span', { class: '_ch_grow _ch_rt' }, x.full),
-                    el('button', { type: 'button', class: '_ch_x', 'aria-label': `${T.off_one}: ${x.full}`, title: T.off_one, onclick: () => change({ label: `${T.off_one}: ${x.full}`, fn: () => turnOff(x.id) }) }, icon('close'))]));
-            }
-            kids.push(el('div', { class: '_ch_label', style: 'padding: 10px 12px 0' }, T.presets));
-            for (const id of ['story', 'easy']) {
-                const on = now === id;
-                kids.push(el('div', { class: '_ch_preset' }, [icon(PRESETS[id].icon), el('div', { class: '_ch_grow' }, [el('div', { class: '_ch_rt' }, PRESETS[id].name()), el('span', { class: '_ch_dim' }, PRESETS[id].sub())]),
-                    on ? el('span', { class: '_ch_dim' }, T.preset_on)
-                        : el('button', { type: 'button', class: '_ch_btn', onclick: () => change({ label: T.c_preset(PRESETS[id].name()), fn: () => applyPreset(id) }) }, T.preset_go)]));
-            }
-        }
-        pre.classList.toggle('_has_on', list.length > 0);
-        pre.replaceChildren(...kids);
+        const rows = list.map((x) => el('div', { class: '_ch_onrow' }, [el('span', { class: '_ch_grow _ch_rt' }, x.text),
+            el('button', { type: 'button', class: '_ch_x', 'aria-label': `${T.off_one}: ${x.text}`, title: T.off_one, onclick: () => change({ label: `${T.off_one}: ${x.text}`, fn: () => turnOff(x.id) }) }, icon('close'))]));
+        if (list.length) rows.push(el('div', { class: '_ch_label' }, T.presets));
+        return [...rows, ...['story', 'easy'].map((id) => el('div', { class: '_ch_preset' }, [icon(PRESETS[id].icon), el('div', { class: '_ch_grow' }, [el('div', { class: '_ch_rt' }, PRESETS[id].name()), el('span', { class: '_ch_dim' }, PRESETS[id].sub())]),
+            now === id ? el('span', { class: '_ch_dim' }, T.preset_on)
+                : el('button', { type: 'button', class: '_ch_btn', onclick: () => { fold(); change({ label: T.c_preset(PRESETS[id].name()), fn: () => applyPreset(id) }); } }, T.preset_go)]))];
     }
+
+    // Строка у ленты. Слева — «Наборы» или «Включено: 3» (раскрывает список), после изменения на 6 секунд — «Отменить, было 12»; пока
+    // список раскрыт, кнопка слева остаётся (иначе свернуть нечем), а «Отменить» стоит справа вместо «Снять всё». Справа — шаг чисел,
+    // если они на экране есть. Сообщения — тут же. Рисуется целиком из состояния: двух «Отменить» сразу не бывает, а то, что не
+    // изменилось, не трогаем — таймер не выдернет кнопку из-под пальца
     const NUMBER_TABS = ['heroes', 'things', 'tune'];
-    function renderStep() {
-        stepBar.replaceChildren();
-        stepBar.hidden = view !== 'tabs' || !(NUMBER_TABS.includes(tab) || tab === 'star' || state.query.trim());
-        if (stepBar.hidden) return;
-        stepBar.append(el('span', { class: '_ch_dim' }, T.step_all),
-            seg(STEPS.map((v) => [v, num(v)]), state.step, (v) => { state.step = v; writeStars({ step: v }); render(); }, '_fit'));
+    let hasNumbers = false;   // на экране есть числа: шаг нужен (render)
+    let barKey = '';
+    function renderBar() {
+        if (!root) return;
+        let list = [];
+        try { list = activeModes(mode, { godCount: mode.god.size, partySize: members().length, nameOf: varName }); } catch (e) { /* игра ещё не началась */ }
+        const fresh = lastChange && Date.now() <= lastChange.until && !lastChange.e.undone && !lastChange.e.oneWay ? lastChange : null;
+        const host = fresh && rowOf(fresh.cid);
+        if (host) host.classList.add('_ch_flash');
+        // В «Последних изменениях» отмена стоит у каждой записи
+        const e = fresh && view !== 'history' ? fresh.e : null;
+        const sure = !!e && askedNow(e);
+        const words = sure ? [e.ask] : said || [];
+        const text = words.map((x) => (typeof x === 'string' ? x : x.textContent)).join('');
+        // «Готово» и «отменено» рядом с «Отменить», в раскрытом списке и в записи «Изменений» и так видны — это только читалке экрана
+        const show = !!text && !([T.done, T.undone].includes(text) && (e || state.onOpen || view === 'history'));
+        const long = show && text.length > 26;
+        const was = e && !sure && e.was != null && e.was !== e.now ? T.was(fmtVal(e.was)) : '';
+        const key = JSON.stringify([view, state.onOpen, state.stepOpen, state.step, hasNumbers, list, state.onOpen && presetNow(), e && e.id, sure, was, show, long]);
+        if (note.textContent !== text) note.replaceChildren(...words);
+        if (key !== barKey) {
+            barKey = key;
+            const seat = focusSeat([bar, setsBox]);
+            const undo = e ? [el('button', { type: 'button', class: '_ch_bb _ch_undo', onclick: () => undoEntry(e) }, [icon('undo'), el('span', {}, [sure ? T.undo_scenes_sure : e.ask ? T.undo_scenes_do : e.undoText || T.undo, was ? el('small', {}, was) : null])])] : null;
+            const sets = [el('button', { type: 'button', class: `_ch_bb _ch_onb${list.length ? ' _has' : ''}`, 'aria-expanded': String(state.onOpen), onclick: () => { const on = !state.onOpen; fold(); state.onOpen = on; renderBar(); } },
+                [el('span', {}, list.length ? [T.on_now, el('span', { class: '_ch_n' }, `: ${list.length}`)] : T.presets), icon('down')])];
+            const step = hasNumbers && !long ? [el('span', { class: '_ch_sl' }, T.step),
+                seg(STEPS.map((v) => [v, num(v)]), state.step, (v) => { state.step = v; state.stepOpen = false; writeStars({ step: v }); renderBar(); }, '_fit'),
+                el('button', { type: 'button', class: '_ch_bb _ch_stepb', 'aria-expanded': 'false', 'aria-label': `${T.step_all}: ${num(state.step)}`, onclick: () => { state.stepOpen = true; renderBar(); } },
+                    [el('span', {}, [el('span', { class: '_ch_w' }, `${T.step} `), el('span', { class: '_ch_ws' }, '±'), num(state.step)]), icon('down')])] : [];
+            const off = list.length ? [el('button', { type: 'button', class: '_ch_bb _ch_off', onclick: () => change({ label: T.clear_all, fn: () => applyPreset('game') }) }, el('span', {}, T.clear_all))] : [];
+            const past = view === 'history';
+            barL.replaceChildren(...(past ? [] : state.onOpen ? sets : show ? [] : undo || sets));
+            barR.replaceChildren(...(past ? [] : state.onOpen ? undo || (show ? [] : off) : show && undo ? undo : step));
+            for (const s of barR.querySelectorAll('._ch_seg')) s.setAttribute('aria-label', T.step_all);
+            setsBox.replaceChildren(...(state.onOpen ? setsRows(list) : []));
+            note.classList.toggle('_show', show);
+            bar.classList.toggle('_said', show);
+            root.classList.toggle('_sets', state.onOpen);
+            const line = bar.firstChild;
+            line.classList.toggle('_long', long);
+            line.classList.toggle('_undo', !!e && !state.onOpen);
+            line.classList.toggle('_steps', state.stepOpen);
+            seat();
+        }
+        fitBar();
+    }
+    // Слева не помещается — справа короче: стоя прячется слово «Шаг», лёжа вместо него «±», а потом и стрелка, а у «Отменить» — значок
+    function fitBar() {
+        const line = bar.firstChild;
+        const cut = () => [...barL.querySelectorAll('span, small')].some((n) => n.scrollWidth > n.clientWidth && n.clientWidth > 0);
+        line.classList.remove('_tight', '_tighter');
+        for (const cls of ['_tight', '_tighter']) if (cut()) line.classList.add(cls);
     }
 
     // «Последние изменения»: откат каждого. Запись другой игры (загрузили другой сейв) отменить нельзя
@@ -2599,20 +2777,22 @@
         return min < 1 ? T.ago_now : min < 60 ? T.ago_min(min) : T.ago_hour(Math.floor(min / 60));
     };
     function historyView() {
-        const out = [el('div', { class: '_ch_row' }, [el('button', { type: 'button', class: '_ch_back', onclick: () => { view = 'tabs'; render(); } }, [icon('back'), T.changes_back]), el('span', { class: '_ch_h', style: 'border: 0; padding: 0; margin: 0' }, T.changes_title)])];
+        const out = [el('div', { class: '_ch_row _ch_top' }, [el('button', { type: 'button', class: '_ch_back', onclick: () => { view = 'tabs'; render(); } }, [icon('back'), T.changes_back]), el('span', { class: '_ch_h', style: 'border: 0; padding: 0; margin: 0' }, T.changes_title)])];
         if (!history.length) { out.push(el('div', { class: '_ch_dim' }, T.changes_empty)); return out; }
         out.push(el('div', { class: '_ch_hist' }, history.map((e) => {
             const other = !!e.sys && e.sys !== curSys();
-            const asked = !!e.asked && Date.now() - e.asked < 8000;
             const detail = e.was != null && e.now != null && e.was !== e.now ? `${fmtVal(e.was)} → ${fmtVal(e.now)}` : '';
             const sub = [detail ? el('span', {}, detail) : null, e.oneWay ? el('span', {}, [icon('bolt'), ` ${T.one_way}`]) : e.warn ? el('span', {}, [icon('bolt')]) : null].filter(Boolean);
-            const label = e.undone ? T.undone : other ? T.other_save : e.ask ? (asked ? e.ask : T.undo_scenes_do) : e.undoText || T.undo;
+            const label = e.undone ? T.undone : other ? T.other_save : e.ask ? (askedNow(e) ? T.undo_scenes_sure : T.undo_scenes_do) : e.undoText || T.undo;
             const kids = [el('div', { class: '_ch_rl' }, [el('span', { class: '_ch_rt' }, e.label), el('div', { class: '_ch_rsub' }, sub),
-                e.oneWay ? el('div', { class: '_ch_dim' }, T.one_way_hint) : e.warn && !e.undone ? el('div', { class: '_ch_dim' }, T.warn_hint) : null]),
+                e.oneWay ? el('div', { class: '_ch_dim' }, T.one_way_hint) : null]),
             el('span', { class: '_ch_ago' }, ago(e.at))];
             if (!e.oneWay) kids.push(el('button', { type: 'button', class: '_ch_btn', disabled: e.undone || other, onclick: () => undoEntry(e) }, [e.undone || other || e.ask ? null : icon('undo'), label]));
+            if (e.ask && askedNow(e) && !e.undone && !other) kids.splice(2, 0, el('div', { class: '_ch_ask' }, e.ask));
             return el('div', { class: `_ch_nr${e.undone ? ' _gone' : ''}` }, kids);
         })));
+        // Значок у записи, а что он значит — один раз под списком
+        if (history.some((e) => e.warn && !e.undone)) out.push(el('div', { class: '_ch_note2' }, [icon('bolt'), T.warn_hint]));
         out.push(el('div', { class: '_ch_dim' }, T.changes_foot));
         return out;
     }
@@ -2945,10 +3125,10 @@
             render();
         };
         const narrow = (op) => { finder.fin.next(op); finder.text = ''; finder.msg = ''; render(); };
-        const input = el('input', { type: 'text', class: '_ch_fq', inputmode: 'numeric', enterkeyhint: 'search', autocomplete: 'off', 'aria-label': T.find_input, placeholder: T.find_input, value: finder.text,
+        const input = el('input', { type: 'text', class: '_ch_fq', inputmode: 'numeric', enterkeyhint: 'search', autocomplete: 'off', 'aria-label': T.find_input, placeholder: T.find_num, value: finder.text,
             oninput: (e) => { finder.text = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } } });
         const head = el('div', { class: '_ch_fh' }, [icon('hash'), el('b', { class: '_ch_grow' }, T.find_title),
-            fin ? el('button', { type: 'button', class: '_ch_undo', onclick: again }, [icon('undo'), T.find_again]) : null]);
+            fin ? el('button', { type: 'button', class: '_ch_again', onclick: again }, [icon('undo'), T.find_again]) : null]);
         const kids = [head];
         const ask = () => row([input, el('button', { type: 'button', class: '_ch_btn', onclick: go }, [icon('search'), T.find_go])]);
         if (!fin) {
@@ -3199,8 +3379,8 @@
         const infos = (typeof $dataMapInfos !== 'undefined' ? $dataMapInfos : []).filter(Boolean);
         const mapName = (id) => { const m = infos.find((x) => x.id === id); return m ? plain(m.name) : `#${id}`; };
         const here = $gameMap.mapId();
-        const xIn = el('input', { type: 'number', value: $gamePlayer.x, min: 0, 'aria-label': 'X', style: 'width: 72px' });
-        const yIn = el('input', { type: 'number', value: $gamePlayer.y, min: 0, 'aria-label': 'Y', style: 'width: 72px' });
+        const xIn = el('input', { type: 'text', inputmode: 'numeric', value: $gamePlayer.x, 'aria-label': 'X', style: 'width: 72px' });
+        const yIn = el('input', { type: 'text', inputmode: 'numeric', value: $gamePlayer.y, 'aria-label': 'Y', style: 'width: 72px' });
         const ready = onMap && infos.length > 0;
         // Запись «Перенос: Лес → Гильдия» с «вернуть на прежнее место»; панель закрываем — она закрывала бы игру
         const go = () => {
@@ -3231,9 +3411,7 @@
         const out = [];
         const group = (label, rows) => { if (rows.length) out.push(el('div', { class: '_ch_label' }, label), ...rows); };
         const cheats = CHEATS.filter((c) => isStarred('cheats', c.id) && (c.tab !== 'heroes' || hasParty()));
-        // У героя свой выбор: без него строки уровня и опыта правили бы неизвестно кого
-        if (cheats.some((c) => c.tab === 'heroes')) out.push(heroSeg(members(), curActor()));
-        group(T.g_cheats, cheats.flatMap((c) => cheatNodes(c)));
+        group(T.g_cheats, cheats.flatMap(heroPicker()));
         group(T.g_items, starList('items').map(itemByKey).filter(Boolean).map(({ kind, it }) => itemRow(kind, it)));
         group(T.g_vars, starList('vars').map(Number).filter((id) => id > 0 && id < $dataSystem.variables.length).map((id) => varRow('vars', numRowData('vars', id))));
         group(T.g_sw, starList('sw').map(Number).filter((id) => id > 0 && id < $dataSystem.switches.length).map((id) => varRow('switches', numRowData('sw', id))));
@@ -3252,17 +3430,13 @@
             stars: { cheats: starList('cheats'), items: starList('items'), vars: starList('vars'), sw: starList('sw'), maps: starList('maps') } });
         if (!found.groups.length) return [el('div', { class: '_ch_dim' }, T.nothing)];
         const out = [];
-        let heroPicked = false;
+        const withHeroes = heroPicker();
         for (const g of found.groups) {
             out.push(el('div', { class: '_ch_label' }, T[`g_${g.kind}`]));
             for (const r of g.rows) {
                 try {
-                    if (g.kind === 'cheats') {
-                        const c = CHEATS.find((x) => x.id === r.id);
-                        // Строки героя правят выбранного — без выбора на экране не видно, кого
-                        if (c.tab === 'heroes' && !heroPicked && hasParty()) { heroPicked = true; out.push(heroSeg(members(), curActor())); }
-                        out.push(...cheatNodes(c));
-                    } else if (g.kind === 'items') out.push(itemRow(r.kind, itemData()[r.kind][r.id]));
+                    if (g.kind === 'cheats') out.push(...withHeroes(CHEATS.find((x) => x.id === r.id)));
+                    else if (g.kind === 'items') out.push(itemRow(r.kind, itemData()[r.kind][r.id]));
                     else if (g.kind === 'vars') out.push(varRow('vars', r));
                     else if (g.kind === 'sw') out.push(varRow('switches', r));
                     else out.push(mapRow(r));
@@ -3464,19 +3638,20 @@
         const ls = b.querySelector('._ch_ls');
         if (ls) ls.textContent = String(n);
     }
+    // Стоя рядом «Изменения» — в поле одно слово. Повернули телефон — тоже (onViewport): длинная подсказка обрывалась на полуслове
+    const fitQuery = () => { qInput.placeholder = sheet() ? T.find_ph_short : T.find_ph; };
     function render() {
         if (!root) return;
         // Отметок не осталось — вкладка ★ пуста: идём к героям
         if (tab === 'star' && !starCount()) tab = 'heroes';
         syncRail();
-        qInput.placeholder = sheet() ? T.find_ph_short : T.find_ph;
+        fitQuery();
         const q = state.query.trim();
-        root.classList.toggle('_srch', !!q);
+        const seat = focusSeat([body]);
         if (qClear) qClear.hidden = !state.query;
         rail.querySelectorAll('._ch_rb').forEach((b) => b.classList.toggle('_on', !q && b.dataset.tab === (view === 'history' ? 'changes' : tab)));
         root.classList.toggle('_hist', view === 'history');
         lives = [];
-        try { renderPre(); renderStep(); } catch (e) { /* игра ещё не началась: строка и шаг не нужны */ }
         let kids;
         if (view === 'history') kids = historyView();
         else if (q) {
@@ -3494,10 +3669,42 @@
                 }
             }
         }
+        // В поиске и в «Отмечено» шаг нужен, только если там есть строка с числом
+        hasNumbers = view === 'tabs' && (q || tab === 'star' ? kids.some((n) => n.querySelector('._ch_stepper')) : NUMBER_TABS.includes(tab));
         const scroll = body.scrollTop;
+        const slid = body.querySelector('._heroes');
+        const slidTo = slid ? slid.scrollLeft : 0;
         body.replaceChildren(...kids);
         body.scrollTop = scroll;
-        placeUndo();
+        seat();
+        // Ряд героев остаётся, где был, а выбранный — целиком на виду
+        const heroes = body.querySelector('._heroes');
+        const picked = heroes && heroes.querySelector('._on');
+        if (picked) {
+            heroes.scrollLeft = slidTo;
+            const box = heroes.getBoundingClientRect();
+            const b = picked.getBoundingClientRect();
+            if (b.left < box.left) heroes.scrollLeft -= box.left - b.left;
+            else if (b.right > box.right) heroes.scrollLeft += b.right - box.right;
+        }
+        renderBar();
+    }
+    // Перерисовка меняет кнопку на новую: с клавиатуры (Enter на «+») выбор должен остаться на ней же, а не начинаться с начала.
+    // Та же — по строке (data-cid), номеру внутри неё и виду; в строке у ленты вид меняется («Отменить» снова стало «Наборы») — по номеру
+    function focusSeat(boxes) {
+        const a = document.activeElement;
+        const box = a && a.tagName === 'BUTTON' ? boxes.find((n) => n.contains(a)) : null;
+        if (!box) return () => {};
+        const line = a.closest('[data-cid]');
+        const cid = line && line.dataset.cid;
+        const kind = (b) => (b.className.match(/^_ch_\w+/) || [''])[0];
+        const at = [...(line || box).querySelectorAll('button')].indexOf(a);
+        return () => {
+            const host = cid ? rowOf(cid, box) : box;
+            const list = host ? [...host.querySelectorAll('button')] : [];
+            const b = list[at] && (box === bar || kind(list[at]) === kind(a)) ? list[at] : kind(a) && list.find((n) => kind(n) === kind(a));
+            if (b) b.focus({ preventScroll: true });
+        };
     }
 
     // Игра уменьшается под панелью, а не прячется за ней. Место берёт замок rpg-fixes (__rpgPanel): полоса справа — его ширина,
@@ -3506,9 +3713,14 @@
     // __rpgReserve, той же шириной без выреза; нет и его — панель лежит поверх
     function reserve() {
         const lock = window.__rpgPanel;
+        // Шторку ещё тянут: место П помнит самую большую высоту, и картинка осталась бы крошечной до закрытия меню. Отпустят — скажем
+        if (root && root.classList.contains('_drag')) return;
         try {
             if (lock && lock.size) {
-                if (root && window.__rpgCheatsOpen && !keyboard && sheet()) lock.size('cheats', sheetFull ? 0 : root.getBoundingClientRect().height);
+                if (root && window.__rpgCheatsOpen && !keyboard && sheet()) {
+                    growSheet(lock);
+                    lock.size('cheats', sheetFull ? 0 : root.getBoundingClientRect().height);
+                }
                 return;
             }
             const fn = window.__rpgReserve;
@@ -3520,6 +3732,18 @@
             else fn({ right: Math.max(0, Math.round(r.width - (parseFloat(getComputedStyle(root).paddingRight) || 0))) });
         } catch (e) { /* игра не готова — панель поверх */ }
     }
+    // Шторка — до низа картинки игры: под картинкой оставалась пустая полоса, а читам места не хватало. Не ниже половины окна и не выше
+    // 58 %. Сначала просим место под половину — и меряем, где картинка кончилась: от прибавки она меньше не станет
+    function growSheet(lock) {
+        root.style.removeProperty('--ch-h');
+        if (sheetFull) return;
+        const half = root.getBoundingClientRect().height;
+        lock.size('cheats', half);
+        const pic = typeof Graphics !== 'undefined' && Graphics && Graphics._canvas;
+        const b = pic && pic.getBoundingClientRect ? pic.getBoundingClientRect() : null;
+        const free = b && b.height ? Math.floor(window.innerHeight - b.bottom) : 0;
+        if (free > half) root.style.setProperty('--ch-h', `${Math.min(free, Math.round(window.innerHeight * 0.58))}px`);
+    }
     // Клавиатура телефона съедает низ окна: панель стоит над ней, список карт и поле числа остаются видны
     function onViewport() {
         const vv = window.visualViewport;
@@ -3527,20 +3751,27 @@
         const kb = sheet() ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
         keyboard = kb > 80 ? kb : 0;
         root.style.bottom = keyboard ? `${keyboard}px` : '';
-        root.style.maxHeight = keyboard ? `${Math.round(vv.height)}px` : '';
+        // Шторка дошла до верха: круг «Вместе» под ⚙ лёг бы на её крестик. Место П прячет их, как под «Подсказками» с клавиатурой
+        const lock = window.__rpgPanel;
+        if (lock && lock.cover) lock.cover(!!keyboard);
+        // Не полная — верхом под ⚙, как панели места П
+        root.style.maxHeight = keyboard ? `calc(${Math.round(vv.height)}px - ${sheetFull ? '0px' : 'max(12px, env(safe-area-inset-top)) - 48px'})` : '';
         if (keyboard) { const a = document.activeElement; if (a && root.contains(a) && a.scrollIntoView) a.scrollIntoView({ block: 'nearest' }); }
+        fitQuery();
         fitMaps();
         reserve();
+        fitBar();
     }
 
     function build() {
         const style = el('style', { id: '_cheats_css' }, CSS);
         document.head.appendChild(style);
         root = el('div', { id: '_cheats', role: 'dialog', 'aria-label': T.title });
-        const closeBtn = (cls) => { const x = el('button', { type: 'button', class: `_ch_x ${cls}`, 'aria-label': T.close, title: T.close, onclick: close }); x.appendChild(icon('close')); return x; };
-        const changesBtn = el('button', { type: 'button', class: '_ch_hbtn', onclick: () => { view = view === 'history' ? 'tabs' : 'history'; state.onOpen = false; toTop(); render(); } }, [icon('clock'), T.changes]);
+        const closeBtn = (cls) => { const x = el('button', { type: 'button', class: `_mk_x ${cls}`, 'aria-label': T.close, title: T.close, onclick: close }); x.appendChild(icon('close')); return x; };
+        const changesBtn = el('button', { type: 'button', class: '_ch_hbtn', onclick: () => { view = view === 'history' ? 'tabs' : 'history'; fold(); toTop(); render(); } }, [icon('clock'), T.changes]);
         const handle = el('button', { type: 'button', class: '_ch_handle', 'aria-label': T.sheet_toggle });
-        // Ручка шторки: потянули — высота за пальцем, отпустили — к полэкрана или к целому; просто нажали — переключили
+        // Ручка шторки: потянули — высота за пальцем, отпустили — к низу картинки или к целому, ниже трети — закрыли; просто нажали —
+        // переключили. Ниже трети окна панель не сжимается, а съезжает вниз целиком
         let drag = null;
         handle.addEventListener('pointerdown', (e) => {
             drag = { y: e.clientY, h: root.getBoundingClientRect().height, moved: false };
@@ -3551,45 +3782,59 @@
             if (!drag) return;
             const dy = drag.y - e.clientY;
             if (Math.abs(dy) > 4) drag.moved = true;
-            root.style.setProperty('--ch-h', `${Math.round(Math.max(window.innerHeight * 0.3, Math.min(window.innerHeight, drag.h + dy)))}px`);
+            const low = window.innerHeight * 0.3;
+            const h = Math.min(window.innerHeight, drag.h + dy);
+            root.style.setProperty('--ch-h', `${Math.round(Math.max(low, h))}px`);
+            root.style.transform = h < low ? `translateY(${Math.round(low - h)}px)` : '';
+            drag.low = h < low;
         });
         const dropHandle = (e) => {
             if (!drag) return;
             const h = root.getBoundingClientRect().height;
-            sheetFull = drag.moved ? h > window.innerHeight * 0.72 : !sheetFull;
+            const { moved, low } = drag;
+            // Касание оборвала система (pointercancel) — панель остаётся, какой была
+            const lifted = e.type === 'pointerup';
+            if (lifted) sheetFull = moved ? !low && h > window.innerHeight * 0.72 : !sheetFull;
             drag = null;
+            root.style.transform = '';
             root.classList.remove('_drag');
             root.style.removeProperty('--ch-h');
             root.classList.toggle('_full', sheetFull);
-            reserve();
+            // Щелчок браузер шлёт следом — туда, где уже другое: шторка выросла, и под пальцем поле поиска или чит (см. ниже, openedAt)
+            openedAt = Date.now();
+            if (lifted && low) close(); else reserve();
         };
+        // Палец: щелчка вслед за касанием ручки не нужно совсем — закрытую потягиванием панель он прошёл бы насквозь, в игру
+        handle.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
         handle.addEventListener('pointerup', dropHandle);
         handle.addEventListener('pointercancel', dropHandle);
         // Поиск по всему сразу: поле стоит в шапке (на телефоне боком — открывается кнопкой «Поиск» в ленте); перерисовывается
         // только тело, поле своего фокуса не теряет
         qInput = el('input', { type: 'text', class: '_ch_q', enterkeyhint: 'search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': T.find_ph, placeholder: T.find_ph,
-            oninput: (e) => { state.query = e.target.value; view = 'tabs'; toTop(); closeEditor(); render(); } });
+            oninput: (e) => { state.query = e.target.value; view = 'tabs'; fold(); toTop(); closeEditor(); render(); } });
         qClear = el('button', { type: 'button', class: '_ch_qx', hidden: true, 'aria-label': T.clear_q, onclick: () => { state.query = ''; qInput.value = ''; render(); qInput.focus(); } }, icon('close'));
         const find = el('div', { class: '_ch_find' }, [icon('search'), qInput, qClear]);
         // «‹ Vesna» — открыли шагом из карточки «Кто есть кто»: назад к ней (замок места П, rpg-fixes)
         backBtn = el('button', { type: 'button', class: '_ch_pback', onclick: () => back() });
         const head = el('div', { class: '_ch_head' }, [backBtn, el('span', { class: '_ch_title' }, T.title), find, changesBtn, closeBtn('_ch_x1')]);
         rail = el('div', { class: '_ch_rail', role: 'tablist', 'aria-orientation': 'vertical' }, [...TABS.map((def) => el('button', { type: 'button', role: 'tab', class: '_ch_rb', 'data-tab': def.id, 'aria-label': def.id === 'star' ? def.label() : undefined,
-            onclick: () => { tab = def.id; view = 'tabs'; state.query = ''; qInput.value = ''; writeStars({ tab }); if (def.id === 'scenes') scenesFound = null; toTop(); closeEditor(); render(); } },
+            onclick: () => { tab = def.id; view = 'tabs'; state.query = ''; qInput.value = ''; writeStars({ tab }); if (def.id === 'scenes') scenesFound = null; fold(); toTop(); closeEditor(); render(); } },
         [icon(def.icon), def.short ? [el('span', { class: '_ch_lf' }, def.label()), el('span', { class: '_ch_ls' }, def.short())] : el('span', {}, def.label())].flat())),
         el('button', { type: 'button', class: '_ch_rb _ch_rs', 'aria-label': T.find_label, onclick: () => {
             root.classList.toggle('_find');
             if (root.classList.contains('_find')) qInput.focus();
             else if (state.query) { state.query = ''; qInput.value = ''; render(); }
         } }, [icon('search'), el('span', {}, T.find_label)]),
-        el('button', { type: 'button', role: 'tab', class: '_ch_rb _last', 'data-tab': 'changes', onclick: () => { view = view === 'history' ? 'tabs' : 'history'; state.onOpen = false; toTop(); closeEditor(); render(); } }, [icon('clock'), el('span', {}, T.changes)])]);
-        pre = el('div', { class: '_ch_pre' });
-        stepBar = el('div', { class: '_ch_step' });
-        body = el('div', { class: '_ch_body' });
+        el('button', { type: 'button', role: 'tab', class: '_ch_rb _last', 'data-tab': 'changes', onclick: () => { view = view === 'history' ? 'tabs' : 'history'; fold(); toTop(); closeEditor(); render(); } }, [icon('clock'), el('span', {}, T.changes)])]);
+        // Раскрыты «Наборы» — касание по притушенному списку их закрывает (строки в нём нажатий не берут, стиль _sets)
+        body = el('div', { class: '_ch_body', onclick: () => { if (state.onOpen) { fold(); renderBar(); } } });
         editBar = el('div', { class: '_ch_edit' });
+        setsBox = el('div', { class: '_ch_sets' });
+        barL = el('div', { class: '_ch_bl' });
         note = el('div', { class: '_ch_note', 'aria-live': 'polite' });
-        scroller = el('div', { class: '_ch_sc' }, [pre, stepBar, body]);
-        const col = el('div', { class: '_ch_col' }, [closeBtn('_ch_x2'), scroller, editBar, note]);
+        barR = el('div', { class: '_ch_br' });
+        bar = el('div', { class: '_ch_bar' }, el('div', { class: '_ch_bar1' }, [barL, note, barR]));
+        const col = el('div', { class: '_ch_col' }, [closeBtn('_ch_x2'), body, setsBox, bar, editBar]);
         // Плашка после P, пока открыто чит-меню, — первой строкой под шапкой (rpg-fixes, __rpgPanel.slot)
         slot = el('div', { class: '_rpg_slot' });
         root.append(handle, head, slot, el('div', { class: '_ch_main' }, [rail, col]));
@@ -3599,13 +3844,15 @@
         // Панель открывает пункт меню ⚙ по отпусканию пальца, а щелчок браузер шлёт следом — в то, что теперь под
         // пальцем: в кнопку панели. Так «В комнату воспоминаний» нажималась сама при каждом открытии читов
         root.addEventListener('click', (e) => { if (Date.now() - openedAt < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+        // Мышь оставляет выбор на нажатой кнопке, и стрелки шли бы в панель, а не герою; у щелчка с клавиатуры detail — 0
+        root.addEventListener('click', (e) => { const a = document.activeElement; if (e.detail && a && a.tagName === 'BUTTON' && root.contains(a)) a.blur(); });
         for (const type of ['mousedown', 'mouseup', 'mousemove', 'touchstart', 'touchmove', 'touchend', 'pointerdown', 'pointerup', 'pointermove', 'wheel', 'click', 'contextmenu']) {
             root.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
         }
         document.body.appendChild(root);
         // Закрыли на «Отмечено» — открываем на ней (и только на ней: остальные вкладки каждый раз с «Героев»)
         if (readStars().tab === 'star' && starCount()) tab = 'star';
-        // Размер панели меняется (повернули телефон, потянули шторку, строка «Включено» раскрылась) — игре сказать заново
+        // Размер панели меняется (повернули телефон, потянули шторку) — игре сказать заново
         if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (window.__rpgCheatsOpen) reserve(); }).observe(root);
         window.addEventListener('resize', () => { if (window.__rpgCheatsOpen) { onViewport(); reserve(); } });
         if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { if (window.__rpgCheatsOpen) onViewport(); });
@@ -3623,6 +3870,8 @@
         if (e.target && e.target.closest && e.target.closest('input._ch_val, ._ch_edit input, input._ch_nm, #_shot')) return;
         // В поиске что-то набрано — первый Escape стирает запрос, второй закрывает панель
         if (qInput && e.target === qInput && qInput.value) { state.query = ''; qInput.value = ''; render(); e.stopPropagation(); return; }
+        // Раскрыты «Наборы» или выбор шага — сначала свернуть их
+        if (state.onOpen || state.stepOpen) { fold(); renderBar(); e.stopPropagation(); return; }
         // «Последние изменения» — шаг: назад к разделам. Дальше — шаг назад в месте П (к карточке) или закрыть
         if (view === 'history') { view = 'tabs'; render(); e.stopPropagation(); return; }
         back();
@@ -3656,7 +3905,7 @@
         window.__rpgCheatsOpen = true;
         // Карта телепорта — снова та, где стоит герой
         const query = typeof opts.query === 'string' ? opts.query.trim().slice(0, 60) : '';
-        Object.assign(state, { mapPick: 0, mapQuery: '', mapOpen: false, onOpen: false, query });
+        Object.assign(state, { mapPick: 0, mapQuery: '', mapOpen: false, onOpen: false, stepOpen: false, query });
         qInput.value = query;
         // Поиск задан — поле открыто и на телефоне боком (там оно за кнопкой «Поиск»)
         root.classList.toggle('_find', !!query);
@@ -3665,8 +3914,8 @@
         // Подписи переменных — заново при каждом открытии: пока панель была закрыта, проход мог дойти
         names.asked = false;
         render();
-        onViewport();
-        reserve();
+        // Место у игры просит сама
+        if (window.visualViewport) onViewport(); else reserve();
         // Значения отряда и денег меняются в игре — освежаем, пока в панели ничего не печатают
         clearInterval(timer);
         timer = setInterval(() => {
@@ -3690,7 +3939,7 @@
         if (!root) return;
         openGen++;
         // «Ищу вход…» сама не гаснет — при закрытии убираем
-        if (note) { clearTimeout(flash.t); note.textContent = ''; }
+        say(null);
         root.style.display = 'none';
         window.__rpgCheatsOpen = false;
         closeEditor();

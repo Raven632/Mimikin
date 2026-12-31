@@ -27,10 +27,6 @@ export function findStartTab({ wishEmpty = false } = {}) {
   return mode === 'list' && !wishEmpty ? 'list' : 'itch';
 }
 
-// Ответов сайтов, которые стоило бы помнить, здесь нет: выдачу itch.io вкладка спрашивает сама. Окна зовут это после «Не предлагать» и
-// скрытых тегов — оставлено, чтобы они не знали, что подбор с сайтов в этой сборке не живёт
-export function forgetFindAnswers() {}
-
 // «Не предлагать» и его отмена: своя игра по номеру, карточка сайта по ключу
 export async function postDismiss(body) {
   const res = await fetch('/api/recommend/dismiss', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

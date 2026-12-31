@@ -8,7 +8,7 @@ const OPS = new Set(['still', 'tile', 'frame', 'recipes', 'trim', 'clear']);
 let work = null;
 const jobs = new Map();
 
-const fail = (id, err) => self.postMessage({ id, ok: false, error: { name: err?.name || 'Error', message: String(err?.message || err), missing: !!err?.missing } });
+const fail = (id, err) => self.postMessage({ id, ok: false, error: { name: err?.name || 'Error', message: String(err?.message || err), missing: !!err?.missing, net: !!err?.net } });
 
 self.onmessage = async (e) => {
   const m = e.data || {};

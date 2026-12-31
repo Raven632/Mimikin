@@ -19,22 +19,6 @@ export const IconStats = () => (
   </Icon>
 );
 
-export const IconAudit = () => (
-  <Icon>
-    <rect x="5" y="4.5" width="14" height="16" rx="2" />
-    <path d="M9 3h6v3H9z" />
-    <path d="M9 13l2.2 2.2L15.5 11" />
-  </Icon>
-);
-
-export const IconLogout = () => (
-  <Icon>
-    <path d="M14 4H6.5A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20H14" />
-    <path d="M11 12h9" />
-    <path d="M17 9l3 3-3 3" />
-  </Icon>
-);
-
 export const IconEdit = () => (
   <Icon>
     <path d="M4 20h4L19 9l-4-4L4 16v4z" />
@@ -73,22 +57,6 @@ export const IconSearch = () => (
   <Icon>
     <circle cx="10.5" cy="10.5" r="6" />
     <path d="M15 15l5 5" />
-  </Icon>
-);
-
-// Поиск по репликам: облачко реплики — меню размером и линией, как соседи (IconTalk — мелкий значок плиток)
-export const IconLines = () => (
-  <Icon>
-    <path d="M5 5h14v10H10l-4 4v-4H5z" />
-  </Icon>
-);
-
-// «Найти»: свиток со звёздочкой
-export const IconNews = () => (
-  <Icon>
-    <path d="M5 4.5h10.5a1.5 1.5 0 0 1 1.5 1.5v13.5l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5V6A1.5 1.5 0 0 1 5 4.5z" transform="translate(1 0)" />
-    <path d="M9 9h6M9 12.5h4" />
-    <path d="M19.5 3.5v3M18 5h3" />
   </Icon>
 );
 
@@ -137,23 +105,6 @@ export const IconHistory = () => (
   </Icon>
 );
 
-// Не начата: пунктирный круг — «ещё не», внутри ▶ — «поиграть»
-export const IconNotStarted = () => (
-  <Icon>
-    <circle cx="12" cy="12" r="8.5" strokeDasharray="3.1 2.6" />
-    <path d="M10.3 8.9v6.2l4.9-3.1z" />
-  </Icon>
-);
-
-// Вышло обновление: стрелка вверх в круге — та же «↑», что у новой версии на карточке
-export const IconUpdate = () => (
-  <Icon>
-    <circle cx="12" cy="12" r="8.5" />
-    <path d="M12 16.2V8" />
-    <path d="M8.6 11.3L12 7.9l3.4 3.4" />
-  </Icon>
-);
-
 // Недавно добавлена: сундук — тот же мимик, что в логотипе («положили в библиотеку»). Не звёздочки-«искры»:
 // это значок ИИ-функций, в библиотеке игр он читается чужим
 export const IconChest = () => (
@@ -198,22 +149,6 @@ export const IconShelf = () => (
     <rect x="5" y="6" width="3.5" height="14" rx="0.5" />
     <rect x="9.5" y="9" width="3.5" height="11" rx="0.5" />
     <path d="M14.4 20l3.2-9.6h3.2L17.6 20" />
-  </Icon>
-);
-
-// Прохождение: раскрытая книга
-export const IconBook = () => (
-  <Icon>
-    <path d="M12 6.5c-1.8-1.4-4.6-2-7.5-1.8V18c2.9-.2 5.7.4 7.5 1.8 1.8-1.4 4.6-2 7.5-1.8V4.7c-2.9-.2-5.7.4-7.5 1.8z" />
-    <path d="M12 6.5v13.3" />
-  </Icon>
-);
-
-// Хочу поиграть: звезда. Закрашивается стилем (.on), когда игра в списке
-// «Избранное» в меню — сердце тем же контуром, что и остальные пункты
-export const IconFavorites = () => (
-  <Icon>
-    <path d="M12 20s-7-4.3-8.4-9C2.7 7.8 4.7 5 7.6 5c1.8 0 3.3 1 4.4 2.6C13.1 6 14.6 5 16.4 5c2.9 0 4.9 2.8 4 6-1.4 4.7-8.4 9-8.4 9z" />
   </Icon>
 );
 
@@ -316,14 +251,6 @@ export const IconYou = () => (
   </Icon>
 );
 
-export const IconShield = () => (
-  <Icon>
-    <path d="M12 3.5l7 2.6v5.4c0 4.3-2.9 7.7-7 9-4.1-1.3-7-4.7-7-9V6.1z" />
-    <circle cx="12" cy="10.6" r="1.6" />
-    <path d="M12 12.2v3.2" />
-  </Icon>
-);
-
 // Не IconShelf («на полке» — прислонённый том) и не IconChest («недавно добавлена»)
 // Поиск игр на сайтах («Найти»): шар с меридианом и параллелью. Лупа теперь у поля поиска в шапке
 export const IconGlobe = () => (
@@ -341,14 +268,6 @@ export const IconBooks = () => (
     <rect x="9" y="3.5" width="4.5" height="17" rx=".6" />
     <rect x="13.5" y="8.5" width="4" height="12" rx=".6" />
     <path d="M9 7h4.5M9 17h4.5" />
-  </Icon>
-);
-
-export const IconCart = () => (
-  <Icon>
-    <path d="M6 3.5h12a1 1 0 0 1 1 1V19a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V4.5a1 1 0 0 1 1-1z" />
-    <rect x="8" y="6.5" width="8" height="6" rx=".8" />
-    <path d="M9 17v3.5M12 17v3.5M15 17v3.5" />
   </Icon>
 );
 
@@ -428,16 +347,16 @@ export const IconChevronLeft = () => <Glyph><path d="M15 5l-7 7 7 7" /></Glyph>;
 export const IconChevronRight = () => <Glyph><path d="M9 5l7 7-7 7" /></Glyph>;
 export const IconChevronUp = () => <Glyph><path d="M5 15l7-7 7 7" /></Glyph>;
 export const IconChevronDown = () => <Glyph><path d="M5 9l7 7 7-7" /></Glyph>;
-export const IconMinus = () => <Glyph><path d="M5 12h14" /></Glyph>;
 export const IconPlus = () => <Glyph><path d="M12 5v14M5 12h14" /></Glyph>;
 export const IconLock = () => <Glyph><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3" /></Glyph>;
 export const IconArrowLeft = () => <Glyph><path d="M19 12H5M11 6l-6 6 6 6" /></Glyph>;
 export const IconBan = () => <Glyph><circle cx="12" cy="12" r="8.5" /><path d="M6 6l12 12" /></Glyph>;
 export const IconSimilar = () => <Glyph><rect x="4" y="4" width="11" height="11" rx="1.5" /><path d="M9 20h9.5a1.5 1.5 0 0 0 1.5-1.5V9" /></Glyph>;
 export const IconTag = () => <Glyph><path d="M4 4h8l8.5 8.5-8 8L4 12z" /><circle cx="8.5" cy="8.5" r="1.25" /></Glyph>;
+// «Внешность»: вешалка
+export const IconHanger = () => <Glyph><path d="M9.5 7a2.5 2.5 0 1 1 3.4 2.3c-.6.2-.9.6-.9 1.2v.7M12 11.2l8.6 5.3c1 .7.6 2-.6 2H4c-1.2 0-1.6-1.3-.6-2z" /></Glyph>;
 export const IconGrid = () => <Glyph><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></Glyph>;
 export const IconRows = () => <Glyph><path d="M4 5h4v4H4zM11 7h9M4 15h4v4H4zM11 17h9" /></Glyph>;
-export const IconArrowRight = () => <Glyph><path d="M5 12h14M13 6l6 6-6 6" /></Glyph>;
 export const IconExternal = () => <Glyph><path d="M8 16L16 8M10 8h6v6" /></Glyph>;
 export const IconCheck = () => <Glyph><path d="M5 12.5l4.5 4.5L19 7.5" /></Glyph>;
 export const IconHeart = () => <Glyph filled><path d="M12 20.5s-7.5-4.6-9-9.6C2 7.4 4.2 4.5 7.3 4.5c2 0 3.6 1.1 4.7 2.8 1.1-1.7 2.7-2.8 4.7-2.8 3.1 0 5.3 2.9 4.3 6.4-1.5 5-9 9.6-9 9.6z" /></Glyph>;
@@ -446,7 +365,6 @@ export const IconClock = () => <Glyph><circle cx="12" cy="12" r="8.5" /><path d=
 // Один человек — герой сейва: голова и плечи той же линией, что «Играть вместе» (IconTogether), только без второго
 export const IconPerson = () => <Glyph><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.7-3.7 3.4-5.6 7-5.6s6.3 1.9 7 5.6" /></Glyph>;
 export const IconHourglass = () => <Glyph><path d="M7 4h10M7 20h10M8 4c0 4.5 8 5.5 8 8s-8 3.5-8 8M16 4c0 4.5-8 5.5-8 8s8 3.5 8 8" /></Glyph>;
-export const IconCamera = () => <Glyph><path d="M4 8h3.5L9 6h6l1.5 2H20v11H4z" /><circle cx="12" cy="13" r="3.5" /></Glyph>;
 export const IconPhone = () => <Icon><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 18h2" /></Icon>;
 // Компьютер — экран на ножке, в одну линию со значком телефона: «Сейчас на компьютере» (HandoffBar)
 export const IconMonitor = () => <Icon><rect x="3" y="4.5" width="18" height="12" rx="1.5" /><path d="M9 20h6M12 16.5V20" /></Icon>;
@@ -465,22 +383,24 @@ export const IconEyeOff = () => <Glyph><path d="M9.5 6a10 10 0 0 1 2.5-.5c6.4 0 
 export const IconSort = () => <Glyph><path d="M7 5v14M3.5 15.5L7 19l3.5-3.5M17 19V5M13.5 8.5L17 5l3.5 3.5" /></Glyph>;
 export const IconSliders = () => <Glyph><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></Glyph>;
 export const IconMore = () => <Glyph filled><circle cx="5.5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="18.5" cy="12" r="1.9" /></Glyph>;
-// Вместо текстовых ↑ ▲ ▼: версия обновления и место в таблице (треугольники — залитые, мелкие)
-export const IconArrowUpSmall = () => <Glyph><path d="M12 19V5M6 11l6-6 6 6" /></Glyph>;
+// Вместо текстовых ▲ ▼: треугольники — залитые, мелкие
 export const IconTriangleUp = () => <Glyph filled><path d="M12 6l7 11H5z" /></Glyph>;
 export const IconTriangleDown = () => <Glyph filled><path d="M12 18L5 7h14z" /></Glyph>;
 export const IconPlay = () => <Glyph filled><path d="M8 5.5v13l11-6.5z" /></Glyph>;
 // Закладка — «Отложить»; звезда только у оценок
 export const IconBookmark = () => <Glyph><path d="M6.5 4h11v16l-5.5-4-5.5 4z" /></Glyph>;
 export const IconBookmarkSolid = () => <Glyph filled><path d="M6.5 4h11v16l-5.5-4-5.5 4z" /></Glyph>;
-// Свои подборки: карточка и под ней ещё две в стопке
-export const IconLists = () => <Glyph><path d="M4.5 4.5h15v7h-15zM4.5 15.5h15M6.5 19.5h11" /></Glyph>;
 export const IconHeartLine = () => <Glyph><path d="M12 20.5s-7.5-4.6-9-9.6C2 7.4 4.2 4.5 7.3 4.5c2 0 3.6 1.1 4.7 2.8 1.1-1.7 2.7-2.8 4.7-2.8 3.1 0 5.3 2.9 4.3 6.4-1.5 5-9 9.6-9 9.6z" /></Glyph>;
 export const IconPause = () => <Glyph filled><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></Glyph>;
 export const IconSkip = () => <Glyph filled><path d="M3.5 6v12l8-6zM12.5 6v12l8-6z" /></Glyph>;
 export const IconExpand = () => <Glyph><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></Glyph>;
 // «Заполнить» плеера сцены: кадр тянется до верхнего и нижнего края экрана
 export const IconFillHeight = () => <Glyph><path d="M4 3.5h16M4 20.5h16M12 7v10M8.5 10.5 12 7l3.5 3.5M8.5 13.5 12 17l3.5-3.5" /></Glyph>;
+// Плеер сцены. «Без текста» — облачко реплики зачёркнуто, как нота у выключенной музыки. «Текст сразу» — строки и молния, без облачка:
+// оба значка про текст и стоят рядом, путать их нельзя. «Сначала» — к началу дорожки
+export const IconTalkOff = () => <Glyph><path d="M5 5h14v10H10l-4 4v-4H5zM3 3l18 18" /></Glyph>;
+export const IconTextNow = () => <Glyph><path d="M3.5 6.5h8M3.5 12h5.5M3.5 17.5h4.5M17.5 4l-5 8.5h4L15 20l5.5-9h-4z" /></Glyph>;
+export const IconToStart = () => <Glyph><path d="M6 5v14M18.5 5.5v13L9.5 12z" /></Glyph>;
 export const IconSound = () => <Glyph><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></Glyph>;
 // Нота — музыка игры в её окне (titleTheme.js); зачёркнутая — выключена
 export const IconNote = () => <Glyph><path d="M9 18V5.5l10-2V16M9 18a2.5 2.5 0 1 1-2.5-2.5A2.5 2.5 0 0 1 9 18zM19 16a2.5 2.5 0 1 1-2.5-2.5A2.5 2.5 0 0 1 19 16z" /></Glyph>;
@@ -520,8 +440,6 @@ export const IconCopy = () => <Glyph><rect x="9" y="9" width="11" height="11" rx
 
 // «Играть вместе»: двое рядом — кнопка в окне игры, панель хозяина, приглашение (TogetherPanel, TogetherInvite)
 export const IconTogether = () => <Glyph><circle cx="8.5" cy="8.5" r="3" /><circle cx="16.5" cy="10" r="2.5" /><path d="M3 19c.6-3 2.8-4.6 5.5-4.6S13.4 16 14 19M15 14.6a5 5 0 0 1 1.5-.2c2.3 0 4 1.4 4.5 4" /></Glyph>;
-// Геймпад: экранные кнопки гостя «Играть вместе» (TogetherView)
-export const IconPad = () => <Glyph><path d="M7 8h10a4 4 0 0 1 3.9 4.9l-.8 3.4a2.4 2.4 0 0 1-4.2.9L14.5 15h-5l-1.4 2.2a2.4 2.4 0 0 1-4.2-.9l-.8-3.4A4 4 0 0 1 7 8z" /><path d="M8 10.5v3M6.5 12h3M15.5 11.5h.01M17.5 12.5h.01" /></Glyph>;
 
 // Вкладка «Моменты»: волшебная палочка — точка «перед читом» (как wand в rpg-fixes), две стрелки назад — «Перемотка», дискета — «Сейвы игры»,
 // квадрат с галочкой — режим «Выбрать», звезда линией — «Мои моменты»

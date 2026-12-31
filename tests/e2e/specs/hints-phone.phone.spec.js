@@ -39,7 +39,7 @@ test.describe('телефон: подсказки не мешают', () => {
     await page.locator('.gallery-tile.scene-tile').first().tap();
     await expect(page.locator('.scene-text')).toHaveText('Line 1');
     for (const name of ['Без текста', 'Без текста']) {
-      await page.locator('.scene .gallery-play', { hasText: name }).first().tap();
+      await page.locator('.scene-bar').getByRole('button', { name }).tap();
       await page.waitForTimeout(600);
       await expect(page.locator('.tip')).toHaveCount(0);
     }

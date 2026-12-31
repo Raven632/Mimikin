@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import {
-  clean, cellOf, srcKey, cellRect, cropOf, frameSize, thumbSize, placeOf, planOf, scaledSize, alphaOf,
+  clean, cellOf, srcKey, cellRect, cropOf, frameSize, thumbSize, placeOf, planOf, scaledSize, alphaOf, COMPOSITE,
 } from '../../src/galleryWork/compose.js';
 
 // Склейка на устройстве (galleryWork/compose.js) — те же числа, что строит сервер для ffmpeg (api/src/services/sceneCompose.js):
@@ -44,6 +44,7 @@ function layer(rel) {
   const p = { rel };
   for (const k of ['x', 'y', 'zx', 'zy', 'op']) if (R() < 0.85) p[k] = val();
   if (R() < 0.5) p.o = pick(ORIGIN);
+  if (R() < 0.3) p.b = pick([0, 1, 2, 3, '2', 30, 1.5, null]);
   if (R() < 0.25) {
     const dir = pick(DIRS);
     const g = /^g(\d+)x(\d+)/.exec(String(dir));
@@ -54,7 +55,10 @@ function layer(rel) {
   return p;
 }
 
-// Разбор графа ffmpeg сервера на один кадр: по слою — вход (ключ источника), масштаб, непрозрачность, положение, центр; и врезка
+// Режим ffmpeg blend и цвет экрана под слоем → операция холста
+const MODES = { addition: 'lighter', multiply: 'multiply', screen: 'screen' };
+// Разбор графа ffmpeg сервера на один кадр: по слою — вход (ключ источника), масштаб, непрозрачность, положение, центр, режим
+// наложения; и врезка
 function parseGraph(g) {
   const parts = g.filter.split(';');
   const label = new Map();   // метка split → номер входа
@@ -63,6 +67,7 @@ function parseGraph(g) {
     if (m) for (const l of m[2].match(/[^[\]]+/g)) label.set(l, Number(m[1]));
   }
   const layers = [];
+  const under = [];
   let crop = null;
   for (const f of parts) {
     let m = /^\[([^\]]+)\]format=rgba,scale=max\(2\\,trunc\(iw\*([^/]+)\/200\)\*2\):max\(2\\,trunc\(ih\*([^/]+)\/200\)\*2\),colorchannelmixer=aa=([0-9.]+)\[f0l(\d+)\]$/.exec(f);
@@ -71,10 +76,17 @@ function parseGraph(g) {
       layers[Number(m[5])] = { key: g.keys[input], zx: m[2], zy: m[3], aa: m[4] };
       continue;
     }
-    m = /^\[f0b(\d+)\]\[f0l(\d+)\]overlay=x=(-?\d+)-(w\/2|0):y=(-?\d+)-(h\/2|0):format=auto\[f0b\d+\]$/.exec(f);
+    m = /^\[f0[bc](\d+)\]\[f0l(\d+)\]overlay=x=(-?\d+)-(w\/2|0):y=(-?\d+)-(h\/2|0):format=auto(?:\[f0b\d+\]|,format=gbrp\[f0m\d+\])$/.exec(f);
     if (m) { Object.assign(layers[Number(m[2])], { x: Number(m[3]), cx: m[4] === 'w/2', y: Number(m[5]), cy: m[6] === 'h/2' }); continue; }
     m = /^\[f0b\d+\]crop=(\d+):(\d+):(\d+):(\d+)\[f0b\d+\]$/.exec(f);
     if (m) crop = { w: Number(m[1]), h: Number(m[2]), x: Number(m[3]), y: Number(m[4]) };
+    m = /^color=c=(white|black):.*\[f0c(\d+)\]$/.exec(f);
+    if (m) under[Number(m[2])] = m[1];
+    m = /^\[f0d(\d+)\]\[f0m\1\]blend=all_mode=(\w+),format=bgra\[f0b\d+\]$/.exec(f);
+    if (m) {
+      assert.equal(under[Number(m[1])], m[2] === 'multiply' ? 'white' : 'black', 'прозрачное не трогает фон');
+      layers[Number(m[1])].mode = MODES[m[2]];
+    }
   }
   return { layers, crop };
 }
@@ -165,6 +177,7 @@ test('план склейки — те же слои, порядок, разме
     plan.layers.forEach((l, k) => {
       const s = g.layers[k];
       assert.equal(l.key, s.key, 'источник слоя');
+      assert.equal(COMPOSITE[l.b], s.mode, 'режим наложения');
       // Источник слоя: картинка целиком или кадр листа (увеличенный ×K у сетки)
       const d = dimOf(l.rel);
       const c = l.cell ? cellRect(l.cell, d.w, d.h) : null;

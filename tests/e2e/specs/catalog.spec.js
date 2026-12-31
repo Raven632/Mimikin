@@ -46,7 +46,7 @@ const empty = (route) => (route.request().method() === 'GET' ? route.fulfill({ j
 const offline = (route) => route.fulfill({ json: { ...ONLINE_MODES, offline: true } });
 
 test.describe('«Найти»: itch.io и «Отложенные»', () => {
-  test('режимов два: itch.io и «Отложенные»; открывается выдача, «Для вас» на Главной нет', async ({ page }) => {
+  test('режимов два: itch.io и «Отложенные»; открывается выдача, подбора на Главной нет', async ({ page }) => {
     await mock(page, { wish: WISH });
     await openHome(page);
     await expect(page.locator('.shelf-title', { hasText: 'Для вас' })).toHaveCount(0);

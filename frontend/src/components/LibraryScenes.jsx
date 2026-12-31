@@ -3,21 +3,20 @@ import SceneList from './SceneList';
 import SceneView from './SceneView';
 import StateView from './StateView';
 import { TagPanel, TagPicked } from './PictureTags';
-import { PIC_CATS } from '../tagCats';
+import { PIC_CATS } from '../picCats';
 import { IconPlay, IconShuffle, IconSliders, IconTag } from './icons';
 import { FiltersSheet } from './FindFilters';
 import { useMedia } from '../useMedia';
 import { readSpeed, readSpineCover } from '../galleryView';
-import { galleryUrl } from '../apiUrl';
 import { useNoSpoilers } from '../foundScenes';
 import { spoilQuery } from '../spoilQuery';
 import { useFadeEdges } from '../fadeEdges';
+import { galleryUrl } from '../apiUrl';
 import { createPortal } from 'react-dom';
 
 // Плиток у игры до «Ещё N сцен» — один ряд, как его сложит .gallery-grid (от 220 px, зазор 12) в колонке, где он стоит: меряем колонку, а не
 // окно (в окне 2000 px колонка уже, и второй ряд из двух плиток торчал). На телефоне — два ряда по две
 const perRow = (width) => (window.matchMedia('(max-width: 560px)').matches ? 4 : Math.min(12, Math.max(2, Math.floor((width + 12) / 232))));
-const api = galleryUrl;
 
 // Окно «Сцены» без запроса: все сцены библиотеки по играм (сервер: /api/scenes, services/libraryScenes.js). Чипы
 // «Сцены» и «Диалоги» — как вкладки галереи игры, «С голосом» и «С анимацией» — отбор; у каждой игры ряд плиток и
@@ -35,7 +34,7 @@ const LibraryScenes = ({ titleOf, t, hidden, lang = 'en', putTools = (node) => n
   const [error, setError] = useState(false);
   const [reload, setReload] = useState(0);
   const [extra, setExtra] = useState({});      // игра → все строки после «Ещё N сцен»; null — грузятся
-  const [play, setPlay] = useState(null);       // { list: [{ game, key, n, title }], at, chain, random, more } — more: «подряд» ещё не кончился
+  const [play, setPlay] = useState(null);       // { list: [{ game, key, ev, n, title }], at, chain, random, more } — more: «подряд» ещё не кончился
   const [chainAuto, setChainAuto] = useState(false);
   const [speed] = useState(readSpeed);
   const probe = useRef(null);
@@ -188,8 +187,8 @@ const LibraryScenes = ({ titleOf, t, hidden, lang = 'en', putTools = (node) => n
             return (
               <section key={g.id} className="line-group">
                 <h3 className="line-group-title">{titleOf(g.id)}<span className="shelf-count">{t.lines_scenes(g.count)}</span></h3>
-                <SceneList rows={rows} t={t} src={(what, f) => api(g.id, what, f)} spineCover={(a) => readSpineCover(g.id, a.key) || undefined}
-                  onOpen={(i) => setPlay({ list: rows.map((r) => ({ game: g.id, key: r.key, n: r.n, title: r.title })), at: i, chain: false })} />
+                <SceneList rows={rows} t={t} src={(what, f) => galleryUrl(g.id, what, f)} spineCover={(a) => readSpineCover(g.id, a.key) || undefined}
+                  onOpen={(i) => setPlay({ list: rows.map((r) => ({ game: g.id, key: r.key, ev: r.aev, n: r.n, title: r.title })), at: i, chain: false })} />
                 {g.count > rows.length && (
                   <button type="button" className="shelf-all line-more" disabled={more === null} onClick={() => showMore(g.id)}>{t.lines_more(g.count - rows.length)}</button>
                 )}
@@ -199,7 +198,7 @@ const LibraryScenes = ({ titleOf, t, hidden, lang = 'en', putTools = (node) => n
         </>
       )}
       {cur && (
-        <SceneView key={`${play.at}\n${cur.game}\n${cur.key}\n${cur.n}`} game={{ id: cur.game }} t={t} album={{ key: cur.key }} n={cur.n} title={cur.title}
+        <SceneView key={`${play.at}\n${cur.game}\n${cur.key}\n${cur.n}`} game={{ id: cur.game }} t={t} album={{ key: cur.key, ev: cur.ev }} n={cur.n} title={cur.title}
           speed={speed} hidden={hidden} auto0={play.chain && chainAuto} onAuto={play.chain ? setChainAuto : null} pickRandom={!!play.random} fresh={!!play.chain || !!play.random} onNext={next} onClose={() => setPlay(null)} />
       )}
     </>

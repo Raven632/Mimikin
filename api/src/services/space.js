@@ -1,11 +1,12 @@
 // «Место» (окно «Статистика и ревизия»): что сколько занимает на диске и что можно убрать.
 // Игры — по размерам из базы (их считает список игр, routes/games.js), остальное — по папкам: прежние
 // версии (_old), корзина, найденные картинки (_media), сейвы, недогруженные архивы. Ничего не удаляет:
-// убрать — из окна игры, корзины и карточки загрузки, где это и так делается с вопросом.
+// убрать — из окна игры, корзины и карточки загрузки, где это и так делается с вопросом. Непринятые архивы (_inbox/_failed) человек убирает сам,
+// в самой папке: другой копии у него может не быть. Копии библиотеки прореживают себя сами (services/backups.js)
 // Удалённая игра 30 дней лежит в корзине и место не освобождает — так и говорим
 const fsp = require('fs').promises;
 const path = require('path');
-const { getFolderSize } = require('../utils/archive.js');
+const { getFolderSize, ownSize } = require('../utils/archive.js');
 const { shownTitle } = require('../utils/title.js');
 const { duplicateGroups, pairKey } = require('../utils/audit.js');
 
@@ -14,21 +15,6 @@ const DAY = 864e5;
 // Добавленную недавно и не запущенную ещё не предлагаем: её только что скачали, чтобы играть
 const NEVER_AFTER_DAYS = 30;
 
-// Сколько освободит удаление папки: после патча прежняя версия делит с нынешней неизменённые файлы
-// (жёсткие ссылки, services/uploads.js) — их удаление не освобождает, считаем только свои
-async function ownSize(dir) {
-    let total = 0;
-    for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
-        const p = path.join(dir, e.name);
-        if (e.isDirectory()) total += await ownSize(p);
-        else if (e.isFile()) {
-            const st = await fsp.stat(p).catch(() => null);
-            if (st && st.nlink === 1) total += st.size;
-        }
-    }
-    return total;
-}
-
 class SpaceService {
     constructor() {
         this.deps = null;
@@ -36,7 +22,7 @@ class SpaceService {
         this.running = null;
     }
 
-    // db — dbService, trash — корзина (services/trash.js), uploads — services/uploads.js
+    // db — dbService, trash — корзина (services/trash.js), uploads — services/uploads.js, backups — services/backups.js
     setDependencies(deps) {
         this.deps = deps;
     }
@@ -53,7 +39,7 @@ class SpaceService {
     }
 
     async build(now) {
-        const { db, trash, uploads, gamesDir, oldDir, savesDir } = this.deps;
+        const { db, trash, uploads, backups, gamesDir, oldDir, savesDir } = this.deps;
         // Игры с полки места не занимают: их файлы — в корзине (она посчитана ниже) или уже стёрты. Их прежние версии в
         // _old — занимают: там игра есть, а не «её уже нет»
         const all = await db.get().all('SELECT * FROM games WHERE ready = 1');
@@ -68,6 +54,9 @@ class SpaceService {
         }
         const trashItems = await trash.list(now).catch(() => []);
         const pending = (await uploads.list().catch(() => [])).filter((u) => u.received > 0 && u.state !== 'processing');
+        const failed = await uploads.failed().catch(() => []);
+        // Копии рядом с библиотекой; второе место — чужой диск
+        const copies = (await backups.list().catch(() => [])).filter((c) => c.here);
 
         const games = rows.map((r) => ({
             id: r.id, title: title(r), size: r.size || 0, status: r.status || '',
@@ -76,6 +65,7 @@ class SpaceService {
         const byId = new Map(games.map((g) => [g.id, g]));
 
         const stat = await fsp.statfs(gamesDir);
+        const { dev } = await fsp.stat(gamesDir);
         const parts = {
             games: games.reduce((s, g) => s + g.size, 0),
             old: [...oldOf.values()].reduce((s, n) => s + n, 0),
@@ -83,6 +73,9 @@ class SpaceService {
             media: await getFolderSize(path.join(gamesDir, '_media')).catch(() => 0),
             saves: await getFolderSize(savesDir).catch(() => 0),
             uploads: pending.reduce((s, u) => s + u.received, 0),
+            // Полоса — про диск с играми: «Входящие» бывают на другом, и архивы оттуда — только списком
+            failed: failed.filter((f) => f.dev === dev).reduce((s, f) => s + f.size, 0),
+            backups: copies.reduce((s, c) => s + c.size, 0),
         };
 
         // Что можно убрать. Игры — кандидаты: решает человек; прежние версии, недогруженные архивы и
@@ -94,6 +87,7 @@ class SpaceService {
                 .map(([id, size]) => ({ id, title: titles.get(id) || id, size, gone: !titles.has(id) }))
                 .sort((a, b) => b.size - a.size),
             uploads: pending.map((u) => ({ id: u.id, name: u.name, size: u.received, of: u.size, state: u.state })),
+            failed: failed.map(({ name, at, size }) => ({ name, at, size })),
             done: pick(games.filter((g) => g.status === 'done')),
             dropped: pick(games.filter((g) => g.status === 'dropped')),
             never: pick(games.filter((g) => !played(g) && !['wish', 'playing', 'done', 'dropped'].includes(g.status)
@@ -114,6 +108,7 @@ class SpaceService {
             parts,
             unsized: games.filter((g) => !g.size).length,
             trash: trashInfo,
+            backups: { count: copies.length, size: parts.backups },
             suggest,
             games,
         };

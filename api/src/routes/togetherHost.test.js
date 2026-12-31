@@ -13,7 +13,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 // Страница игры: движок MV в миниатюре (кнопки, касания, кадр), холст с записью captureStream, WebRTC без сети
 function page({ ua = 'Mozilla/5.0 (X11; Linux x86_64)', gl = false, hook = true, requestFrame = true, render = true, engine = 'mv' } = {}) {
   let clock = 5000;
-  const log = { replaced: [], captures: [], frames: 0, stopped: 0, touches: [], channels: [], tunes: [], posts: [], sent: [], configs: [] };
+  const log = { replaced: [], captures: [], frames: 0, stopped: 0, touches: [], channels: [], tunes: [], posts: [], sent: [], configs: [], on: {} };
   const track = () => ({ kind: 'video', stop() { log.stopped++; }, ...(requestFrame ? { requestFrame() { log.frames++; } } : {}) });
   const canvas = {
     width: 816, height: 624,
@@ -46,7 +46,7 @@ function page({ ua = 'Mozilla/5.0 (X11; Linux x86_64)', gl = false, hook = true,
       setConfiguration(c) { log.configs.push(c); }
     },
     document: { addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], dispatchEvent() {}, hidden: false },
-    addEventListener() {},
+    addEventListener(type, f) { (log.on[type] = log.on[type] || []).push(f); },
     __rpgTogetherTest: {},
   };
   // render как в rpg_core.js: пропуск при _skipCount > 0, _rendered — «нарисовано»; stage не нужен тесту — без него (null) не рисует
@@ -125,8 +125,20 @@ test('хозяин: «Только смотреть» и чужой ход — �
   rules(h, { mode: 'turns', holder: 'g1' });
   h.input(p, { held: [39], touching: false, n: 3 });
   assert.ok(p.held.has(39), 'с ходом — нажимает');
+  // Хозяину сейчас нельзя: по этому же ответу молчат его кнопки ответов (rpg-fixes, setupAnswers). Вышел последний гость — снова можно
+  assert.strictEqual(h.win.__rpgTogether.mayPress(), false);
+  // Клавиши хозяина в чужой ход до игры не доходят, но открытую «Рядом» или окно передачи Escape закрывает
+  const key = (k, code) => { let taken = false; h.log.on.keydown.forEach((f) => f({ type: 'keydown', key: k, keyCode: code, isTrusted: true, target: null, cancelable: true, preventDefault() {}, stopImmediatePropagation() { taken = true; } })); return taken; };
+  h.win.__rpgPanel = { top: () => 'near' };
+  assert.deepStrictEqual([key('Escape', 27), key('ArrowRight', 39)], [false, true]);
+  h.win.__rpgPanel = { top: () => '' };
+  assert.strictEqual(key('Escape', 27), true);
   rules(h, { mode: 'watch' });          // управление ушло — зажатое отпущено
   assert.strictEqual(p.held.size, 0);
+  assert.strictEqual(h.win.__rpgTogether.mayPress(), true);
+  rules(h, { mode: 'turns', holder: 'g1' });
+  h.take({ what: 'left', peer: 'g1' });
+  assert.strictEqual(h.win.__rpgTogether.mayPress(), true);
 });
 
 test('хозяин: меню (Esc) без разрешения не открыть — ни клавишей по быстрому каналу, ни сверкой; со своего устройства и с разрешением можно', async () => {
@@ -415,7 +427,7 @@ test('темп кадров: игра 45/50/60/144 Гц при потолке 60
 
 // ---- «Вдвоём» ----
 // Движок MV в миниатюре: те же имена и правила, что в rpg_objects.js (Game_Follower.chaseCharacter, Game_Followers.updateMove/synchronize,
-// Game_Player.canMove, canPass…) — ровно то, за что цепляется режим. Настоящие MV и MZ — tests/compat/check-coop.mjs
+// Game_Player.canMove, canPass…) — ровно то, за что цепляется режим
 function coopEngine(h, { party = 2, walls = [], events = [], plugins = [], name = 'MV' } = {}) {
     const w = h.win, W = 17, H = 13;
     const wall = new Set(walls.map(([x, y]) => `${x},${y}`));

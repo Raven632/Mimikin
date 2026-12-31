@@ -188,27 +188,9 @@ export function useReady(gameId, lang, on) {
   return mine.ready || {};
 }
 
-// «Дальше с ней» — тот же ответ, что у листа «Как открыть сцену» (GET /api/gallery/:id/unlock?ev=): { sure, at, need }. null — пока нет;
-// { sure: false } — разбор не уверен или не ответил: строки тогда нет. ver — отметка перевода мест и условий (words ответа списка):
-// сменилась — спрашиваем снова, а до ответа строка остаётся прежней, не пропадает
-export function useUnlock(gameId, ev, lang, ver = 0) {
-  const [got, setGot] = useState({ key: '', ver: 0, data: null });
-  const key = `${gameId}\n${ev || ''}\n${lang || ''}`;
-  useEffect(() => {
-    if (!ev) return undefined;
-    let alive = true;
-    const put = (data) => { if (alive) setGot({ key, ver, data }); };
-    // lang — места и условия словами «Кто есть кто» на языке человека; без него сервер отвечает названиями из игры
-    fetch(`/api/gallery/${encodeURIComponent(gameId)}/unlock?ev=${encodeURIComponent(ev)}${lang ? `&lang=${lang}` : ''}`).then((r) => (r.ok ? r.json() : { sure: false }))
-      .then((d) => put(d?.sure ? d : { sure: false }), () => put({ sure: false }));
-    return () => { alive = false; };
-  }, [key, ver]); // eslint-disable-line react-hooks/exhaustive-deps
-  return ev && got.key === key ? got.data : null;
-}
-
 // «Дальше с ней»: первая из сцен evs (по порядку галереи), чей путь разбор знает наверняка; сцена-догадка не останавливает строку.
 // Спрашиваем по одной, до первой уверенной. → null, пока спрашиваем; { ev, data } — ev '' и data { sure: false }, если уверенной нет.
-// ver — как у useUnlock: сменился — спрашиваем заново, а до ответа строка остаётся прежней
+// ver — отметка перевода мест и условий (words ответа списка): сменилась — спрашиваем заново, а до ответа строка остаётся прежней
 export async function firstSure(evs, ask, alive = () => true) {
   for (const ev of evs) {
     const d = await ask(ev);

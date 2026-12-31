@@ -7,7 +7,8 @@ import TileCap from './TileCap';
 import { IconPlay, IconSound, IconFilm, IconLoop, IconFork, IconLock, IconKey } from './icons';
 import { peekFrames } from '../galleryView';
 import { reducedMotion } from '../windowFly';
-import { tidyTitle } from '../sceneName';
+import { tidyTitle, isNameless } from '../sceneName';
+import { uniqueKeys } from '../uniqueKeys';
 
 // Разделы «Сцены» и «Диалоги» галереи: плитки в той же сетке, что и альбомы. Название сверху (под ним — говорящие), внизу
 // слева значки (голос, выбор, ролик, анимация), внизу справа золотая пилюля «▶ N реплик»: нажатие сразу открывает плеер
@@ -78,6 +79,7 @@ const SceneList = ({ rows, t, src, spineCover, foundOf = null, veiledOf = null, 
   const keyRef = useRef(null);
   // Плитка ушла из списка (поиск, теги, другое имя) — её подсказка тоже
   if (hint && !rows.some((r) => rowId(r) === hint.id)) setHint(null);
+  const ids = uniqueKeys(rows.map(rowId));
   return (
     <div className="gallery-grid">
       {rows.map((r, i) => {
@@ -101,12 +103,14 @@ const SceneList = ({ rows, t, src, spineCover, foundOf = null, veiledOf = null, 
         // «Анимация» — и когда у события сцены есть анимация (r.anim, galleryView sceneRows), хоть сценарий проходит её круг один раз
         const badges = [m?.v && ['voice', IconSound, s.voice], m?.b && ['choice', IconFork, s.choice], m?.m && ['video', IconFilm, s.video], (m?.a || r.anim) && ['anim', IconLoop, s.anim]].filter(Boolean);
         const ev = found === false && unlockOf && game ? unlockOf(r) : '';
+        // Сменили вид героини (LookPick) — у плитки только другая картинка: swap держит прежнюю, пока новая не пришла
+        const cover = r.look?.cover || r.cover;
         const tile = (
-          <button key={`${r.album.key}\n${r.n}`} type="button" className={`gallery-tile scene-tile${talk ? ' talk' : ''}${found ? ' found' : ''}${hidden ? ' veiled' : ''}`} aria-label={hidden ? `${found === false ? s.unseen : s.unknown}. ${s.reveal}` : [top, sub].filter(Boolean).join(', ') || undefined}
+          <button key={ids[i]} type="button" className={`gallery-tile scene-tile${talk ? ' talk' : ''}${found ? ' found' : ''}${hidden ? ' veiled' : ''}`} aria-label={hidden ? `${found === false ? s.unseen : s.unknown}. ${s.reveal}` : [top, sub].filter(Boolean).join(', ') || undefined}
             data-tip={!hidden && r.gist ? r.gist : undefined} onClick={() => { if (!pressed()) onOpen(i); }} {...bind(rowId(r), hidden || veil ? [] : peekFrames(r))} {...veil}>
             {/* Набор Spine: обложка — кадр, снятый при первом просмотре (хранилище браузера); пока его нет — пустая плитка с названием */}
             {r.album.spine || r.album.live2d ? (spineCover(r.album) ? <img src={spineCover(r.album)} alt="" className="loaded" /> : <span className="gallery-tile-empty rig" aria-hidden="true"><BrandMark size={48} /></span>)
-              : r.cover ? <RetryImg src={src('thumb', r.cover)} alt="" loading={i < 12 ? undefined : 'lazy'} fallback={<span className="gallery-tile-empty" aria-hidden="true" />} /> : <span className="gallery-tile-empty" aria-hidden="true" />}
+              : cover ? <RetryImg swap src={src('thumb', cover)} alt="" loading={i < 12 ? undefined : 'lazy'} fallback={<span className="gallery-tile-empty" aria-hidden="true" />} /> : <span className="gallery-tile-empty" aria-hidden="true" />}
             {/* Закрытая плитка: размытая миниатюра (css) и «Показать»; нажатие открывает её, второе — играет */}
             {hidden && <span className="tile-lock" aria-hidden="true"><IconLock /><span className="tile-reveal">{s.reveal}</span></span>}
             {peek?.id === rowId(r) && <img src={src('thumb', peek.file)} alt="" className="tile-peek loaded" />}
@@ -123,11 +127,11 @@ const SceneList = ({ rows, t, src, spineCover, foundOf = null, veiledOf = null, 
           </button>
         );
         // Название и говорящие — под плиткой (TileCap); пилюля «▶ N реплик» и значки остаются на кадре
-        const cap = <TileCap name={top} sub={sub} veiled={hidden} />;
-        if (!ev) return <div key={`${r.album.key}\n${r.n}`} className="scene-cell">{tile}{cap}</div>;
+        const cap = <TileCap name={top} sub={sub} bare={isNameless(top)} veiled={hidden} />;
+        if (!ev) return <div key={ids[i]} className="scene-cell">{tile}{cap}</div>;
         const open = hint?.id === rowId(r);
         return (
-          <div key={`${r.album.key}\n${r.n}`} className="scene-cell">
+          <div key={ids[i]} className="scene-cell">
             {tile}
             {cap}
             <button type="button" className="tile-key" aria-haspopup="dialog" aria-expanded={open} aria-label={t.unlock.key} data-tip={t.unlock.key}

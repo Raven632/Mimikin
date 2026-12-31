@@ -48,3 +48,14 @@ rest/
 # ==========================================
 docker-compose.yml
 .DS_Store
+
+# ==========================================
+# Тесты и их заготовки: в образе их никто не запускает (dev монтирует свои, docker-compose.dev.yml)
+# ==========================================
+api/**/*.test.js
+api/**/*.test.mjs
+api/tests/
+api/src/test-fixtures/
+api/src/utils/composeFixture.js
+api/src/utils/rgssFixture.js
+api/src/helper/helper.fakeChild.js

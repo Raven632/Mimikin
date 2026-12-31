@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getCoverUrl, getMediaUrl } from '../coverUrl';
+import { getCoverUrl, getMediaUrl, needsWhole } from '../coverUrl';
 import { flightFrom } from '../windowFly';
 import { IconDice, IconPlay } from './icons';
 import CoverEmpty from './CoverEmpty';
@@ -21,6 +21,8 @@ const PickScene = ({ games, t, lang, onOpen, onPlay, onShowAll }) => {
   // null — подбор ещё не ответил
   const [order, setOrder] = useState(null);
   const coverRef = useRef(null);
+  // Вертикальную обложку и широкий баннер — целиком, как в сцене «Продолжить» (ContinueCard, там же порог)
+  const [whole, setWhole] = useState(null);
   const veil = useGameVeil(t);
   useEffect(() => {
     const ctl = new AbortController();
@@ -58,8 +60,8 @@ const PickScene = ({ games, t, lang, onOpen, onPlay, onShowAll }) => {
     <div className={`home-top pick-scene${more.length ? '' : ' solo'}`}>
       <div className="home-continue">
         <section className="continue-strip" aria-label={t.pick_title}>
-          <div ref={coverRef} className="continue-cover" onClick={() => open()} aria-hidden="true" {...veil(game)}>
-            {cover ? <img src={cover} alt="" /> : <CoverEmpty className="shelf-empty" size={64} />}
+          <div ref={coverRef} className={`continue-cover${whole === cover ? ' whole' : ''}`} onClick={() => open()} aria-hidden="true" {...veil(game)}>
+            {cover ? <img src={cover} alt="" onLoad={(e) => setWhole(needsWhole(e.currentTarget, 1.3) ? cover : null)} /> : <CoverEmpty className="shelf-empty" size={64} />}
           </div>
           <div className="continue-body">
             <button type="button" className="continue-open" onClick={() => open()} data-tip={name}>

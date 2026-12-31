@@ -65,6 +65,33 @@ test.describe('движение включено', () => {
     await expect(tabs.nth(1)).toHaveCSS('border-bottom-color', 'rgba(0, 0, 0, 0)');
   });
 
+  // Шрифт приходит между постановкой черты и первым отчётом наблюдателя: слово уже другой ширины, а отчёт этот раньше пропускали, и черта
+  // торчала вбок до смены ширины окна
+  test('черта под разделом шапки: ширина слова сменилась сразу после постановки — черта встаёт по нему', async ({ page }) => {
+    await page.addInitScript(() => {
+      const observe = ResizeObserver.prototype.observe;
+      ResizeObserver.prototype.observe = function patched(el, ...rest) {
+        observe.call(this, el, ...rest);
+        if (el.matches?.('.main-nav') && !document.getElementById('late-font')) {
+          const style = document.createElement('style');
+          style.id = 'late-font';
+          // Ширина вкладок с этого мига постоянная: иначе черту поправил бы следующий отчёт, когда догрузится настоящий шрифт
+          style.textContent = '.main-nav .nav-tab { flex: none !important; width: 130px !important; }';
+          document.head.append(style);
+        }
+      };
+    });
+    await page.goto('/');
+    await expect(page.locator('.shelf-card').first()).toBeVisible();
+    await expect(page.locator('#late-font')).toHaveCount(1);
+    const gap = () => page.evaluate(() => {
+      const tab = document.querySelector('.main-nav [aria-current="page"]'), ink = document.querySelector('.main-nav > .tabs-ink');
+      const inset = parseFloat(getComputedStyle(ink).getPropertyValue('--ink-inset')) || 0, m = new DOMMatrixReadOnly(getComputedStyle(ink).transform);
+      return Math.abs(m.m41 - tab.offsetLeft - inset) + Math.abs(m.a - (tab.offsetWidth - 2 * inset));
+    });
+    await expect.poll(gap).toBeLessThan(1);
+  });
+
   test('окно подтверждения закрывается уходом: .closing, потом пропадает', async ({ page }) => {
     await openLibrary(page);
     await openGame(page, 'Starfall Inn');

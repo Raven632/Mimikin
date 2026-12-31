@@ -12,6 +12,7 @@ const llm = require('./llm.js');
 const spend = require('./spend.js');
 const scenes = require('./galleryScenes.js');
 const sceneCast = require('./sceneCast.js');
+const sceneOrder = require('./sceneOrder.js');
 const speakers = require('./speakers.js');
 const { secret } = require('../utils/secrets.js');
 
@@ -30,7 +31,7 @@ const KNOWN_MAX = 12;
 const FAILS_MAX = 3;
 // Ни одного годного ответа за столько сцен подряд с начала — служба так не умеет (не JSON, не тот язык): дальше не тратим
 const BAD_MAX = 5;
-// Замер на выборке 2026-11-12, 100 сцен четырёх игр: запрос ≈ 640 токенов — ≈ 0,6 на знак реплик и имён и ≈ 230
+// Замер на 100 сценах: запрос ≈ 640 токенов — ≈ 0,6 на знак реплик и имён и ≈ 230
 // подсказки и обёртки, из кеша ≈ 120; ответ ≈ 60 токенов, с именами ≈ 75; запрос ≈ 1,1 с. Вышло $0,011 на 100 сцен вне пика
 const RATE = { perChar: 0.6, base: 230, hit: 120, out: 75, sec: 1.1 };
 
@@ -50,7 +51,7 @@ function prompt(lang) {
         'Input: a JSON object {"cast": names of who speaks in the scene, "text": the first lines of the scene as "speaker: line", "known_names": fixed spellings of names}. The text is usually Japanese, Chinese or English.',
         `Output: only a JSON object {"title": …, "gist": …, "names": {…}}. Example: ${JSON.stringify({ ...sample, names: { リラ: SAMPLE[lang].title.split(' ')[0] } })}`,
         'Rules:',
-        // Китайская сцена без этого правила то и дело получала ответ по-китайски, а то и по-украински (выборка 12.11)
+        // Китайская сцена без этого правила то и дело получала ответ по-китайски, а то и по-украински
         `- Always write in ${name}, whatever the language of the text.`,
         `- title: at most ${TITLE_MAX} characters, in ${name}: who and what happens, like a chapter name. No quotes, no word "Scene", no numbers.`,
         `- If the input has "too_long": that title was longer than ${TITLE_MAX} characters — write a shorter one for the same scene.`,
@@ -164,15 +165,19 @@ async function rowsOf(id, index) {
 
 // Сценарий сцены → { hash, text, cast, was? } или null. Говорящие — по всей сцене, чаще всех первыми. Ни одной реплики с буквами — null:
 // по одним вариантам выбора («1 / 2 / 3 / 4 / 5» — номер страницы в Brine) или «-11:00-» модель называла сцену «Неизвестная сцена»
-// с сутью «в тексте только номера страниц» — это хуже имени из игры, которое такое название заменило бы (проверка 12.11)
-// dict — словарь подписей игры (общий разбор подписи, galleryScenes.speech). was — отпечаток по прежнему разбору (speechLegacy), если
-// он другой: оплаченное по нему название находится и переезжает на новый (state), а не становится «не названо»
+// с сутью «в тексте только номера страниц» — это хуже имени из игры, которое такое название заменило бы
+// dict — словарь подписей игры (общий разбор подписи, galleryScenes.speech). was — отпечатки по прежним разборам, если они другие:
+// оплаченное по ним название находится и переезжает на новый (state), а не становится «не названо». Прежних два: разбор без разметки
+// <br> и кодов вместо имени (raw) и тот, что был до общего разбора подписи (speechLegacy); ближний — первым
 function inputOf(data, dict = null) {
-    const now = digest(data, (lines, name, vars, actors) => scenes.speech(lines, name, vars, actors, dict));
+    const by = (raw) => (lines, name, vars, actors) => scenes.speech(lines, name, vars, actors, dict, raw);
+    const now = digest(data, by(false));
     if (!now) return null;
-    const old = digest(data, scenes.speechLegacy);
-    return old && old.hash !== now.hash ? { ...now, was: old.hash } : now;
+    const was = [...new Set([by(true), scenes.speechLegacy].map((f) => digest(data, f)?.hash).filter((h) => h && h !== now.hash))];
+    return was.length ? { ...now, was } : now;
 }
+// Название сцены из памяти: по отпечатку или по прежнему, если новое ещё не переехало
+const paidOf = (store, row, lang) => [row.hash, ...(row.was || [])].map((h) => store.items[h]?.[lang]).find(Boolean);
 function digest(data, speech) {
     const steps = Array.isArray(data?.steps) ? data.steps : [];
     const lines = [];
@@ -207,12 +212,12 @@ function digest(data, speech) {
 }
 
 const CJK = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u;
-// Украинские буквы в русском ответе: с китайским текстом модель то и дело сбивалась на украинский (выборка 12.11)
+// Украинские буквы в русском ответе: с китайским текстом модель то и дело сбивалась на украинский
 const UKR = /[іїєґІЇЄҐ]/;
 const REFUSAL = /\b(?:I can(?:'|no)?t|I cannot|I'm sorry|as an AI|content policy)\b|не могу (?:помочь|выполнить)|als KI/i;
 const clean = (s) => String(s || '').replace(/^["«„“'\s]+|["»“”'\s]+$/g, '').replace(/\s+/g, ' ').trim();
 // Название длиннее TITLE_MAX — ещё один запрос с ним (too_long): по-русски модель предел то и дело не держит, и обрезка давала
-// «Сторож гонится за…» дважды и «плачет перед…» (6 из 36 у Brine, 12.11). Обрезаем, только если и второй ответ длинный
+// «Сторож гонится за…» дважды и «плачет перед…» (6 из 36 у Brine). Обрезаем, только если и второй ответ длинный
 const tooLong = (json) => typeof json?.title === 'string' && [...clean(json.title)].length > TITLE_MAX;
 const cut = (s, max) => {
     const t = clean(s);
@@ -265,10 +270,14 @@ async function state(id, lang) {
         // «… (2)», иначе две плитки не различить
         const twins = new Map();
         const moves = [];
-        for (const [key, row] of await rowsOf(id, index)) {
-            const v = store.items[row.hash]?.[lang] || (row.was && store.items[row.was]?.[lang]);
+        // Двойники — по порядку вкладки «Сцены», а не альбомов: иначе «… (2)» стояло бы в ней раньше первого
+        const list = [...await rowsOf(id, index)];
+        const places = sceneOrder.placesOf(index.albums);
+        if (places) list.sort(([a], [b]) => places.get(a) - places.get(b));
+        for (const [key, row] of list) {
+            const v = paidOf(store, row, lang);
             if (!v) continue;
-            if (row.was && store.items[row.was] && Object.keys(store.items[row.was]).some((l) => !store.items[row.hash]?.[l])) moves.push([row.was, row.hash]);
+            for (const was of row.was || []) if (store.items[was] && Object.keys(store.items[was]).some((l) => !store.items[row.hash]?.[l])) moves.push([was, row.hash]);
             const k = v.t.toLowerCase();
             const n = (twins.get(k) || 0) + 1;
             twins.set(k, n);
@@ -288,7 +297,7 @@ async function todoOf(id, lang) {
     const out = [];
     const seen = new Set();
     for (const [key, row] of await rowsOf(id, index)) {
-        if (store.items[row.hash]?.[lang] || (row.was && store.items[row.was]?.[lang]) || seen.has(row.hash)) continue;
+        if (paidOf(store, row, lang) || seen.has(row.hash)) continue;
         seen.add(row.hash);
         out.push({ key, ...row });
     }

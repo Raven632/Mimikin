@@ -1,4 +1,4 @@
-// Копирование в буфер. Прод открывают по обычному http (через Tailscale) — там navigator.clipboard
+// Копирование в буфер. Библиотеку часто открывают по обычному http (дома или через VPN) — там navigator.clipboard
 // не существует, поэтому основной путь: скрытое поле и execCommand('copy'). Вернёт true, если скопировалось
 export async function copyText(text) {
   const box = document.createElement('textarea');

@@ -1,6 +1,6 @@
 import { test, expect, openLibrary, menu, openSettingsTab } from '../fixtures.js';
 
-// «Настройки» в две части (12.12.2026): «Моё» — то, что каждый настраивает для себя, и «Сервер» — настройки библиотеки.
+// «Настройки» в две части: «Моё» — то, что каждый настраивает для себя, и «Сервер» — настройки библиотеки.
 // Шесть бывших разделов стали частями других, их прежние ключи и названия ведут к своей части. Человек без прав видит только «Моё»
 
 async function openSettings(page) {
@@ -25,7 +25,7 @@ test.describe('настройки: «Моё» и «Сервер»', () => {
       await expect(page.locator('.set-pane-title')).toHaveText(tab);
       await expect(page.locator('.settings-panel .set-part')).toHaveText(parts);
     }
-    // Остальные разделы — без частей. «Что показывать» тоже: «Вкуса ленты» в этой версии нет (frontend/src/framePicks.js)
+    // Остальные разделы — без частей. «Что показывать» тоже: «Вкуса ленты» нет (frontend/src/framePicks.js)
     for (const tab of ['Источники', 'Что показывать']) {
       await openSettingsTab(page, tab);
       await expect(page.locator('.settings-panel .set-part')).toHaveCount(0);
@@ -59,7 +59,7 @@ test.describe('настройки: «Моё» и «Сервер»', () => {
     await openSettings(page);
     await expect(page.locator('.set-cat-head')).toHaveCount(0);
     await expect(page.locator('.settings-tab .settings-tab-name')).toHaveText(['Мой профиль', 'Вид и игра', 'Для других', 'Замок и маскировка', 'Что показывать']);
-    // «Что показывать» у человека — без частей («Вкуса ленты» в этой версии нет); запретного для всех и знакомых языков нет
+    // «Что показывать» у человека — без частей («Вкуса ленты» нет); запретного для всех и знакомых языков нет
     await openSettingsTab(page, 'Что показывать');
     await expect(page.locator('.settings-panel .set-part')).toHaveCount(0);
     await expect(page.locator('[data-section="blocked-list"], [data-section="favorites"]')).toHaveCount(0);

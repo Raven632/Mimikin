@@ -106,30 +106,42 @@ export function leaveGameFullscreen() {
 
 // Эта же игра открыта на другом устройстве человека (api/src/routes/handoff.js, TTL 3 мин) — забираем её, как «Играть здесь»
 // в HandoffBar: просим ту вкладку выйти (сейвы и «Где вышли» долетают) и ждём её ответа. Не дождались (уснувший ноутбук) —
-// запускаем всё равно. Метка на 20 с: resumeGame зовёт это до loadResume, а launchGame — ещё раз, второй раз спрашивать не надо
+// запускаем всё равно. Метка на 20 с: resumeGame зовёт это до loadResume, а launchGame — ещё раз, второй раз спрашивать не надо.
+// Отменили на чёрном экране или сервер не ответил — метку снимаем: следующее нажатие должно дождаться сейва, а не открыть игру со старого
+// места. known — «Играть здесь» в сцене: что игра там, уже известно. Не спрашиваем, сразу просим. Просьба не дошла — ошибка, а не запуск
 const TAKE_WAIT_MS = 10000;
 let takenAt = { id: '', at: 0 };
 // «Играть здесь» в HandoffBar забирает игру сам (просьба и ожидание) и потом зовёт обычный запуск: отметить, что она уже
 // наша, иначе запуск спросил бы ту вкладку второй раз и ждал бы ещё до 10 с
 export const markTaken = (id) => { takenAt = { id, at: Date.now() }; };
-export async function takeOverGame(game, signal) {
+export async function takeOverGame(game, signal, known = false) {
   if (takenAt.id === game.id && Date.now() - takenAt.at < 20e3) return;
   takenAt = { id: game.id, at: Date.now() };
   // «Готово» шлём только после «Ждём»: иначе любой запуск гасит чужой тост (App слушает done и прячет тост)
   let waited = false;
   try {
-    const res = await fetch(`/api/handoff/now?tab=${tabId()}`, { signal, cache: 'no-store' });
-    const now = res.ok ? await res.json() : null;
-    if (now?.game !== game.id) return;
+    if (!known) {
+      const ask = async () => {
+        const res = await fetch(`/api/handoff/now?tab=${tabId()}`, { signal, cache: 'no-store' });
+        if (!res.ok) throw httpError(res);
+        return res.json();
+      };
+      // Сеть моргнула — спрашиваем ещё раз: иначе об игре узнал бы только launchGame, забрал бы её оттуда и открыл с места, прочитанного до этого
+      const now = await ask().catch((e) => { if (signal?.aborted) throw e; return ask(); });
+      if (now.game !== game.id) return;
+      known = true;
+    }
     window.dispatchEvent(new Event('rpg-handoff-wait'));
     waited = true;
     const ready = waitReady(game.id, TAKE_WAIT_MS, signal);
-    const took = await handoffPost('take', { game: game.id, device: deviceKind() }).catch(() => null);
-    // Той вкладки уже нет — ждать некого
-    if (took?.ok) await ready;
+    const took = await handoffPost('take', { game: game.id, device: deviceKind() });
+    // 404 — той вкладки уже нет, ждать некого
+    if (took.ok) await ready;
+    else if (took.status !== 404) throw httpError(took);
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   } catch (e) {
-    if (signal?.aborted) throw e;
+    takenAt = { id: '', at: 0 };
+    if (signal?.aborted || known) throw e;
   } finally {
     if (waited) window.dispatchEvent(new Event('rpg-handoff-done'));
   }

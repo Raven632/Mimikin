@@ -153,7 +153,7 @@ export default function AskGame({ game, t, lang, onPerson = null }) {
         <button type="submit" className="ask-send" disabled={busy || !q.trim()} aria-label={searchOnly ? A.search_go : A.send}><IconSend /></button>
       </form>
       <div className="ask-bar">
-        <button type="button" className="meta-status-btn ask-stuck" disabled={busy} onClick={() => send({ stuck: {} })}
+        <button type="button" className="meta-status-btn sm" disabled={busy} onClick={() => send({ stuck: {} })}
           {...tipOf(A.next, t.feel.tip.p_ask_next, nextUsd !== null ? { paid: t.feel.paid(t.feel.cents(nextUsd)) } : undefined)}>{nextUsd !== null ? A.next_price(nextUsd) : A.next}</button>
         {!searchOnly && (p.owner ? usd !== null && <span className="ask-price">{A.price(usd)}</span> : <span className="ask-price">{A.people_left(p.capLeft)}</span>)}
       </div>
@@ -192,7 +192,7 @@ export default function AskGame({ game, t, lang, onPerson = null }) {
         // Окно сцены — в body, но события React идут по дереву компонентов до фона окна игры, а нажатие по фону его закрывает
         <div onClick={(e) => e.stopPropagation()}>
           <Suspense fallback={null}>
-            <SceneView key={`${scene.key}\n${scene.n}\n${scene.stop}`} game={{ id }} t={t} album={{ key: scene.key }} n={scene.n} at0={scene.stop || 0}
+            <SceneView key={`${scene.key}\n${scene.n}\n${scene.stop}`} game={{ id }} t={t} album={{ key: scene.key, ev: scene.ev }} n={scene.n} at0={scene.stop || 0}
               speed={readSpeed()} hidden={false} onClose={() => setScene(null)} />
           </Suspense>
         </div>,

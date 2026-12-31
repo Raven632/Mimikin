@@ -1,4 +1,4 @@
-// Версия этого файла (?v= в адресе, сервер ставит время изменения его или чит-меню) — с ней же грузим чит-меню:
+// Версия этого файла (?v= в адресе, сервер ставит отпечаток его, чит-меню, «Играть вместе» и призраков) — с ней же грузим чит-меню:
 // новая версия — новый адрес, и браузер не держит старое cheats.js
 var __rpgFixesV = (function () { try { return new URL(document.currentScript.src).searchParams.get('v') || ''; } catch (e) { return ''; } })();
 
@@ -198,8 +198,8 @@ if (!window.__rpgPluginHookInstalled) {
     window.__RPG_FIXES_ULTIMATE__ = true;
 
     // Надписи меню и кнопок — на языке, выбранном в библиотеке. Библиотека хранит его
-    // в localStorage (rpg_lang), а игры в проде открываются с того же адреса, так что
-    // выбор виден и здесь. В dev игры живут на другом порту со своим localStorage —
+    // в localStorage (rpg_lang), а игры на сервере открываются с того же адреса, так что
+    // выбор виден и здесь. При разработке игры живут на другом порту со своим localStorage —
     // туда язык приходит в адресе: ?lang=en
     const UI_TEXT = {
         ru: {
@@ -221,9 +221,9 @@ if (!window.__rpgPluginHookInstalled) {
             sync_lost: 'Нет связи с сервером, а в браузере нет места: не закрывайте игру, пока не вернётся сеть',
             sync_error: 'Ошибка сервера',
             sync_conflict: 'На сервере этот слот новее, ваш сейв сохранён в истории сейвов',
-            fps_frame: 'кадр', fps_spikes: 'спайки',
+            fps_frame: 'кадр', fps_spikes: 'рывки', fps_line: (n, k) => `${n} к/с, рывков ${k}`,
             spikes_total: 'всего', spikes_clear: 'Очистить', spikes_cleared: 'Журнал очищен', spikes_ms: 'мс', spikes_parallel: 'параллельных событий', spikes_tex: 'текстур',
-            close: 'Закрыть', hide: 'Скрыть (H)', hide_back: 'Вернуть: H или касание', together: 'Играть вместе',
+            close: 'Закрыть', hide: 'Скрыть (H)', hide_back: 'Вернуть: H или касание', hide_back_touch: 'Коснитесь, чтобы вернуть', together: 'Играть вместе',
             emote: 'Эмоция', emote_names: ['Восклицание', 'Вопрос', 'Музыка', 'Сердце', 'Злость', 'Пот', 'Досада', 'Молчание', 'Идея', 'Сон'],
             // «Рядом» (api/public/ghosts.js): панель из четырёх вкладок. Коды фраз и статусов — только в конец, по номеру они ходят по сети
             nearby: 'Рядом', nearby_tabs: ['Шары', 'Фразы', 'Люди', 'Передать'],
@@ -242,15 +242,15 @@ if (!window.__rpgPluginHookInstalled) {
             nearby_here: (n) => (n <= 1 ? 'рядом с вами' : `рядом, ${T.goal_steps(n)}`), nearby_map: 'на другой карте', nearby_title: 'в меню или на титуле',
             nearby_empty: 'Сейчас в этой игре никого', nearby_busy: 'Подождите конца сцены', nearby_give_far: 'Передать можно тому, кто в 3 шагах',
             nearby_too: (names, n) => `${names} тоже в этой игре`, nearby_block: 'Заблокировать', nearby_cancel: 'Отмена',
-            nearby_block_ask: (name) => `Вы с ${name} перестанете видеть друг друга; снять блок — в Настройках, «Для других»`,
+            nearby_block_ask: (name) => `Вы и ${name} перестанете видеть друг друга; снять блок — в Настройках, «Для других»`,
             trade: 'Передать предмет', trade_to: 'Кому передать', trade_what: (name) => `Что передать: ${name}`, trade_none: 'Нечего передавать',
             trade_items: 'Предметы', trade_weapons: 'Оружие', trade_armors: 'Броня', trade_offer: 'Предложить', trade_less: 'Меньше', trade_more: 'Больше',
             trade_wait: (name) => `Ждём ответа: ${name}`, trade_withdraw: 'Отозвать',
             trade_ask: (name, what) => `${name} предлагает: ${what}`, trade_take: 'Взять', trade_no: 'Не нужно',
-            trade_done_out: (name, what) => `Передано, ${name}: ${what}`, trade_done_in: (name, what) => `Получено от ${name}: ${what}`,
-            trade_declined: (name) => `${name} не взял предмет`, trade_expired_out: 'Время вышло, предмет у вас', trade_expired_in: 'Время вышло',
-            trade_lacks: 'Этого предмета у вас уже нет', trade_full_out: (name) => `У ${name} не помещается`, trade_full_in: 'В сумке не помещается',
-            trade_gone: (name) => `${name} ушёл`, trade_failed: 'Передача не удалась.', trade_back: 'Предмет вернулся.', trade_cancelled: 'Передача отменена',
+            trade_done_out: (name, what) => `Передано, ${name}: ${what}`, trade_done_in: (name, what) => `Получено, ${name}: ${what}`,
+            trade_declined: (name) => `${name}: спасибо, не нужно`, trade_expired_out: 'Время вышло, предмет у вас', trade_expired_in: 'Время вышло',
+            trade_lacks: 'Этого предмета у вас уже нет', trade_full_out: (name) => `${name}: в сумке нет места`, trade_full_in: 'В сумке не помещается',
+            trade_gone: (name) => `${name}: уже не рядом`, trade_failed: 'Передача не удалась.', trade_back: 'Предмет вернулся.', trade_cancelled: 'Передача отменена',
             trade_far: 'Человек слишком далеко', trade_busy: 'Сейчас нельзя, подождите', trade_slow: 'Слишком часто, подождите минуту', trade_err: 'Не получилось',
             mark_saved: 'Момент сохранён',
             ending_found: (n, total) => (total >= n ? `Концовка найдена — ${n}-я из ${total}` : 'Концовка найдена'),
@@ -260,15 +260,15 @@ if (!window.__rpgPluginHookInstalled) {
             slot_load_failed: 'Сейв не загрузился',
             shot: 'Запомнить момент (P)', shot_failed: 'Момент не запомнился',
             // Плашка после P (shotToast): коротко, что случилось и что можно сделать; подсказка — только первые два раза
-            moment_saved: 'Момент сохранён', shot_frame: 'Кадр сохранён в картинки', frame_battle: 'Бой сохранить нельзя. Начало боя — в «Моих моментах»',
+            moment_saved: 'Момент сохранён', shot_frame: 'Кадр сохранён в картинки', frame_battle: 'Начало боя — в «Моих»',
             frame_battle_none: 'В бою игру сохранить нельзя', frame_menu: 'В меню игру сохранить нельзя',
             moment_sign: 'Подписать', moment_undo: 'Отменить', moment_sign_title: 'Подпись к моменту', moment_sign_ph: 'Например, перед покупкой меча',
             moment_sign_ok: 'Готово', moment_sign_cancel: 'Отмена', moment_undone: 'Момент убран', moment_signed: 'Подписано',
             moment_full: 'Момент не сохранён', moment_full_sub: (n) => `Мест нет: ${n} из ${n}`, moment_full_hint: 'Уберите лишние в окне игры, вкладка «Моменты»', frame_undone: 'Кадр убран', frame_undone_battle: 'Кадр убран. Начало боя осталось в «Моих моментах»',
             moment_undo_failed: 'Не убралось: нет связи с сервером', moment_sign_failed: 'Подпись не сохранилась', shots_full: 'Кадров слишком много: уберите лишние в окне игры',
             moment_tip: 'Все моменты — в окне игры, вкладка «Моменты». Перемотка — Backspace', moment_tip_touch: 'Все моменты — в окне игры. Перемотка — кнопка на пульте',
-            pad_moment: 'момент', pad_rewind: 'перемотка', day_today: 'Сегодня', day_yesterday: 'Вчера',
-            keys_title: 'В любой игре библиотеки', keys_moment: 'P — запомнить момент', keys_rewind: 'Backspace — перемотка назад: игра сама ставит точки перед сценами, выборами и боями', keys_touch: 'Касание экрана — дальше по тексту. Момент, перемотка и остальное — на пульте и в меню игры (шестерёнка справа вверху)', keys_cheats: 'C — чит-меню',
+            pad_moment: 'момент', pad_rewind: 'перемотка', pad_hide: 'скрыть', day_today: 'Сегодня', day_yesterday: 'Вчера',
+            keys_title: 'В любой игре библиотеки', keys_moment: 'P — запомнить момент', keys_rewind: 'Backspace — перемотка назад: игра сама ставит точки перед сценами, выборами и боями', keys_touch: 'Касание — дальше по тексту. Остальное — на пульте и под шестерёнкой', keys_touch_hide: 'Двумя пальцами — скрыть игру', keys_cheats: 'C — чит-меню',
             keys_skip: 'Ctrl (держать) — пропуск текста', keys_auto: 'A — авто-текст: страницы листаются сами и ждут, пока договорит голос',
             keys_clean: 'V — картинка без окна текста; любая клавиша — вернуть', keys_turbo: 'T — турбо ×3 на карте и в бою', keys_mute: 'M — без звука',
             keys_hide: 'H — скрыть игру', keys_help: 'Клавиши', keys_pad: 'Геймпад: RT (держать) — пропуск, LT — перемотка, Back — момент, Start — меню игры',
@@ -276,12 +276,13 @@ if (!window.__rpgPluginHookInstalled) {
             keys_touch_hold: 'Подержать палец — текст бежит, пока держите', keys_touch_up: 'Провести вверх — картинка без текста',
             keys_touch_edge: 'Провести влево — прошлые реплики', keys_wheel: 'Колесо вверх — прошлые реплики',
             keys_rmb: 'Правая кнопка (держать) — картинка без текста',
+            answer_again: 'Коснитесь ещё раз, чтобы ответить',
             gestures_hint: 'Подержите палец — текст бежит. Проведите вверх — картинка без текста, влево — прошлые реплики',
             awake_off: 'Экран может гаснуть', awake_why: 'Этот браузер не даёт игре держать экран включённым. Поставьте автоблокировку подольше в настройках телефона или откройте библиотеку по адресу https://',
             auto: 'Авто-текст (A)', auto_on: 'Авто-текст включён: страницы листаются сами', auto_off: 'Авто-текст выключен',
             instant: 'Текст сразу', instant_on: 'Текст сразу включён: страница выходит целиком', instant_off: 'Текст сразу выключен',
             pace: 'Темп авто-текста', paces: ['Очень медленно', 'Медленно', 'Обычно', 'Быстро', 'Очень быстро'],
-            gallery_menu: 'Галерея', skip_read: 'Пропуск: только прочитанное',
+            gallery_menu: 'Галерея', skip_read: 'Пропускать прочитанное',
             hints: 'Подсказки', hints_back: 'Подсказки', hints_author: 'От автора', hints_other: 'Другие файлы', hints_guides: 'Прохождения', hints_note: 'Моя заметка',
             hints_empty: 'В папке игры нет памяток автора, прохождения не найдены. Свою заметку можно записать ниже.', hints_note_ph: 'Что не забыть: код, место, кого искать',
             hints_saved: 'Заметка сохранена', hints_save_failed: 'Заметка не сохранилась', hints_failed: 'Подсказки не загрузились', hints_doc_failed: 'Файл не открылся',
@@ -304,6 +305,7 @@ if (!window.__rpgPluginHookInstalled) {
             ask_people: (c) => `Платит владелец, на сегодня осталось ${c >= 1 ? `около ${Math.round(c)} ¢` : 'меньше 1 ¢'}`,
             ask_exits: 'Отсюда можно пройти', ask_new: 'ещё не были', ask_todo: 'Здесь ещё не говорили', ask_someone: 'Событие без имени',
             ask_scenes: (n) => `Сцен здесь, которых вы не видели: ${n}`, ask_nothing: 'Здесь, похоже, всё сделано — спросите словами, что ищете',
+            sheet_more: 'Развернуть', sheet_less: 'Свернуть',
             goal_show: 'Показать путь', goal_show_name: (n) => `Показать путь: ${n}`, goal_take: 'Отведи меня', goal_stop: 'Стоп', goal_again: 'Ещё раз', goal_clear: 'Убрать метку', goal_target: 'Цель',
             goal_steps: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'шаг' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'шага' : 'шагов'}`,
             goal_away: (n) => `${T.goal_steps(n)} отсюда`, goal_walk: 'Иду к цели', goal_walk_key: 'Нажмите любую клавишу, чтобы остановиться', goal_walk_touch: 'Коснитесь экрана, чтобы остановиться',
@@ -329,15 +331,16 @@ if (!window.__rpgPluginHookInstalled) {
             },
             near_label: 'Сцена рядом', near_hint: 'Тихая строка вверху на карте, где есть сцена, которую вы ещё не видели. Название сцены не показывается',
             scene_near: 'Здесь есть сцена, которую вы ещё не видели',
-            ease: 'Облегчить этот бой', ease_sub: 'Второе поражение в этом бою. Облегчить его? Вернётесь к точке перед боем, а у врагов станет вдвое меньше здоровья и атаки',
+            ease: 'Облегчить этот бой', ease_sub: 'Второе поражение. Облегчить? Здоровье и атака врагов — вдвое меньше',
             ease_moment: 'До облегчения', ease_done: 'Бой облегчён до победы. Вернуться к честному бою — момент «До облегчения» в перемотке',
             ease_no_moment: 'Бой облегчён до победы, но момент «До облегчения» не запомнился', ease_failed: 'Не получилось облегчить бой: чит-меню не загрузилось',
-            clean: 'Картинка без текста (V)', clean_back: 'Любая клавиша или касание — вернуть текст',
+            clean: 'Картинка без текста (V)', clean_back: 'Любая клавиша или касание — вернуть текст', clean_back_touch: 'Коснитесь — текст вернётся',
             mute: 'Без звука (M)', mute_on: 'Звук выключен', mute_off: 'Звук включён', turbo_on: 'Турбо ×3 — на карте и в бою', turbo_off: 'Турбо выключено',
             rewind: 'Перемотка (⌫)', rewind_title: 'Перемотка', rewind_hint: 'Игра сама ставит точки: перед сценой, перед выбором, перед боем, на новой карте и раз в 10 минут',
-            rewind_over: 'Перемотать назад?', rewind_over_hint: 'Игра окончена: вернитесь к точке до поражения', rewind_keys: [['← →', 'выбрать'], ['Enter', 'играть отсюда'], ['S', 'оставить', 'keep'], ['Esc', 'закрыть']], rewind_line: 'Реплика',
+            rewind_over: 'Перемотать назад?', rewind_over_hint: 'Игра окончена: вернитесь к точке до поражения', rewind_keys: [['← →', 'выбрать'], ['Enter', 'играть отсюда'], ['S', 'оставить', 'keep'], ['Esc', 'закрыть']],
             rewind_go: 'Играть отсюда', rewind_answer: (a) => `в прошлый раз: «${a}»`, choice_n: (n) => `вариант ${n}`, rewind_keep: 'Оставить', rewind_kept: 'Оставлено', rewind_kept_note: 'Теперь это ваш момент, новые точки его не заменят', rewind_now: 'сейчас',
             rewind_empty: 'Точек пока нет. Игра ставит их сама — перед сценой, перед выбором, перед боем, на новой карте и раз в 10 минут игры',
+            rewind_failed: 'Точки не загрузились', rewind_again: 'Повторить', rewind_back_note: 'Вернулись. Передумали — в перемотке есть «До перемотки»',
             why_scene: 'Перед сценой', why_scene_short: 'сцена',
             rewind_group: { lines: 'Реплики', run: 'Это прохождение', own: 'Мои', other: 'Другие прохождения' }, rewind_group_short: { other: 'Другие' },
             why_cheat: 'Перед читом', why_cheat_short: 'чит',
@@ -385,9 +388,9 @@ if (!window.__rpgPluginHookInstalled) {
             sync_lost: 'No connection to the server and no space left in the browser: keep the game open until the network is back',
             sync_error: 'Server error',
             sync_conflict: 'The server has a newer save in this slot, yours is kept in the save history',
-            fps_frame: 'frame', fps_spikes: 'spikes',
+            fps_frame: 'frame', fps_spikes: 'spikes', fps_line: (n, k) => `${n} fps, spikes ${k}`,
             spikes_total: 'total', spikes_clear: 'Clear', spikes_cleared: 'Log cleared', spikes_ms: 'ms', spikes_parallel: 'parallel events', spikes_tex: 'textures',
-            close: 'Close', hide: 'Hide (H)', hide_back: 'Bring it back: H or a tap', together: 'Play together',
+            close: 'Close', hide: 'Hide (H)', hide_back: 'Bring it back: H or a tap', hide_back_touch: 'Tap to return', together: 'Play together',
             emote: 'Emote', emote_names: ['Exclamation', 'Question', 'Music', 'Heart', 'Anger', 'Sweat', 'Frustration', 'Silence', 'Idea', 'Sleep'],
             // «Nearby» (api/public/ghosts.js): a panel of four tabs. Phrase and status codes are append-only: they travel the network as numbers
             nearby: 'Nearby', nearby_tabs: ['Balloons', 'Phrases', 'People', 'Give'],
@@ -423,21 +426,22 @@ if (!window.__rpgPluginHookInstalled) {
             marks_loading: 'Loading…', mark_load_failed: 'The moment did not load',
             slot_load_failed: 'The save did not load',
             shot: 'Remember this moment (P)', shot_failed: 'The moment was not saved',
-            moment_saved: 'Moment saved', shot_frame: 'Frame saved to pictures', frame_battle: 'The game cannot save in battle. The start of the battle is in “My moments”',
+            moment_saved: 'Moment saved', shot_frame: 'Frame saved to pictures', frame_battle: 'Battle start is in “Mine”',
             frame_battle_none: 'The game cannot save in battle', frame_menu: 'The game cannot save in a menu',
             moment_sign: 'Add a label', moment_undo: 'Undo', moment_sign_title: 'Label for the moment', moment_sign_ph: 'For example, before buying the sword',
             moment_sign_ok: 'Done', moment_sign_cancel: 'Cancel', moment_undone: 'Moment removed', moment_signed: 'Label added',
             moment_full: 'Moment not saved', moment_full_sub: (n) => `No room: ${n} of ${n}`, moment_full_hint: 'Remove extras in the game window, “Moments” tab', frame_undone: 'Frame removed', frame_undone_battle: 'Frame removed. The start of the battle stays in “My moments”',
             moment_undo_failed: 'Not removed: no connection to the server', moment_sign_failed: 'Label not saved', shots_full: 'Too many frames: remove some in the game window',
             moment_tip: 'All moments are in the game window, Moments tab. Rewind — Backspace', moment_tip_touch: 'All moments are in the game window. Rewind — the button on the pad',
-            pad_moment: 'moment', pad_rewind: 'rewind', day_today: 'Today', day_yesterday: 'Yesterday',
-            keys_title: 'In every game of the library', keys_moment: 'P — remember this moment', keys_rewind: 'Backspace — rewind: the game sets points before scenes, choices and battles by itself', keys_touch: 'Tap the screen — next line. Moment, rewind and the rest — on the pad and in the game menu (gear, top right)', keys_cheats: 'C — cheat menu',
+            pad_moment: 'moment', pad_rewind: 'rewind', pad_hide: 'hide', day_today: 'Today', day_yesterday: 'Yesterday',
+            keys_title: 'In every game of the library', keys_moment: 'P — remember this moment', keys_rewind: 'Backspace — rewind: the game sets points before scenes, choices and battles by itself', keys_touch: 'Tap — next line. The rest is on the pad and under the gear', keys_touch_hide: 'Two fingers — hide the game', keys_cheats: 'C — cheat menu',
             keys_skip: 'Ctrl (hold) — skip text', keys_auto: 'A — auto text: pages turn by themselves and wait for the voice to finish',
             keys_clean: 'V — the picture without the text box; any key brings it back', keys_turbo: 'T — turbo ×3 on the map and in battle', keys_mute: 'M — mute',
             keys_hide: 'H — hide the game', keys_help: 'Keys', keys_pad: 'Gamepad: RT (hold) — skip, LT — rewind, Back — moment, Start — game menu',
             keys_touch_hold: 'Hold a finger — the text runs while you hold', keys_touch_up: 'Swipe up — the picture without text',
             keys_touch_edge: 'Swipe left — earlier lines', keys_wheel: 'Wheel up — earlier lines',
             keys_rmb: 'Right button (hold) — the picture without text',
+            answer_again: 'Tap again to answer',
             gestures_hint: 'Hold a finger to run the text. Swipe up for the picture without text, left for earlier lines',
             awake_off: 'The screen may turn off', awake_why: 'This browser does not let the game keep the screen on. Set a longer auto-lock in the phone settings or open the library at an https:// address',
             auto: 'Auto text (A)', auto_on: 'Auto text on: pages turn by themselves', auto_off: 'Auto text off',
@@ -466,6 +470,7 @@ if (!window.__rpgPluginHookInstalled) {
             ask_people: (c) => `The owner pays; ${c >= 1 ? `about ${Math.round(c)}¢` : 'under 1¢'} left for today`,
             ask_exits: 'From here you can go to', ask_new: 'not visited yet', ask_todo: 'Not talked to here yet', ask_someone: 'An unnamed event',
             ask_scenes: (n) => `Scenes here you have not seen: ${n}`, ask_nothing: 'Everything here seems done — ask in words what you are looking for',
+            sheet_more: 'Expand', sheet_less: 'Collapse',
             goal_show: 'Show the way', goal_show_name: (n) => `Show the way: ${n}`, goal_take: 'Take me there', goal_stop: 'Stop', goal_again: 'Try again', goal_clear: 'Remove the marker', goal_target: 'Target',
             goal_steps: (n) => `${n} step${n === 1 ? '' : 's'}`, goal_away: (n) => `${T.goal_steps(n)} from here`, goal_walk: 'Walking to the target',
             goal_walk_key: 'Press any key to stop', goal_walk_touch: 'Touch the screen to stop',
@@ -491,15 +496,16 @@ if (!window.__rpgPluginHookInstalled) {
             },
             near_label: 'Scene nearby', near_hint: 'A quiet line at the top on a map with a scene you haven’t seen yet. The scene’s name is not shown',
             scene_near: 'There is a scene here you haven’t seen yet',
-            ease: 'Make this battle easier', ease_sub: 'Second defeat in this battle. Make it easier? You go back to the point before the battle, and the enemies get half the HP and attack',
+            ease: 'Make this battle easier', ease_sub: 'Second defeat. Make it easier? Enemies get half the HP and attack',
             ease_moment: 'Before easing', ease_done: 'The battle is easier until you win. For a fair fight, go back to the moment “Before easing” in rewind',
             ease_no_moment: 'The battle is easier until you win, but the moment “Before easing” was not remembered', ease_failed: 'Could not make the battle easier: the cheat menu did not load',
-            clean: 'Picture without text (V)', clean_back: 'Any key or tap brings the text back',
+            clean: 'Picture without text (V)', clean_back: 'Any key or tap brings the text back', clean_back_touch: 'Tap to bring the text back',
             mute: 'Mute (M)', mute_on: 'Sound off', mute_off: 'Sound on', turbo_on: 'Turbo ×3 — on the map and in battle', turbo_off: 'Turbo off',
             rewind: 'Rewind (⌫)', rewind_title: 'Rewind', rewind_hint: 'The game sets points by itself: before a scene, before a choice, before a battle, on a new map and every 10 minutes',
-            rewind_over: 'Rewind?', rewind_over_hint: 'Game over: go back to a point before the defeat', rewind_keys: [['← →', 'choose'], ['Enter', 'play from here'], ['S', 'keep', 'keep'], ['Esc', 'close']], rewind_line: 'Line',
+            rewind_over: 'Rewind?', rewind_over_hint: 'Game over: go back to a point before the defeat', rewind_keys: [['← →', 'choose'], ['Enter', 'play from here'], ['S', 'keep', 'keep'], ['Esc', 'close']],
             rewind_go: 'Play from here', rewind_answer: (a) => `last time: “${a}”`, choice_n: (n) => `option ${n}`, rewind_keep: 'Keep', rewind_kept: 'Kept', rewind_kept_note: 'Now it is your moment, newer points will not replace it', rewind_now: 'now',
             rewind_empty: 'No points yet. The game sets them by itself — before a scene, before a choice, before a battle, on a new map and every 10 minutes of play',
+            rewind_failed: 'Couldn’t load the points', rewind_again: 'Try again', rewind_back_note: 'You are back. Changed your mind? The point “Before the rewind” is saved',
             why_scene: 'Before a scene', why_scene_short: 'scene',
             rewind_group: { lines: 'Lines', run: 'This playthrough', own: 'Mine', other: 'Other playthroughs' }, rewind_group_short: { other: 'Others' },
             why_cheat: 'Before a cheat', why_cheat_short: 'cheat',
@@ -544,9 +550,9 @@ if (!window.__rpgPluginHookInstalled) {
             sync_lost: 'Keine Verbindung zum Server und kein Platz im Browser: Spiel nicht schließen, bis das Netz zurück ist',
             sync_error: 'Serverfehler',
             sync_conflict: 'Auf dem Server ist dieser Spielstand neuer, deiner liegt im Spielstand-Verlauf',
-            fps_frame: 'Frame', fps_spikes: 'Ruckler',
+            fps_frame: 'Frame', fps_spikes: 'Ruckler', fps_line: (n, k) => `${n} FPS, Ruckler ${k}`,
             spikes_total: 'gesamt', spikes_clear: 'Leeren', spikes_cleared: 'Protokoll geleert', spikes_ms: 'ms', spikes_parallel: 'parallele Ereignisse', spikes_tex: 'Texturen',
-            close: 'Schließen', hide: 'Ausblenden (H)', hide_back: 'Zurück mit H oder Tippen', together: 'Zusammen spielen',
+            close: 'Schließen', hide: 'Ausblenden (H)', hide_back: 'Zurück mit H oder Tippen', hide_back_touch: 'Tippen zum Zurückkehren', together: 'Zusammen spielen',
             emote: 'Emote', emote_names: ['Ausruf', 'Frage', 'Musik', 'Herz', 'Wut', 'Schweiß', 'Frust', 'Schweigen', 'Idee', 'Schlaf'],
             // «In der Nähe» (api/public/ghosts.js): Panel mit vier Tabs. Codes der Sätze und Status nur am Ende anhängen: sie laufen als Zahlen durchs Netz
             nearby: 'In der Nähe', nearby_tabs: ['Blasen', 'Sätze', 'Leute', 'Geben'],
@@ -582,21 +588,22 @@ if (!window.__rpgPluginHookInstalled) {
             marks_loading: 'Lade…', mark_load_failed: 'Der Moment wurde nicht geladen',
             slot_load_failed: 'Der Spielstand wurde nicht geladen',
             shot: 'Moment merken (P)', shot_failed: 'Der Moment wurde nicht gemerkt',
-            moment_saved: 'Moment gespeichert', shot_frame: 'Bild in den Bildern gespeichert', frame_battle: 'Im Kampf kann das Spiel nicht speichern. Der Kampfbeginn steht in „Meine Momente“',
+            moment_saved: 'Moment gespeichert', shot_frame: 'Bild in den Bildern gespeichert', frame_battle: 'Kampfbeginn liegt in „Meine“',
             frame_battle_none: 'Im Kampf kann das Spiel nicht speichern', frame_menu: 'Im Menü kann das Spiel nicht speichern',
             moment_sign: 'Beschriften', moment_undo: 'Rückgängig', moment_sign_title: 'Beschriftung zum Moment', moment_sign_ph: 'Zum Beispiel: vor dem Schwertkauf',
             moment_sign_ok: 'Fertig', moment_sign_cancel: 'Abbrechen', moment_undone: 'Moment entfernt', moment_signed: 'Beschriftet',
             moment_full: 'Moment nicht gespeichert', moment_full_sub: (n) => `Kein Platz: ${n} von ${n}`, moment_full_hint: 'Entferne Überzählige im Spielfenster, Reiter „Momente“', frame_undone: 'Bild entfernt', frame_undone_battle: 'Bild entfernt. Der Kampfbeginn bleibt in „Meine Momente“',
             moment_undo_failed: 'Nicht entfernt: keine Verbindung zum Server', moment_sign_failed: 'Beschriftung nicht gespeichert', shots_full: 'Zu viele Bilder: entferne einige im Spielfenster',
-            moment_tip: 'Alle Momente stehen im Spielfenster, Tab „Momente“. Zurückspulen — Rücktaste', moment_tip_touch: 'Alle Momente stehen im Spielfenster. Zurückspulen — Knopf auf dem Pult',
-            pad_moment: 'Moment', pad_rewind: 'Spulen', day_today: 'Heute', day_yesterday: 'Gestern',
-            keys_title: 'In jedem Spiel der Bibliothek', keys_moment: 'P — Moment merken', keys_rewind: 'Rücktaste — Zurückspulen: das Spiel setzt selbst Punkte vor Szenen, Wahlen und Kämpfen', keys_touch: 'Tippen — weiter im Text. Moment, Zurückspulen und mehr — auf dem Pult und im Spielmenü (Zahnrad oben rechts)', keys_cheats: 'C — Cheat-Menü',
+            moment_tip: 'Alle Momente stehen im Spielfenster, Tab „Momente“. Zurückspulen — Rücktaste', moment_tip_touch: 'Alle Momente stehen im Spielfenster. Zurückspulen — Taste auf dem Bildschirm',
+            pad_moment: 'Moment', pad_rewind: 'Spulen', pad_hide: 'Ausblenden', day_today: 'Heute', day_yesterday: 'Gestern',
+            keys_title: 'In jedem Spiel der Bibliothek', keys_moment: 'P — Moment merken', keys_rewind: 'Rücktaste — Zurückspulen: das Spiel setzt selbst Punkte vor Szenen, Wahlen und Kämpfen', keys_touch: 'Tippen — weiter im Text. Alles andere: auf den Bildschirmtasten und unter dem Zahnrad', keys_touch_hide: 'Mit zwei Fingern — Spiel ausblenden', keys_cheats: 'C — Cheat-Menü',
             keys_skip: 'Strg (halten) — Text überspringen', keys_auto: 'A — Auto-Text: Seiten blättern von selbst und warten, bis die Stimme fertig ist',
             keys_clean: 'V — das Bild ohne Textfenster; jede Taste holt es zurück', keys_turbo: 'T — Turbo ×3 auf der Karte und im Kampf', keys_mute: 'M — Ton aus',
-            keys_hide: 'H — Spiel verbergen', keys_help: 'Tasten', keys_pad: 'Gamepad: RT (halten) — überspringen, LT — zurückspulen, Back — Moment, Start — Spielmenü',
+            keys_hide: 'H — Spiel ausblenden', keys_help: 'Tasten', keys_pad: 'Gamepad: RT (halten) — überspringen, LT — zurückspulen, Back — Moment, Start — Spielmenü',
             keys_touch_hold: 'Finger halten — der Text läuft, solange du hältst', keys_touch_up: 'Nach oben wischen — das Bild ohne Text',
             keys_touch_edge: 'Nach links wischen — frühere Zeilen', keys_wheel: 'Mausrad hoch — frühere Zeilen',
             keys_rmb: 'Rechte Taste (halten) — das Bild ohne Text',
+            answer_again: 'Zum Antworten noch einmal tippen',
             gestures_hint: 'Finger halten — der Text läuft. Nach oben wischen — Bild ohne Text, nach links — frühere Zeilen',
             awake_off: 'Der Bildschirm kann ausgehen', awake_why: 'Dieser Browser lässt das Spiel den Bildschirm nicht anlassen. Stell die automatische Sperre in den Telefoneinstellungen länger ein oder öffne die Bibliothek über eine https://-Adresse',
             auto: 'Auto-Text (A)', auto_on: 'Auto-Text an: Seiten blättern von selbst', auto_off: 'Auto-Text aus',
@@ -625,6 +632,7 @@ if (!window.__rpgPluginHookInstalled) {
             ask_people: (c) => `Der Besitzer zahlt; für heute noch ${c >= 1 ? `etwa ${Math.round(c)} ¢` : 'unter 1 ¢'}`,
             ask_exits: 'Von hier aus geht es nach', ask_new: 'noch nicht besucht', ask_todo: 'Hier noch nicht gesprochen', ask_someone: 'Ein Ereignis ohne Namen',
             ask_scenes: (n) => `Szenen hier, die du nicht gesehen hast: ${n}`, ask_nothing: 'Hier scheint alles erledigt — frag lieber in Worten, was du suchst',
+            sheet_more: 'Ausklappen', sheet_less: 'Einklappen',
             goal_show: 'Weg zeigen', goal_show_name: (n) => `Weg zeigen: ${n}`, goal_take: 'Bring mich hin', goal_stop: 'Stopp', goal_again: 'Noch mal', goal_clear: 'Markierung entfernen', goal_target: 'Ziel',
             goal_steps: (n) => `${n} Schritt${n === 1 ? '' : 'e'}`, goal_away: (n) => `${T.goal_steps(n)} von hier`, goal_walk: 'Ich gehe zum Ziel',
             goal_walk_key: 'Beliebige Taste drücken, um anzuhalten', goal_walk_touch: 'Bildschirm berühren, um anzuhalten',
@@ -650,15 +658,16 @@ if (!window.__rpgPluginHookInstalled) {
             },
             near_label: 'Szene in der Nähe', near_hint: 'Eine leise Zeile oben auf einer Karte mit einer Szene, die du noch nicht gesehen hast. Ohne Namen der Szene',
             scene_near: 'Hier gibt es eine Szene, die du noch nicht gesehen hast',
-            ease: 'Diesen Kampf erleichtern', ease_sub: 'Zweite Niederlage in diesem Kampf. Erleichtern? Du gehst zum Punkt vor dem Kampf zurück, und die Gegner haben halb so viel HP und Angriff',
+            ease: 'Diesen Kampf erleichtern', ease_sub: 'Zweite Niederlage. Erleichtern? Gegner haben halb so viel HP und Angriff',
             ease_moment: 'Vor der Erleichterung', ease_done: 'Der Kampf ist bis zum Sieg erleichtert. Für einen fairen Kampf — zurück zum Moment „Vor der Erleichterung“ beim Zurückspulen',
             ease_no_moment: 'Der Kampf ist bis zum Sieg erleichtert, aber der Moment „Vor der Erleichterung“ wurde nicht gemerkt', ease_failed: 'Kampf ließ sich nicht erleichtern: Das Cheat-Menü wurde nicht geladen',
-            clean: 'Bild ohne Text (V)', clean_back: 'Jede Taste oder Tippen holt den Text zurück',
+            clean: 'Bild ohne Text (V)', clean_back: 'Jede Taste oder Tippen holt den Text zurück', clean_back_touch: 'Tippen holt den Text zurück',
             mute: 'Ton aus (M)', mute_on: 'Ton aus', mute_off: 'Ton an', turbo_on: 'Turbo ×3 — auf der Karte und im Kampf', turbo_off: 'Turbo aus',
             rewind: 'Zurückspulen (⌫)', rewind_title: 'Zurückspulen', rewind_hint: 'Das Spiel setzt die Punkte selbst: vor einer Szene, vor einer Wahl, vor einem Kampf, auf einer neuen Karte und alle 10 Minuten',
-            rewind_over: 'Zurückspulen?', rewind_over_hint: 'Game Over: geh zu einem Punkt vor der Niederlage zurück', rewind_keys: [['← →', 'wählen'], ['Enter', 'von hier spielen'], ['S', 'behalten', 'keep'], ['Esc', 'schließen']], rewind_line: 'Zeile',
-            rewind_go: 'Von hier spielen', rewind_answer: (a) => `letztes Mal: „${a}“`, choice_n: (n) => `Option ${n}`, rewind_keep: 'Behalten', rewind_kept: 'Behalten', rewind_kept_note: 'Jetzt dein Moment, neuere Punkte ersetzen ihn nicht', rewind_now: 'jetzt',
+            rewind_over: 'Zurückspulen?', rewind_over_hint: 'Game Over: geh zu einem Punkt vor der Niederlage zurück', rewind_keys: [['← →', 'wählen'], ['Enter', 'von hier spielen'], ['S', 'behalten', 'keep'], ['Esc', 'schließen']],
+            rewind_go: 'Von hier spielen', rewind_answer: (a) => `letztes Mal: „${a}“`, choice_n: (n) => `Option ${n}`, rewind_keep: 'Behalten', rewind_kept: 'Wird behalten', rewind_kept_note: 'Jetzt dein Moment, neuere Punkte ersetzen ihn nicht', rewind_now: 'jetzt',
             rewind_empty: 'Noch keine Punkte. Das Spiel setzt sie selbst — vor einer Szene, vor einer Wahl, vor einem Kampf, auf einer neuen Karte und alle 10 Spielminuten',
+            rewind_failed: 'Punkte nicht geladen', rewind_again: 'Erneut versuchen', rewind_back_note: 'Du bist zurück. Anders überlegt? Der Punkt „Vor dem Zurückspulen“ ist gespeichert',
             why_scene: 'Vor der Szene', why_scene_short: 'Szene',
             rewind_group: { lines: 'Zeilen', run: 'Dieser Durchlauf', own: 'Meine', other: 'Andere Durchläufe' }, rewind_group_short: { other: 'Andere' },
             why_cheat: 'Vor dem Cheat', why_cheat_short: 'Cheat',
@@ -950,11 +959,18 @@ if (!window.__rpgPluginHookInstalled) {
     // перемотке, меню ⚙ или панели снимает один слой и остаётся в игре — рамка снимает свой таймер ухода (rpg:stay); раньше
     // «назад» на телефоне уводил из игры вместе с открытой панелью. Передача игры на другое устройство (why: 'handoff') и старая
     // рамка без why — уход, как раньше
-    function closeLayer() {
+    function closeLayer() { return closeUpper() || !!(window.__rpgPanel && window.__rpgPanel.back()) || shutLog(); }
+    let shutLog = () => false;   // журнал подтормаживаний (setupSpikeDiagnostics) — ниже всех панелей
+    // То, что лежит поверх панелей места П. uppers — подпись к моменту и справка по коду: функция закрывает своё и отвечает true
+    const uppers = [];
+    function closeUpper() {
+        if (cleanView) { setClean(false); return true; }
+        if (uppers.some((shut) => shut())) return true;
         if (window.__rpgRewindShut && window.__rpgRewindShut()) return true;
         const menu = document.getElementById('_sys_panel');
-        if (menu && menu.classList.contains('_open')) { closeMenu(); return true; }
-        return !!(window.__rpgPanel && window.__rpgPanel.back());
+        if (!menu || !menu.classList.contains('_open')) return false;
+        closeMenu();
+        return true;
     }
     window.addEventListener('message', (e) => {
         if (!(e.source === window.parent && e.data && e.data.type === 'rpg:leave-request')) return;
@@ -964,8 +980,23 @@ if (!window.__rpgPluginHookInstalled) {
         }
         toLibrary();
     });
+    // Панель «Играть вместе» рисует рамка поверх игры, а клавиатура остаётся здесь: пока панель на виду (rpg:tg-panel), Escape
+    // снимает её шаг или сворачивает её (рамка тогда скажет on: false), а не открывает меню игры. Слушатель — раньше движка и наших
+    // панелей: она лежит поверх них. Нажатия гостя и экранных кнопок (isTrusted нет) — игре, как всегда; автоповтор удержанной клавиши
+    // после закрытия — никому
+    let tgPanel = false, tgEsc = false;
+    window.addEventListener('message', (e) => { if (e.source === window.parent && e.data && e.data.type === 'rpg:tg-panel') tgPanel = !!e.data.on; });
+    window.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !e.isTrusted) return;
+        if (!e.repeat) tgEsc = tgPanel;
+        if (!tgEsc) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.repeat) return;
+        window.parent.postMessage({ type: 'rpg:tg-close' }, '*');
+    }, true);
 
-    // «Выход» из самой игры — команда на титуле или в меню у ~25 игр библиотеки (плагины
+    // «Выход» из самой игры — команда на титуле или в меню у многих игр (плагины
     // зовут SceneManager.exit или terminate). Движок закрыл бы окно NW.js, а вкладку браузера
     // закрыть нельзя — оставался чёрный экран. Теперь выход — обратно в библиотеку
     function setupGameExit() {
@@ -1300,7 +1331,7 @@ if (!window.__rpgPluginHookInstalled) {
     }
 
     // ============================================================================
-    // МЕСТО П — панель рядом с игрой: карточка «Кто есть кто», «Подсказки» с «Куда идти» и чит-меню
+    // МЕСТО П — панель рядом с игрой: карточка «Кто есть кто», «Подсказки» с «Куда идти», чит-меню и, на телефоне, «Играть вместе»
     // ============================================================================
     // Все они встают в одно место, одной ширины и по очереди, а игра уменьшается под панель (__rpgReserve) и под ней не лежит.
     // Высота окна больше ширины — шторка снизу, иначе полоса справа во всю высоту: 440 px, на низком экране (телефон лёжа) — 320 и
@@ -1316,13 +1347,18 @@ if (!window.__rpgPluginHookInstalled) {
     const panelWidth = () => (window.innerHeight < 500 ? PANEL_W_LOW : PANEL_W);
     function setupPanelPlace() {
         if (window.__rpgPanel) return;
-        // Снизу вверх; на экране только верхняя. Запись: { owner, label, slot, h, leave, hide, show } — leave закрывает своё и
-        // место не трогает (его снимает замок), hide/show — когда поверх встал шаг и когда он ушёл
+        // Снизу вверх; на экране только верхняя. Запись: { owner, label, slot, h, leave, hide, show, over } — leave закрывает своё и
+        // место не трогает (его снимает замок), hide/show — когда поверх встал шаг и когда он ушёл. over() — панель лежит поверх
+        // картинки и места не просит («Рядом» на компьютере, шары и фразы на телефоне лёжа, окно передачи): «назад» и Escape снимают и
+        // её. slot — узел или функция: у «Рядом» он есть не при всяком виде. corner() — сколько точек справа такая панель всё же занимает
+        // в углу под ⚙: места у картинки она не просит, а «Играть вместе» рамки стоит в том же углу
         const stack = [];
         const top = () => stack[stack.length - 1] || null;
         // Шторка одной высоты на всё открытие: по самому высокому шагу, иначе игра прыгала бы при каждом шаге
         let tallest = 0;
         let sent = '';
+        // Шторка с клавиатурой телефона занимает весь видимый экран (cover), хотя её высота для игры прежняя
+        let covered = false;
         const style = document.createElement('style');
         style.textContent = `
             ._rpg_place { position: fixed; z-index: 2147483610; top: 0; right: 0; bottom: 0; box-sizing: border-box; width: calc(var(--rpg-pw, ${PANEL_W}px) + env(safe-area-inset-right));
@@ -1337,38 +1373,58 @@ if (!window.__rpgPluginHookInstalled) {
             ._rpg_slot:empty { display: none; }
             ._rpg_slot { flex: none; padding: 8px 12px 0; }
             html._rpg_pstrip #_sys_menu_container, html._rpg_pstrip #_mob_ctrl, html._rpg_psheet #_mob_ctrl { visibility: hidden !important; }
+            /* Шторка во весь экран: ⚙ и ряд рядом с ней лежали бы на крестике панели, и вместо «закрыть» открывалось меню. Просьба о
+               передаче остаётся: на ответ полминуты */
+            html._rpg_pfull #_sys_menu_container { visibility: hidden !important; }
         `;
         (document.head || document.documentElement).appendChild(style);
         function apply() {
             const html = document.documentElement;
-            const on = stack.length > 0;
+            const on = stack.length > 0 && !(top().over && top().over());
             const sheet = on && panelSheet();
             if (!on) tallest = 0;
+            // Полоса заняла угол ⚙: меню, открытое над шторкой до поворота телефона, под ней не видно, а игру оно так и держало бы. Станет
+            // ли полосой «Играть вместе», решает рамка (на планшете — окном), и закрывает его setupTogether
+            const own = on && top().owner === 'together';
+            if (on && !sheet && !own) closeMenu();
             html.classList.toggle('_rpg_pstrip', on && !sheet);
             html.classList.toggle('_rpg_psheet', sheet);
             html.style.setProperty('--rpg-pw', `${panelWidth()}px`);
             const t = top();
             // Шторку потянули во весь экран (h 0) — игру не трогаем: её всё равно не видно
             const full = sheet && t && t.h === 0;
+            // До проверки ниже: место у игры то же, что без панели, а ⚙ под шторкой уже надо спрятать (или вернуть)
+            if (!on) covered = false;
+            const whole = !!full || (sheet && covered);
+            html.classList.toggle('_rpg_pfull', whole);
             if (sheet && t && t.h > 0) tallest = Math.max(tallest, t.h);
             html.style.setProperty('--rpg-ph', sheet && !full ? `${tallest}px` : '0px');
             const r = !on || full ? {} : sheet ? { bottom: tallest } : { right: panelWidth() };
-            const sig = JSON.stringify(r);
+            // Чья панель (own), рамке важно и тогда, когда место то же: на месте «Подсказок» теперь её «Играть вместе» (setupTogether)
+            const corner = !on && t && t.corner ? t.corner() : 0;
+            const sig = JSON.stringify([r, own, whole, corner, !!t]);
             if (sig === sent) return;
             sent = sig;
             if (typeof window.__rpgReserve === 'function') try { window.__rpgReserve(r); } catch (e) { /* игра не готова */ }
-            // Рамка библиотеки двигает «Играть вместе» в угол области игры (GameFrame)
-            if (FRAMED) try { window.parent.postMessage({ type: 'rpg:panel', open: on, right: r.right || 0, bottom: r.bottom || 0 }, '*'); } catch (e) { /* без рамки */ }
+            // Рамка библиотеки двигает «Играть вместе» в угол области игры, под шторкой во весь экран прячет, как мы — ⚙, а стук ждёт
+            // числом на значке при любой панели: и окно передачи места не просит, но плашка легла бы на него (GameFrame)
+            if (FRAMED) try { window.parent.postMessage({ type: 'rpg:panel', open: !!t, right: r.right || corner, bottom: r.bottom || 0, own, full: whole }, '*'); } catch (e) { /* без рамки */ }
         }
         const call = (e, name) => { try { if (e && e[name]) e[name](); } catch (err) { /* панель уже закрыта */ } };
-        const pop = () => call(stack.pop(), 'leave');
+        // Клавиатуру поднимала та, что закрывается: прежней под ней ⚙ нужна
+        const pop = () => { covered = false; freeAt = performance.now(); call(stack.pop(), 'leave'); };
         // Плашка после P — в слот верхней панели или, когда панелей нет, обратно под ⚙ (setupSceneMarks)
         const follow = () => { if (typeof window.__rpgToastFollow === 'function') try { window.__rpgToastFollow(); } catch (e) { /* плашки ещё нет */ } };
         const api = {
             // Открыть панель: прежние закрываются, а шагом (step) — прячутся под ней. → { back }: подпись «‹ …» к прежней
             open(entry, { step = false } = {}) {
-                if (!step) while (stack.length) pop();
-                else call(top(), 'hide');
+                // Меню ⚙ (открыли клавишей C или карточкой из библиотеки) держало бы игру под спрятанной шестерёнкой, а карточка
+                // клавиш первого запуска легла бы на картинку, поднятую над шторкой. Панель рамки меню не закрывает: просит место
+                // не человек, а поворот телефона, и меню поверх неё пропадало само
+                if (entry.owner !== 'together') closeMenu();
+                document.getElementById('_keys')?.remove();
+                // Новая панель — новая высота: «Рядом» после чит-меню короче, и под картинкой оставалась бы пустота
+                if (!step) { while (stack.length) pop(); tallest = 0; } else call(top(), 'hide');
                 const back = step && top() ? top().label || '' : '';
                 stack.push({ h: -1, ...entry });
                 apply();
@@ -1399,23 +1455,38 @@ if (!window.__rpgPluginHookInstalled) {
                 e.h = Math.max(0, Math.round(Number(h) || 0));
                 apply();
             },
+            // Клавиатура подняла шторку во весь видимый экран (true) или ушла: игру не трогаем, но ⚙ под шторкой прячем
+            cover(on) { covered = !!on; if (stack.length) apply(); },
             top: () => (top() ? top().owner : ''),
             has: (owner) => stack.some((e) => e.owner === owner),
             // Подпись прежней панели под owner — для «‹ …» в его шапке
             backOf: (owner) => { const i = stack.findIndex((e) => e.owner === owner); return i > 0 ? stack[i - 1].label || '' : ''; },
-            slot: () => (top() && top().slot) || null,
+            slot: () => { const s = top() && top().slot; return (typeof s === 'function' ? s() : s) || null; },
             sheet: () => panelSheet(),
             width: () => panelWidth(),
             // Повернули экран: полоса стала шторкой или наоборот
             refresh: () => { sent = ''; apply(); },
         };
         window.addEventListener('resize', () => { if (stack.length) apply(); });
+        // Escape — верхнему: перемотка и меню ⚙ лежат поверх панели, но клавишу панели слушают раньше них, и закрывалось то, что внизу.
+        // Поле подписи (в перемотке и у плашки после P) отменяет её само
+        window.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || !stack.length || (window.__rpgPanic && window.__rpgPanic.isOn())) return;
+            if ((e.target && e.target.closest && e.target.closest('#_rewind input, #_shot input')) || !closeUpper()) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }, true);
         window.__rpgPanel = api;
     }
     // Ручка шторки в месте П (телефон стоя): потянули вниз ниже 30 % экрана — закрыть (onClose); onFull есть — вверх выше 72 % во весь
     // экран, просто нажали — переключить. Как ручка чит-меню (_ch_handle): у всех шторок одно поведение
     function sheetDrag(handle, el, onClose, onFull) {
         let drag = null;
+        let draggedAt = -1000;
+        // Шторка после протяжки уже другой высоты, а щелчок браузер шлёт следом — в то, что теперь под пальцем: открывался
+        // чужой файл или включалась метка. Поэтому догоняющий щелчок гасим, а нажатие без движения считаем по самому щелчку
+        el.addEventListener('click', (e) => { if (performance.now() - draggedAt < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+        if (onFull) handle.addEventListener('click', () => onFull(null));
         handle.addEventListener('pointerdown', (e) => {
             drag = { y: e.clientY, h: el.getBoundingClientRect().height, moved: false };
             try { handle.setPointerCapture(e.pointerId); } catch (err) { /* без захвата */ }
@@ -1435,9 +1506,10 @@ if (!window.__rpgPluginHookInstalled) {
             drag = null;
             el.style.transform = '';
             el.style.height = '';
-            if (moved && h < window.innerHeight * 0.3) onClose();
-            else if (onFull && moved) onFull(h > window.innerHeight * 0.72);
-            else if (onFull && !moved) onFull(null);
+            if (!moved) return;
+            draggedAt = performance.now();
+            if (h < window.innerHeight * 0.3) onClose();
+            else if (onFull) onFull(h > window.innerHeight * 0.72);
         };
         handle.addEventListener('pointerup', drop);
         handle.addEventListener('pointercancel', () => { drag = null; el.style.transform = ''; el.style.height = ''; });
@@ -1505,6 +1577,13 @@ if (!window.__rpgPluginHookInstalled) {
             forceScaleUpdate();
         };
 
+        // Телефон стоя, экран невысокий (браузер с полосами): по центру картинка заходит на «момент» и «перемотку» (setupTouchControls), а с
+        // ними и весь пульт считается лежащим на ней. Встаёт выше: низ — над этим рядом, но верх — не выше ряда ⚙
+        function padLift(areaTop, room, ph, safeTop) {
+            const b = window.innerHeight > window.innerWidth && !isStretched && document.getElementById('_btn_moment');
+            const row = b && b.offsetWidth ? b.getBoundingClientRect().top - 8 - ph - areaTop : room;
+            return Math.min(room, Math.max(row, Math.max(12, safeTop) + 48 - areaTop));
+        }
         // Где и в каком масштабе встаёт картинка игры размером w×h в нынешнем окне
         function fit(w, h) {
             const safe = safeInsets();
@@ -1521,7 +1600,7 @@ if (!window.__rpgPluginHookInstalled) {
             // По центру, но с точностью до пикселя экрана: при центровке через 50% холст
             // на нечётной ширине окна вставал на полпикселя, и даже при ×2 пиксели выходили неровными
             const left = Math.round((safe.left + (areaW - w * sx) / 2) * dpr) / dpr;
-            const top = Math.round((areaTop + (reserve.bottom ? 0 : (areaH - h * sy) / 2)) * dpr) / dpr;
+            const top = Math.round((areaTop + (reserve.bottom ? 0 : padLift(areaTop, (areaH - h * sy) / 2, h * sy, safe.top))) * dpr) / dpr;
             // Середина и ширина области игры — для столбика сообщений (С): он встаёт по центру игры, а не всего окна
             const area = `${Math.round(safe.left + areaW / 2)}|${Math.round(areaW)}`;
             if (area !== fit.area && typeof document !== 'undefined') {
@@ -1794,7 +1873,7 @@ if (!window.__rpgPluginHookInstalled) {
         syncDiv.id = '_cloud_sync_ui';
         // Общая плашка поверх игры (_mk_plate, как сообщения и «Перевожу…»); состояние — полосой слева, а не заливкой
         syncDiv.className = '_mk_plate';
-        // Место С: по центру области игры (не на панели П справа), слой сообщений — ниже перемотки и «Скрыть» (design 1.4)
+        // Место С: по центру области игры (не на панели П справа), слой сообщений — ниже перемотки и «Скрыть»
         syncDiv.style.cssText = 'display:none; position:fixed; top:15px; left:var(--rpg-cx, 50%); transform:translateX(-50%); width:max-content; max-width:min(calc(var(--rpg-aw, 100vw) - 24px), 520px); padding:7px 16px; z-index:2147483630; text-align:center; border-left:3px solid var(--mk-gold); pointer-events:none;';
         document.body.appendChild(syncDiv);
 
@@ -2112,7 +2191,7 @@ if (!window.__rpgPluginHookInstalled) {
     // Хранилище браузера — своё у каждой игры. Все игры библиотеки открываются с одного
     // адреса, а localStorage у адреса один. MV хранит сейвы под одинаковыми для всех игр
     // ключами («RPG File1», «RPG Global», «RPG Config»), плагины — под своими: «RPG Common»
-    // у UTA_CommonSave один на 11 игр. Игры видели чужие сейвы, затирали друг другу слоты,
+    // у UTA_CommonSave один на все его игры. Игры видели чужие сейвы, затирали друг другу слоты,
     // общие сейвы и громкость, а без сети игра загружала то, что записала другая. Теперь
     // ключи игры живут под её именем («rpgm:<игра>:RPG File1»), как на компьютере в папке
     // игры. Свои ключи rpg-fixes (rpg_*, rpgfix*, _rpg*) остаются общими
@@ -2265,9 +2344,12 @@ if (!window.__rpgPluginHookInstalled) {
     // Экранное управление показывает себя само при касании экрана (setupTouchControls); это
     // касание ловим здесь, раньше перехватчика касаний по игре — он их глотает
     let showTouchControls = () => {};
+    let shutKeysPanel = () => {};   // убрать полоску ⌨ (оттуда же)
     // Наши окна и кнопки поверх игры. И окно чит-меню: без этого его на телефоне нельзя
     // было нажать пальцем
-    const OUR_UI = '#_sys_menu_container, #_mob_ctrl, #_fps_monitor, #_spike_panel, #_cheats, #_panic';
+    const OUR_UI = '#_sys_menu_container, #_mob_ctrl, #_fps_monitor, #_spike_panel, #_cheats, #_panic, #_near, #_trade, #_trade_card, #_map_note';
+    // Остальные наши окна: своё касание они берут сами, а жестам по картинке (реплика, имя, «Рядом») оно не достаётся
+    const OUR_LAYERS = '#_rewind, #_keys, #_hints, #_codehelp, #_whois, #_shot, #_goal, #_game_note';
     // Поля и кнопки, которые ставит поверх картинки сама игра: «Retry» на экране ошибки
     // загрузки, окна ввода имени и пароля у плагинов
     const GAME_CONTROLS = 'button, input, textarea, select, a[href], label, [contenteditable="true"]';
@@ -2284,6 +2366,9 @@ if (!window.__rpgPluginHookInstalled) {
         smooth: '<path d="M3 15c3-6 6-6 9 0s6 6 9 0"/>',
         turbo: '<path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/>',
         auto: '<circle cx="12" cy="12" r="8.5"/><path d="M10 8.5l5 3.5-5 3.5z"/>',
+        // Страница реплики целиком и шкала темпа: у «Авто», «Текст сразу» и «Темпа» был один значок на троих
+        instant: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h7"/>',
+        pace: '<path d="M5.6 18a8.5 8.5 0 1 1 12.8 0"/><path d="M12 13l4-4.5"/>',
         clean: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/>',
         mute: '<path d="M4 9.5h4l5-4v13l-5-4H4z"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5"/>',
         tap: '<circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="12" r="7"/>',
@@ -2300,7 +2385,6 @@ if (!window.__rpgPluginHookInstalled) {
         next: '<path d="M9.5 6l6 6-6 6"/>',
         bookmark: '<path d="M6.5 4h11v16l-5.5-4-5.5 4z"/>',
         book: '<path d="M5 4.5h10.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10.5M9 8.5h6"/>',
-        camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
         rewind: '<path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z"/>',
         // Момент и перемотка в окнах поверх игры: звезда (как у «Оставить»), карандаш, отмена, корзина, «играть»
         star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"/>',
@@ -2333,6 +2417,8 @@ if (!window.__rpgPluginHookInstalled) {
         // Браузер начал прокрутку — касание уже не наше
         el.addEventListener('pointercancel', () => { start = null; });
         el.addEventListener('pointerup', (e) => {
+            // Два пальца — «скрыть» (setupTwoFingers): пункты под ними не нажимаются
+            if (window.__rpgMulti) start = null;
             if (!start || e.pointerId !== start.id) return;
             start = null;
             // Щелчок, который браузер пошлёт следом, попал бы в то, что пункт открыл под пальцем (кнопку чит-меню) — гасим.
@@ -2342,6 +2428,13 @@ if (!window.__rpgPluginHookInstalled) {
             document.addEventListener('click', swallow, { capture: true });
             setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), 350);
             fn();
+        });
+        // С клавиатуры: Tab довёл до кнопки — Enter и пробел нажимают её, а не «ОК» в игре
+        el.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (!e.repeat) fn();
         });
     }
 
@@ -2367,18 +2460,45 @@ if (!window.__rpgPluginHookInstalled) {
     // «Ещё» раскрыто: null — человек сам не выбирал. Тогда раскрыто, если там что-то включено: иначе включённое не видно
     let moreOpen = null;
     function addMenuItem(item) { menuItems.push(item); renderMenu(); }
+    const menuShown = () => !!document.getElementById('_sys_panel')?.classList.contains('_open');
+    // Пока меню открыто, игра стоит, как под перемоткой: иначе «Авто» листает реплики, а бой идёт, пока человек ищет пункт. С гостями
+    // «Играть вместе» и на загрузке — идёт (holdHook). Рамка по rpg:menu
+    // прячет то, что лежит поверх меню: значок «Вместе», стук, приглашение
+    function turnMenu(on) {
+        document.getElementById('_sys_panel').classList.toggle('_open', on);
+        document.getElementById('_sys_btn')?.classList.toggle('_open', on);
+        document.getElementById('_mob_ctrl')?.classList.toggle('_menu_on', on);
+        holdGame('menu', on);
+        // Строка, что появилась до меню («Авто-текст включён»), на телефоне лежала бы на его плитках — уходит под него (gameNote вернёт)
+        const note = on && document.getElementById('_game_note');
+        if (note) note.style.zIndex = '2147483609';
+        if (FRAMED) try { window.parent.postMessage({ type: 'rpg:menu', on }, '*'); } catch (e) { /* без рамки */ }
+    }
+    // Зовут на каждое касание мимо меню: закрытому делать нечего, а сброс клавиш сбивал бы ходьбу
     function closeMenu() {
+        if (!menuShown()) return;
         document.querySelectorAll('#_sys_panel ._pad').forEach((el) => el.classList.remove('_pad'));
-        document.getElementById('_sys_panel')?.classList.remove('_open');
-        document.getElementById('_sys_btn')?.classList.remove('_open');
+        // Фокус с клавиатуры — обратно игре: следующий Enter снова нажал бы ⚙ или пункт закрытого меню
+        if (document.activeElement?.closest?.('#_sys_btn, #_sys_panel')) document.activeElement.blur();
+        turnMenu(false);
+        try { if (typeof Input !== 'undefined' && Input.clear) Input.clear(); if (typeof TouchInput !== 'undefined' && TouchInput.clear) TouchInput.clear(); } catch (e) { /* без сброса */ }
+        if (window.__rpgRelatch) window.__rpgRelatch();
     }
     function openMenu() {
-        // Карточка клавиш первого запуска (keysCard) не должна лежать поверх открытого меню
+        const panel = document.getElementById('_sys_panel');
+        // Угол с ⚙ спрятан (открыта полоса справа, шторка во весь экран): Start геймпада открыл бы меню, которого не видно
+        if (!panel || menuShown() || getComputedStyle(panel.parentElement).visibility === 'hidden') return;
+        // Карточка клавиш первого запуска (keysCard) не должна лежать поверх открытого меню, а полоска ⌨ — висеть под ним
         document.getElementById('_keys')?.remove();
-        document.getElementById('_sys_panel')?.classList.add('_open');
-        document.getElementById('_sys_btn')?.classList.add('_open');
+        shutKeysPanel();
+        turnMenu(true);
         renderMenu();   // состояние переключателей могло поменяться с клавиатуры
+        // Открывают чаще всего ради плиток — меню всегда с начала, а не там, где его пролистали
+        panel.scrollTop = 0;
     }
+    // Переключили при открытом меню — ответ виден на самом переключателе, а строка легла бы на верхние плитки (gameNote молчит)
+    let flipping = false;
+    const flip = (fn) => { flipping = true; try { return fn(); } finally { flipping = false; } };
     // place: 'tile' — плитка (значок над подписью, клавиша в углу), 'foot' — нижний ряд, без него — строка
     function menuButton(item, place) {
         const el = document.createElement('button');
@@ -2400,7 +2520,7 @@ if (!window.__rpgPluginHookInstalled) {
         // Касание или кнопка A геймпада (setupPadKeys)
         el._activate = () => {
             // onClick вернул true — меню остаётся открытым (подтверждение перезапуска)
-            const keepOpen = item.onClick(el);
+            const keepOpen = flip(() => item.onClick(el));
             if (item.isOn) el.classList.toggle('_on', !!item.isOn());
             else if (!keepOpen) closeMenu();
         };
@@ -2419,6 +2539,8 @@ if (!window.__rpgPluginHookInstalled) {
             return name === 'more' ? list.concat(menuItems.filter((i) => !placed.has(i.id))) : list;
         };
         const box = (cls, kids) => { const el = document.createElement('div'); el.className = cls; el.append(...kids); return el; };
+        // Нажали с клавиатуры «Ещё» или «Темп» — меню рисуется заново, а фокус остаётся на том же пункте
+        const focused = panel.contains(document.activeElement) ? document.activeElement.id : '';
         panel.innerHTML = '';
         // Плитки. Какого-то пункта нет (игра открыта не из библиотеки — нет «Подсказок» и «Играть вместе») — сетка смыкается,
         // а последняя плитка неполного ряда тянется до края: пустой клетки в линиях нет
@@ -2444,18 +2566,32 @@ if (!window.__rpgPluginHookInstalled) {
         if (more.length) {
             const open = moreOpen === null ? more.some((i) => i.isOn && i.isOn()) : moreOpen;
             // true — меню остаётся открытым, раскрывается только «Ещё»
-            const btn = menuButton({ id: '_sys_more', icon: 'chevron', label: T.menu_more, quiet: true, onClick: () => { moreOpen = !open; renderMenu(); return true; } });
+            const btn = menuButton({ id: '_sys_more', icon: 'chevron', label: T.menu_more, quiet: true, onClick: () => {
+                moreOpen = !open;
+                renderMenu();
+                // Раскрыли внизу списка — новые строки под нижним краем: показать их, иначе кажется, что кнопка не сработала
+                if (moreOpen) document.getElementById('_sys_more').scrollIntoView({ block: 'start' });
+                return true;
+            } });
             btn.setAttribute('aria-expanded', String(open));
             panel.appendChild(box(`_sys_fold${open ? ' _open' : ''}`, open ? [btn, box('_sys_group', more.map((item) => menuButton(item)))] : [btn]));
         }
         const foot = take('foot');
         if (foot.length) panel.appendChild(box('_sys_foot', foot.map((item) => menuButton(item, 'foot'))));
+        if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
     }
 
     function setupUIAndGamepad() {
         // Касание экрана показывает экранное управление, если его спрятали клавиатура или
         // геймпад. Слушаем раньше перехватчика касаний по игре (setupTouchModeToggle)
-        window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') showTouchControls(); }, { capture: true, passive: true });
+        window.addEventListener('pointerdown', (e) => {
+            if (e.pointerType === 'touch') showTouchControls();
+            // Карточку клавиш первого запуска (keysCard) прячет касание или щелчок где угодно, а игра их получает как обычно. Здесь, а
+            // не в самой карточке: слушатель, добавленный после запуска, на телефоне касаний по игре не видит (setupTouchModeToggle).
+            // 600 мс — чтобы карточку не сняло касание, которое пришлось на её появление
+            const card = document.getElementById('_keys');
+            if (card && performance.now() - card._at > 600) card._hide();
+        }, { capture: true, passive: true });
         document.addEventListener('DOMContentLoaded', () => {
             if (document.getElementById('_sys_menu_container')) return;
 
@@ -2470,17 +2606,18 @@ if (!window.__rpgPluginHookInstalled) {
                 #_sys_menu_container svg, #_mob_ctrl svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
                 #_sys_menu_container { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); z-index: 2147483620; display: flex; flex-direction: column; align-items: flex-end; font-size: 14px; font-weight: 500; touch-action: manipulation; }
-                #_sys_btn { width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 1px solid var(--mk-line-pic); background: rgba(8,7,6,0.45); color: rgba(255,255,255,0.9); display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0.65; transition: opacity .2s, background .2s; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+                #_sys_btn { width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 1px solid var(--mk-line-pic); background: rgba(8,7,6,0.6); color: rgba(255,255,255,0.9); display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0.8; transition: opacity .2s, background .2s; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
                 #_sys_btn svg { width: 20px; height: 20px; }
                 @media (hover: none), (pointer: coarse) { #_sys_btn { width: 44px; height: 44px; } }
                 #_sys_btn._open, #_sys_btn:hover { opacity: 1; background: rgba(8,7,6,0.7); }
                 /* Читы остались включены с прошлого раза (чит-меню: __rpgCheatsBadge): золотая точка на шестерёнке и у пункта меню */
                 #_sys_btn { position: relative; }
                 #_sys_btn._cheats_on { opacity: 1; }
+                #_sys_btn:focus-visible, ._sys_item:focus-visible { outline: 2px solid var(--mk-gold); outline-offset: -2px; }
                 #_sys_btn._cheats_on::after { content: ''; position: absolute; top: 1px; right: 1px; width: 9px; height: 9px; border-radius: 50%; background: var(--mk-gold); box-shadow: 0 0 0 2px rgba(8,7,6,0.9); }
                 ._sys_note { color: var(--mk-gold); }
                 /* Ширина — по плиткам: четыре в ряд, подпись в две строки («Играть вместе») */
-                #_sys_panel { display: none; width: 344px; margin-top: 8px; box-sizing: border-box; max-width: calc(100vw - 24px); max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding: 6px; border-radius: var(--mk-radius-lg); background: var(--mk-bg-raise); border: 1px solid var(--mk-line-window); box-shadow: 0 12px 32px rgba(0,0,0,0.55); }
+                #_sys_panel { display: none; width: 344px; margin-top: 8px; box-sizing: border-box; max-width: calc(100vw - 24px); max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding: 6px; scroll-padding-bottom: 56px; border-radius: var(--mk-radius-lg); background: var(--mk-bg-raise); border: 1px solid var(--mk-line-window); box-shadow: 0 12px 32px rgba(0,0,0,0.55); }
                 #_sys_panel._open { display: block; }
                 ._sys_item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 38px; padding: 0 10px; border: 0; border-radius: var(--mk-radius-sm); background: transparent; color: var(--mk-text); font: inherit; text-align: left; cursor: pointer; }
                 /* Палец крупнее мыши: строка меню не ниже 44 px; лёжа на телефоне низкий экран ужимает их ниже (там своя причина) */
@@ -2524,8 +2661,9 @@ if (!window.__rpgPluginHookInstalled) {
                 #_sys_more ._sys_ico svg { transform: rotate(180deg); }
                 ._sys_fold._open #_sys_more ._sys_ico svg { transform: none; }
                 /* Нижний ряд — выход, поровну на двоих. Взведённый перезапуск («Нажмите ещё раз…») занимает весь ряд: в половину не
-                   влезает, а на узком телефоне переносится. Где :has() нет, он просто встаёт отдельной строкой */
-                ._sys_foot { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--mk-hair); }
+                   влезает, а на узком телефоне переносится. Где :has() нет, он просто встаёт отдельной строкой. Ряд прилип к низу
+                   панели (−6 px — её нижнее поле): с раскрытым «Ещё» выход уезжал за край, и его каждый раз приходилось искать */
+                ._sys_foot { position: sticky; bottom: -6px; z-index: 1; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--mk-hair); background: var(--mk-bg-raise); }
                 ._sys_foot ._sys_item { flex: 1 1 0; width: auto; gap: 9px; justify-content: center; }
                 ._sys_foot ._sys_label { flex: 0 1 auto; }
                 ._sys_foot ._sys_item._warn { flex-basis: 100%; }
@@ -2543,7 +2681,7 @@ if (!window.__rpgPluginHookInstalled) {
                     ._sys_secs { grid-area: secs; padding-left: 10px; border-left: 1px solid var(--mk-hair); }
                     ._sys_fold { grid-area: more; }
                     ._sys_foot { grid-area: foot; align-self: end; }
-                    ._sys_item { min-height: 32px; }
+                    ._sys_item { min-height: 32px; min-height: clamp(32px, calc((100dvh - 100px) / 8), 40px); }
                     /* Справа восемь строк (с «Текст сразу»): подписи разделов здесь — тонкая черта, а не строка текста. Строки не
                        мельчим — в них попадают пальцем. Слово остаётся для читалки экрана (font-size: 0, не display: none) */
                     ._sys_secs ._sys_h { height: 1px; padding: 0; margin: 6px 10px; font-size: 0; background: var(--mk-hair); }
@@ -2560,9 +2698,16 @@ if (!window.__rpgPluginHookInstalled) {
 
                 /* Экранное управление. Единица --u — от короткой стороны экрана: на телефоне
                    кнопки не закрывают полэкрана, на планшете не теряются в углу */
-                #_mob_ctrl { --u: clamp(38px, 10.5vmin, 58px); position: fixed; left: 0; right: 0; bottom: 0; height: 0; z-index: 2147483600; pointer-events: none; touch-action: none; opacity: 0.92; transition: opacity .4s; }
-                /* Без касаний управление гаснет, чтобы не закрывать текст диалогов */
-                #_mob_ctrl._idle { opacity: 0.38; }
+                #_mob_ctrl { --u: clamp(38px, 10.5vmin, 58px); position: fixed; left: 0; right: 0; bottom: 0; height: 0; z-index: 2147483600; pointer-events: none; touch-action: none; }
+                /* Без касаний управление гаснет, чтобы не закрывать текст диалогов; стоит на чёрном поле мимо картинки (_clear: телефон
+                   стоя, игра 4:3 лёжа) — закрывать нечего, и кнопки остаются видны (так же у страницы XP, VX и VX Ace, .below).
+                   Кнопка ⌨ — в ряду с ⚙ и не гаснет вместе с пультом. «Скрыть» и ряд под ⚙ (_row_top) на картинке не гаснут: их ищут глазами */
+                #_stick, #_pad, #_keys_panel, #_btn_hide { opacity: 0.92; transition: opacity .4s; }
+                #_mob_ctrl._idle :is(#_stick, #_pad, #_keys_panel) { opacity: 0.38; }
+                #_mob_ctrl._idle._clear :is(#_stick, #_pad, #_btn_hide) { opacity: 0.7; }
+                #_mob_ctrl._idle._row_top #_pad { opacity: 0.92; }
+                #_mob_ctrl._idle._row_top #_pad ._btn:not(._mkbtn) { opacity: 0.41; }
+                /* Светлое здесь — тоном подписи (--mk-text с прозрачностью), а не чистым белым: рядом с золотом он холодил */
                 ._glass { background: rgba(8,7,6,0.3); border: 1.5px solid var(--mk-line-pic); color: var(--mk-text); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 
                 /* Джойстик встаёт под палец в любом месте левого нижнего угла — целиться в
@@ -2570,17 +2715,17 @@ if (!window.__rpgPluginHookInstalled) {
                    отдаём им, и джойстик работает только на своём месте */
                 #_stick_zone { position: fixed; left: 0; bottom: 0; width: min(45vw, 440px); height: min(72vh, calc(100vh - 70px)); pointer-events: auto; touch-action: none; }
                 #_mob_ctrl._zone_off #_stick_zone { pointer-events: none; }
-                #_stick { position: fixed; left: calc(max(14px, env(safe-area-inset-left)) + 6px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6px); width: calc(var(--u) * 2.35); height: calc(var(--u) * 2.35); border-radius: 50%; pointer-events: auto; touch-action: none; transition: transform .18s ease-out; }
-                #_stick._float { transition: none; }
-                ._stick_dir { position: absolute; width: 22%; height: 22%; color: rgba(255,255,255,0.4); transition: color .12s; }
+                #_stick { position: fixed; left: calc(max(14px, env(safe-area-inset-left)) + 6px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6px); width: calc(var(--u) * 2.35); height: calc(var(--u) * 2.35); border-radius: 50%; pointer-events: auto; touch-action: none; transition: transform .18s ease-out, opacity .4s; }
+                #_stick._float { transition: opacity .1s; }
+                ._stick_dir { position: absolute; width: 22%; height: 22%; color: rgba(232,223,200,0.4); transition: color .12s; }
                 ._stick_dir svg { display: block; width: 100%; height: 100%; }
                 ._stick_dir[data-dir="up"] { top: 3%; left: 39%; }
                 ._stick_dir[data-dir="down"] { bottom: 3%; left: 39%; transform: rotate(180deg); }
                 ._stick_dir[data-dir="left"] { left: 3%; top: 39%; transform: rotate(-90deg); }
                 ._stick_dir[data-dir="right"] { right: 3%; top: 39%; transform: rotate(90deg); }
-                ._stick_dir._on { color: #fff; }
-                #_stick_knob { position: absolute; left: 29%; top: 29%; width: 42%; height: 42%; border-radius: 50%; background: rgba(255,255,255,0.18); border: 1.5px solid rgba(255,255,255,0.5); box-shadow: 0 2px 10px rgba(0,0,0,0.35); transition: transform .14s ease-out, background .12s, border-color .12s; }
-                #_stick._drag #_stick_knob { transition: background .12s, border-color .12s; background: rgba(255,255,255,0.28); }
+                ._stick_dir._on { color: var(--mk-text); }
+                #_stick_knob { position: absolute; left: 29%; top: 29%; width: 42%; height: 42%; border-radius: 50%; background: rgba(232,223,200,0.18); border: 1.5px solid rgba(232,223,200,0.5); box-shadow: 0 2px 10px rgba(0,0,0,0.35); transition: transform .14s ease-out, background .12s, border-color .12s; }
+                #_stick._drag #_stick_knob { transition: background .12s, border-color .12s; background: rgba(232,223,200,0.28); }
                 /* Палец у самого края — бег */
                 #_stick._run #_stick_knob { background: var(--mk-gold-line-strong); border-color: var(--mk-gold); }
 
@@ -2588,32 +2733,58 @@ if (!window.__rpgPluginHookInstalled) {
                    пальца (Z — под ним, X — ниже и левее, A — выше и левее) и маленький
                    «Пропуск» над Z. Всё остальное — в полоске ⌨ */
                 #_pad { position: fixed; right: calc(max(14px, env(safe-area-inset-right)) + 6px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6px); width: calc(var(--u) * 2.45); height: calc(var(--u) * 2.85); pointer-events: none; }
-                ._btn { position: absolute; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 600 calc(var(--u) * 0.42) var(--mk-font); pointer-events: auto; touch-action: none; transition: transform .08s, background .08s; }
-                ._btn._on { transform: scale(0.93); background: rgba(255,255,255,0.3); }
-                #_btn_z { right: 0; bottom: calc(var(--u) * 0.55); width: calc(var(--u) * 1.25); height: calc(var(--u) * 1.25); border-color: rgba(255,255,255,0.42); }
+                ._btn { position: absolute; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 600 calc(var(--u) * 0.42) var(--mk-font); pointer-events: auto; touch-action: none; transition: transform .08s, background .08s, opacity .4s; }
+                ._btn._on { transform: scale(0.93); background: rgba(232,223,200,0.3); }
+                #_btn_z { right: 0; bottom: calc(var(--u) * 0.55); width: calc(var(--u) * 1.25); height: calc(var(--u) * 1.25); border-color: rgba(232,223,200,0.42); }
                 #_btn_x { right: calc(var(--u) * 1.375); bottom: calc(var(--u) * 0.05); width: calc(var(--u) * 1.05); height: calc(var(--u) * 1.05); font-size: calc(var(--u) * 0.36); }
                 #_btn_a { right: calc(var(--u) * 1.305); bottom: calc(var(--u) * 1.52); width: calc(var(--u) * 0.95); height: calc(var(--u) * 0.95); font-size: calc(var(--u) * 0.34); }
                 #_btn_skip { right: calc(var(--u) * 0.22); bottom: calc(var(--u) * 2.02); width: calc(var(--u) * 0.8); height: calc(var(--u) * 0.8); }
                 #_btn_skip svg { width: 52%; height: 52%; }
                 /* Маленькие кнопки: попасть можно и чуть мимо рисунка */
-                #_btn_skip::after, #_btn_keys::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
+                #_btn_skip::after, #_btn_a::after, #_btn_x::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
+                /* A и X — от 45 px, но не в сторону Z: зазор между зонами прежний */
+                #_btn_a::after { inset: -4px 0 -2px -6px; }
+                #_btn_x::after { inset: -2px 0 -5px -5px; }
                 /* «Момент» и «перемотка» — две кнопки Mimikin в один ряд над «Пропуском», подальше от A и Z, чтобы не нажать по ошибке; золотая
                    обводка отличает их от клавиш игры. Не меньше 44 px: на самом малом экране --u даёт 38. Появляются, когда есть сервер
-                   моментов (setupSceneMarks). Плашка после «Момента» (shotToast) на 5 секунд занимает их место */
+                   моментов (setupSceneMarks). Плашка после «Момента» (shotToast) в полосе сбоку от картинки на 5 секунд занимает их место */
                 ._btn[hidden] { display: none; }
                 ._mkbtn { bottom: calc(var(--u) * 2.82 + 24px); width: max(44px, calc(var(--u) * 0.8)); height: max(44px, calc(var(--u) * 0.8)); border-color: var(--mk-gold-line-strong); color: var(--mk-gold-light); }
                 #_btn_rewind { right: 0; }
                 #_btn_moment { right: calc(max(44px, var(--u) * 0.8) + 16px); }
                 ._mkbtn svg { width: 46%; height: 46%; }
-                ._mkbtn ._cap { color: var(--mk-gold-muted); font-size: 11px; }
-                #_mob_ctrl._toast_on ._mkbtn { visibility: hidden; }
-                ._cap { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; font-size: 10px; font-weight: 500; color: rgba(232,223,200,0.65); white-space: nowrap; pointer-events: none; }
-                /* Включённый переключатель видно издалека */
-                ._btn._latched, #_btn_keys._latched, ._key._latched { background: rgba(255,255,255,0.9); color: #141414; border-color: transparent; }
+                ._mkbtn ._cap { color: var(--mk-gold-muted); }
+                /* Открыто меню ⚙ — из-под его края торчали бы половинки этих кнопок и подписи под X и Z */
+                #_mob_ctrl:is(._toast_on, ._menu_on) #_pad ._mkbtn, #_mob_ctrl._menu_on ._cap { visibility: hidden; }
+                ._cap { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; font-size: 12px; font-weight: 500; color: rgba(232,223,200,0.65); white-space: nowrap; pointer-events: none; transition: opacity .14s; }
+                /* «Скрыть» — отдельно от всех, чтобы второпях не задеть соседа: стоя внизу посередине, вровень с X, под любым большим пальцем;
+                   лёжа — слева над джойстиком. Не прячется ни под плашкой, ни под окном игры */
+                #_btn_hide { position: fixed; left: calc(50% - 22px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6px + var(--u) * 0.575 - 22px); width: 44px; height: 44px; -webkit-backdrop-filter: none; backdrop-filter: none; }
+                @media (orientation: landscape) {
+                    #_btn_hide { left: calc(max(14px, env(safe-area-inset-left)) + 6px + var(--u) * 1.175 - 22px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6px + var(--u) * 2.35 + 28px); }
+                }
+                /* Лёжа, пульт на картинке (setupTouchControls, look): «скрыть», «момент» и «перемотка» — вторым рядом под ⚙, в сетке верхнего, без
+                   подписей: внизу они лежали на ответах игры. Фон плотнее — иначе на светлой картинке значка не видно */
+                #_mob_ctrl._row_top #_pad ._mkbtn, #_mob_ctrl._row_top:not(._hide_low) #_btn_hide { position: fixed; left: auto; bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 52px); width: 44px; height: 44px; }
+                #_mob_ctrl._row_top #_btn_rewind { right: max(12px, env(safe-area-inset-right)); }
+                #_mob_ctrl._row_top #_btn_moment { right: calc(max(12px, env(safe-area-inset-right)) + 52px); }
+                /* «Скрыть» над строкой меню игры (_hide_low, look) — на своём обычном месте лёжа, над джойстиком */
+                #_mob_ctrl._row_top:not(._hide_low) #_btn_hide { right: calc(max(12px, env(safe-area-inset-right)) + 104px); }
+                #_mob_ctrl._row_top ._mkbtn ._cap { display: none; }
+                #_mob_ctrl._row_top ._mkbtn:not(._on), #_mob_ctrl._on_pic #_btn_hide { background: rgba(8,7,6,0.65); }
+                /* Слова важнее кнопок: что под чем лежит, решает look. Джойстик не виден и касаний не берёт: палец в его углу — жест по
+                   картинке, а водит по списку его зона, что под ним */
+                #_mob_ctrl._on_pic._talk #_stick:not(._float), #_mob_ctrl._on_pic._talk ._cap { opacity: 0; pointer-events: none; }
+                #_mob_ctrl._on_pic._pick :is(#_btn_a, #_btn_skip), #_mob_ctrl._under #_pad ._mkbtn { visibility: hidden; }
+                /* Включённый переключатель видно издалека. У A свой класс: отпускание кнопок (releaseHeld) пропускает _latched, и зажатая
+                   A осталась бы нажатой */
+                ._btn._latched, ._btn._auto_on, #_btn_keys._latched, ._key._latched { background: rgba(232,223,200,0.9); color: var(--mk-bg-deep); border-color: transparent; }
 
                 /* ⌨ — рядом с ⚙: нужна изредка, и место внизу у пальцев она не занимает */
-                #_btn_keys { position: fixed; top: max(12px, env(safe-area-inset-top)); right: calc(max(12px, env(safe-area-inset-right)) + 52px); width: 44px; height: 44px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; pointer-events: auto; touch-action: none; opacity: 0.65; }
+                #_btn_keys { position: fixed; top: max(12px, env(safe-area-inset-top)); right: calc(max(12px, env(safe-area-inset-right)) + 52px); width: 44px; height: 44px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; pointer-events: auto; touch-action: none; background: rgba(8,7,6,0.6); opacity: 0.8; }
                 #_btn_keys._latched { opacity: 1; }
+                /* Под ⌨ строка меню игры (_keys_under, look) — касание ей. Полоска открыта — кнопка на месте: ею и закрывают */
+                #_mob_ctrl._keys_under #_btn_keys:not(._latched) { visibility: hidden; }
                 #_btn_keys svg { width: 20px; height: 20px; }
 
                 /* Полоска ⌨ сверху по центру: бег, листание и клавиши этой игры. Вся
@@ -2621,7 +2792,7 @@ if (!window.__rpgPluginHookInstalled) {
                 #_keys_panel { position: fixed; top: calc(max(12px, env(safe-area-inset-top)) + 60px); left: var(--rpg-cx, 50%); transform: translateX(-50%); width: max-content; max-width: min(calc(var(--rpg-aw, 100vw) - 24px), 560px); display: none; padding: 5px; border-radius: var(--mk-radius-lg); background: rgba(8,7,6,0.88); border: 1px solid var(--mk-line-pic); box-shadow: 0 8px 24px rgba(0,0,0,0.45); pointer-events: auto; }
                 #_keys_panel._open { display: block; }
                 ._kb_quick { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
-                ._kb_full { display: none; width: min(86vw, 340px); margin: 5px auto 0; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.1); }
+                ._kb_full { display: none; width: min(86vw, 340px); margin: 5px auto 0; padding-top: 5px; border-top: 1px solid var(--mk-hair); }
                 #_keys_panel._abc ._kb_full { display: block; }
                 ._kb_row { display: flex; gap: 3px; }
                 ._kb_row + ._kb_row { margin-top: 3px; }
@@ -2630,7 +2801,16 @@ if (!window.__rpgPluginHookInstalled) {
                 ._key small { font-size: 10px; font-weight: 500; opacity: .7; }
                 ._kb_row ._key { flex: 1 1 0; min-width: 0; padding: 0; }
                 ._kb_row ._key._wide { flex-grow: 3; }
-                ._key._on { background: rgba(255,255,255,0.3); }
+                ._key._on { background: rgba(232,223,200,0.3); }
+                /* Телефон стоя: клавиши под подушечку пальца, клавиатура почти во всю ширину */
+                @media (orientation: portrait) {
+                    ._key { height: 36px; min-width: 36px; }
+                    ._kb_full { width: min(94vw, 420px); max-width: 100%; }
+                }
+                /* Лёжа она вставала посреди картинки: здесь — у самого верха, слева от кнопок угла (⚙, ⌨, «Рядом» — 160 px) */
+                @media (max-height: 500px) and (orientation: landscape) {
+                    #_keys_panel { top: max(12px, env(safe-area-inset-top)); left: calc((100vw - 160px) / 2); max-width: min(calc(100vw - 184px), 560px); }
+                }
 
                 /* Играют с клавиатуры или геймпада — кнопки не нужны и только закрывают картинку */
                 #_mob_ctrl._off { display: none !important; }
@@ -2653,7 +2833,6 @@ if (!window.__rpgPluginHookInstalled) {
                 e.stopPropagation();
                 if (t === 'contextmenu' || t === 'mousedown') e.preventDefault();
             }, { passive: !(t === 'contextmenu' || t === 'mousedown') }));
-            document.addEventListener('pointerdown', (e) => { if (!menu.contains(e.target)) closeMenu(); });
             // Esc закрывает открытое меню ⚙ и до игры не доходит: иначе вместе с ним открылось бы меню самой игры
             window.addEventListener('keydown', (e) => {
                 if (e.key !== 'Escape' || !sysPanel.classList.contains('_open')) return;
@@ -2667,13 +2846,21 @@ if (!window.__rpgPluginHookInstalled) {
             // Перезапуск. В приложении с экрана «Домой» у Safari нет кнопки обновления,
             // и зависшую игру можно было только закрыть. Несохранённое пропадёт, поэтому
             // с подтверждением: первое нажатие меняет надпись, второе в течение 3 секунд
-            // перезапускает
+            // перезапускает. Красная строка встаёт под тот же палец, поэтому второе касание раньше
+            // 0,6 с — это двойное касание, а не ответ: надпись ещё не прочли
+            let armedAt = 0;
             addMenuItem({
                 id: '_sys_restart', icon: 'restart', label: T.restart, short: T.restart_short, quiet: true,
                 onClick: (el) => {
                     // «Взведён» — это сам пункт с новой надписью: меню при открытии рисуется
                     // заново, и старое первое нажатие не превращает новое в перезапуск
-                    if (el.classList.contains('_warn')) { leaveGame(() => window.location.reload()); return true; }
+                    // Перезапускаем — меню закрывается, как у «В библиотеку» (и рамка снова показывает своё, rpg:menu)
+                    if (el.classList.contains('_warn')) {
+                        if (performance.now() - armedAt < 600) return true;
+                        leaveGame(() => window.location.reload());
+                        return false;
+                    }
+                    armedAt = performance.now();
                     const label = el.querySelector('._sys_label');
                     const was = label.textContent;   // в нижнем ряду — короткая «Перезапустить»
                     label.textContent = T.restart_confirm;
@@ -2780,8 +2967,10 @@ if (!window.__rpgPluginHookInstalled) {
 
         // «Бег», «Пропуск» и листание — действия, а не клавиши. Жмём ту клавишу, которая
         // в этой игре значит это действие. Своя занята чужим (в Ashen Crown Ctrl
-        // листает страницы) — не жмём ничего, а сообщаем движку действие напрямую
-        const ACTIONS = { dash: ['shift', 16], skip: ['control', 17, 18], pageup: ['pageup', 81, 33], pagedown: ['pagedown', 87, 34] };
+        // листает страницы) — не жмём ничего, а сообщаем движку действие напрямую. «Пропуск» клавиши игры не жмёт вовсе: на Ctrl у неё
+        // бывает своё (в одной он прячет окно текста, в другой включает её пропуск, и отпустить его нечем) — в состоянии
+        // движка он под именем, которого игра не знает; листает setupTextSkip
+        const ACTIONS = { dash: ['shift', 16], skip: ['rpgSkip'], pageup: ['pageup', 81, 33], pagedown: ['pagedown', 87, 34] };
         const actionAs = {};          // чем нажали — тем и отпускаем
         const actHeld = new Set();    // зажатые действия
         const physHeld = new Set();   // зажатые клавиши
@@ -2815,6 +3004,7 @@ if (!window.__rpgPluginHookInstalled) {
                 ${['up', 'down', 'left', 'right'].map(d => `<i class="_stick_dir" data-dir="${d}">${icon('chevron')}</i>`).join('')}
                 <div id="_stick_knob"></div>
             </div>
+            <button type="button" id="_btn_hide" class="_btn _glass _mkbtn" aria-label="${T.hide}">${icon('hide')}<span class="_cap">${T.pad_hide}</span></button>
             <div id="_pad">
                 <button type="button" id="_btn_skip" class="_btn _glass" data-act="skip" data-latch="1" aria-label="${T.skip_hint}">${icon('skip')}</button>
                 <button type="button" id="_btn_a" class="_btn _glass" data-kc="65" aria-label="${T.a_hint}">A<span class="_cap"></span></button>
@@ -2884,12 +3074,13 @@ if (!window.__rpgPluginHookInstalled) {
             stick.classList.toggle('_run', on);
             if (!latched.has('dash')) sendAction('dash', on);
         }
-        let tap = null;   // касание стрелки на джойстике — может оказаться шагом
+        let tap = null;   // короткое касание: стрелка на джойстике — шаг, список игры под невидимой зоной — выбор строки
         function moveStick(e) {
             const radius = stick.offsetWidth / 2;
             const dx = e.clientX - origin.x, dy = e.clientY - origin.y;
             const dist = Math.hypot(dx, dy), travel = radius * 0.42;
-            if (tap && dist > 8) tap.moved = true;
+            // Дрогнул — ещё касание: сдвиг — то, от чего уже есть направление (мёртвая зона ниже)
+            if (tap && dist >= radius * 0.22) tap.moved = true;
             const k = dist > travel ? travel / dist : 1;
             knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
             // Мёртвая зона в центре: палец, просто лежащий на джойстике, героя не двигает
@@ -2917,7 +3108,9 @@ if (!window.__rpgPluginHookInstalled) {
             // Короткое касание стрелки на джойстике — один шаг, как кнопкой крестовины:
             // так удобно листать меню по одному пункту
             const fx = e.clientX - rest.x, fy = e.clientY - rest.y, fd = Math.hypot(fx, fy);
-            tap = fd <= r && fd > r * 0.5 ? { dir: pickDir(fx, fy, null), at: performance.now(), moved: false } : null;
+            // Не виден (реплика на полной картинке) — стрелок под пальцем нет: касание слов сдвигало бы выбор
+            const seen = !(root.classList.contains('_on_pic') && root.classList.contains('_talk'));
+            tap = { dir: seen && fd <= r && fd > r * 0.5 ? pickDir(fx, fy, null) : null, at: performance.now(), moved: false };
             wake();
             moveStick(e);
         }
@@ -2935,7 +3128,11 @@ if (!window.__rpgPluginHookInstalled) {
             knob.style.transform = '';
             setStickDir(null);
             setRun(false);
-            if (e && t && !t.moved && performance.now() - t.at < 300) stepOnce(t.dir);
+            // Стрелка — короткое касание; в строку списка целятся дольше
+            if (!e || !t || t.moved || performance.now() - t.at >= (t.dir ? 300 : 600)) return;
+            if (t.dir) stepOnce(t.dir);
+            // «Атака» или пункт меню у левого края: игрок касается строки, а не джойстика. Второй палец — это «скрыть»
+            else if (window.__rpgTapGame && !window.__rpgMulti && (window.__rpgMultiAt || 0) < t.at) window.__rpgTapGame(e);
         }
         [zone, stick].forEach(el => {
             el.addEventListener('pointerdown', startStick, { passive: false });
@@ -2996,6 +3193,16 @@ if (!window.__rpgPluginHookInstalled) {
             if (window.__rpgMarkPad) window.__rpgMarkPad.shot();
             sleepSoon();
         }, { passive: false });
+        // «Скрыть» — по нажатию, а не по отпусканию: ждать нечего. Возвращает касание тёмного экрана (setupPanic)
+        const hideBtn = document.getElementById('_btn_hide');
+        hideBtn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            // Второе касание второпях по «Играть отсюда» или «Играть» приходилось уже на «скрыть», и экран гас
+            if (performance.now() - freeAt < 400) return;
+            wake();
+            if (window.__rpgPanic) window.__rpgPanic.set(true);
+            sleepSoon();
+        }, { passive: false });
         const rewindBtn = document.getElementById('_btn_rewind');
         rewindBtn.addEventListener('pointerdown', (e) => {
             e.preventDefault();
@@ -3014,7 +3221,7 @@ if (!window.__rpgPluginHookInstalled) {
             sleepSoon();
         }));
         // Пульт собрался позже, чем setupSceneMarks поставил мост, — кнопки показываем сами
-        if (window.__rpgMarkPad) { document.getElementById('_btn_moment').hidden = false; rewindBtn.hidden = false; }
+        if (window.__rpgMarkPad) { document.getElementById('_btn_moment').hidden = false; rewindBtn.hidden = false; window.__rpgRefit(); }
 
         // --- Панель остальных клавиш ---
         // Что значат клавиши, которые плагины вешают на свои действия, — для подписей (KEY_CAPTION, общие с «Ранее в игре»)
@@ -3090,20 +3297,116 @@ if (!window.__rpgPluginHookInstalled) {
             }
             panel.classList.toggle('_open', open);
             keysBtn.classList.toggle('_latched', open);
+            // Строка, что уже на экране, — под полоску или обратно наверх
+            stackCol();
         }
+        shutKeysPanel = () => setPanel(false);
         keysBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); wake(); setPanel(!panel.classList.contains('_open')); sleepSoon(); }, { passive: false });
 
         // Подписи под кнопками — по раскладке игры и сцене: на карте X открывает меню
-        const capA = root.querySelector('#_btn_a ._cap'), capX = root.querySelector('#_btn_x ._cap');
-        setInterval(() => {
+        const btnA = root.querySelector('#_btn_a'), capA = btnA.querySelector('._cap'), capX = root.querySelector('#_btn_x ._cap');
+        function captions() {
             const onMap = typeof Scene_Map !== 'undefined' && typeof SceneManager !== 'undefined' && SceneManager._scene instanceof Scene_Map;
-            const x = onMap ? T.menu : T.back, a = CAPTION[mapper()[65]] || '';
+            // A без своего дела в игре — наш авто-текст (setupTextSkip): подпись, и кнопка горит, пока он включён
+            const auto = freeKey(65);
+            const x = onMap ? T.menu : T.back, a = CAPTION[mapper()[65]] || (auto ? T.cap_auto : ''), name = auto ? T.auto : T.a_hint;
             if (capX.textContent !== x) capX.textContent = x;
             if (capA.textContent !== a) capA.textContent = a;
+            if (btnA.getAttribute('aria-label') !== name) btnA.setAttribute('aria-label', name);
+            btnA.classList.toggle('_auto_on', auto && !!window.__rpgAuto && window.__rpgAuto());
+        }
+        btnA.addEventListener('pointerup', captions);
+        // Кнопки лежат на картинке игры? Пересчёт здесь же, а не по событиям: картинку двигают поворот, «Растянуть», щипок, панели
+        function overPicture() {
+            const canvas = (typeof Graphics !== 'undefined' && Graphics._canvas) || document.querySelector('canvas');
+            const p = canvas && canvas.getBoundingClientRect();
+            if (!p || !p.width) return true;
+            return [stick, ...root.querySelectorAll('._btn')].some((el) => {
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.right > p.left && r.left < p.right && r.bottom > p.top && r.top < p.bottom;
+            });
+        }
+        // Пульт на картинке игры (_on_pic: «Растянуть», широкая игра, узкий экран лёжа): слова важнее кнопок. Лёжа «скрыть», «момент» и
+        // «перемотка» стоят под ⚙ (_row_top). Идёт реплика или под джойстиком список («Атака», «Навыки») — джойстика и подписей не видно
+        // (_talk). Выбирают или список под A и » — нет и их (_pick). Под «моментом» и «перемоткой» окно игры (реплика сверху, восемь
+        // ответов; стоя — сама реплика, и когда на картинке один этот ряд) — уступают и они (_under). Под «скрыть» строка списка (меню
+        // игры справа — обычное место у MZ) — палец попадал в неё, и игра гасла: кнопка уходит на место над джойстиком (_hide_low), если
+        // там список её не ждёт. ⌨ над такой строкой уступает место (_keys_under). Z, X и «скрыть» видны всегда.
+        // Событий об окнах у движка нет — смотрим сами, чаще подписей: между репликой и ответом доли секунды
+        const pad = document.getElementById('_pad'), apart = ['_btn_a', '_btn_skip'].map((id) => document.getElementById(id));
+        const pair = [document.getElementById('_btn_moment'), rewindBtn];
+        const KEEP_MS = 350;   // между двумя репликами окна закрыты: без запаса кнопки мигали бы после каждой
+        const kept = {};
+        const mark = (cls, on, now) => {
+            if (on) kept[cls] = now + KEEP_MS;
+            root.classList.toggle(cls, now < (kept[cls] || 0));
+        };
+        const meets = (a, b, by = 4) => a.right > b.left + by && a.left < b.right - by && a.bottom > b.top + by && a.top < b.bottom - by;
+        let rowWas = -1;   // первый раз рамке говорим и «ряда нет»: в ней могла остаться прошлая страница игры
+        function look() {
+            // Пульта на экране нет (клавиатура, геймпад, «Картинка без текста», открыта панель) — мерить нечего, и ряда под ⚙ тоже
+            const canvas = stick.offsetWidth > 0 && getComputedStyle(root).visibility !== 'hidden' ? (typeof Graphics !== 'undefined' && Graphics._canvas) || document.querySelector('canvas') : null;
+            const p = canvas && canvas.getBoundingClientRect();
+            let row = 0;
+            if (p && p.width) {
+                // Место джойстика в покое: offset* не видят сдвига под палец
+                const rest = { left: stick.offsetLeft, top: stick.offsetTop, right: stick.offsetLeft + stick.offsetWidth, bottom: stick.offsetTop + stick.offsetHeight };
+                const onPic = [pad.getBoundingClientRect(), rest].some((r) => meets(r, p));
+                const top = onPic && innerWidth > innerHeight;
+                root.classList.toggle('_on_pic', onPic);
+                const turned = root.classList.contains('_row_top') !== top;
+                root.classList.toggle('_row_top', top);
+                // Повернули стоя: ряд только что вернулся вниз, а картинка держится над ним (padLift)
+                if (turned) window.__rpgRefit();
+                if (top) row = Math.round(innerWidth - hideSlot().left);
+                // Невысокий экран стоя (браузер с полосами): пульт под картинкой, а ряд над ним достаёт до реплики. Уступает, когда та
+                // заходит на полкнопки и больше; задела краем — пусть стоит
+                const low = !onPic && pair.some((el) => meets(el.getBoundingClientRect(), p, 22));
+                let talk = false, pick = false, text = null, lists = [];
+                if (onPic || low) try {
+                    const scene = SceneManager._scene, kx = p.width / canvas.width, ky = p.height / canvas.height;
+                    // Окно на экране, без рамки. Место — суммой по родителям, как у касаний (hitsNative)
+                    const box = (w) => {
+                        let x = 0, y = 0;
+                        for (let n = w; n; n = n.parent) { if (n.visible === false) return null; x += n.x || 0; y += n.y || 0; }
+                        const q = w.padding || 0;
+                        return w.openness > 0 ? { left: p.left + (x + q) * kx, top: p.top + (y + q) * ky, right: p.left + (x + w.width - q) * kx, bottom: p.top + (y + w.height - q) * ky } : null;
+                    };
+                    talk = $gameMessage.isBusy();
+                    text = talk && scene._messageWindow ? box(scene._messageWindow) : null;
+                    // Список, по которому сейчас водят. На карте без реплики не ищем: плагины держат там свои окна, и они ничего не спрашивают
+                    if (talk || !(scene instanceof Scene_Map)) lists = scene._windowLayer.children.filter((w) => w instanceof Window_Selectable && w.active).map(box).filter(Boolean);
+                    pick = talk && lists.length > 0 && ($gameMessage.isChoice() || $gameMessage.isNumberInput() || $gameMessage.isItemChoice());
+                } catch (e) { /* движок ещё не загружен или окна у игры свои — пульт как всегда */ }
+                const under = (els, boxes) => els.some((el) => { const r = el.getBoundingClientRect(); return boxes.some((b) => b && meets(r, b, low ? 22 : 4)); });
+                const now = performance.now();
+                mark('_talk', talk || lists.some((b) => meets(rest, b)), now);
+                mark('_pick', pick || under(apart, lists), now);
+                mark('_under', under(pair, [text, ...lists]), now);
+                const mid = (rest.left + rest.right) / 2;
+                const over = (r) => lists.some((b) => meets(r, b));
+                mark('_keys_under', top && over(keysBtn.getBoundingClientRect()), now);
+                mark('_hide_low', top && over(hideSlot()) && !over({ left: mid - 22, right: mid + 22, top: rest.top - 72, bottom: rest.top - 28 }), now);
+            }
+            // Ряд под ⚙ появился или ушёл: сообщения встают ниже него, плашка после P — слева, а значок «Вместе» и приглашение
+            // (GameFrame) — левее. row — сколько точек от правого края он занял
+            if (row === rowWas) return;
+            rowWas = row;
+            if (window.__rpgToastFollow) window.__rpgToastFollow();
+            if (window.__rpgGoalPlace) window.__rpgGoalPlace();
+            stackCol();
+            if (FRAMED) try { window.parent.postMessage({ type: 'rpg:pad-row', right: row }, '*'); } catch (e) { /* без рамки */ }
+        }
+        look();
+        setInterval(look, 100);
+        setInterval(() => {
+            captions();
+            root.classList.toggle('_clear', !overPicture());
             // Касания идут в игру, открыто чит-меню или игра поставила в этот угол свои поля и
             // кнопки — угол экрана не забираем под джойстик. Раньше кнопка OK в окне пароля
-            // (игра с паролем) попадала под него и не нажималась
-            root.classList.toggle('_zone_off', !!window.__rpgTouchEnabled || !!window.__rpgCheatsOpen || gameControlsOver(zone));
+            // (игра с паролем) попадала под него и не нажималась. Главная — мышь (ноутбук с сенсорным экраном) — тоже: невидимая зона
+            // глушила и мышь, и касания левой части картинки
+            root.classList.toggle('_zone_off', !TOUCH_FIRST || !!window.__rpgTouchEnabled || !!window.__rpgCheatsOpen || gameControlsOver(zone));
         }, 400);
         function gameControlsOver(area) {
             const z = area.getBoundingClientRect();
@@ -3141,6 +3444,7 @@ if (!window.__rpgPluginHookInstalled) {
             if (root.classList.contains('_off') !== on) return;
             if (!on) { releaseHeld(); setPanel(false); }
             root.classList.toggle('_off', !on);
+            window.__rpgRefit();   // картинка стоя держится над пультом (padLift)
         }
         if (!TOUCH_FIRST) root.classList.add('_off');
         showTouchControls = () => setShown(true);
@@ -3164,14 +3468,299 @@ if (!window.__rpgPluginHookInstalled) {
         if (navigator.getGamepads && [...navigator.getGamepads()].some(Boolean)) watchPads();
     }
 
-    // «Пропуск» во всех играх. Пока зажат Ctrl — или включена экранная кнопка «Пропуск»,
-    // она и шлёт Ctrl, — текст появляется сразу и листается сам, а на выборе ответа
+    // Ответы в игре пальцем. Строка выбора на телефоне стоя — 17 точек, а палец — 44: промах на полстроки сразу отвечал за игрока.
+    //   Стоя — под картинкой слева наши кнопки с теми же ответами (до четырёх, от 48 точек), джойстик на это время спрятан. Нажатие
+    //   зовёт select и processOk самого окна: правки плагинов и «недоступно» работают, как от Z.
+    //   По строкам на картинке (лёжа, пять ответов и больше, не поместилось) первое касание только выделяет, второе по той же строке
+    //   отвечает. Мышь, гость «Играть вместе» и строки от 32 точек — как в самой игре.
+    // Только окно ответов (Window_ChoiceList): меню, магазин, бой, ввод числа и выбор предмета не трогаем.
+    // На <html>: _rpg_answers — на экране наши кнопки
+    function setupAnswers() {
+        if (!HAS_TOUCH) return;
+        const THIN = 32;                      // строка ниже — пальцем мимо
+        const MAX = 4;
+        const EDGE = 16, GAP = 8;             // от края экрана и от пульта; между кнопками и до «скрыть»
+        const EARLY_MS = 350, AFTER_MS = 400;
+        const HINT_KEY = 'rpgfix_answer_tips', HINTS = 3;
+        const style = document.createElement('style');
+        style.textContent = `
+            #_answers { position: fixed; left: ${EDGE}px; display: flex; flex-direction: column; gap: ${GAP}px; padding-bottom: env(safe-area-inset-bottom); opacity: 0.92; }
+            #_answers[hidden] { display: none; }
+            /* Ответили: кнопки ещё немного держат касания — под ними снова джойстик, а касание по нему листает реплику */
+            #_answers._sent { opacity: 0; }
+            #_mob_ctrl._menu_on #_answers { visibility: hidden; }
+            html._rpg_answers :is(#_stick, #_stick_zone) { visibility: hidden; }
+            #_answers button { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 0; padding: 5px 14px; border: 1px solid rgba(232,223,200,0.42); border-radius: var(--mk-radius-sm);
+                background: var(--mk-bg-deep); color: var(--mk-text); font: 500 16px/1.2 var(--mk-font); text-align: left; text-wrap: balance; pointer-events: auto; touch-action: none; }
+            #_answers span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+            #_answers svg { width: 18px; height: 18px; flex: 0 0 auto; color: var(--mk-gold); }
+            #_answers button._down { border-color: var(--mk-gold); background: var(--mk-gold-fill); color: var(--mk-gold-light); }
+            #_answers button[aria-disabled] { opacity: 0.45; }
+        `;
+        document.head.appendChild(style);
+        const html = document.documentElement;
+        const byId = (id) => document.getElementById(id);
+        const now = () => performance.now();
+        const picture = () => ((typeof Graphics !== 'undefined' && Graphics._canvas) || document.querySelector('canvas')).getBoundingClientRect();
+        const scale = () => picture().height / (Graphics.height || 1);
+
+        let cur = null;       // открытый вопрос: { w — окно, at — когда открылся, row — строка прошлого касания, held, counts, told }
+        let timer = 0;
+        let box = null;       // наши кнопки
+        let key = '';         // что на них и где они
+        let seen = false;     // их видно: не под меню, перемоткой или «Скрыть»
+        let lockUntil = 0;
+        let press = null;     // { id, b, at } — палец на кнопке
+        const asked = () => { try { return !!cur && $gameMessage.isChoice(); } catch (e) { return false; } };
+        const waiting = () => {
+            if (!asked() || !cur.w.active) return false;
+            let n = cur.w;
+            while (n.parent) n = n.parent;
+            return n === SceneManager._scene;
+        };
+        const thin = (w) => { try { return w.itemHeight() * scale() < THIN; } catch (e) { return false; } };
+        // «Играть вместе», «По очереди»: управление у гостя — клавиш хозяина игра не слышит, а наши кнопки и касание строки (его держит и
+        // отдаёт движку setupTouchModeToggle) идут мимо этой защиты
+        const mayAnswer = () => !(window.__rpgTogether && window.__rpgTogether.mayPress && !window.__rpgTogether.mayPress());
+
+        // --- Кнопки под картинкой ---
+        const DATA = /^[^\s|]+(\|-?\d+)+$/;   // служебная строка плагина вместо слов («yes|3|1»): на экране у игры картинка
+        const drop = (e) => { if (press && (!e || e.pointerId === press.id)) { press.b.classList.remove('_down'); press = null; } };
+        function makeBox() {
+            box = document.createElement('div');
+            box.id = '_answers';
+            box.addEventListener('pointerdown', (e) => {
+                const b = e.target.closest('button');
+                // Кто читает быстро, стучит по чёрному полю: касание, что пришлось на появление кнопок, — не ответ
+                // И то, что догнало закрытое меню или «Скрыть»: опрос (tick) раз в 100 мс мог их и не застать
+                if (!b || e.button > 0 || press || !seen || now() < lockUntil || now() - heldAt < EARLY_MS || now() < window.__rpgAnswered) return;
+                press = { id: e.pointerId, b, at: now() };
+                try { b.setPointerCapture(e.pointerId); } catch (err) { /* палец уже поднят */ }
+                b.classList.add('_down');
+            });
+            box.addEventListener('pointerup', (e) => {
+                const p = press;
+                if (!p || e.pointerId !== p.id) return;
+                drop(e);
+                // Увели палец с кнопки — передумали; лёг второй палец — это «скрыть»
+                const r = p.b.getBoundingClientRect();
+                if (e.clientX < r.left - 12 || e.clientX > r.right + 12 || e.clientY < r.top - 12 || e.clientY > r.bottom + 12) return;
+                if (window.__rpgMulti || (window.__rpgMultiAt || 0) >= p.at || holds.size || !waiting() || !mayAnswer()) return;
+                cur.w.select(+p.b.dataset.i);
+                cur.w.processOk();
+                if (!waiting()) { window.__rpgAnswered = now() + AFTER_MS; tick(); }   // недоступный ответ окно не закрыл
+            });
+            for (const t of ['pointercancel', 'lostpointercapture']) box.addEventListener(t, drop);
+            byId('_mob_ctrl').appendChild(box);
+        }
+        // Что показать: [{ text, off, badge }] или null — кнопкам не место (лёжа, пульт спрятан, ответов много, читать нечего)
+        function answers(raw) {
+            const w = cur.w;
+            const list = raw.map((s, i) => {
+                let text = s;
+                // Имена и переменные — в слова ($gameActors, $gameVariables), остальные коды (цвет, значок) — прочь
+                try { text = w.convertEscapeCharacters(s).replace(/\x1b/g, '\\'); } catch (e) { /* как есть */ }
+                text = msgText(text.replace(/<(?:wordwrap|br)>/gi, ' '));
+                return { text: DATA.test(text) ? '' : text, off: !!w.isCommandEnabled && !w.isCommandEnabled(i), badge: (w.__rpgBadges || [])[i] };
+            });
+            if (!list.some((a) => a.text)) return null;
+            for (const [i, a] of list.entries()) if (!a.text) { const n = T.choice_n(i + 1); a.text = n[0].toUpperCase() + n.slice(1); }
+            return list;
+        }
+        // Встают от низа картинки до пульта. Кнопка пульта левее (кнопка «скрыть» посередине) не двигается: ряд, что попал вровень с ней,
+        // кончается перед ней. false — не поместились
+        function place(pic) {
+            const rects = [...byId('_mob_ctrl').querySelectorAll('._btn')].map((b) => {
+                const r = b.getBoundingClientRect(), c = b.querySelector('._cap')?.getBoundingClientRect();
+                return { left: r.left, capLeft: c && c.width ? Math.min(r.left, c.left) : r.left, top: r.top, bottom: Math.max(r.bottom, c ? c.bottom : 0), width: r.width };
+            }).filter((r) => r.width > 0);
+            const middle = innerWidth / 2;
+            const right = Math.min(innerWidth, ...rects.filter((r) => r.left > middle).map((r) => r.left)) - EDGE;
+            const inWay = rects.filter((r) => r.left <= middle);
+            box.style.top = `${Math.round(pic.bottom + 12)}px`;
+            box.style.width = `${Math.round(right - EDGE)}px`;
+            for (const b of box.children) {
+                const r = b.getBoundingClientRect();
+                const o = inWay.find((x) => r.bottom + GAP > x.top && r.top - GAP < x.bottom);
+                if (!o) continue;
+                b.style.marginRight = `${Math.ceil(right - o.capLeft + GAP)}px`;
+                if (b.firstChild.offsetHeight > 3 * 20) return false;   // четыре строки в узкой кнопке — уже не прочесть с ходу
+            }
+            return box.getBoundingClientRect().bottom <= innerHeight;
+        }
+        function render() {
+            const w = cur.w, pic = picture(), pad = byId('_mob_ctrl');
+            const n = w.maxItems();
+            // Лёжа сбоку от картинки места нет. Пульт спрятан (играют с клавиатуры, геймпада) — и кнопок нет
+            const fit = !!pad && pad.getClientRects().length > 0 && panelSheet() && n > 0 && n <= MAX && thin(w) && mayAnswer();
+            const tr = window.__RPG && window.__RPG.translateText;
+            const raw = fit ? Array.from({ length: n }, (_, i) => { const s = String(w.commandName(i) ?? ''); return typeof tr === 'function' ? String(tr(s)) : s; }) : [];
+            // Перевод пришёл, экран повернули, открыли «Подсказки» — другие слова или место: кнопки заново
+            const k = fit ? JSON.stringify([raw, raw.map((s, i) => !w.isCommandEnabled || w.isCommandEnabled(i)), w.__rpgBadges || 0, innerWidth, innerHeight, Math.round(pic.bottom), byId('_btn_moment').hidden]) : 'no';
+            if (k !== key && !press) {
+                key = k;
+                const list = fit ? answers(raw) : null;
+                if (list && !box) makeBox();
+                if (box) {
+                    box.hidden = !list;
+                    box.classList.remove('_sent');
+                    box.replaceChildren(...(list || []).map((a, i) => {
+                        const b = mkEl('button');
+                        b.type = 'button';
+                        b.dataset.i = i;
+                        if (a.off) b.setAttribute('aria-disabled', 'true');
+                        b.append(mkEl('span', '', a.text));
+                        // Тот же значок «что будет», что в строке игры (drawBadge)
+                        if (BADGE_PATH[a.badge]) b.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${BADGE_PATH[a.badge]}"/>${BADGE_FILL[a.badge] ? `<path d="${BADGE_FILL[a.badge]}" fill="currentColor" stroke="none"/>` : ''}</svg>`);
+                        return b;
+                    }));
+                    if (list) box.hidden = !place(pic);
+                }
+                seen = false;
+            }
+            const shown = !!box && !box.hidden;
+            html.classList.toggle('_rpg_answers', shown);
+            // Появились или вернулись из-под меню, «Скрыть», перемотки — первые мгновения не слушают
+            const vis = shown && !holds.size && box.getClientRects().length > 0 && getComputedStyle(box).visibility === 'visible';
+            if (vis && !seen) lockUntil = now() + EARLY_MS;
+            seen = vis;
+            // Список ответов слева: невидимая зона джойстика забирала касания по нему. Оставляем ей то, что ниже списка
+            const zone = byId('_stick_zone');
+            if (zone) {
+                const r = pageRectOf(w);
+                const under = !!r && r.left < zone.getBoundingClientRect().right;
+                zone.style.maxHeight = under ? `${Math.max(0, Math.floor(innerHeight - r.top - r.height))}px` : '';
+            }
+        }
+        function tick() {
+            if (waiting()) { render(); return; }
+            // Поверх вопроса открыли журнал реплик самой игры: ответа не было, а окно вернётся без start() — ждём его, только без кнопок
+            const asleep = asked() && !(now() < window.__rpgAnswered);
+            if (!asleep) { clearInterval(timer); cur = null; }
+            key = '';
+            seen = false;
+            drop();
+            html.classList.remove('_rpg_answers');
+            const zone = byId('_stick_zone');
+            if (zone) zone.style.maxHeight = '';
+            dropHint();
+            if (!box || box.hidden) return;
+            if (asleep) { box.hidden = true; return; }
+            box.classList.add('_sent');
+            setTimeout(() => { if (!cur) box.hidden = true; }, Math.max(0, (window.__rpgAnswered || 0) - now()));
+        }
+        // Опрос — только пока вопрос открыт: окно закрывают и Z, и гость, и загрузка сейва, а игра под меню ⚙ стоит, и её кадров нет
+        function begin(w) {
+            drop();
+            dropHint();
+            // held — сразу: MZ отвечает, когда палец поднят, и помнит «второе нажатие» прошлого вопроса. Палец лёг ещё на реплике
+            // («Касания по игре»), а поднят уже над ответами — это не ответ
+            cur = { w, at: now(), row: -1, held: finger, counts: false, told: false };
+            key = '';
+            clearInterval(timer);
+            // Сбой (странный плагин) — без кнопок и без правила: игра отвечает сама, как раньше
+            const step = () => { try { tick(); } catch (e) { console.warn('[RPG Fixes] Ответы под картинкой:', e); cur = null; tick(); } };
+            timer = setInterval(step, 100);
+            step();
+        }
+
+        // --- Строки на картинке: второе касание по той же строке ---
+        // Чем нажали: движок знает только место. Касание приходит событием touchstart или из держателя (setupTouchModeToggle, replay),
+        // гость «Играть вместе» — сообщением сети, мышь — mousedown
+        let finger = false;
+        const rowAt = (w) => (w.hitIndex ? w.hitIndex() : w.hitTest(w.canvasToLocalX(TouchInput.x), w.canvasToLocalY(TouchInput.y)));
+        function hint() {
+            let told = 0;
+            try { told = Number(localStorage.getItem(HINT_KEY)) || 0; } catch (e) { /* без хранилища — покажем */ }
+            if (told >= HINTS && !cur.told) return;
+            // Три вопроса, а не три касания: водит по строкам — подсказка держится
+            if (!cur.told) try { localStorage.setItem(HINT_KEY, String(told + 1)); } catch (e) { /* покажем и в следующий раз */ }
+            cur.told = true;
+            gameNote(T.answer_again, 0, hintAt);
+        }
+        // Стоя — под картинкой, рядом со строкой, что тронули; лёжа и при наших кнопках — как все сообщения, сверху
+        function hintAt(el) {
+            if (!panelSheet() || html.classList.contains('_rpg_answers')) return 0;
+            const low = picture().bottom, buttons = byId('_btn_moment')?.getBoundingClientRect();
+            const top = Math.min(low + 12, (buttons && buttons.height ? buttons.top : innerHeight) - el.offsetHeight - 2);
+            return top < low ? 0 : Math.round(top);
+        }
+        // Ответили — подсказка уже ни о чём, а под картинкой легла бы на кнопки следующего вопроса
+        function dropHint() {
+            const note = byId('_game_note');
+            if (note && note._place === hintAt) { note.style.display = 'none'; stackCol(); }
+        }
+        // Новое касание по списку. held — отвечать ему рано: оно первое по этой строке; counts — считать его первым (не то, что
+        // пришлось на появление вопроса)
+        function touched(w) {
+            let row = -1;
+            try { if (finger && thin(w)) row = rowAt(w); } catch (e) { /* список плагина — как в самой игре */ }
+            const early = now() - cur.at < EARLY_MS, mute = finger && !mayAnswer();
+            cur.held = mute || (row >= 0 && (early || row !== cur.row));
+            cur.counts = row >= 0 && !early && !mute;
+            if (!cur.held || early || mute) return;
+            cur.row = row;
+            // Строка уже выделена — на картинке ничего не меняется: слышно, что касание принято
+            if (row === w.index()) try { SoundManager.playCursor(); } catch (e) { /* без звука */ }
+            hint();
+        }
+        const install = () => {
+            // MV и MZ: «нажали» — одно имя, а касание движок запоминает здесь
+            if (typeof TouchInput !== 'undefined' && typeof TouchInput._onTrigger === 'function' && !TouchInput._onTrigger.__rpgAnswers) {
+                const orig = TouchInput._onTrigger;
+                TouchInput._onTrigger = function () {
+                    const type = (window.event && window.event.type) || '';
+                    finger = window.__rpgReplay ? !/^mouse/.test(type) : type === 'touchstart';
+                    return orig.apply(this, arguments);
+                };
+                TouchInput._onTrigger.__rpgAnswers = true;
+            }
+            if (typeof Window_ChoiceList === 'undefined') return;
+            const W = Window_ChoiceList.prototype;
+            const hook = (name, wrap) => {
+                const own = Object.prototype.hasOwnProperty.call(W, name) ? W[name] : null;
+                if (typeof W[name] !== 'function' || (own && own.__rpgAnswers)) return;
+                // Своего метода у окна нет — берём у предка в момент вызова: плагин может поменять его и после нас. Чужие отметки
+                // (__rpgRewind) сохраняем, иначе setupSceneMarks обернул бы метод ещё раз
+                W[name] = Object.assign(wrap(own || function () { return Object.getPrototypeOf(W)[name].apply(this, arguments); }), own, { __rpgAnswers: true });
+            };
+            hook('start', (orig) => function () {
+                const r = orig.apply(this, arguments);
+                begin(this);
+                return r;
+            });
+            let inside = false;   // плагин, подменивший метод поверх нашего, дал бы вторую обёртку — касание считаем один раз
+            hook('processTouch', (orig) => function () {
+                if (inside || !cur || cur.w !== this || !this.active) return orig.apply(this, arguments);
+                inside = true;
+                try {
+                    const tap = TouchInput.isTriggered() && this.isOpenAndActive();
+                    if (tap) touched(this);
+                    const r = orig.apply(this, arguments);
+                    if (!this.active) { if (finger) window.__rpgAnswered = now() + AFTER_MS; }
+                    // MV: палец ведут по списку, и выделение идёт за ним — касание относится к строке, где он сейчас
+                    else if (!tap && cur.counts && this._touching && rowAt(this) === this.index()) cur.row = this.index();
+                    return r;
+                } finally { inside = false; }
+            });
+            // MV спрашивает при нажатии, MZ — когда палец поднят; и там, и там — перед «ОК» по выделенной строке
+            hook('isTouchOkEnabled', (orig) => function () {
+                return !(cur && cur.w === this && cur.held) && orig.apply(this, arguments);
+            });
+        };
+        install();
+        const installTimer = setInterval(install, 500);
+        setTimeout(() => clearInterval(installTimer), 30000);
+    }
+
+    // «Пропуск» во всех играх. Пока зажат Ctrl — или наш rpgSkip в состоянии движка (кнопка
+    // «Пропуск», палец на картинке, RT), — текст появляется сразу и листается сам, а на выборе ответа
     // останавливается: окно выбора движок ждёт отдельно. Заодно быстрее идут журнал боя
     // и бегущие титры. Раньше кнопка работала только там, где у игры есть свой плагин
     // пропуска на Ctrl, — а он есть не у всех, и клавиши у них разные
     function setupTextSkip() {
-        const ctrlDown = () => typeof Input !== 'undefined' && !!Input.isPressed && Input.isPressed('control');
-        // «Пропуск: только прочитанное» (выбор на эту игру): держат Ctrl — листаются реплики, что человек уже видел, а на первой новой
+        const ctrlDown = () => typeof Input !== 'undefined' && (!!(Input._currentState && Input._currentState.rpgSkip) || (!!Input.isPressed && Input.isPressed('control')));
+        // «Пропускать прочитанное» (выбор на эту игру): держат Ctrl — листаются реплики, что человек уже видел, а на первой новой
         // пропуск не действует, и она идёт как обычно; дочитал — снова можно держать. Прочитанное помним всегда (и при выключенном
         // переключателе), по тексту реплики без управляющих кодов и пробелов: после перемотки, загрузки старого сейва и на втором
         // прохождении те же реплики — прочитанные. Хранится в браузере отдельно от настроек (их пишут целиком при каждой правке).
@@ -3229,10 +3818,15 @@ if (!window.__rpgPluginHookInstalled) {
         // «Текст сразу»: страница выходит целиком, без печати по буквам; касание или Enter — следующая страница
         let instant = !!gameSettings.get('instant');
         const voiced = () => { try { return AudioManager._seBuffers.some((b) => b && b.isPlaying && b.isPlaying()); } catch (e) { return false; } };
-        // Открыта карточка «Кто есть кто» с окна имени — реплику читают: ждём, как под картинкой без текста
+        // Открыта панель рядом с игрой («Кто есть кто», «Подсказки», читы) или меню ⚙, под которым игра идёт (гости «Вместе»), —
+        // читают там: ждём, как под картинкой без текста
         const autoTurn = (win) => {
-            if (!auto || !win.pause || cleanView || (window.__rpgWhoisHold && window.__rpgWhoisHold())) { win._rpgAutoAt = 0; return false; }
+            if (!auto || !win.pause || cleanView || menuShown() || (window.__rpgPanel && window.__rpgPanel.top())) { win._rpgAutoAt = 0; return false; }
             const now = performance.now();
+            // Игра стояла («Скрыть», перемотка, галерея, меню ⚙, свёрнутая вкладка), а часы шли: без нового отсчёта реплика, которую
+            // читали, пропадала в первый же кадр после возврата
+            if (now - (win._rpgAutoSeen || 0) > 400) win._rpgAutoAt = 0;
+            win._rpgAutoSeen = now;
             if (!win._rpgAutoAt) {
                 let text = '';
                 try { text = String($gameMessage.allText()).replace(/\\[A-Za-z]+(?:\[[^\]]*\])?|\\./g, ''); } catch (e) { /* без реплики */ }
@@ -3241,18 +3835,22 @@ if (!window.__rpgPluginHookInstalled) {
             }
             return !(now < win._rpgAutoAt || (voiced() && now < win._rpgAutoAt + 15000));
         };
-        const setAuto = (on) => { auto = on; gameSettings.set('auto', on); gameNote(on ? T.auto_on : T.auto_off); };
+        // Включён с прошлого запуска — один раз сказать об этом на первой реплике, что ждёт: иначе страницы поедут сами без объяснения
+        let autoSaid = !auto;
+        const setAuto = (on) => { auto = on; autoSaid = true; gameSettings.set('auto', on); gameNote(on ? T.auto_on : T.auto_off); };
+        // Экранной кнопке A (setupTouchControls, captions): включён ли
+        window.__rpgAuto = () => auto;
         onOurKey(65, () => setAuto(!auto));
         keyHelp.push({ keyCode: 65, text: T.keys_auto });
         // В меню — после «Момента» и «Перемотки» (их добавляют позже в этом же запуске)
         queueMicrotask(() => addMenuItem({ id: '_sys_auto', icon: 'auto', label: T.auto, isOn: () => auto, onClick: () => setAuto(!auto) }));
         // Темп — по кругу, нынешний — пометкой на пункте; меню остаётся открытым
         queueMicrotask(() => addMenuItem({
-            id: '_sys_pace', icon: 'auto', label: T.pace, note: () => T.paces[pace],
+            id: '_sys_pace', icon: 'pace', label: T.pace, note: () => T.paces[pace],
             onClick: () => { pace = (pace + 1) % AUTO_PACES.length; gameSettings.set('autoPace', pace); renderMenu(); return true; },
         }));
         queueMicrotask(() => addMenuItem({
-            id: '_sys_instant', icon: 'auto', label: T.instant, isOn: () => instant,
+            id: '_sys_instant', icon: 'instant', label: T.instant, isOn: () => instant,
             onClick: () => { instant = !instant; gameSettings.set('instant', instant); gameNote(instant ? T.instant_on : T.instant_off); },
         }));
         const orSkip = (proto, name, also) => {
@@ -3271,6 +3869,7 @@ if (!window.__rpgPluginHookInstalled) {
             if (typeof pause === 'function' && !pause.__rpgSkip) {
                 Window_Message.prototype.startPause = function() {
                     this._rpgAutoAt = 0;
+                    if (!autoSaid) { autoSaid = true; if (auto) gameNote(T.auto_on); }
                     // Реплика из нескольких страниц (\f): текст в $gameMessage один на все, а пауза — на каждую. Прочитанной она
                     // становится на последней странице (или при закрытии), иначе после первой страницы остальные листались бы непрочитанными
                     const ts = this._textState;
@@ -3325,7 +3924,7 @@ if (!window.__rpgPluginHookInstalled) {
         // Ширина строки так, как её нарисует окно. Коды раскрываем сами, а не методом окна: у плагинов он
         // бывает с последствиями (\js<…>, звук, имя говорящего), а здесь он звался бы на каждое слово.
         // \N[1], \P[1], \V[2], \G — как превратятся, значок \I[n] — как значок, прочие коды места не занимают. Код плагина
-        // с цифрами после букв (\F1[лицо] у LL_StandingPicture) — тоже код целиком: иначе «1[SLN_Huan]» мерился как текст,
+        // с цифрами после букв (\F1[лицо] у LL_StandingPicture) — тоже код целиком: иначе «1[NLA_Yawn]» мерился как текст,
         // и первая строка такой реплики переносилась на полпути
         const expand = (raw) => {
             // «\\» — сам знак «\», не начало кода: прячем его, пока раскрываем коды
@@ -3357,7 +3956,7 @@ if (!window.__rpgPluginHookInstalled) {
         };
         // Размер шрифта внутри строки: \{ и \} — шагом окна (makeFontBigger и makeFontSmaller: у YEP_MessageCore шаг и пределы свои),
         // \FS[n] (MZ, YEP) — n, \FR (YEP) — обычный. Строка крупным шрифтом мерилась обычным и уходила за край окна (Tidepool — на 80 px,
-        // Frost Grove — на 19 px, проверка 08.11). from — размер в начале строки: у реплики \{ действует и на следующих строках, до \};
+        // Frost Grove — на 19 px). from — размер в начале строки: у реплики \{ действует и на следующих строках, до \};
         // нет — нынешний. Возвращает ширину и размер в конце строки
         const SIZE_CODE = /\\(\{)|\\(\})|\\FS\[(\d+)\]|\\FR(?![A-Za-z[])/gi;
         const SIZE_TEST = /\\(?:[{}]|FS\[\d|FR(?![A-Za-z[]))/i;
@@ -3693,7 +4292,7 @@ if (!window.__rpgPluginHookInstalled) {
         // ней вылезает меньше. Только одна строка перевода без смены размера внутри; реплики, подсказка и варианты ответа подбирают шрифт
         // сами (fitPopup, fitHelp, choiceFont). → { size, base, text } или null — рисовать как есть. Замер — на каждое рисование, без
         // памяти: подпись HUD плагин может рисовать каждый кадр, но это +2 мкс на строку, что влезает, и +9 мкс — шире места, при 6–8 мкс
-        // на само рисование MZ (Chromium, замер 11.11); у MV, что рисует по букве, разницы не видно. Память по шрифту, ширине и строке
+        // на само рисование MZ (Chromium); у MV, что рисует по букве, разницы не видно. Память по шрифту, ширине и строке
         // сберегла бы меньше, чем стоит риск нарисовать по устаревшему замеру
         const widthAt = (win, text, size) => {
             const c = win.contents;
@@ -4195,7 +4794,7 @@ if (!window.__rpgPluginHookInstalled) {
             const [lo, hi] = [lum(x), lum(y)].sort((p, q) => p - q);
             return (hi + 0.05) / (lo + 0.05);
         };
-        // Перевод в место подписи (решение владельца, 16.12): шрифт меньше, до половины; две строки, если высота надписи их вмещает;
+        // Перевод в место подписи: шрифт меньше, до половины; две строки, если высота надписи их вмещает;
         // сжатие по ширине — не сильнее 80%; не влезло и так — короткая форма названия. Не влезает ничего — null: подпись остаётся как в игре
         // (стёртая и сжатая до 28% надпись читалась хуже оригинала). measure(текст, размер) — ширина; → { lines, size }
         const FIT_MIN = 0.5;
@@ -4239,7 +4838,7 @@ if (!window.__rpgPluginHookInstalled) {
             return typeof short === 'string' && short && short !== text ? pick(short) : null;
         };
         window.__RPG.fitLabel = fitLabel;
-        // Шрифт подписи (решение владельца, 16.12): шрифт самой игры, если в нём есть буквы перевода нормальной ширины, — подпись
+        // Шрифт подписи: шрифт самой игры, если в нём есть буквы перевода нормальной ширины, — подпись
         // выглядит как остальное меню игры; иначе наш (RpgTlFont). Есть ли буквы — замером: строка шрифтом игры с двумя разными
         // запасными шрифтами одной ширины, значит, запасной не понадобился. Японские шрифты держат кириллицу во всю клетку, как
         // иероглиф («Ж» шириной в «漢»), — такой не берём. Шрифт игры ещё не загрузился — замер честно скажет «нет»
@@ -4591,7 +5190,7 @@ if (!window.__rpgPluginHookInstalled) {
         // Наш шрифт — первым. Плагин, что обернул шрифт игры уже после нас, ставит свой впереди («Meiryo, RpgTlFont, …» у AminaUI:
         // шаг раз в 500 мс пришёлся между загрузкой движка и плагина, и обёртка плагина легла снаружи нашей), — и кириллицу рисовал его
         // шрифт. Раньше список, где наш уже был, оставался как есть; теперь наш переставляем вперёд, а следующий шаг оборачивает и обёртку
-        // плагина (проверка 08.11: порядок зависел от того, чья обёртка раньше)
+        // плагина (проверка: порядок зависел от того, чья обёртка раньше)
         const first = (f) => {
             if (typeof f !== 'string') return f;
             const list = f.split(',').map((x) => x.trim());
@@ -4609,7 +5208,7 @@ if (!window.__rpgPluginHookInstalled) {
             }
             // Окна со своим standardFontFace (YEP_MessageCore у Window_Message, Window_ChoiceList, Window_NameBox и похожие): без
             // нашего шрифта впереди у них из него только буквы (unicode-range), а пробелы и знаки — шрифтом игры, и между словами
-            // широкие промежутки (15 игр, проверка 07.11)
+            // широкие промежутки
             if (typeof Window_Base !== 'undefined') {
                 for (const name of Object.getOwnPropertyNames(window)) {
                     if (!/^Window_/.test(name)) continue;
@@ -4778,7 +5377,7 @@ if (!window.__rpgPluginHookInstalled) {
     function setupTranslationParts() {
         const cfg = window.__RPG;
         if (!(cfg && cfg.tl && cfg.tlMode === 'play') || typeof fetch !== 'function') return;
-        // Дольше реплику не держим (владелец, 16.12: 1,5 с, потом оригинал): перевод приходит и со следующими репликами
+        // Дольше реплику не держим (1,5 с, потом оригинал): перевод приходит и со следующими репликами
         const WAIT_MS = 1500;
         const HINT_MS = 1000;      // «Перевожу…» — только если ждём заметно
         const FETCH_MS = 15000;    // опоздавший ответ ещё годится следующим репликам (сервер держит часть не дольше 3 с)
@@ -5265,6 +5864,8 @@ if (!window.__rpgPluginHookInstalled) {
         style.textContent = `
             #_loading_hint { position: fixed; left: 50%; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 12px); transform: translateX(-50%); z-index: 2147483645; padding: 7px 14px 7px 12px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .3s; }
             #_loading_hint._show { opacity: 1; }
+            /* Телефон стоя: внизу пульт, и плашка ложилась на джойстик и X — встаёт над ним (единица --u — та же, что у #_mob_ctrl) */
+            @media (pointer: coarse) and (orientation: portrait) { #_loading_hint { bottom: calc(clamp(38px, 10.5vmin, 58px) * 2.85 + 100px + env(safe-area-inset-bottom)); } }
         `;
         document.head.appendChild(style);
         const hint = document.createElement('div');
@@ -5348,7 +5949,8 @@ if (!window.__rpgPluginHookInstalled) {
                 const mb = Math.round(bytes / 1048576);
                 if (mb !== shown) { shown = mb; hint.textContent = T.loading_size(mb); }
             }
-            if (late || document.hidden) { lastBytesAt = now; return; }
+            // «Скрыть» (H): кадр стоит, и игра ничего не просит — не зависла, а экран остановки лёг бы поверх тёмного
+            if (late || document.hidden || (window.__rpgPanic && window.__rpgPanic.isOn())) { lastBytesAt = now; return; }
             if (stuck || bytes < 0 || window.parent === window || (window.__RPG && window.__RPG.selftest) || now - lastBytesAt < 20000) return;
             // Заставка плагина и ролик ждут своё время (до 30 с, как при «Продолжить на телефоне»): новых байт тогда нет по делу
             let sceneName = '';
@@ -5403,7 +6005,7 @@ if (!window.__rpgPluginHookInstalled) {
         const monitor = document.createElement('div');
         monitor.id = '_fps_monitor';
         // Место Л — левый верх области игры: под ⚙ теперь встаёт плашка после P, а справа может открыться панель
-        monitor.style.cssText = `display: none; position: fixed; top: max(12px, env(safe-area-inset-top)); left: calc(var(--rpg-cx, 50vw) - var(--rpg-aw, 100vw) / 2 + 12px); z-index: 2147483605; background: var(--mk-plate); color: var(--mk-text); font: 12px/1.5 var(--mk-font); font-variant-numeric: tabular-nums; padding: 8px 10px; border-radius: var(--mk-radius-sm); min-width: 130px; pointer-events: none; border: 1px solid var(--mk-line-window);`;
+        monitor.style.cssText = `display: none; position: fixed; top: max(12px, env(safe-area-inset-top)); left: calc(var(--rpg-cx, 50vw) - var(--rpg-aw, 100vw) / 2 + 12px); z-index: 2147483605; background: var(--mk-plate); color: var(--mk-text); font: 12px/1.5 var(--mk-font); font-variant-numeric: tabular-nums; padding: ${TOUCH_FIRST ? '4px 8px' : '8px 10px; min-width: 130px'}; border-radius: var(--mk-radius-sm); pointer-events: none; border: 1px solid var(--mk-line-window);`;
         document.body.appendChild(monitor);
 
         const HISTORY = 60;
@@ -5439,7 +6041,8 @@ if (!window.__rpgPluginHookInstalled) {
                 const avgFps = Math.round(fpsHistory.reduce((a, b) => a + b, 0) / fpsHistory.length);
                 const avgFrameTime = frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length;
                 const color = getColor(currentFps);
-                monitor.innerHTML = `
+                // На телефоне — одной строкой: карточка с графиком закрывала угол картинки и край кнопки «Рядом»
+                monitor.innerHTML = TOUCH_FIRST ? `<span style="color:${color}">${T.fps_line(currentFps, lagSpikes)}</span>` : `
                     <span style="color:${color};font-size:16px;font-weight:bold">${currentFps} FPS</span><br>
                     <span style="color:rgba(232,223,200,0.7)">${T.fps_frame}: ${avgFrameTime.toFixed(1)}ms</span><br>
                     <span style="color:rgba(232,223,200,0.5)">min:${Math.min(...fpsHistory)} avg:${avgFps} max:${Math.max(...fpsHistory)}</span><br>
@@ -5478,8 +6081,10 @@ if (!window.__rpgPluginHookInstalled) {
         // id нужен перехватчику касаний на телефоне: без него он глотал нажатия
         // по этой панели, и кнопка «Очистить» не работала
         panel.id = '_spike_panel';
-        panel.style.cssText = `display: none; position: fixed; bottom: 10px; left: 10px; right: 10px; max-height: 45vh; background: var(--mk-plate); border: 1px solid var(--mk-line-window); border-radius: var(--mk-radius-lg); z-index: 2147483647; font: 12px/1.45 var(--mk-font); font-variant-numeric: tabular-nums; color: #e8dfc8; overflow-y: auto; -webkit-overflow-scrolling: touch; pointer-events: auto;`;
-        panel.innerHTML = `<div style="position:sticky;top:0;background:var(--mk-bg-card);padding:6px 10px;border-bottom:1px solid var(--mk-hair);display:flex;justify-content:space-between;align-items:center;"><span style="color:var(--mk-text);font-weight:600">${T.spikes}</span><span id="_spike_count" style="color:var(--mk-danger)">${T.spikes_total}: 0</span><button id="_spike_clear" style="background:var(--mk-gold-fill);border:1px solid var(--mk-gold-line);border-radius:var(--mk-radius-sm);color:var(--mk-gold-light);padding:2px 8px;font:inherit;">${T.spikes_clear}</button></div><div id="_spike_log_body" style="padding:6px 10px;"></div>`;
+        // Слой — как у счётчика кадров, ниже меню ⚙: журнал накрывал пункт, которым его выключают. На телефоне — вверху под рядом ⚙:
+        // внизу он ложился на реплику, выбор и весь пульт. Уже 480 px — лёжа справа «момент» и «перемотка»
+        panel.style.cssText = `display: none; position: fixed; ${TOUCH_FIRST ? 'top: calc(max(12px, env(safe-area-inset-top)) + 56px); max-height: max(26vh, 150px); max-width: 480px' : 'bottom: 10px; max-height: 45vh'}; left: 10px; right: 10px; background: var(--mk-plate); border: 1px solid var(--mk-line-window); border-radius: var(--mk-radius-lg); z-index: 2147483605; font: 12px/1.45 var(--mk-font); font-variant-numeric: tabular-nums; color: #e8dfc8; overflow-y: auto; -webkit-overflow-scrolling: touch; pointer-events: auto;`;
+        panel.innerHTML = `<div style="position:sticky;top:0;background:var(--mk-bg-card);padding:6px 10px;border-bottom:1px solid var(--mk-hair);display:flex;justify-content:space-between;align-items:center;"><span style="color:var(--mk-text);font-weight:600">${T.spikes}</span><span id="_spike_count" style="color:var(--mk-danger)">${T.spikes_total}: 0</span><button type="button" id="_spike_clear" style="min-height:${TOUCH_FIRST ? 44 : 28}px;background:var(--mk-gold-fill);border:1px solid var(--mk-gold-line);border-radius:var(--mk-radius-sm);color:var(--mk-gold-light);padding:2px 10px;font:inherit;">${T.spikes_clear}</button><button type="button" id="_spike_close" class="_mk_x" aria-label="${T.close}">${icon('close')}</button></div><div id="_spike_log_body" style="padding:6px 10px;"></div>`;
         document.body.appendChild(panel);
         // Касания и прокрутка журнала — не игре: иначе на карте герой шёл бы туда, где нажали «Очистить»
         ['pointerdown', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'wheel', 'click'].forEach(t => {
@@ -5491,6 +6096,9 @@ if (!window.__rpgPluginHookInstalled) {
             document.getElementById('_spike_log_body').innerHTML = `<span style="color:rgba(232,223,200,0.5)">${T.spikes_cleared}</span>`;
             document.getElementById('_spike_count').textContent = `${T.spikes_total}: 0`;
         });
+
+        shutLog = () => { if (!recording) return false; setOpen(false); renderMenu(); return true; };
+        onTap(document.getElementById('_spike_close'), shutLog);
 
         function getGameState(frameMs) {
             const state = { ms: frameMs.toFixed(1), t: ((performance.now() - sessionStart) / 1000).toFixed(1) };
@@ -5530,6 +6138,7 @@ if (!window.__rpgPluginHookInstalled) {
                 }).join('');
                 const countEl = document.getElementById('_spike_count');
                 if (countEl) countEl.textContent = `${T.spikes_total}: ${log.length}`;
+                stackCol();   // журнал вырос
             }
             if (recording) raf = requestAnimationFrame(detectLoop);
         }
@@ -5537,6 +6146,7 @@ if (!window.__rpgPluginHookInstalled) {
         function setOpen(open) {
             recording = open;
             panel.style.display = open ? 'block' : 'none';
+            stackCol();
             cancelAnimationFrame(raf);
             raf = 0;
             if (open) { lastFrameTime = performance.now(); raf = requestAnimationFrame(detectLoop); }
@@ -5544,6 +6154,36 @@ if (!window.__rpgPluginHookInstalled) {
 
         addMenuItem({ id: '_sys_spikes', icon: 'pulse', label: T.spikes, isOn: () => recording, onClick: () => setOpen(!recording) });
         if (location.search.includes('dev')) setOpen(true);
+    }
+
+    // Нажатие мимо открытого меню ⚙ закрывает его — и только: до игры не доходит ни оно, ни его хвост (mouseup, click, у касаний —
+    // запоздалые события мыши). Раньше мышью, а на телефоне с «Касаниями по игре» и пальцем, тем же нажатием листалась реплика,
+    // переставлялся выбор или уходил герой. Нажатие по другому нашему окну или кнопке (их id — с «_») и по полю игры идёт им;
+    // невидимая зона джойстика — экран игры, а не кнопка. Правая кнопка мыши — игре, как раньше.
+    // Слушает после жестов двух пальцев (те должны видеть касание и мимо меню) и раньше перехватчика касаний
+    function setupMenuAway() {
+        const ids = new Set();   // пальцы (или мышь), чьё нажатие закрыло меню. По номерам: палец на джойстике отпускание получит
+        let until = 0;           // до какого времени глотаем касания и мышь без номера: 0 — отдаём, Infinity — палец ещё на экране
+        const ours = (t) => !!(t && t.closest && ((t.closest('[id^="_"]') && !t.closest('#_stick_zone')) || isGameControl(t)));
+        const away = (e) => {
+            if (window.__rpgReplay) return;
+            if (e.type === 'pointerdown') {
+                // Новое нажатие — заново; второй палец того же касания — ещё не новое
+                if (e.isPrimary || !ids.size) { ids.clear(); until = 0; }
+                const open = !!document.getElementById('_sys_panel')?.classList.contains('_open');
+                // Меню закрыло это самое касание — оно не второе: по «скрыть» прячет сразу (freeAt)
+                if (open && !(e.target && e.target.closest && e.target.closest('#_sys_menu_container'))) { closeMenu(); freeAt = -Infinity; }
+                // Только что ответили касанием (setupAnswers) — второе касание второпях не игре: выбрало бы ответ следующего вопроса
+                const answered = performance.now() < window.__rpgAnswered;
+                if ((open || ids.size || answered) && !(e.button > 0) && !ours(e.target)) { ids.add(e.pointerId); until = Infinity; }
+            }
+            if (/^pointer/.test(e.type) ? !ids.has(e.pointerId) : performance.now() >= until || ours(e.target)) return;
+            e.stopImmediatePropagation();
+            if (/^pointer(up|cancel)$/.test(e.type)) { ids.delete(e.pointerId); if (!ids.size) until = performance.now() + 400; }
+        };
+        for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousedown', 'mousemove', 'mouseup', 'click']) {
+            window.addEventListener(type, away, { capture: true, passive: true });
+        }
     }
 
     function setupTouchModeToggle() {
@@ -5576,7 +6216,9 @@ if (!window.__rpgPluginHookInstalled) {
                 const layer = scene._windowLayer;
                 if (layer && typeof Window_Selectable !== 'undefined') {
                     for (const w of layer.children) {
-                        if (w instanceof Window_Selectable && w.active && shown(w) && (!w.isOpen || w.isOpen()) && inside(w, w.width, w.height)) return true;
+                        if (!(w instanceof Window_Selectable && w.active && shown(w) && (!w.isOpen || w.isOpen()))) continue;
+                        // Ответы картинками (kz_PictureChoices): у окна размер нулевой, а где строка, знает его hitTest
+                        if (inside(w, w.width, w.height) || (w.canvasToLocalX && w.hitTest(w.canvasToLocalX(cx), w.canvasToLocalY(cy)) >= 0)) return true;
                     }
                 }
                 if (typeof Sprite_Button !== 'undefined') {
@@ -5602,7 +6244,12 @@ if (!window.__rpgPluginHookInstalled) {
         // указатель — новым событием тех же полей на ту же цель (эти конструкторы есть везде). Флаг __rpgReplay — для наших
         // слушателей на window, они это событие уже видели (setupTwoFingers)
         const TOUCH_FN = { touchstart: '_onTouchStart', touchmove: '_onTouchMove', touchend: '_onTouchEnd', touchcancel: '_onTouchCancel' };
+        // Большой палец на джойстике или кнопке — не второй палец игры: по двум точкам движок делает «отмену» вместо выбора и шага
+        const gameTouches = (e) => Array.from(e.touches || []).filter((t) => Array.from(e.changedTouches || []).some((c) => c.identifier === t.identifier)
+            || !(t.target && t.target.closest && t.target.closest(OUR_UI)));
         const replay = (e) => {
+            // «Играть вместе», чужой ход: сюда касание хозяина приходит мимо guardHost (together-host)
+            if (window.__rpgTogether && window.__rpgTogether.mayPress && !window.__rpgTogether.mayPress()) return;
             try {
                 window.__rpgReplay = true;
                 if (/^touch/.test(e.type)) {
@@ -5611,21 +6258,28 @@ if (!window.__rpgPluginHookInstalled) {
                     const copy = (list) => Array.from(list || [], (t) => ({ identifier: t.identifier, target: t.target, clientX: t.clientX, clientY: t.clientY,
                         pageX: t.pageX, pageY: t.pageY, screenX: t.screenX, screenY: t.screenY }));
                     fn.call(TouchInput, { type: e.type, target: e.target, timeStamp: e.timeStamp, cancelable: false, defaultPrevented: true,
-                        touches: copy(e.touches), targetTouches: copy(e.targetTouches), changedTouches: copy(e.changedTouches),
+                        touches: copy(gameTouches(e)), targetTouches: copy(e.targetTouches), changedTouches: copy(e.changedTouches),
                         preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} });
                 } else (e.target || document).dispatchEvent(/^pointer/.test(e.type) ? new PointerEvent(e.type, e) : new MouseEvent(e.type, e));
             } catch (err) { /* упал обработчик движка или плагина — как и с настоящим касанием, игре это не мешает */ }
             finally { window.__rpgReplay = false; }
         };
+        // Короткое касание, что взяла невидимая зона джойстика (releaseStick): под ней список или кнопка движка — касание им
+        window.__rpgTapGame = (e) => {
+            if (!hitsNative(e)) return;
+            const t = [{ identifier: 1, target: e.target, clientX: e.clientX, clientY: e.clientY, pageX: e.pageX, pageY: e.pageY, screenX: e.screenX, screenY: e.screenY }];
+            for (const [type, touches] of [['touchstart', t], ['touchend', []]]) replay({ type, target: e.target, timeStamp: e.timeStamp, touches, targetTouches: touches, changedTouches: t });
+        };
         const nativeTouch = makeNativeTouch(hitsNative, replay, (since) => !!window.__rpgMulti || (window.__rpgMultiAt || 0) >= since,
             setTimeout, clearTimeout, () => performance.now());
 
+        // Останавливает событие на window: слушатель на window, добавленный позже (открытой панелью), касаний по игре не получит
         const interceptor = (e) => {
             if (window.__rpgReplay) return;
-            // Касание мимо меню ⚙ закрывает его. Проверка здесь, а не только в обработчике
-            // на document: перехватчик глотает касание раньше, и меню оставалось открытым
-            if ((e.type === 'pointerdown' || e.type === 'touchstart') && !(e.target && e.target.closest && e.target.closest('#_sys_menu_container'))) closeMenu();
-            if (window.__rpgTouchEnabled) return;
+            if (window.__rpgTouchEnabled) {
+                if (e.type === 'touchstart' && e.touches && e.touches.length > 1) Object.defineProperty(e, 'touches', { value: gameTouches(e) });
+                return;
+            }
             // Наше меню и кнопки — и поля с кнопками самой игры: касание по ним — им. Раньше
             // «Retry» на экране ошибки загрузки в MV не нажимался (он ждёт само касание,
             // а не «клик»), и выйти можно было только перезапуском
@@ -5781,9 +6435,9 @@ if (!window.__rpgPluginHookInstalled) {
         if (window.__rpgPanic && window.__rpgPanic.isOn()) return;
         if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         // Мимик садится на ⚙ и на секунду становится её значком: туда ведёт и плашка (shotToast), и там потом искать моменты.
-        // Нет кнопки (игра без меню) — в углу, как раньше
+        // Нет кнопки (игра без меню) или её угол заняла панель, где на этом месте крестик, — в углу, как раньше
         const gear = document.getElementById('_sys_btn');
-        const gr = gear ? gear.getBoundingClientRect() : null;
+        const gr = gear && getComputedStyle(gear).visibility !== 'hidden' ? gear.getBoundingClientRect() : null;
         const CELL = gr ? 2 : 3;
         const box = document.createElement('div');
         box.style.cssText = gr
@@ -5827,8 +6481,9 @@ if (!window.__rpgPluginHookInstalled) {
     // Столбик сообщений (место С): сверху по центру области игры (--rpg-cx: без панели П, она справа). Плашка шириной w, что легла
     // бы на ряд ⌨ ⚙ справа вверху, начинает столбик под ним; плашка цели «Куда идти» — первой, сообщения встают под ней, а плашка
     // после P под ⚙ (полосы сбоку нет) — выше столбика. Раньше всё стояло по центру окна, а под рядом — по ширине окна (760 px): на
-    // телефоне лёжа с панелью сообщение ложилось на ⚙ или на саму панель
-    function colTop(w, { goal = true } = {}) {
+    // телефоне лёжа с панелью сообщение ложилось на ⚙ или на саму панель. cx — своя середина плашки, если она не посередине игры
+    const colMid = () => { try { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rpg-cx')) || window.innerWidth / 2; } catch (e) { return window.innerWidth / 2; } };
+    function colTop(w, { goal = true, cx = 0 } = {}) {
         const box = (el) => {
             if (!el) return null;
             const r = el.getBoundingClientRect();
@@ -5836,36 +6491,70 @@ if (!window.__rpgPluginHookInstalled) {
             for (let n = el; n && n.nodeType === 1; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) return null; }
             return r;
         };
-        let cx = window.innerWidth / 2;
-        try { cx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rpg-cx')) || cx; } catch (e) { /* без области игры */ }
+        if (!cx) cx = colMid();
         const left = cx - w / 2, right = cx + w / 2;
         const across = (r) => !!r && right > r.left - 12 && left < r.right + 12;
         // Вырез и «островок» iPhone стоя (safe-area сверху 47 px): короткая строка, что не задевает ряд ⌨ ⚙, иначе встала бы под них
         let safeTop = 0;
         try { const probe = document.getElementById('_safe_area_probe'); safeTop = probe ? parseFloat(getComputedStyle(probe).paddingTop) || 0 : 0; } catch (e) { safeTop = 0; }
+        // Перемотка закрывает всё, что ниже: сообщение («Оставлено», «Точки уже нет») — под её шапкой, не на заголовке и вкладках
+        const rewindHead = goal && box(document.querySelector('#_rewind ._rw_head'));
+        if (rewindHead) return Math.round(rewindHead.bottom + 8);
         let top = Math.max(15, safeTop + 8);
         for (const id of ['_sys_btn', '_btn_keys', '_near_btn']) { const r = box(document.getElementById(id)); if (across(r)) top = Math.max(top, r.bottom + 14); }
+        // Открытая полоска ⌨ — тоже ряд. Раскрытая клавиатура A–Z — нет: под ней строка легла бы на картинку
+        const keys = document.getElementById('_keys_panel');
+        if (keys && !keys.classList.contains('_abc')) { const r = box(keys); if (across(r)) top = Math.max(top, r.bottom + 14); }
+        // Ряд пульта под ⚙ — до правого края, даже если «момент» и «перемотка» сейчас уступили окну игры: строка не прыгает
+        const row = padRow();
+        if (row && right > row.left - 12) top = Math.max(top, row.bottom + 14);
         const shot = document.getElementById('_shot');
-        if (shot && shot.parentElement === document.body && !shot.classList.contains('_out')) { const r = box(shot); if (across(r)) top = Math.max(top, r.bottom + 8); }
+        // Повторная плашка проявляется из прозрачной — место она занимает уже сейчас, поэтому без box
+        if (shot && shot.parentElement === document.body && !shot.classList.contains('_out')) { const r = shot.getBoundingClientRect(); if (across(r)) top = Math.max(top, r.bottom + 8); }
         if (goal) { const r = box(document.querySelector('#_goal ._g_plate')); if (r) top = Math.max(top, r.bottom + 8); }
         return Math.round(top);
     }
+    // Ряд пульта под ⚙ (телефон лёжа, картинка на весь экран; setupTouchControls, _row_top): место крайней слева кнопки, «скрыть». Самой её
+    // там может не быть (_hide_low), а строка сообщения от этого не прыгает, поэтому считаем от ⚙ — теми же числами, что стили _row_top.
+    // Ряда нет — null
+    function hideSlot() {
+        const g = document.getElementById('_sys_btn').getBoundingClientRect();
+        return { left: g.right - 148, right: g.right - 104, top: g.top + 52, bottom: g.top + 96, width: 44, height: 44 };
+    }
+    function padRow() {
+        const el = document.querySelector('#_mob_ctrl._row_top #_btn_hide');
+        return el && el.offsetWidth > 0 && getComputedStyle(el).visibility !== 'hidden' ? hideSlot() : null;
+    }
     // Короткие сообщения столбика С — одно под другим в постоянном порядке (сообщение, записка на карте, облачный сейв, «Ждём перевод»), все под плашкой
-    // цели. Раньше каждое вставало на 15 px само по себе, и «Ждём перевод» ложилось ровно на плашку цели и на сообщение
+    // цели. Первой — передача предмета (ghosts.js): в ней кнопки, а на ответ полминуты; раньше на «Взять» ложилась записка со своим
+    // «Помогло». Раньше каждое вставало на 15 px само по себе, и «Ждём перевод» ложилось ровно на плашку цели и на сообщение
     // (облачный сейв зовёт это ещё при запуске — поэтому без const снаружи функции)
     function stackCol() {
         let next = 0, left = Infinity, right = 0;
-        for (const id of ['_game_note', '_map_note', '_cloud_sync_ui', '_tl_wait']) {
+        // Под перемоткой видно одно сообщение: ответ о передаче, что застыл под ней, сдвигал бы его на «Играть отсюда»
+        const film = document.getElementById('_rewind'), under = !!film && film.style.display !== 'none';
+        for (const id of ['_trade_card', '_game_note', '_map_note', '_cloud_sync_ui', '_tl_wait']) {
             const el = document.getElementById(id);
-            const on = !!el && el.style.display !== 'none' && (id !== '_tl_wait' || el.classList.contains('_show'));
+            const on = !!el && el.style.display !== 'none' && (!under || id === '_game_note') && (id !== '_tl_wait' || el.classList.contains('_show'));
             if (!on || !(el.offsetWidth > 0)) continue;
+            // Своё место (gameNote, place) — не в столбике: ни он под ним, ни оно под ним
+            const own = el._place ? el._place(el) : 0;
+            if (own) { el.style.top = `${own}px`; continue; }
             const top = Math.max(colTop(el.offsetWidth), next);
             el.style.top = `${top}px`;
             next = top + el.offsetHeight + 8;
             const r = el.getBoundingClientRect();
             left = Math.min(left, r.left); right = Math.max(right, r.right);
         }
-        colReport(next ? { left, right, bottom: next - 8 } : null);
+        // Плашка цели и журнал подтормаживаний (на телефоне он вверху) — не в столбике, но кругу «Вместе» место тоже ниже них: он ложился
+        // на их крестик и «Стоп»
+        let bottom = next - 8;
+        for (const el of document.querySelectorAll('#_goal ._g_plate, #_spike_panel')) {
+            const r = el.getBoundingClientRect();
+            if (!r.width || r.top > window.innerHeight / 2) continue;
+            left = Math.min(left, r.left); right = Math.max(right, r.right); bottom = Math.max(bottom, r.bottom);
+        }
+        colReport(bottom > 0 ? { left, right, bottom } : null);
     }
     // Где столбик — рамке библиотеки: свёрнутое «Играть вместе» и плашка приглашения встают под ним, а не на карточку записки
     // (на телефоне стоя столбик и угол под ⚙ — одно место). Шлём только при изменении; прошлое — свойством функции, не let снаружи:
@@ -5881,25 +6570,36 @@ if (!window.__rpgPluginHookInstalled) {
     // Слой призраков (ghosts.js) двигает столбик, когда показывает или убирает карточку записки
     window.__rpgStack = stackCol;
 
-    // Сообщение поверх игры на пару секунд (моменты, сейвы, «скрыть»); ms — сколько держать, если не по длине текста
-    function gameNote(text, ms) {
+    // Сообщение поверх игры на пару секунд (моменты, сейвы, «скрыть»); ms — сколько держать, если не по длине текста; place(плашка) —
+    // своё место, px от верха окна (0 — обычное, столбик С): подсказка о втором касании ответа стоит там, куда смотрят
+    function gameNote(text, ms, place) {
         // Игра скрыта (H) — ничего поверх тёмного экрана
         if (window.__rpgPanic && window.__rpgPanic.isOn()) return;
+        if (flipping && menuShown()) return;
         let el = document.getElementById('_game_note');
         if (!el) {
             el = document.createElement('div');
             el.id = '_game_note';
-            // Общая плашка поверх игры (setupUiLook)
+            // Общая плашка поверх игры (setupUiLook). Слоем выше перемотки (#_rewind, …640): «Оставлено» и «Этой точки уже нет» — о ней,
+            // а под ней их не прочесть
             el.className = '_mk_plate';
-            el.style.cssText = 'display:none; position:fixed; top:15px; left:var(--rpg-cx, 50%); transform:translateX(-50%); width:max-content; max-width:min(calc(var(--rpg-aw, 100vw) - 24px), 520px); padding:7px 16px; z-index:2147483630; text-align:center; pointer-events:none;';
+            el.style.cssText = 'display:none; position:fixed; top:15px; left:var(--rpg-cx, 50%); transform:translateX(-50%); width:max-content; max-width:min(calc(var(--rpg-aw, 100vw) - 24px), 520px); padding:7px 16px; text-align:center; pointer-events:none;';
             document.body.appendChild(el);
         }
         el.textContent = text;
+        el._place = place;
+        el.style.zIndex = '2147483641';
         el.style.display = 'block';
         // Вверху справа кнопки клавиатуры и ⚙: плашка, что легла бы на них, опускается под них (столбик С)
         stackCol();
         clearTimeout(gameNote.t);
         gameNote.t = setTimeout(() => { el.style.display = 'none'; stackCol(); }, ms || Math.max(2500, text.length * 60));
+    }
+    // Записки первого раза (жесты, «Нажмите на имя — кто это») — по одной: место у них общее, вторая стирала первую, а показанными
+    // считались обе. Ждут, пока на экране другая строка, карточка клавиш или игру держит наш экран (меню ⚙, перемотка, «Скрыть»)
+    function hintWaits() {
+        const note = document.getElementById('_game_note');
+        return holds.size > 0 || !!document.getElementById('_keys') || (!!note && note.style.display !== 'none');
     }
 
     // Снимок экрана игры, JPEG (data:): width точек в ширину, 0 — как у игры. Наши окна в него не попадают — только
@@ -6213,9 +6913,9 @@ if (!window.__rpgPluginHookInstalled) {
         const BASE = window.__RPG && window.__RPG.marks;
         if (!BASE) return;   // игра на адресе библиотеки (по-старому) — без закладок
         const url = (rest) => `${BASE}/${encodeURIComponent(GAME_ID)}${rest || ''}`;
-        // Коды сообщений — прочь: \N[1], \C[2], и с цифрой перед скобкой — лица и картинки плагинов (\F3[wes_hoho] в
-        // Hollow), и в угловых (\n<Имя>); игра их ещё не превратила или уже превратила в \x1b
-        const plainText = (s) => String(s || '').replace(/\u2060/g, '').replace(/(?:\x1b|\\)[A-Za-z]+\d*\[[^\]]*\]|(?:\x1b|\\)[A-Za-z]+\d*<[^>]*>|\x1b|\\[A-Za-z{}|.!<>^$]/g, '').replace(/\s+/g, ' ').trim();
+        // Коды сообщений — прочь: \N[1], \C[2], и с цифрой перед скобкой — лица и картинки плагинов (\F3[ada_smile] в
+        // Hollow), и в угловых (\n<Имя>); игра их ещё не превратила или уже превратила в \x1b. <br> и <WordWrap> — перенос строк (Yanfly)
+        const plainText = (s) => String(s || '').replace(/\u2060/g, '').replace(/<(?:br|wordwrap)>/gi, ' ').replace(/(?:\x1b|\\)[A-Za-z]+\d*\[[^\]]*\]|(?:\x1b|\\)[A-Za-z]+\d*<[^>]*>|\x1b|\\[A-Za-z{}|.!<>^$#_-]/g, '').replace(/\s+/g, ' ').trim();
         const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
         const mapName = () => {
             try {
@@ -6232,14 +6932,40 @@ if (!window.__rpgPluginHookInstalled) {
             return text ? short(text, 70) : mapName();
         };
         // Реплика, как она видна на экране: плагины перевода подменяют allText, а не _texts
-        const sayNow = () => {
-            try { return plainText($gameMessage.allText ? $gameMessage.allText() : ($gameMessage._texts || []).join(' ')); } catch (e) { return ''; }
+        const sayRaw = () => { try { return String($gameMessage.allText ? $gameMessage.allText() : ($gameMessage._texts || []).join('\n')).replace(/\u2060/g, ''); } catch (e) { return ''; } };
+        const sayNow = () => plainText(sayRaw());
+        // Кто сказал и что — для списка «Реплики», словами экрана: имя — из окна имени (MZ, «\\n<Имя>» плагинов MV) или из подписи первой
+        // строкой (правило — speakerLine, как у «Кто есть кто»), герои и переменные — именами и значениями. Спорная подпись остаётся в тексте
+        const spokenNow = () => {
+            // Плагины раскрывают свои коды в convertEscapeCharacters окна: \en[3] — имя врага, а то и вся реплика ключом (\TEXT_KEY[…]). Зовём её на
+            // наследнике окна сообщения: что плагин при этом запишет в «своё» окно, настоящего не коснётся
+            const drawn = (t) => {
+                try { return String(Window_Base.prototype.convertEscapeCharacters.call(Object.create(SceneManager._scene._messageWindow), t)).replace(/\x1b/g, '\\'); } catch (e) { return t; }
+            };
+            const seen = (v) => (typeof v === 'string' && window.__RPG && window.__RPG.translateText ? window.__RPG.translateText(v) : v);
+            try {
+                const said = speakerLine.parse(drawn($gameMessage.speakerName ? $gameMessage.speakerName() : ''), drawn(sayRaw()).split('\n'), {
+                    actorOf: (n) => { const a = $gameActors.actor(n); return a ? a.name() : ''; }, partyOf: (n) => { const a = $gameParty.members()[n - 1]; return a ? a.name() : ''; },
+                    varOf: (n) => seen($gameVariables.value(n)), unknown: '',
+                });
+                const text = plainText(said.rows.join(' '));
+                if (text) return { who: short(plainText(seen(said.who)), 60), text: short(text, 400) };
+            } catch (e) { /* имя не разобрать — реплика целиком */ }
+            return { who: '', text: short(sayNow(), 400) };
         };
         const hidden = () => !!(window.__rpgPanic && window.__rpgPanic.isOn());
         // Сейв возможен на карте, не посреди перехода: как у «Запомнить момент» всегда
         const onMapNow = () => {
             const scene = typeof SceneManager !== 'undefined' && SceneManager._scene;
             return typeof Scene_Map !== 'undefined' && scene instanceof Scene_Map && !!$gamePlayer && !$gamePlayer.isTransferring() && !SceneManager._nextScene;
+        };
+        // Меню самой игры, открытое с карты: сохраняет отсюда и сама игра. Не с титула (там его «Продолжить» — тоже меню), не из боя и не
+        // посреди события (магазин, ввод имени)
+        const inMenuNow = () => {
+            try {
+                return SceneManager._scene instanceof Scene_MenuBase && !SceneManager._nextScene && SceneManager._stack.some((S) => S === Scene_Map || S.prototype instanceof Scene_Map)
+                    && !$gameParty.inBattle() && !$gameMap.isEventRunning();
+            } catch (e) { return false; }
         };
         // Как перед обычным сохранением (музыка, время игры), но счётчик сохранений игры не трогаем: момент — не сохранение
         const saveNow = () => {
@@ -6264,9 +6990,12 @@ if (!window.__rpgPluginHookInstalled) {
         // выбором, сценой, боем, новая карта), не в счёт: «Играть» с них не начинает, а точка выбора встаёт через 450 мс
         // после клавиши, что открыла вопрос, — кто читал вопрос и ушёл («Продолжить на телефоне»), начинал с титула (WILLOW GLEN)
         let keptAt = stateAt;
-        // Клавиши, геймпад (Input) и касания; у старых MV времени ввода нет — тогда считаем, что играли (как без условия)
+        // Клавиши, геймпад (Input) и касания; у старых MV времени ввода нет — тогда считаем, что играли (как без условия). clear() (меню ⚙,
+        // перемотка, «Скрыть», потеря фокуса) время обнуляет — помним, что было до него (install): иначе «поиграл и ушёл через ⚙»
+        // выглядело как «не играл», и «Где вышли» не писалась
+        let inputWas = 0;
         const inputAt = () => (typeof Input === 'undefined' || Input.date === undefined ? Infinity
-            : Math.max(Input.date || 0, (typeof TouchInput !== 'undefined' && TouchInput.date) || 0));
+            : Math.max(inputWas, Input.date || 0, (typeof TouchInput !== 'undefined' && TouchInput.date) || 0));
         // Сейв без номера прохождения (сделан до Mimikin, скачан): общее «Раньше». Иначе каждая его загрузка давала бы новое прохождение
         const LEGACY_LINE = 'legacy';
         let knownLine = '';       // прохождение нынешнего состояния: загрузку того же прохождения перемоткой разрывом не отмечаем
@@ -6278,11 +7007,11 @@ if (!window.__rpgPluginHookInstalled) {
         // Всё, что нужно запомнить, — сразу, в эту же миллисекунду (перед боем мгновение спустя будет уже бой); сжатие
         // кадров и отправка — потом. kind: mark — момент, shot — снимок (на карте становится моментом: сейв есть), auto —
         // точка перемотки. actual — кадр как на экране (снимок P); иначе в меню — карта под ним. side — точка сбоку
-        // истории («До перемотки», «Где вышли»): в её сейве путь идёт от неё, а игра дальше — от прежней. null — сейва
+        // истории («До перемотки», «Где вышли»; их — и из меню игры): в её сейве путь идёт от неё, а игра дальше — от прежней. null — сейва
         // здесь не сделать. quick — страницу вот-вот заморозят («Где вышли»): сначала сейв, потом кадр 320 точек сразу
         // строкой (toBlob и FileReader могут уже не успеть), чтобы отправка ушла в том же обработчике
         function capture({ kind, why = '', label = '', actual = false, side = false, quick = false }) {
-            const saveable = onMapNow();
+            const saveable = onMapNow() || (side && inMenuNow());
             if (kind !== 'shot' && !saveable) return null;
             const frame = () => { try { return sceneCanvas(quick ? 320 : kind === 'auto' ? 480 : 0, actual); } catch (e) { return null; } };
             let canvas = quick ? null : frame();
@@ -6328,6 +7057,10 @@ if (!window.__rpgPluginHookInstalled) {
         const present = (id) => { let p = id; for (let n = 0; p && lost.has(p) && n < 100; n++) p = lost.get(p); return p || ''; };
         const repoint = (body) => { try { if (body.id && !body.side && $gameSystem._rpgLast === body.id) $gameSystem._rpgLast = present(body.id); } catch (e) { /* без игры */ } };
         let sending = Promise.resolve();
+        // Подпись к моменту и «Отменить» — не в очереди: ответ пропал — точки и моменты идут дальше, а ждёт его только уход
+        let signing = Promise.resolve();
+        // Сервер принял и молчит — ждём минуту, не дольше
+        const inTime = () => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(60000) } : {});
         function post(body) {
             const run = sending.then(() => send(body));
             sending = run.catch(() => {});
@@ -6349,9 +7082,9 @@ if (!window.__rpgPluginHookInstalled) {
             };
             let res;
             try {
-                // Сервер принял и молчит — не держим очередь: за этой точкой стоят P, «Путь» и «Где вышли»
+                // Не держим очередь (inTime): за этой точкой стоят P, «Путь» и «Где вышли»
                 const json = JSON.stringify(ready);
-                const opts = { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: json, ...(typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(60000) } : {}) };
+                const opts = { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: json, ...inTime() };
                 const bytes = typeof Blob !== 'undefined' ? new Blob([json]).size : json.length * 3;
                 const keepalive = urgent && bytes < 60000;
                 res = await fetch(url(), { ...opts, keepalive }).catch((e) => { if (!keepalive) throw e; return fetch(url(), opts); });
@@ -6368,14 +7101,17 @@ if (!window.__rpgPluginHookInstalled) {
 
         // label — своя подпись (чит-меню: «До открытия сцен»), без неё — реплика на экране или карта
         async function remember(label) {
+            const prevKept = keptAt;
             const body = capture({ kind: 'mark', label });
             if (!body) { gameNote(T.mark_blocked); return false; }
+            const kept = keptAt;
             try {
                 const r = await post(body);
                 if (r && r.id) journal({ kind: 'shot', label: body.label, mark: r.id });
                 gameNote(T.mark_saved);
                 return true;
             } catch (e) {
+                if (keptAt === kept) keptAt = prevKept;   // как в takeShot
                 gameNote(e.full ? T.mark_full : T.mark_failed);
                 return false;
             }
@@ -6398,9 +7134,9 @@ if (!window.__rpgPluginHookInstalled) {
             // Как в jump(): несохранённое не пропадает — «До перемотки» с текущего места (отправляем, когда точка найдена)
             let back = null;
             try { back = capture({ kind: 'auto', why: 'back', side: true }); } catch (e) { back = null; }
-            let json = null;
-            try { json = await fetchValue(id); } catch (e) { json = null; }
-            if (!json) { gameNote(T.rewind_gone); return false; }
+            let json = null, lost = T.rewind_gone;
+            try { json = await fetchValue(id); } catch (e) { if (e.message !== '404') lost = T.mark_load_failed; }
+            if (!json) { gameNote(lost); return false; }
             if (back) post(back).catch(() => { /* без страховки */ });
             try { await applySave(json); return true; } catch (e) { gameNote(T.mark_load_failed); return false; }
         }
@@ -6412,7 +7148,9 @@ if (!window.__rpgPluginHookInstalled) {
         }
         async function fetchList() {
             const res = await fetch(url(), { credentials: 'same-origin', cache: 'no-store' });
-            return res.ok ? res.json() : [];
+            // Сбой — не «точек нет»: человек решил бы, что они пропали (openRewind скажет и предложит повторить)
+            if (!res.ok) throw new Error(String(res.status));
+            return res.json();
         }
         // Путь к нынешнему состоянию: точки, от которых оно пошло (не ветки, от которых перемотали)
         async function fetchTrail() {
@@ -6458,7 +7196,8 @@ if (!window.__rpgPluginHookInstalled) {
 
         // --- Снимок: P, кнопка «Момент» на пульте или пункт меню. На карте — ещё и момент, к нему можно вернуться ---
         // Плашка после P: коротко, что случилось, и что можно сделать — «Подписать», «Отменить» (5 с). Мимик садится на ⚙, плашка —
-        // под ней, в чёрной полосе сбоку от игры; нет полосы — у края картинки, маленькая и без тени: картинка игры — главное
+        // под ней, в чёрной полосе сбоку от игры; нет полосы — у края картинки, маленькая и без тени: картинка игры — главное. Лёжа на
+        // полной картинке под ⚙ стоит ряд пульта — плашка слева от него
         let toast = null;
         let marksLimit = 200;   // сколько своих моментов можно (X-Marks-Limit): для «Мест нет: 200 из 200»
         const TIPS_KEY = 'rpgfix_moment_tips';
@@ -6478,7 +7217,7 @@ if (!window.__rpgPluginHookInstalled) {
                 #_shot b { display: block; color: var(--mk-text); font-size: 14px; font-weight: 600; }
                 #_shot small { display: block; margin-top: 2px; color: var(--mk-text-dim); font-size: 12px; }
                 #_shot ._t_tip { margin: 8px 2px 0; padding-top: 8px; border-top: 1px solid var(--mk-hair); }
-                #_shot ._t_btns { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+                #_shot ._t_btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
                 #_shot button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: var(--mk-radius-sm);
                     border: 1px solid transparent; background: transparent; color: var(--mk-text-dim); font: 600 13px var(--mk-font); text-align: left; cursor: pointer; }
                 #_shot button._gold { border-color: var(--mk-gold-line-strong); color: var(--mk-gold-light); }
@@ -6496,18 +7235,27 @@ if (!window.__rpgPluginHookInstalled) {
                 #_shot._col._wide img { width: 52px; height: 39px; aspect-ratio: auto; }
                 /* Подпись — прямо в плашке; пока пишут, она шире и ложится на угол картинки */
                 #_shot ._t_edit { display: none; flex-direction: column; gap: 8px; }
-                #_shot._edit { width: min(380px, calc(100vw - 24px)) !important; right: max(12px, env(safe-area-inset-right)) !important; }
+                #_shot._edit { width: min(380px, calc(100vw - 24px)) !important; }
+                #_shot._edit:not(._beside) { right: max(12px, env(safe-area-inset-right)) !important; }
                 #_shot._edit ._t_view { display: none; }
                 /* Открыта панель П — первой строкой в ней, под шапкой (слот __rpgPanel.slot): сдвигает её содержимое, ничего не закрывает */
+                html._rpg_pstrip #_shot:not(._inpanel) { top: 12px !important; right: calc(var(--rpg-pw) + 12px) !important; max-width: calc(100vw - var(--rpg-pw) - 24px); }
                 #_shot._inpanel, #_shot._inpanel._edit { position: relative; top: auto !important; right: auto !important; width: auto !important; }
                 #_shot._edit ._t_edit { display: flex; }
                 #_shot ._t_edit input { width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-bottom: 1px solid var(--mk-gold); border-radius: var(--mk-radius-xs) var(--mk-radius-xs) 0 0;
                     background: var(--mk-bg-deep); color: var(--mk-text); font: 400 14px var(--mk-font); outline: none; -webkit-user-select: text; user-select: text; }
+                #_shot ._t_edit input::placeholder { color: var(--mk-text-dim); opacity: 1; }
                 #_shot ._t_edit ._t_btns { margin-top: 0; }
                 @media (hover: none) { #_shot ._mk_key { display: none; } }
                 @media (pointer: coarse) { #_shot button, #_shot ._t_edit input { min-height: 44px; } }
-                /* Телефон лёжа: плашка короче — без места и подсказки, иначе она доходит до кнопки A на пульте */
-                @media (pointer: coarse) and (max-height: 520px) { #_shot[data-kind="moment"] ._s1, #_shot[data-kind="moment"] ._t_tip { display: none; } }
+                /* Телефон лёжа: плашка короче — без места и подсказки, а кадр — без картинки (она на глазах улетела в ⚙), иначе она доходит до
+                   кнопки A на пульте. Текст не режем: в нём сказано, почему это не момент */
+                @media (pointer: coarse) and (max-height: 520px) { #_shot[data-kind="moment"] ._s1, #_shot[data-kind="moment"] ._t_tip { display: none; }
+                    #_shot[data-kind="frame"] img { display: none; } }
+                /* Пока пишут подпись — прозрачная кнопка на весь экран под плашкой (как у «Иду к цели»): касание мимо кончает подпись и дальше
+                   не идёт — ни в игру, ни в кнопку под пальцем */
+                #_shot ._t_catch { display: none; position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; }
+                #_shot._edit ._t_catch { display: block; }
                 #_shot ._t_timer { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--mk-gold); transform-origin: left; }
                 @keyframes _t_run { from { transform: scaleX(1); } to { transform: scaleX(0); } }
                 #_flash { position: fixed; inset: 0; z-index: 2147483645; background: var(--mk-flash); opacity: 0; pointer-events: none; transition: opacity 0.35s; }
@@ -6523,13 +7271,14 @@ if (!window.__rpgPluginHookInstalled) {
                 <small class="_t_tip"></small></div>
                 <div class="_t_edit"><div class="_t_top"><img alt=""><b></b></div><input type="text" maxlength="80" autocomplete="off" autocapitalize="sentences">
                 <div class="_t_btns"><button type="button" class="_t_no"><span></span><kbd class="_mk_key">Esc</kbd></button><button type="button" class="_fill _t_ok"><span></span><kbd class="_mk_key">Enter</kbd></button></div></div>
-                <i class="_t_timer"></i>`;
+                <i class="_t_timer"></i><button type="button" class="_t_catch" tabindex="-1"></button>`;
             toast.querySelector('._t_sign span').textContent = T.moment_sign;
             toast.querySelector('._t_undo span').textContent = T.moment_undo;
             toast.querySelector('._t_edit b').textContent = T.moment_sign_title;
             toast.querySelector('._t_no span').textContent = T.moment_sign_cancel;
             toast.querySelector('._t_ok span').textContent = T.moment_sign_ok;
             toast.querySelector('._t_edit input').placeholder = T.moment_sign_ph;
+            toast.querySelector('._t_catch').setAttribute('aria-label', T.moment_sign_ok);
             // Касания и клавиши внутри плашки — ей, не игре (как у чит-меню): иначе игра приняла бы их за ход. Кнопка не забирает фокус:
             // иначе пробел в игре снова нажимал бы её
             for (const type of ['mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'pointerdown', 'pointerup', 'click', 'wheel', 'contextmenu']) {
@@ -6545,19 +7294,40 @@ if (!window.__rpgPluginHookInstalled) {
             toast.querySelector('._t_no').addEventListener('click', () => signDone(false));
             toast.querySelector('._t_ok').addEventListener('click', () => signDone(true));
             toast.querySelector('._t_undo').addEventListener('click', toastUndo);
-            // Касание мимо плашки, пока пишут подпись, — как Esc: иначе она висит над картинкой, а клавиатура телефона не уходит
-            document.addEventListener('pointerdown', (e) => { if (toast.classList.contains('_edit') && !toast.contains(e.target)) signDone(false); }, true);
+            // Касание мимо плашки, пока пишут подпись, — записать набранное, как в перемотке («Мои»): так убирают клавиатуру телефона, а
+            // не отказываются. Пусто — просто закрыть. Отказ — Esc и «Отмена». Попали в «скрыть» на пульте — заодно и скрыть: ждать
+            // второго касания некогда
+            toast.querySelector('._t_catch').addEventListener('click', (e) => {
+                signDone(true);
+                if (window.__rpgPanic && document.elementsFromPoint(e.clientX, e.clientY).some((el) => el.id === '_btn_hide')) window.__rpgPanic.set(true);
+            });
+            // Мышь пришла на плашку или к ней дошли клавишей Tab — человек читает: не гаснет, пока не уйдёт. Ведут мышью, а не просто
+            // лежит она там: плашка, всплывшая под забытой мышью, гаснет как обычно, а клавиша игры отпускает и удержанную
+            const hold = (on) => {
+                if (toast.classList.contains('_out') || toast.classList.contains('_edit') || !!toast._held === on) return;
+                toast._held = on;
+                if (!on) { armToast(2500); return; }
+                clearTimeout(shotToast.t);
+                toast.querySelector('._t_timer').style.animation = 'none';
+            };
+            toast.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') hold(true); });
+            toast.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hold(false); });
+            toast.addEventListener('focusin', () => hold(true));
+            toast.addEventListener('focusout', () => hold(false));
+            window.addEventListener('keydown', (e) => { if (!toast.contains(e.target)) hold(false); }, true);
             document.body.appendChild(toast);
         }
         function hideToast() {
             if (!toast) return;
             clearTimeout(shotToast.t);
+            toast._held = false;
             // Поле подписи прячется вместе с плашкой, а фокус остаётся в нём до следующего кадра: Backspace и P сразу после Enter
             // ушли бы в скрытое поле. Фокус — прочь
             try { if (toast.contains(document.activeElement)) document.activeElement.blur(); } catch (e) { /* без фокуса */ }
             toast.classList.add('_out');
             toast.classList.remove('_edit');
             document.getElementById('_mob_ctrl')?.classList.remove('_toast_on');
+            goalPlace();
             if (FRAMED) try { window.parent.postMessage({ type: 'rpg:toast', on: false }, '*'); } catch (e) { /* без рамки */ }
             // В панели П плашка стоит в потоке, первой строкой: спрятанная, она держала бы пустое место над карточкой — и при следующем
             // открытии панели тоже. Догорела (0,25 с) — обратно в body; снова показали раньше — остаётся
@@ -6566,17 +7336,26 @@ if (!window.__rpgPluginHookInstalled) {
                 hideToast.t = setTimeout(() => { if (toast.classList.contains('_out')) toastOut(); }, 260);
             }
         }
+        // Плашка цели «Куда идти» и сообщения (просьба о передаче, записка) стоят под этой: появилась, выросла (подпись) или ушла —
+        // встают заново. Цели на экране нет — столбик сдвигаем сами (с ней это делает setupGoal)
+        const goalPlace = () => { if (window.__rpgGoalPlace) window.__rpgGoalPlace(); stackCol(); };
         const toastOut = () => { toast.classList.remove('_inpanel'); document.body.appendChild(toast); };
         // Панель в месте П сменилась (шаг, «‹», ×): видимая плашка идёт за ней — в слот новой панели или под ⚙, если панелей больше нет.
         // Иначе она оставалась в спрятанной панели (ни «Подписать», ни «Отменить», а место под шапкой занято) или лежала на открытой
         function toastFollow() {
             if (!toast) return;
             if (toast.classList.contains('_out')) { if (toast.classList.contains('_inpanel')) toastOut(); return; }
-            const was = toast.classList.contains('_inpanel');
             placeToast();
-            const now = toast.classList.contains('_inpanel');
-            // «Играть вместе» в рамке опускается под плашку, только пока она лежит на игре (GameFrame)
-            if (FRAMED && was !== now) try { window.parent.postMessage(now ? { type: 'rpg:toast', on: false } : { type: 'rpg:toast', on: true, bottom: Math.round(toast.getBoundingClientRect().bottom) }, '*'); } catch (e) { /* без рамки */ }
+            goalPlace();
+            tellToast();
+        }
+        // «Играть вместе» в рамке, свёрнутое в угол области игры, уходит из-под плашки, только пока она лежит на игре (GameFrame): вниз, а
+        // если плашка стоит слева от кнопок угла (placeToast) — левее неё: внизу круг лёг бы на ответы. В чёрной полосе лёжа — тоже левее:
+        // под плашкой там Z, X, A и ». right — сколько точек от правого края
+        function tellToast() {
+            if (!FRAMED) return;
+            const r = toast.getBoundingClientRect(), beside = toast.classList.contains('_beside') || (toast.classList.contains('_col') && window.innerHeight < 500);
+            try { window.parent.postMessage(toast.classList.contains('_inpanel') ? { type: 'rpg:toast', on: false } : { type: 'rpg:toast', on: true, bottom: Math.round(r.bottom), right: beside ? Math.round(window.innerWidth - r.left) : 0 }, '*'); } catch (e) { /* без рамки */ }
         }
         function armToast(ms) {
             clearTimeout(shotToast.t);
@@ -6594,7 +7373,7 @@ if (!window.__rpgPluginHookInstalled) {
             if (slot) {
                 if (toast.parentElement !== slot) slot.prepend(toast);
                 toast.classList.add('_inpanel');
-                toast.classList.remove('_col', '_wide');
+                toast.classList.remove('_col', '_wide', '_beside');
                 toast.style.top = toast.style.width = toast.style.right = '';
                 document.getElementById('_mob_ctrl')?.classList.remove('_toast_on');
                 return;
@@ -6605,8 +7384,21 @@ if (!window.__rpgPluginHookInstalled) {
             const gr = gear ? gear.getBoundingClientRect() : null;
             const canvas = document.querySelector('canvas');
             const cr = canvas ? canvas.getBoundingClientRect() : null;
-            const bar = cr ? Math.max(0, window.innerWidth - cr.right) : 0;
+            // Полоса справа — «Играть вместе»: её рисует рамка, слота в ней нет, а место рядом с картинкой заняла она (стиль _rpg_pstrip)
+            const bar = cr && !document.documentElement.classList.contains('_rpg_pstrip') ? Math.max(0, window.innerWidth - cr.right) : 0;
             const col = bar >= 100;
+            // Под ⚙ ряд пульта (лёжа, картинка на весь экран) — плашка встаёт слева от кнопок угла: «скрыть» нужна и в эти пять секунд
+            const row = padRow();
+            const away = row ? Math.round(window.innerWidth - row.left + 8) : 0;
+            toast.classList.toggle('_beside', !!row);
+            if (row) {
+                toast.classList.remove('_col', '_wide');
+                toast.style.top = `${Math.round(gr ? gr.top : 12)}px`;
+                toast.style.width = `min(340px, calc(100vw - ${away + 12}px))`;
+                toast.style.right = `${away}px`;
+                document.getElementById('_mob_ctrl')?.classList.remove('_toast_on');
+                return;
+            }
             toast.style.top = `${gr ? Math.round(gr.bottom + 8) : 60}px`;
             toast.classList.toggle('_col', col);
             toast.classList.toggle('_wide', col && bar >= 150);
@@ -6644,10 +7436,11 @@ if (!window.__rpgPluginHookInstalled) {
             toast.querySelector('._t_undo').hidden = kind === 'full';
             placeToast();
             toast.classList.remove('_out');
+            toast._held = false;
+            goalPlace();
             // Мест нет — дольше: человеку нужно успеть прочитать, что делать
             armToast(kind === 'full' ? 8000 : tip ? 8000 : 5000);
-            // «Играть вместе» в рамке, свёрнутое в угол области игры, опускается под плашку (GameFrame)
-            if (FRAMED && !toast.classList.contains('_inpanel')) try { window.parent.postMessage({ type: 'rpg:toast', on: true, bottom: Math.round(toast.getBoundingClientRect().bottom) }, '*'); } catch (e) { /* без рамки */ }
+            tellToast();
         }
         function signOpen() {
             if (!toast || !toast._id) return;
@@ -6660,12 +7453,15 @@ if (!window.__rpgPluginHookInstalled) {
             clearTimeout(shotToast.t);
             toast.querySelector('._t_timer').style.animation = 'none';
             input.focus();
+            goalPlace();
+            tellToast();
         }
         async function toastCall(method, body) {
             if (!toast || !toast._id) return false;
             try {
-                const res = await fetch(url(`/${encodeURIComponent(toast._id)}`), { method, credentials: 'same-origin', ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
-                return res.ok;
+                const run = fetch(url(`/${encodeURIComponent(toast._id)}`), { method, credentials: 'same-origin', ...inTime(), ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+                signing = Promise.all([signing, run]).catch(() => {});   // уходят из игры — ждём и его (leaveHooks)
+                return (await run).ok;
             } catch (e) { return false; }
         }
         async function signDone(save) {
@@ -6677,14 +7473,17 @@ if (!window.__rpgPluginHookInstalled) {
             const ok = await toastCall('PATCH', { label });
             gameNote(ok ? T.moment_signed : T.moment_sign_failed);
         }
+        uppers.push(() => { if (!toast || !toast.classList.contains('_edit')) return false; signDone(true); return true; });
         // «Отменить»: момент (или кадр) уходит в корзину — в окне игры его можно вернуть
         async function toastUndo() {
-            const kind = toast._kind;
-            const ok = await toastCall('DELETE');
+            const { _kind: kind, _prevKept: prevKept, _battleKept: battleKept } = toast;
+            const call = toastCall('DELETE');
+            // Сразу, как у подписи: второе касание «Отменить» убирало уже убранное и говорило «Не убралось»
             hideToast();
+            const ok = await call;
             // Момент убран — «Где вышли» снова пишется: без этого точка выхода сразу после P-и-«Отменить» пропадала бы
-            if (ok && kind === 'moment') keptAt = toast._prevKept;
-            gameNote(ok ? (kind === 'frame' ? (toast._battleKept ? T.frame_undone_battle : T.frame_undone) : T.moment_undone) : T.moment_undo_failed);
+            if (ok && kind === 'moment') keptAt = prevKept;
+            gameNote(ok ? (kind === 'frame' ? (battleKept ? T.frame_undone_battle : T.frame_undone) : T.moment_undone) : T.moment_undo_failed);
         }
         // Вспышка, как у фотоаппарата: понятно, что кадр снят, ещё до ответа сервера
         function flash() {
@@ -6718,6 +7517,7 @@ if (!window.__rpgPluginHookInstalled) {
             const prevKept = keptAt;
             try { body = capture({ kind: 'shot', actual: true }); } catch (e) { body = null; }
             if (!body) { gameNote(T.shot_failed); return; }
+            const kept = keptAt;
             flash();
             shooting = true;
             try {
@@ -6736,6 +7536,8 @@ if (!window.__rpgPluginHookInstalled) {
                 shotToast(pic, { kind: moment ? 'moment' : 'frame', id: (r && r.id) || body.id || '', place: body.map, note, battleKept, prevKept });
                 mimicBite(pic);
             } catch (e) {
+                // Момента нет — «Где вышли» снова пишется, как после «Отменить» (если тем временем не загрузили другое место)
+                if (keptAt === kept) keptAt = prevKept;
                 if (e.limit) marksLimit = e.limit;
                 // Мест нет — плашка с «Убрать лишние»; кадру вместо момента хватит строки
                 if (e.full && body.kind === 'mark') shotToast((await body.thumb) || '', { kind: 'full' });
@@ -7116,14 +7918,14 @@ if (!window.__rpgPluginHookInstalled) {
         const LINES_BYTES = 24e6;
         const EDGE_MS = 15000;
         const whereNow = () => { try { const it = $gameMap._interpreter; return `${$gameMap.mapId()}:${it._eventId}:${it._list ? it._list.length : 0}`; } catch (e) { return ''; } };
-        const lines = [];         // { id, kind: 'line', at, label, value, edge, size }
+        const lines = [];         // { id, kind: 'line', at, who, text, value, edge, size }
         let edge = null;          // { at, value } — снимок на границе, ждёт свою реплику
         let lineAt = 0;
         let restoringLine = false;
         let replay = false;       // вернулись к реплике — она покажется снова, второй раз её не записываем
         let noted = false;        // эта реплика уже записана: плагины окна (Ironhold Keep) начинают её не один раз
         // Пропуск (Ctrl, RT, кнопка «Пропуск») листает десятки реплик в секунду — их не записываем: снимки тормозили бы его
-        const skipping = () => { try { return Input.isPressed('control'); } catch (e) { return false; } };
+        const skipping = () => { try { return !!Input._currentState.rpgSkip || Input.isPressed('control'); } catch (e) { return false; } };
         const lineSnap = () => {
             if (!onMapNow() || skipping() || Date.now() - lineAt < 150) return null;
             lineAt = Date.now();
@@ -7136,10 +7938,8 @@ if (!window.__rpgPluginHookInstalled) {
             noted = true;
             if (replay) { replay = false; edge = null; return; }
             if (skipping()) { edge = null; return; }
-            const text = sayNow();
-            if (!text) return;
-            let who = '';
-            try { who = plainText($gameMessage.speakerName ? $gameMessage.speakerName() : ''); } catch (e) { who = ''; }
+            const said = spokenNow();
+            if (!said.text) return;
             // Граница — того же места: карта и событие те же (событие кончилось, потом перенос или другой NPC — уже не она)
             const fresh = edge && edge.value && Date.now() - edge.at < EDGE_MS && edge.where === whereNow();
             if (!fresh) lineAt = 0;   // своей границы нет — снимок на самой реплике, без паузы в 150 мс
@@ -7147,11 +7947,14 @@ if (!window.__rpgPluginHookInstalled) {
             const isEdge = !!fresh;
             edge = null;
             if (!value) return;
-            lines.push({ id: `line-${newId()}`, kind: 'line', why: 'line', at: Date.now(), label: short(who ? `${who}: ${text}` : text, 140), value, edge: isEdge, size: value.length * 2 });
+            lines.push({ id: `line-${newId()}`, kind: 'line', at: Date.now(), ...said, value, edge: isEdge, size: value.length * 2 });
             let bytes = lines.reduce((n, l) => n + l.size, 0);
             while (lines.length > LINES_MAX || (lines.length > 1 && bytes > LINES_BYTES)) bytes -= lines.shift().size;
         };
         const install = () => {
+            for (const I of [typeof Input !== 'undefined' && Input, typeof TouchInput !== 'undefined' && TouchInput]) {
+                if (I) hook(I, 'clear', (orig) => function () { inputWas = Math.max(inputWas, this.date || 0); return orig.apply(this, arguments); });
+            }
             // Загрузка сейва своим меню игры — тоже «запомненное состояние» (stateAt, keptAt). Реплики до неё — из другого
             // состояния: назад по ним не вернуться (кроме возврата к реплике — он сам и загружает)
             if (typeof DataManager !== 'undefined') hook(DataManager, 'extractSaveContents', (orig) => function () {
@@ -7423,22 +8226,30 @@ if (!window.__rpgPluginHookInstalled) {
         let rwItems = [];
         let rwAt = 0;
         let rwOver = false;
+        let rwTouched = false;   // точку уже выбирал сам человек: только тогда касание карточки возвращает
+        let rwFailed = false;    // точки не загрузились — это не «точек пока нет»
+        let rwPicks = {};        // вкладка → что на ней выбрано, top — где стоял список реплик: ушли на соседнюю и вернулись — всё как было
         let rwEase = 0;   // отряд врагов, бой с которым можно облегчить (второй проигрыш на нём, lostTroop)
         function buildRewind() {
             const style = document.createElement('style');
             style.textContent = `
-                /* Как окна библиотеки и меню ⚙ (setupUiLook): её шрифты, золото и скругления. Игра видна сквозь тёмное стекло.
+                /* Как окна библиотеки и меню ⚙ (setupUiLook): её шрифты, золото и скругления. Подложка сплошная: сквозь стекло проступал
+                   текст самой игры.
                    Три раскладки: компьютер — кадр крупно, под ним подпись и кнопки, внизу лента; телефон стоя — кадр, подпись, лента
                    крупных карточек, кнопки под большим пальцем; телефон лёжа — кадр слева, справа подпись, кнопки и лента */
-                #_rewind { position: fixed; inset: 0; z-index: 2147483640; display: none; flex-direction: column; background: var(--mk-plate); color: var(--mk-text);
+                #_rewind { position: fixed; inset: 0; z-index: 2147483640; display: none; flex-direction: column; background: var(--mk-bg-deep); color: var(--mk-text);
                     font: 400 14px/1.4 var(--mk-font); -webkit-user-select: none; user-select: none; }
                 #_rewind * { box-sizing: border-box; }
                 #_rewind svg { width: 15px; height: 15px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-                #_rewind ._rw_head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: max(24px, env(safe-area-inset-top)) max(32px, env(safe-area-inset-right)) 0 max(32px, env(safe-area-inset-left)); }
-                /* Заголовок — как у окон библиотеки (.stats-title): Fira Sans 600, светлое золото */
-                #_rewind ._rw_title { color: var(--mk-gold-light); font: 600 24px/1.1 var(--mk-font); }
-                #_rewind ._rw_sub { color: var(--mk-text-dim); font-size: 13px; margin-top: 3px; }
-                #_rewind ._rw_keys { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; color: var(--mk-text-dim); font-size: 13px; }
+                #_rewind ._rw_head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(32px, env(safe-area-inset-left)); }
+                /* Заголовок и крестик — как у всех панелей поверх игры: 22 px и круг в 12 px от угла, на месте ⚙ */
+                #_rewind ._rw_title { color: var(--mk-gold-light); font: 600 22px/1.1 var(--mk-font); }
+                #_rewind ._rw_sub { max-width: 480px; color: var(--mk-text-dim); font-size: 13px; margin-top: 3px; }
+                /* Ширины просит нисколько, а высотой в одну строку: не хватает места — последняя подсказка уходит за нижний край целиком, а
+                   крестик остаётся в первой строке справа (раньше он падал на вторую, в левый угол) */
+                #_rewind ._rw_keys { flex: 1 1 0; min-width: 0; height: 22px; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: flex-end; color: var(--mk-text-dim); font-size: 13px; }
+                #_rewind ._rw_x { margin-left: auto; align-self: flex-start; }
+                #_rewind ._rw_x svg { width: 20px; height: 20px; }
                 #_rewind ._rw_keys span { display: inline-flex; align-items: center; gap: 6px; margin-left: 14px; }
                 /* Три вкладки — одной рамкой: выбранная залита лёгким золотом */
                 #_rewind ._rw_tabs { display: inline-flex; border: 1px solid var(--mk-gold-line); border-radius: var(--mk-radius-sm); overflow: hidden; background: var(--mk-plate); }
@@ -7461,18 +8272,18 @@ if (!window.__rpgPluginHookInstalled) {
                 #_rewind ._rw_cap input { width: min(420px, 100%); min-height: 32px; padding: 0 8px; border: 0; border-bottom: 1px solid var(--mk-gold); border-radius: var(--mk-radius-xs) var(--mk-radius-xs) 0 0; background: var(--mk-bg-deep);
                     -webkit-user-select: text; user-select: text; outline: none; }
                 #_rewind ._rw_bar { display: flex; gap: 10px; }
-                /* Кнопки — как в библиотеке: главная залита золотом, вторая — в золотой рамке */
-                #_rewind ._rw_go, #_rewind ._rw_keep, #_rewind ._rw_ease { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: var(--mk-radius-sm); font: 600 14px var(--mk-font); cursor: pointer; transition: background 0.2s, border-color 0.2s, color 0.2s; }
+                /* Кнопки — как в библиотеке (.btn2): главная залита золотом, у второй подпись светлая, рамка тонкая; золотеет под мышью и пальцем */
+                #_rewind ._rw_go, #_rewind ._rw_keep, #_rewind ._rw_ease, #_rewind ._rw_again { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: var(--mk-radius-sm); font: 600 14px var(--mk-font); white-space: nowrap; cursor: pointer; transition: background 0.2s, border-color 0.2s, color 0.2s; }
                 #_rewind ._rw_go { border: 1px solid var(--mk-gold); background: var(--mk-gold); color: var(--mk-bg-deep); }
                 #_rewind ._rw_go svg { fill: currentColor; stroke: none; }
-                #_rewind ._rw_keep, #_rewind ._rw_ease { border: 1px solid var(--mk-gold-line-strong); background: var(--mk-bg-card); color: var(--mk-gold-light); }
+                #_rewind ._rw_keep, #_rewind ._rw_ease, #_rewind ._rw_again { border: 1px solid var(--mk-line-chip); background: transparent; color: var(--mk-text); }
                 @media (hover: hover) {
                     #_rewind ._rw_go:not(:disabled):hover { background: var(--mk-gold-light); border-color: var(--mk-gold-light); }
-                    #_rewind ._rw_keep:not(:disabled):hover, #_rewind ._rw_ease:not(:disabled):hover, #_rewind ._rw_tab:not(._on):hover { border-color: var(--mk-gold); color: var(--mk-gold-light); }
+                    #_rewind ._rw_keep:not(:disabled):hover, #_rewind ._rw_ease:not(:disabled):hover, #_rewind ._rw_again:hover, #_rewind ._rw_tab:not(._on):hover { border-color: var(--mk-gold); color: var(--mk-gold-light); }
                 }
                 /* Нажатие пальцем — как наведение мышью (как в библиотеке, controls.css) */
                 #_rewind ._rw_go:not(:disabled):active { background: var(--mk-gold-light); border-color: var(--mk-gold-light); }
-                #_rewind ._rw_keep:not(:disabled):active, #_rewind ._rw_ease:not(:disabled):active, #_rewind ._rw_tab:not(._on):active { border-color: var(--mk-gold); color: var(--mk-gold-light); }
+                #_rewind ._rw_keep:not(:disabled):active, #_rewind ._rw_ease:not(:disabled):active, #_rewind ._rw_again:active, #_rewind ._rw_tab:not(._on):active { border-color: var(--mk-gold); color: var(--mk-gold-light); }
                 #_rewind ._rw_go:disabled, #_rewind ._rw_keep:disabled, #_rewind ._rw_ease:disabled { opacity: 0.45; cursor: default; }
                 /* Лента: старое слева, «сейчас» справа. Выбранный кадр в золотой рамке, остальные чуть темнее */
                 #_rewind ._rw_strip { display: flex; align-items: flex-start; gap: 10px; overflow-x: auto; overscroll-behavior: contain; scroll-behavior: smooth; margin: 0 calc(-1 * max(32px, env(safe-area-inset-right))) 0 calc(-1 * max(32px, env(safe-area-inset-left)));
@@ -7483,7 +8294,6 @@ if (!window.__rpgPluginHookInstalled) {
                 #_rewind ._rw_card._on ._rw_pic { outline: 2px solid var(--mk-gold); outline-offset: -2px; }
                 #_rewind ._rw_card._on img { filter: none; }
                 @media (hover: hover) { #_rewind ._rw_card:not(._on):hover img { filter: brightness(0.9); } }
-                #_rewind ._rw_say { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; padding: 10px; background: var(--mk-bg-deep); color: var(--mk-text); font-size: 12px; line-height: 1.4; }
                 /* Под кадром: значок причины и имя, ниже — когда. Причина — только значком, а не меткой поверх картинки */
                 #_rewind ._rw_text { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 6px; align-items: center; padding-top: 6px; }
                 #_rewind ._rw_why { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--mk-radius-xs); background: var(--mk-bg-card); color: var(--mk-gold-light); }
@@ -7497,24 +8307,27 @@ if (!window.__rpgPluginHookInstalled) {
                 #_rewind ._rw_now i, #_rewind ._rw_day i { flex: 1; width: 1px; background: var(--mk-gold-line); }
                 #_rewind ._rw_now i { width: 2px; background: var(--mk-gold); }
                 #_rewind ._rw_empty { padding: 4px 0 18px; color: var(--mk-text); }
+                #_rewind ._rw_again { display: flex; margin-top: 12px; }
                 @media (prefers-reduced-motion: reduce) { #_rewind ._rw_card img { transition: none; } #_rewind ._rw_strip { scroll-behavior: auto; } }
                 /* На телефоне клавиш нет — подсказка о них не нужна. Стоя шапка доходит до верха экрана, а там сквозь окно видны ⌨ и ⚙
                    (88 px от правого края): текст до них не доходит. Отступ — у текста, не у шапки: крестик остаётся у края */
                 @media (hover: none) { #_rewind ._rw_keys { display: none; } }
                 @media (hover: none) { #_rewind ._rw_head > div:first-child { padding-right: 38px; } }
-                @media (hover: none) { #_rewind ._rw_x { margin-left: auto; width: 44px; height: 44px; } }
                 /* Узкий экран и телефон стоя: вкладки на всю ширину второй строкой, кнопки внизу под большим пальцем, лента крупных карточек */
                 @media (orientation: portrait) {
-                    #_rewind ._rw_head { padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
-                    #_rewind ._rw_head > div:first-child { margin-right: auto; }
+                    #_rewind ._rw_head { padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+                    /* Вкладки второй строкой держат край кнопок (16 px), крестик — свой угол */
+                    #_rewind ._rw_x { margin-right: -4px; }
+                    /* Текст сжимается и переносится сам: длинный подзаголовок сбрасывал крестик на отдельную строку */
+                    #_rewind ._rw_head > div:first-child { flex: 1 1 0; min-width: 0; }
                     #_rewind ._rw_keys { display: none; }
                     #_rewind ._rw_tabs { order: 3; display: flex; flex: 1 0 100%; }
                     /* Вкладок до четырёх («Реплики» — пока они есть): подписи переносятся на вторую строку, а не уходят за край */
                     #_rewind ._rw_tab { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 2px 6px; font-size: 13px; white-space: normal; text-align: center; line-height: 1.15; }
                     #_rewind ._rw_body { padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
-                    #_rewind ._rw_preview { flex: 0 0 auto; padding-top: 14px; }
-                    #_rewind ._rw_preview figure { height: auto; width: 100%; }
-                    #_rewind ._rw_side { flex: 1 1 0; min-height: 0; }
+                    /* Кадр во всю ширину, а на невысоком экране (и с «Облегчить») меньше: сначала место карточкам целиком, с именем и временем */
+                    #_rewind ._rw_preview { flex: 999 1 0; min-height: 104px; max-height: calc((100vw - 32px) * 0.75 + 14px); padding-top: 14px; }
+                    #_rewind ._rw_side { flex: 1 1 auto; min-height: 0; }
                     #_rewind ._rw_act { display: contents; }
                     #_rewind ._rw_cap { order: 1; padding-top: 12px; }
                     #_rewind ._rw_strip { order: 2; margin-left: calc(-1 * max(16px, env(safe-area-inset-left))); margin-right: calc(-1 * max(16px, env(safe-area-inset-right))); padding: 14px max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
@@ -7523,16 +8336,21 @@ if (!window.__rpgPluginHookInstalled) {
                     #_rewind ._rw_why { width: 28px; height: 28px; }
                     #_rewind ._rw_label { font-size: 15px; }
                     #_rewind ._rw_when { font-size: 13px; }
-                    #_rewind ._rw_bar { order: 3; margin-top: auto; padding: 12px 0 max(24px, env(safe-area-inset-bottom)); }
+                    #_rewind ._rw_bar { order: 3; flex-wrap: wrap; margin-top: auto; padding: 12px 0 max(24px, env(safe-area-inset-bottom)); }
+                    /* «Облегчить» — своей строкой над «Играть отсюда»: та остаётся на прежнем месте под большим пальцем. В одну строку три
+                       кнопки не входили, и эта уезжала за край экрана */
+                    #_rewind ._rw_ease { flex: 1 0 100%; order: -1; }
                     #_rewind ._rw_go, #_rewind ._rw_keep, #_rewind ._rw_ease { min-height: 52px; font-size: 16px; }
                     #_rewind ._rw_go { flex: 1; }
                 }
+                /* На 360 «Von hier spielen» и «Beschriften» в одну строку входят только с узкими полями */
+                @media (orientation: portrait) and (max-width: 374px) { #_rewind ._rw_go, #_rewind ._rw_keep { padding: 0 12px; } }
                 /* Телефон лёжа: заголовок и вкладки в одну строку, кадр слева на всю высоту, справа подпись, кнопки и лента */
                 @media (orientation: landscape) and (max-height: 520px) {
-                    #_rewind ._rw_head { flex-wrap: nowrap; gap: 14px; padding-top: max(8px, env(safe-area-inset-top)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
-                    #_rewind ._rw_title { font-size: 20px; }
+                    #_rewind ._rw_head { flex-wrap: nowrap; gap: 14px; padding-left: max(16px, env(safe-area-inset-left)); }
                     #_rewind ._rw_head > div:first-child { margin-right: 0; }
-                    #_rewind ._rw_x { margin-left: auto; }
+                    /* Длинный подзаголовок после проигрыша сжимал вкладку «Мои» в полоску */
+                    #_rewind ._rw_tabs { flex-shrink: 0; }
                     #_rewind ._rw_tab { padding: 0 12px; min-height: 44px; }
                     #_rewind ._rw_body { flex-direction: row; gap: 16px; padding: 10px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left)); }
                     #_rewind ._rw_preview { flex: 0 0 auto; padding: 0; }
@@ -7540,14 +8358,71 @@ if (!window.__rpgPluginHookInstalled) {
                     #_rewind ._rw_side { flex: 1 1 0; }
                     #_rewind ._rw_act { display: contents; }
                     #_rewind ._rw_cap { order: 1; }
-                    #_rewind ._rw_bar { order: 2; margin-top: 12px; }
-                    #_rewind ._rw_strip { order: 3; margin: auto 0 0; padding: 0; }
+                    #_rewind ._rw_bar { order: 2; flex-wrap: wrap; margin-top: 12px; }
+                    #_rewind ._rw_ease { flex: 1 0 100%; }
+                    #_rewind ._rw_strip { order: 3; margin: auto 0 0; padding: 10px 0 0; }
                     #_rewind ._rw_card { flex-basis: 84px; }
                     #_rewind ._rw_text { padding-top: 4px; }
                     /* Узкие карточки: значок причины и «когда» в две строки, имя — в подписи выбранной точки слева */
                     #_rewind ._rw_label { display: none; }
-                    #_rewind ._rw_when { grid-column: 2; white-space: normal; line-height: 1.2; }
+                    #_rewind ._rw_when { grid-column: 2; white-space: normal; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+                    /* Прошлый ответ занял бы обе строки вместо времени; целиком он есть в подписи рядом с кадром */
+                    #_rewind ._rw_ans { display: none; }
                     #_rewind ._rw_go { flex: 1; }
+                }
+                /* Узкий телефон лёжа: четыре вкладки по-немецки уводили крестик за край. Отступ заголовка тут лишний (⌨ и ⚙ не под ним);
+                   подзаголовок уступает место вкладкам, а не хватило и так — у вкладок уже поля (на 568 px — 6) и подписи в две строки */
+                @media (orientation: landscape) and (max-height: 520px) and (max-width: 740px) {
+                    #_rewind ._rw_head > div:first-child { flex: 1 1 0; min-width: min-content; max-width: max-content; padding-right: 0; }
+                    #_rewind ._rw_tabs { flex-shrink: 1; }
+                    #_rewind ._rw_tab { padding: 0 clamp(6px, calc(4vw - 17px), 12px); white-space: normal; line-height: 1.15; }
+                }
+                /* «Реплики» — разговор списком, как журнал в новеллах: имя и вся реплика, свежие внизу, коротко — растёт снизу. Черта
+                   под шапкой — во всю ширину: срезанная прокруткой строка уходит под неё. Прокрутка тоже во всю ширину: колесо и тачпад
+                   листают, где бы ни стояла мышь */
+                #_rewind._talk { --half: 388px; }
+                #_rewind._noname { --half: 310px; }
+                #_rewind._talk ._rw_cap { display: none; }
+                #_rewind._talk ._rw_body { padding: 0; }
+                #_rewind._talk ._rw_side { flex: 1 1 0; min-height: 0; margin-top: 20px; border-top: 1px solid var(--mk-hair); }
+                #_rewind._talk ._rw_strip { order: -1; flex: 1 1 0; min-width: 0; min-height: 0; flex-direction: column; align-items: stretch; gap: 0; overflow-x: hidden; overflow-y: auto; scroll-behavior: auto;
+                    margin: 0; padding: 0 max(32px, calc(50vw - var(--half))); }
+                #_rewind._talk ._rw_strip > :first-child { margin-top: auto; }
+                #_rewind._talk ._rw_act { padding-bottom: 24px; }
+                #_rewind._talk ._rw_card { flex: 0 0 auto; min-height: 44px; padding: 10px 16px 10px 14px; border-left: 2px solid transparent; }
+                #_rewind._talk ._rw_card._on { background: var(--mk-gold-fill); border-left-color: var(--mk-gold); }
+                @media (hover: hover) { #_rewind._talk ._rw_card:not(._on):hover { background: var(--mk-gold-wash); } }
+                /* Имя — у каждой реплики: без него слова рассказчика читались как продолжение чужих. На широком экране — столбцом слева */
+                #_rewind ._rw_line { display: grid; grid-template-columns: 132px minmax(0, 1fr); column-gap: 20px; overflow-wrap: break-word; }
+                #_rewind ._rw_who { padding-top: 3px; color: var(--mk-text-dim); font: 600 14px/18px var(--mk-font); text-align: right; }
+                #_rewind ._rw_say { grid-column: 2; font-size: 17px; line-height: 24px; }
+                #_rewind ._rw_card._on ._rw_say { color: var(--mk-gold-light); }
+                #_rewind._talk ._rw_now { flex-direction: row; gap: 10px; padding: 8px 16px 8px 168px; }
+                #_rewind._talk ._rw_now i { width: auto; height: 1px; background: var(--mk-gold-line); }
+                #_rewind._noname ._rw_line { display: block; }
+                #_rewind._talk._noname ._rw_now { padding-left: 16px; }
+                @media (orientation: portrait) {
+                    #_rewind._talk ._rw_side { margin-top: 12px; }
+                    #_rewind._talk ._rw_strip { padding: 0; }
+                    #_rewind._talk ._rw_bar { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+                    #_rewind ._rw_line { display: block; }
+                    #_rewind ._rw_who { display: block; margin-bottom: 1px; padding: 0; font: 600 13px/1.35 var(--mk-font); text-align: left; }
+                    #_rewind ._rw_say { font-size: 16px; line-height: 1.35; }
+                    #_rewind._talk ._rw_now { padding-left: 16px; }
+                }
+                /* Лёжа список — слева на всю высоту, «Играть отсюда» — в правом нижнем углу, под большим пальцем */
+                @media (orientation: landscape) and (max-height: 520px) {
+                    #_rewind._talk ._rw_body { padding-bottom: 12px; }
+                    #_rewind._talk ._rw_side { flex-direction: row; margin-top: 6px; }
+                    #_rewind._talk ._rw_strip { padding: 0 0 0 calc(max(16px, env(safe-area-inset-left)) - 16px); }
+                    #_rewind._talk ._rw_bar { flex-direction: column; flex-wrap: nowrap; justify-content: flex-end; margin: 0; padding: 0 max(16px, env(safe-area-inset-right)) 0 16px; }
+                    #_rewind._talk ._rw_go, #_rewind._talk ._rw_ease { flex: 0 0 auto; min-width: 200px; }
+                    #_rewind._talk ._rw_ease { order: -1; }
+                    #_rewind._talk ._rw_card { padding-top: 11px; padding-bottom: 11px; }
+                    #_rewind ._rw_line { grid-template-columns: 92px minmax(0, 1fr); column-gap: 14px; }
+                    #_rewind ._rw_who { font-size: 13px; line-height: 16px; text-align: left; }
+                    #_rewind ._rw_say { font-size: 16px; line-height: 22px; }
+                    #_rewind._talk ._rw_now { padding-left: 122px; }
                 }
             `;
             document.head.appendChild(style);
@@ -7576,7 +8451,11 @@ if (!window.__rpgPluginHookInstalled) {
                 rewind.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
             }
             document.body.appendChild(rewind);
-            // Клавиши, пока открыта, — ей (раньше игры): ← →, Enter, Esc, S; браузерные (F5, F11, с Ctrl) — дальше. В поле подписи — буквы
+            // Повернули телефон — строки и карточки другой величины, и выбранная оказывалась за краем: «Играть отсюда» вела в то, чего не
+            // видно. Только прокрутка, без select: тот закрыл бы поле подписи, когда всплывает клавиатура
+            window.addEventListener('resize', () => { const c = rewindShown() && rewind.querySelector('._rw_card._on'); if (c) c.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' }); });
+            // Клавиши, пока открыта, — ей (раньше игры): стрелки, Enter, Esc, S; браузерные (F5, F11, с Ctrl) — дальше. В поле подписи —
+            // буквы. Лента идёт вбок: ← → — по точкам, ↑ ↓ — по вкладкам; «Реплики» — списком сверху вниз, там наоборот
             window.addEventListener('keydown', (e) => {
                 if (!rewind || rewind.style.display === 'none') return;
                 // H — «Скрыть» (setupPanic) и при открытой плёнке; под тёмным экраном она клавиш не берёт
@@ -7585,11 +8464,11 @@ if (!window.__rpgPluginHookInstalled) {
                 if (e.target && e.target.closest && e.target.closest('input')) return;
                 e.preventDefault();
                 e.stopImmediatePropagation();
-                if (e.repeat && !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-                if (e.key === 'ArrowUp') stepGroup(-1);
-                else if (e.key === 'ArrowDown') stepGroup(1);
-                else if (e.key === 'ArrowLeft') select(rwAt - 1);
-                else if (e.key === 'ArrowRight') select(rwAt + 1);
+                const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+                const along = step && (e.key === 'ArrowUp' || e.key === 'ArrowDown') === (rwGroup === 'lines');
+                if (e.repeat && !along) return;
+                if (along) pickBy(step);
+                else if (step) stepGroup(step);
                 else if (e.key === 'Enter' || e.key === ' ' || e.key === 'z' || e.key === 'Z') jump();
                 else if ((e.key === 's' || e.key === 'S') && rwGroup !== 'own') keep();
                 else if (e.key === 'Escape' || e.key === 'x' || e.key === 'X' || e.key === 'F9') closeRewind();
@@ -7599,27 +8478,31 @@ if (!window.__rpgPluginHookInstalled) {
                     && !(e.target && e.target.closest && e.target.closest('input'))) e.stopImmediatePropagation();
             }, true);
         }
-        // Клавиши в шапке — по вкладке: «S оставить» только там, где точку можно оставить (во «Моих» она уже своя)
+        // Клавиши в шапке — по вкладке: «S оставить» только там, где точку можно оставить (во «Моих» она уже своя, реплику не оставить)
         function renderKeys() {
             const box = rewind.querySelector('._rw_keys');
             box.innerHTML = '';
             for (const [key, what, only] of T.rewind_keys) {
-                if (only === 'keep' && rwGroup === 'own') continue;
+                if (only === 'keep' && (rwGroup === 'own' || rwGroup === 'lines')) continue;
                 const item = document.createElement('span');
                 const kbd = document.createElement('kbd');
                 kbd.className = '_mk_key';
-                kbd.textContent = key;
+                kbd.textContent = key === '← →' && rwGroup === 'lines' ? '↑ ↓' : key;
                 item.append(kbd, what);
                 box.appendChild(item);
             }
         }
-        function select(i) {
+        // Выбирает человек (стрелки, колесо, ⌫ держат) — на соседнюю
+        const pickBy = (d) => { rwTouched = true; select(rwAt + d); };
+        // first — плёнка только что нарисована (открыли, сменили вкладку, «Оставить»): сразу у выбранной, без проезда через всю ленту
+        function select(i, { first = false } = {}) {
             if (!rwItems.length) return;
             rwAt = Math.max(0, Math.min(rwItems.length - 1, i));
             const cards = rewind.querySelectorAll('._rw_card');
             cards.forEach((c, k) => { c.classList.toggle('_on', k === rwAt); c.setAttribute('aria-selected', String(k === rwAt)); });
             // Крупно — куда вернёмся: кадр, что это и где/когда. Обещания «вернётесь сюда» нет: кнопка и так говорит «Играть отсюда»
             const m = rwItems[rwAt];
+            rwPicks[rwGroup] = m.id;
             const preview = rewind.querySelector('._rw_preview');
             preview.style.visibility = '';
             preview.style.display = m.thumb ? '' : 'none';
@@ -7627,7 +8510,7 @@ if (!window.__rpgPluginHookInstalled) {
             // Прокрутка — после показа кадра: лёжа он стоит слева в том же ряду и сужает ленту, а прокрутка по широкой ленте
             // уводила выбранную карточку и «сейчас» за край
             const at = rwAt;
-            requestAnimationFrame(() => { const c = rewind.querySelectorAll('._rw_card')[at]; if (c && at === rwAt) c.scrollIntoView({ block: 'nearest', inline: 'center' }); });
+            requestAnimationFrame(() => { const c = rewind.querySelectorAll('._rw_card')[at]; if (c && at === rwAt) c.scrollIntoView({ block: 'nearest', inline: 'center', ...(first ? { behavior: 'instant' } : {}) }); });
             const title = cardTitle(m);
             const cap = rewind.querySelector('._rw_cap');
             // Шло поле подписи — выбрали другую точку: без записи, как Esc
@@ -7671,7 +8554,7 @@ if (!window.__rpgPluginHookInstalled) {
         // Вкладки плёнки. «Это прохождение» — путь к нынешнему состоянию (точки, от которых оно пошло) и «До перемотки», «Где вышли»,
         // «Перед читом» этого прохождения; свои моменты на пути — тоже здесь. «Мои» — все свои моменты, и с других веток: их сохранил
         // сам человек. «Другие прохождения» — всё остальное: другая игра с начала, другое устройство, ветка, от которой перемотали,
-        // точки до этой версии. Причина точки — значком на карточке. ↑ ↓ — соседняя вкладка
+        // точки до этой версии. Причина точки — значком на карточке. ↑ ↓ (на «Репликах» ← →) — соседняя вкладка
         const GROUPS = ['lines', 'run', 'own', 'other'];
         let rwAll = [];
         let rwRun = new Set();
@@ -7696,7 +8579,7 @@ if (!window.__rpgPluginHookInstalled) {
                 num.className = '_rw_n';
                 num.textContent = String(n);
                 tab.append((narrow && T.rewind_group_short[g]) || T.rewind_group[g], ' ', num);
-                tab.addEventListener('click', () => setGroup(g));
+                tab.addEventListener('click', () => { rwTouched = true; setGroup(g); });
                 tabs.appendChild(tab);
             }
             renderKeys();
@@ -7708,15 +8591,18 @@ if (!window.__rpgPluginHookInstalled) {
         const firstGroup = () => { const p = presentGroups(); return p.includes('run') ? 'run' : p.includes('other') ? 'other' : p[0] || 'run'; };
         function setGroup(g) {
             const present = presentGroups();
+            if (rwGroup === 'lines') rwPicks.top = rewind.querySelector('._rw_strip').scrollTop;
             rwGroup = showTabs(present) && present.includes(g) ? g : firstGroup();
             renderTabs();
             renderStrip();
-            select(rwItems.length - 1);
+            const was = rwItems.findIndex((m) => m.id === rwPicks[rwGroup]);
+            select(was < 0 ? rwItems.length - 1 : was, { first: true });
         }
         function stepGroup(d) {
             const present = presentGroups();
             if (!showTabs(present)) return;
             const at = present.indexOf(rwGroup);
+            rwTouched = true;
             setGroup(present[(at + d + present.length) % present.length]);
         }
         // День над группой точек во «Моих»: «Сегодня», «Вчера», дальше — число. Свои моменты копятся месяцами — по дням их находят
@@ -7732,10 +8618,23 @@ if (!window.__rpgPluginHookInstalled) {
             const strip = rewind.querySelector('._rw_strip');
             strip.innerHTML = '';
             rwItems = rwAll.filter((m) => inGroup(m, rwGroup));
+            const talk = rwGroup === 'lines';
+            rewind.classList.toggle('_talk', talk);
+            // Имён в игре нет — нет и пустого столбца под них
+            rewind.classList.toggle('_noname', talk && !rwItems.some((m) => m.who));
+            rewind.querySelector('._rw_act').style.display = rwItems.length ? '' : 'none';
             if (!rwItems.length) {
                 const empty = document.createElement('div');
                 empty.className = '_rw_empty';
-                empty.textContent = T.rewind_empty;
+                empty.textContent = rwFailed ? T.rewind_failed : T.rewind_empty;
+                if (rwFailed) {
+                    const again = document.createElement('button');
+                    again.type = 'button';
+                    again.className = '_rw_again';
+                    again.textContent = T.rewind_again;
+                    again.addEventListener('click', () => openRewind({ over: rwOver, ease: rwEase }));
+                    empty.appendChild(again);
+                }
                 strip.appendChild(empty);
                 rewind.querySelector('._rw_preview').style.display = 'none';
             }
@@ -7756,13 +8655,26 @@ if (!window.__rpgPluginHookInstalled) {
                 card.type = 'button';
                 card.className = '_rw_card';
                 card.setAttribute('role', 'option');
+                // Касание выбирает, второе по той же — возвращает: случайно задев плёнку, игру не потерять. Самую новую при открытии
+                // выбрали мы, а не человек, — первое касание по ней тоже только выбирает
+                card.addEventListener('click', () => { if (rwAt === k && rwTouched) jump(); else { rwTouched = true; select(k); } });
+                strip.appendChild(card);
+                if (m.kind === 'line') {
+                    const line = document.createElement('span');
+                    line.className = '_rw_line';
+                    for (const [cls, words] of [['_rw_who', m.who], ['_rw_say', m.text]]) {
+                        if (!words) continue;
+                        const part = document.createElement('span');
+                        part.className = cls;
+                        part.textContent = words;
+                        line.appendChild(part);
+                    }
+                    card.appendChild(line);
+                    return;
+                }
                 const pic = document.createElement('span');
                 pic.className = '_rw_pic';
-                if (m.kind === 'line') {
-                    // Реплика — её текст вместо кадра: кадров у снимков в памяти нет, а узнают реплику по словам
-                    pic.classList.add('_rw_say');
-                    pic.textContent = m.label;
-                } else if (m.thumb) {
+                if (m.thumb) {
                     const img = document.createElement('img');
                     img.src = url(`/${encodeURIComponent(m.id)}/thumb`);
                     img.alt = '';
@@ -7777,22 +8689,23 @@ if (!window.__rpgPluginHookInstalled) {
                 const why = document.createElement('span');
                 why.className = '_rw_why';
                 if (m.kind === 'auto') why.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${WHY_ICON[whyKey]}</svg>`;
-                else if (m.kind !== 'line') why.innerHTML = STAR_SVG;
-                if (m.kind !== 'line') text.appendChild(why);
+                else why.innerHTML = STAR_SVG;
+                text.appendChild(why);
                 const label = document.createElement('div');
                 label.className = '_rw_label';
-                const name = m.kind === 'line' ? T.rewind_line : cardName(m);
+                const name = cardName(m);
                 label.textContent = name;
-                if (m.kind === 'line') text.style.gridTemplateColumns = 'minmax(0, 1fr)';
                 const at = document.createElement('div');
                 at.className = '_rw_when';
-                if (m.kind === 'line') at.style.gridColumn = '1';
-                at.textContent = [m.answer || m.cancel ? T.rewind_answer(m.cancel ? T.choice_cancel : m.answer) : '', ago(m.at), m.map && !name.includes(m.map) ? m.map : ''].filter(Boolean).join(', ');
+                at.textContent = [ago(m.at), m.map && !name.includes(m.map) ? m.map : ''].filter(Boolean).join(', ');
+                if (m.answer || m.cancel) {
+                    const was = document.createElement('span');
+                    was.className = '_rw_ans';
+                    was.textContent = `${T.rewind_answer(m.cancel ? T.choice_cancel : m.answer)}, `;
+                    at.prepend(was);
+                }
                 text.append(label, at);
                 card.appendChild(text);
-                // Касание выбирает, второе по той же — возвращает: случайно задев плёнку, игру не потерять
-                card.addEventListener('click', () => { if (rwAt === k) jump(); else select(k); });
-                strip.appendChild(card);
             });
             if (rwItems.length) {
                 const now = document.createElement('div');
@@ -7801,6 +8714,9 @@ if (!window.__rpgPluginHookInstalled) {
                 now.firstChild.textContent = T.rewind_now;
                 strip.appendChild(now);
             }
+            // Разговор — сразу у свежих: иначе прошлая реплика вставала к нижнему краю, а последняя и «сейчас» — под ним. Вернулись с
+            // соседней вкладки — там, где читали
+            if (talk) strip.scrollTop = rwPicks.top ?? strip.scrollHeight;
             rewind.querySelector('._rw_go').disabled = !rwItems.length;
             rewind.querySelector('._rw_keep').style.display = rwItems.length ? '' : 'none';
         }
@@ -7833,7 +8749,7 @@ if (!window.__rpgPluginHookInstalled) {
                 }
                 const at = rwAt;
                 renderStrip();
-                select(Math.min(at, rwItems.length - 1));
+                select(Math.min(at, rwItems.length - 1), { first: true });
             };
             input.addEventListener('keydown', (e) => {
                 e.stopPropagation();
@@ -7845,9 +8761,15 @@ if (!window.__rpgPluginHookInstalled) {
         async function openRewind({ over = false, ease = 0, atLine = false } = {}) {
             if (hidden()) return;
             setClean(false);
+            // Меню ⚙ держит игру: точка загрузилась бы под ним, а на экране осталась бы прежняя картинка
+            closeMenu();
             if (!rewind) buildRewind();
             rwOver = over;
+            rwTouched = false;
+            rwFailed = false;
             rwEase = over ? ease : 0;
+            rwPicks = {};
+            rewind.classList.remove('_ease', '_talk', '_noname');
             rewind.querySelector('._rw_ease').style.display = 'none';
             rwItems = [];
             rwAll = [];
@@ -7860,8 +8782,12 @@ if (!window.__rpgPluginHookInstalled) {
             strip.innerHTML = `<div class="_rw_empty">${T.marks_loading}</div>`;
             rewind.querySelector('._rw_go').disabled = true;
             rewind.querySelector('._rw_keep').style.display = 'none';
+            // Подпись и кнопки — о точке прошлого раза: пока эти грузятся (или их нет), не показываем
+            rewind.querySelector('._rw_act').style.display = 'none';
             try { if (typeof Input !== 'undefined' && Input.clear) Input.clear(); } catch (e) { /* без сброса */ }
             rewind.style.display = 'flex';
+            // Рамка прячет своё, пока перемотка на экране: значок «Вместе» лёг бы на её вкладки, а его шторка — на ленту
+            if (FRAMED) try { window.parent.postMessage({ type: 'rpg:rewind', on: true }, '*'); } catch (e) { /* без рамки */ }
             holdGame('rewind', true);
             const shown = ++openRewind.turn;
             let items = [];
@@ -7869,11 +8795,11 @@ if (!window.__rpgPluginHookInstalled) {
             try {
                 [items, trail] = await Promise.all([fetchList(), fetchTrail()]);
                 items = lastExits(items.filter((m) => m.kind === 'auto' || (m.kind === 'mark' && m.save)));
-            } catch (e) { items = []; }
+            } catch (e) { items = []; rwFailed = true; }
             // Закрыли, пока грузилось, или открыли снова — этот ответ уже не нужен
             if (shown !== openRewind.turn || rewind.style.display === 'none') return;
-            // На экране «Игра окончена» без точек показывать нечего — пусть идёт как шла
-            if (over && !items.length) { closeRewind(); return; }
+            // На экране «Игра окончена» без точек показывать нечего — пусть идёт как шла. Не загрузились — «Повторить»
+            if (over && !items.length && !rwFailed) { closeRewind(); return; }
             rwRun = new Set(trail);
             try { rwLine = $gameSystem._rpgLine || ''; } catch (e) { rwLine = ''; }
             // Старые слева, новые справа — как на ленте времени; выбрана последняя
@@ -7891,14 +8817,19 @@ if (!window.__rpgPluginHookInstalled) {
                     if (rwItems[k].why === 'battle' && Date.now() - rwItems[k].at < 15 * 60e3) { pick = k; break; }
                 }
             }
-            select(pick);
+            select(pick, { first: true });
+            // Точек с сервера нет, а реплики в памяти есть — показываем их и говорим, почему только их
+            if (rwFailed && rwItems.length) gameNote(T.rewind_failed);
             // Колесо и жест от края (linesBack): посреди разговора — сразу «Реплики», на прошлой (последняя — та, что на экране)
-            if (atLine && !over && presentGroups().includes('lines')) { setGroup('lines'); select(rwItems.length - 2); }
+            if (atLine && !over && presentGroups().includes('lines')) { setGroup('lines'); select(rwItems.length - 2, { first: true }); }
             // Второй проигрыш на том же бою и точка перед ним есть — можно облегчить
             if (rwEase && easePoint()) {
+                rewind.classList.add('_ease');
                 rewind.querySelector('._rw_ease').style.display = '';
                 rewind.querySelector('._rw_sub').textContent = T.ease_sub;
             }
+            // Шапка набрала свою высоту (вкладки появляются только с точками): строка, что уже на экране, — под неё
+            stackCol();
         }
         // Точка перед боем, из которой облегчать: последняя, свежая (как выбор после проигрыша)
         const easePoint = () => rwAll.filter((m) => m.kind !== 'line' && m.why === 'battle' && Date.now() - m.at < 15 * 60e3).sort((a, b) => b.at - a.at)[0] || null;
@@ -7921,11 +8852,14 @@ if (!window.__rpgPluginHookInstalled) {
             const btn = rewind.querySelector('._rw_ease');
             if (!troop || !m || btn.disabled || hidden()) return;
             btn.disabled = true;
-            let json = null;
-            try { json = await fetchValue(m.id); } catch (e) { json = null; }
+            // Закрыли, пока грузилось, или вернулись в другую точку — передумали (как в jump)
+            const turn = openRewind.turn, off = () => turn !== openRewind.turn || !rewindShown();
+            let json = null, lost = T.rewind_gone;
+            try { json = await fetchValue(m.id); } catch (e) { if (e.message !== '404') lost = T.mark_load_failed; }
+            if (off()) { btn.disabled = false; return; }
             if (!json) {
                 btn.disabled = false;
-                gameNote(T.rewind_gone);
+                gameNote(lost);
                 openRewind({ over: rwOver, ease: troop });
                 return;
             }
@@ -7943,6 +8877,7 @@ if (!window.__rpgPluginHookInstalled) {
                 kept = !!(r && r.id);
                 if (kept) journal({ kind: 'shot', label: T.ease_moment, mark: r.id });
             } catch (e) { kept = false; }
+            if (off()) { btn.disabled = false; return; }
             // Сейв не загрузился — игра осталась, где была: облегчение не оставляем до победы, а возвращаем как было
             const was = Number(cheats.actions.mode && cheats.actions.mode.easyTroop) || 0;
             cheats.actions.easeTroop(troop);
@@ -7960,8 +8895,10 @@ if (!window.__rpgPluginHookInstalled) {
         window.__rpgRewindShut = () => { if (!rewind || rewind.style.display === 'none') return false; closeRewind(); return true; };
         function closeRewind() {
             if (!rewind) return;
+            if (FRAMED) try { window.parent.postMessage({ type: 'rpg:rewind', on: false }, '*'); } catch (e) { /* без рамки */ }
             rewind.style.display = 'none';
             holdGame('rewind', false);
+            stackCol();
             try { if (typeof Input !== 'undefined' && Input.clear) Input.clear(); } catch (e) { /* без сброса */ }
             if (window.__rpgRelatch) window.__rpgRelatch();
         }
@@ -7971,21 +8908,27 @@ if (!window.__rpgPluginHookInstalled) {
             if (!m || go.disabled || hidden()) return;
             // Отовсюду, и из боя: загрузка уводит на карту, бой кончается, как при загрузке с экрана загрузки
             go.disabled = true;
+            const turn = ++openRewind.turn;
             // Несохранённое не пропадает: где был — снимаем сейчас (с карты), «До перемотки»; передумали — вернуться туда.
             // Отправляем после того, как забрали точку, куда идём: новая «До перемотки» могла вытеснить её из запаса
+            // К реплике моложе минуты — без неё: терять нечего, а хранится таких пять, и перечитывание вытеснило бы ту, что нужна
             let back = null;
-            if (!rwOver) { try { back = capture({ kind: 'auto', why: 'back', side: true }); } catch (e) { back = null; } }
-            let json = null;
+            if (!rwOver && !(m.kind === 'line' && Date.now() - m.at < 60e3)) { try { back = capture({ kind: 'auto', why: 'back', side: true }); } catch (e) { back = null; } }
+            let json = null, lost = T.rewind_gone;
             if (m.kind === 'line') json = m.value;
-            else try { json = await fetchValue(m.id); } catch (e) { json = null; }
+            // «Точки уже нет» — только если её правда нет (404): при обрыве связи она цела
+            else try { json = await fetchValue(m.id); } catch (e) { if (e.message !== '404') lost = T.mark_load_failed; }
+            // Закрыли, пока точка грузилась, — передумали; нажали на другой — нужна та
+            if (turn !== openRewind.turn || !rewindShown()) return;
             go.disabled = false;
             if (!json) {
                 // Точку сменили новые, пока плёнка была открыта, — сказать и показать, что есть сейчас
-                gameNote(T.rewind_gone);
+                gameNote(lost);
                 openRewind({ over: rwOver, ease: rwEase });
                 return;
             }
-            if (back) post(back).catch(() => { /* без страховки */ });
+            // Не записалась (или сервер молчит) — о ней не говорим
+            const safe = back ? Promise.race([post(back).then((r) => !!(r && r.id), () => false), new Promise((done) => setTimeout(() => done(false), 5000))]) : false;
             closeRewind();
             // Игра уже в другой точке: карточка и подсказки о прежней — закрыть
             if (window.__rpgPanel) window.__rpgPanel.close();
@@ -8000,7 +8943,9 @@ if (!window.__rpgPluginHookInstalled) {
                 try { await applySave(json, m.edge); } catch (e) { gameNote(T.mark_load_failed); } finally { restoringLine = false; }
                 return;
             }
-            try { await applySave(json); } catch (e) { gameNote(T.mark_load_failed); }
+            try { await applySave(json); } catch (e) { gameNote(T.mark_load_failed); return; }
+            // Игра уже другая, а почему — видно не сразу (карточку могли задеть): говорим, как вернуться
+            if (await safe) gameNote(T.rewind_back_note);
         }
         async function keep() {
             const m = rwItems[rwAt];
@@ -8015,7 +8960,7 @@ if (!window.__rpgPluginHookInstalled) {
                 if (!presentGroups().includes(rwGroup)) rwGroup = firstGroup();
                 renderTabs();
                 renderStrip();
-                select(Math.min(at, rwItems.length - 1));
+                select(Math.min(at, rwItems.length - 1), { first: true });
                 gameNote(T.rewind_kept_note);
             } catch (e) {
                 gameNote(T.mark_failed);
@@ -8026,11 +8971,13 @@ if (!window.__rpgPluginHookInstalled) {
         // Колесо мыши и жест от правого края (setupMouseReading, setupTapToRead): закрыта — открыть на прошлой реплике, как первый
         // шаг зажатого ⌫; открыта — шаг назад. Вперёд дальше самой новой — «сейчас»: плёнка закрывается, игра идёт как шла
         rewindShown = () => !!rewind && rewind.style.display !== 'none';
-        linesBack = () => { if (rewindShown()) select(rwAt - 1); else openRewind({ atLine: true }); };
+        rewindTalk = () => rewindShown() && rewind.classList.contains('_talk');
+        linesBack = () => { if (rewindShown()) pickBy(-1); else openRewind({ atLine: true }); };
         linesForward = () => {
             if (!rewindShown()) return;
-            if (rwAt >= rwItems.length - 1) closeRewind();
-            else select(rwAt + 1);
+            if (rwAt < rwItems.length - 1) pickBy(1);
+            // «Игра окончена»: «сейчас» — это проигрыш, и лишний щелчок колеса увёл бы на титул
+            else if (!rwOver) closeRewind();
         };
 
         // P — запомнить момент, Backspace — перемотка. F8 и F9 — тоже, но на ноутбуках и клавиатурах Mac это медиаклавиши
@@ -8038,7 +8985,12 @@ if (!window.__rpgPluginHookInstalled) {
         // полях ввода и на экране ввода имени — буквы и стирание, не наши. Нажатые в библиотеке, мимо рамки игры,
         // приходят сообщением rpg:key (GameFrame)
         const KEY_ACTION = { KeyP: 'shot', F8: 'shot', Backspace: 'rewind', F9: 'rewind' };
-        const doAction = (action) => { if (action === 'shot') takeShot(); else if (action === 'rewind') toggleRewind(); };
+        // P при открытой плёнке — «Оставить» выбранную точку, как S: снимок под ней не виден, а кнопки плашки не нажать
+        const doAction = (action) => {
+            if (action === 'rewind') toggleRewind();
+            else if (action === 'shot' && !rewindShown()) takeShot();
+            else if (action === 'shot' && rwGroup !== 'own') keep();
+        };
         // Как на Switch: зажали ⌫ (LT геймпада) — плёнка открывается и сама идёт назад, чем дольше держать — тем дальше;
         // отпустили — стоит, Enter — туда. Посреди разговора — по репликам, по одной. Короткое нажатие — как было: открыть
         // и выбрать самому (на последней точке прохождения)
@@ -8057,7 +9009,7 @@ if (!window.__rpgPluginHookInstalled) {
                 // Первый шаг — на «Реплики» (на последней из них — та, что на экране) и сразу к предыдущей
                 if (!turned && talking && rwGroup !== 'lines' && presentGroups().includes('lines')) setGroup('lines');
                 turned = true;
-                select(rwAt - 1);
+                pickBy(-1);
             }, 180);
         };
         // Кнопки «момент» и «перемотка» на экранном пульте (setupTouchControls): те же P и Backspace. «Перемотка» держится, как ⌫
@@ -8088,7 +9040,7 @@ if (!window.__rpgPluginHookInstalled) {
             if (e.source === window.parent && e.data && e.data.type === 'rpg:key' && !hidden()) doAction(e.data.action);
         });
 
-        addMenuItem({ id: '_sys_shot', icon: 'camera', label: T.shot, short: T.shot_short, onClick: () => { closeMenu(); setTimeout(takeShot, 150); } });
+        addMenuItem({ id: '_sys_shot', icon: 'star', label: T.shot, short: T.shot_short, onClick: () => { closeMenu(); setTimeout(takeShot, 150); } });
         addMenuItem({ id: '_sys_rewind', icon: 'rewind', label: T.rewind, short: T.rewind_short, onClick: () => { closeMenu(); openRewind(); } });
 
         // Первый запуск игры в этом браузере — один раз карточка с нашими клавишами: без неё о них не узнать. Снова —
@@ -8101,12 +9053,15 @@ if (!window.__rpgPluginHookInstalled) {
             const touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
             // Ниже верхнего ряда: там справа кнопки меню игры, а по центру на несколько секунд встаёт плашка сохранения —
             // карточка на самом верху закрывала и её, и кнопки
+            // Телефон лёжа: там каждая строка на счету — карточка у самого верха, между краем и кнопками угла (⚙, ⌨, «Рядом»)
+            const low = window.innerHeight < 500 && window.innerWidth > window.innerHeight;
             const card = document.createElement('div');
             card.id = '_keys';
             card.setAttribute('role', 'status');
             // border-box: ширина «экран − 24 px» — вместе с полями, иначе на телефоне карточка вылезала за края на 3 px
-            card.style.cssText = 'position:fixed;z-index:2147483630;top:calc(max(12px,env(safe-area-inset-top)) + 56px);left:var(--rpg-cx,50%);transform:translateX(-50%);box-sizing:border-box;width:min(460px,calc(var(--rpg-aw,100vw) - 24px));'
-                + 'padding:12px 14px;border-radius:var(--mk-radius-lg);background:var(--mk-bg-card);border:1px solid var(--mk-line-window);color:var(--mk-text);'
+            card.style.cssText = `position:fixed;z-index:2147483630;top:calc(max(12px,env(safe-area-inset-top)) + ${low ? 0 : 56}px);left:var(--rpg-cx,50%);transform:translateX(-50%);box-sizing:border-box;width:min(460px,calc(var(--rpg-aw,100vw) - ${low ? 336 : 24}px));`
+                + `padding:${low ? '8px 12px' : '12px 14px'};`
+                + 'border-radius:var(--mk-radius-lg);background:var(--mk-bg-card);border:1px solid var(--mk-line-window);color:var(--mk-text);'
                 + 'font:400 14px/1.45 var(--mk-font);box-shadow:0 12px 32px rgba(0,0,0,0.5);cursor:pointer;transition:opacity .3s';
             const title = document.createElement('b');
             // Заголовок — кремовый, как заголовки разделов библиотеки: золото только у действий и выбранного
@@ -8114,7 +9069,7 @@ if (!window.__rpgPluginHookInstalled) {
             title.textContent = T.keys_title;
             card.appendChild(title);
             // Жесты — только там, где касание листает (не «Касания по игре»); колесо и правая кнопка — если они не у плагина игры
-            const lines = touch ? [T.keys_touch, ...(window.__rpgTouchEnabled ? [] : [T.keys_touch_hold, T.keys_touch_up, T.keys_touch_edge])]
+            const lines = touch ? [T.keys_touch, T.keys_touch_hide, ...(window.__rpgTouchEnabled ? [] : [T.keys_touch_hold, T.keys_touch_up, T.keys_touch_edge])]
                 : [T.keys_moment, T.keys_rewind, ...(gamePlugin(BACKLOG_PLUGIN) ? [] : [T.keys_wheel]), T.keys_skip,
                     ...keyHelp.filter((k) => freeKey(k.keyCode)).map((k) => k.text), ...(gamePlugin(HIDE_PLUGIN) ? [] : [T.keys_rmb]), T.keys_hide];
             // Геймпад подключён — и его кнопки (setupPadKeys)
@@ -8138,12 +9093,15 @@ if (!window.__rpgPluginHookInstalled) {
                 }
                 card.appendChild(line);
             }
-            // Любая клавиша или касание прячет карточку; саму клавишу игра получает как обычно
+            // Любая клавиша или касание прячет карточку; саму клавишу игра получает как обычно. Касание мимо карточки зовёт _hide из самого
+            // раннего слушателя (setupUIAndGamepad)
             const hide = () => {
                 window.removeEventListener('keydown', hide, true);
                 card.style.opacity = '0';
                 setTimeout(() => card.remove(), 300);
             };
+            card._hide = hide;
+            card._at = performance.now();
             card.addEventListener('click', hide);
             window.addEventListener('keydown', hide, true);
             document.body.appendChild(card);
@@ -8244,7 +9202,6 @@ if (!window.__rpgPluginHookInstalled) {
             const len = Math.hypot(dx, dy) || 1;
             return { x: mx + dx * t, y: my + dy * t, ux: dx / len, uy: dy / len, deg: Math.atan2(dy, dx) * 180 / Math.PI };
         }
-        const goalSteps = (n) => T.goal_steps(n);
         function setupGoal() {
             const ARROW = '<path d="M10.5 2h7v14h7L14 31 3.5 16h7z" fill="#c9a84c" stroke="#080706" stroke-width="2.6" stroke-linejoin="round" paint-order="stroke"/>';
             let goal = null;       // { map, ev, name }
@@ -8304,19 +9261,24 @@ if (!window.__rpgPluginHookInstalled) {
                     /* Узкая область игры: плашка во всю её ширину, а кнопки — под подписью (столбик С; высота — colTop) */
                     #_goal ._g_plate._narrow { width: calc(var(--rpg-aw, 100vw) - 24px); flex-wrap: wrap; }
                     #_goal ._g_plate._narrow ._g_t { flex-basis: 100%; }
+                    #_goal ._g_plate._narrow ._mk_x { margin-left: auto; }
                     /* Три кнопки на узкой плашке: короче отступы, чтобы имя цели не ломалось посреди слова */
                     #_goal ._g_plate._narrow { gap: 8px; } #_goal ._g_plate._narrow ._g_btn { padding: 0 9px 0 8px; gap: 6px; } #_goal ._g_plate._narrow ._g_btn._ghost { padding: 0 9px; }
                     #_goal ._g_plate._stuck { border-left-color: var(--mk-danger); }
                     #_goal ._g_plate._done { border-left-color: var(--mk-ok); }
-                    #_goal ._g_t { flex: 1; min-width: 0; }
-                    #_goal ._g_t b { display: block; color: var(--mk-gold-light); font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+                    /* Меньше 140 точек под имя не оставляем: ряд тогда честно не помещается, и кнопки уходят под подпись (_narrow). Раньше имя
+                       сжималось до 36–60 точек и рвалось посреди слова, а _narrow не включался никогда */
+                    #_goal ._g_t { flex: 1; min-width: 140px; }
+                    #_goal ._g_t b { display: block; color: var(--mk-gold-light); font-weight: 600; font-size: 14px; overflow-wrap: break-word; }
                     #_goal ._g_t small { display: block; color: var(--mk-text-dim); font-size: 12px; font-weight: 400; line-height: 1.35; }
                     #_goal ._g_btn { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 11px; border: 1px solid var(--mk-gold); border-radius: var(--mk-radius-sm);
                         background: var(--mk-gold-fill); color: var(--mk-gold-light); font: 600 13px/1 var(--mk-font); white-space: nowrap; cursor: pointer; }
                     #_goal ._g_btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-                    #_goal ._g_btn._ghost { border-color: var(--mk-gold-line); background: transparent; padding: 0 14px; }
-                    @media (hover: hover) { #_goal ._g_btn:hover { border-color: var(--mk-gold-light); } }
+                    #_goal ._g_btn._ghost { border-color: var(--mk-line-chip); background: transparent; color: var(--mk-text); padding: 0 14px; }
+                    @media (hover: hover) { #_goal ._g_btn:hover { border-color: var(--mk-gold-light); color: var(--mk-gold-light); } }
+                    #_goal ._g_btn:active { border-color: var(--mk-gold-light); color: var(--mk-gold-light); }
                     #_goal ._g_plate ._mk_x { width: 34px; min-width: 34px; height: 34px; }
+                    @media (pointer: coarse) { #_goal ._g_btn { min-height: 44px; } #_goal ._g_plate ._mk_x { width: 44px; min-width: 44px; height: 44px; } }
                     #_goal ._g_plate._walk { padding-left: 16px; }
                     #_goal ._g_plate._walk::before { margin-right: 4px; }
                     #_goal ._g_catch { position: fixed; inset: 0; z-index: -1; padding: 0; border: 0; background: transparent; pointer-events: auto; cursor: pointer; }
@@ -8384,10 +9346,28 @@ if (!window.__rpgPluginHookInstalled) {
                 }
                 // Не помещается в ширину области игры — кнопки под подписью; высота — под рядом ⌨ ⚙, если легла бы на него
                 el.classList.toggle('_narrow', el.scrollWidth > el.clientWidth + 1 || el.offsetWidth > (parseFloat(document.documentElement.style.getPropertyValue('--rpg-aw')) || window.innerWidth) - 24);
-                el.style.top = `${colTop(el.offsetWidth, { goal: false })}px`;
-                // Сообщения на экране — под неё
+                place();
+            }
+            // Высота в столбике С; сообщения на экране — под плашку
+            function place() {
+                if (!dom || dom.root.style.display === 'none') return;
+                // Телефон лёжа: плашка после P — полосой сбоку, и уезжать под неё значило бы лечь на середину игры; на это время метка короче
+                const shot = document.getElementById('_shot');
+                dom.plate.style.maxWidth = '';
+                if (shot && shot.parentElement === document.body && !shot.classList.contains('_out') && shot.classList.contains('_col')) {
+                    const r = dom.plate.getBoundingClientRect();
+                    const w = Math.floor(2 * (shot.getBoundingClientRect().left - 13 - r.left) - r.width);
+                    if (w < r.width && w >= 320) dom.plate.style.maxWidth = `${w}px`;
+                }
+                // Задевает ряд под ⚙ (телефон лёжа), а слева от него помещается — встаёт там, наверху: под рядом она лежала на герое
+                const w = dom.plate.offsetWidth, row = padRow(), left = row ? Math.floor(row.left - 12 - w) : 0;
+                const cx = left >= 12 && colMid() + w / 2 > row.left - 12 ? left + w / 2 : 0;
+                dom.plate.style.left = cx ? `${cx}px` : '';
+                dom.plate.style.top = `${colTop(w, { goal: false, cx })}px`;
                 stackCol();
             }
+            // Плашка после P встаёт под ⚙, на это же место (setupSceneMarks): пока она на экране, цель — под ней
+            window.__rpgGoalPlace = place;
             // Подпись при метке: ставится, только когда текст сменился (замер ширины заставляет страницу пересчитать раскладку)
             function label(text) {
                 const lab = dom.lab;
@@ -8403,6 +9383,15 @@ if (!window.__rpgPluginHookInstalled) {
             }
             const at = (node, x, y, extra) => { node.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)${extra || ''}`; };
             const clampTo = (x, y, w, h, R, m = 6) => ({ x: Math.min(Math.max(x, R.left + m), R.right - m - w), y: Math.min(Math.max(y, R.top + m), R.bottom - m - h) });
+            // Имя метки — целиком на картинке и не под кнопками угла (лёжа на весь экран): «скрыть» под ним терялась
+            const putLabel = (x, y, h, R) => {
+                const p = clampTo(x, y, dom.lw, h, R), row = padRow();
+                at(dom.lab, row && p.y < row.bottom ? Math.min(p.x, row.left - 8 - dom.lw) : p.x, p.y);
+            };
+            // Разговор или сцена: картинка важнее метки. talkAt — когда они шли в последний раз
+            let talkAt = 0;
+            let setAt = 0;         // метку только что поставили: посреди разговора плашка 3 с на виду — нажатие не пропало
+            const inTalk = () => { try { return $gameMessage.isBusy() || $gameMap.isEventRunning(); } catch (e) { return false; } };
             function paint() {
                 // Метка только на карте и там, где цель: бой, меню и переход её не рисуют; «Скрыть» убирает всё
                 const ev = eventOf();
@@ -8410,13 +9399,19 @@ if (!window.__rpgPluginHookInstalled) {
                 if (onMap && !sameMap()) { clear(); return; }
                 if (onMap && !ev) { clear(); return; }
                 if (hidden() && mode === 'walk') stop('idle');
-                const show = onMap && !hidden() && !!ev && !ev._erased;
+                // Возвращаем не сразу: между репликами событие на миг стихает, и метка мигала бы. Пока «Иду к цели», плашка остаётся: в ней «Стоп»
+                if (inTalk()) talkAt = Date.now();
+                const quiet = Date.now() - talkAt > 350;
+                const show = onMap && !hidden() && !!ev && !ev._erased && (quiet || mode === 'walk' || Date.now() - setAt < 3000);
+                const was = dom.root.style.display !== 'none';
                 dom.root.style.display = show ? '' : 'none';
-                if (!show) return;
+                if (!show) { if (was) stackCol(); return; }
+                // Пока её не было, столбик мог сдвинуться
+                if (!was) place();
                 const canvas = (typeof Graphics !== 'undefined' && (Graphics._canvas || (Graphics._app && Graphics._app.view))) || document.querySelector('canvas');
                 // Пока идём, шаги не считаем: плашка их не показывает, а поиск пути на каждой клетке большой карты тормозит телефон
                 const stepsNow = () => (mode === 'walk' ? -1 : steps());
-                if (!canvas) { dom.mark.style.display = dom.disc.style.display = dom.lab.style.display = 'none'; plate(stepsNow()); return; }
+                if (!canvas || !quiet) { dom.mark.style.display = dom.disc.style.display = dom.lab.style.display = 'none'; plate(stepsNow()); return; }
                 const r = canvas.getBoundingClientRect();
                 const k = r.width / Graphics.width;
                 const c = goalCell(r, k, $gameMap.tileWidth(), $gameMap.tileHeight(), $gameMap.adjustX(ev._realX), $gameMap.adjustY(ev._realY));
@@ -8431,30 +9426,31 @@ if (!window.__rpgPluginHookInstalled) {
                     const flip = c.top - 4 - 34 - 3 - lh < r.top + 4;
                     if (!flip) {
                         at(dom.mark, c.cx - 14, c.top - 4 - 34);
-                        if (has) { const p = clampTo(c.cx - dom.lw / 2, c.top - 4 - 34 - 3 - lh, dom.lw, lh, r); at(dom.lab, p.x, p.y); }
+                        if (has) putLabel(c.cx - dom.lw / 2, c.top - 4 - 34 - 3 - lh, lh, r);
                     } else {
                         at(dom.mark, c.cx - 14, c.top + c.h + 4, ' rotate(180deg)');
-                        if (has) { const p = clampTo(c.cx - dom.lw / 2, c.top + c.h + 4 + 34 + 3, dom.lw, lh, r); at(dom.lab, p.x, p.y); }
+                        if (has) putLabel(c.cx - dom.lw / 2, c.top + c.h + 4 + 34 + 3, lh, r);
                     }
                     dom.mark.style.transformOrigin = '14px 17px';
                 } else {
-                    // За кадром: тёмный диск-компас на краю экрана со стрелкой к цели, под ним имя и сколько шагов
+                    // За кадром: тёмный диск-компас на краю экрана со стрелкой к цели, под ним имя (сколько шагов — в плашке)
                     dom.mark.style.display = 'none';
                     dom.disc.style.display = '';
                     const e = goalEdge(c, 44);
                     at(dom.disc, e.x - 28, e.y - 28);
                     dom.needle.style.transform = `rotate(${e.deg - 90}deg)`;
-                    const has = label(n >= 0 ? [name, goalSteps(n)].filter(Boolean).join(', ') : name);
+                    const has = label(name);
                     if (has) {
                         const below = e.y + 28 + 4 + dom.lh < r.bottom - 4 && e.uy < 0.6;
-                        const p = clampTo(e.x - dom.lw / 2, below ? e.y + 28 + 4 : e.y - 28 - 4 - dom.lh, dom.lw, dom.lh, r);
-                        at(dom.lab, p.x, p.y);
+                        putLabel(e.x - dom.lw / 2, below ? e.y + 28 + 4 : e.y - 28 - 4 - dom.lh, dom.lh, r);
                     }
                 }
                 plate(n);
             }
             function frame() {
                 raf = requestAnimationFrame(frame);
+                // Под меню ⚙, перемоткой и «Скрыть» игра стоит, и tick их не видит: ходьбу кончаем отсюда
+                if (walk && (hidden() || panelOpen())) stop('idle');
                 try { paint(); } catch (e) { if (dom) dom.root.style.display = 'none'; }
             }
             // Герой идёт сам: шаг — в Game_Player.moveByInput, когда он стоит и может идти. Родные шаги движка: сообщения, случайные
@@ -8550,7 +9546,7 @@ if (!window.__rpgPluginHookInstalled) {
                 clearTimeout(doneTimer);
                 cancelAnimationFrame(raf);
                 raf = 0;
-                if (dom) { dom.root.remove(); dom = null; }
+                if (dom) { dom.root.remove(); dom = null; stackCol(); }
                 mode = 'idle';
                 relabel();
             }
@@ -8559,6 +9555,7 @@ if (!window.__rpgPluginHookInstalled) {
                 if (!eventHere(spec) || !onMapNow()) return false;
                 clear();
                 goal = { map: spec.map, ev: spec.ev, name: spec.name || '' };
+                setAt = Date.now();
                 route = { key: '', at: 0, steps: -1, why: '' };
                 stuckWhy = '';
                 build();
@@ -8611,7 +9608,6 @@ if (!window.__rpgPluginHookInstalled) {
                         /* Клавиатура в «Спросить игру» или в заметке — шторка над ней во весь видимый экран (высоту ставит visualViewport) */
                         #_hints._kb { max-height: none; border-radius: 0; }
                         #_hints ._h_handle { display: flex; }
-                        #_hints ._h_head { min-height: 52px; padding-top: 0; }
                     }
                     #_hints ._h_head { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 20px; border-bottom: 1px solid var(--mk-hair); min-height: 64px; }
                     /* Заголовок — как у окон библиотеки (.stats-title): Fira Sans 600, светлое золото */
@@ -8622,7 +9618,6 @@ if (!window.__rpgPluginHookInstalled) {
                     #_hints ._h_hback span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
                     #_hints ._h_hback svg, #_hints ._h_chev svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
                     @media (hover: hover) { #_hints ._h_hback:hover { color: var(--mk-text); } }
-                    @media (pointer: coarse) { #_hints ._mk_x { width: 44px; min-width: 44px; height: 44px; } }
                     /* Строка-шаг («Все люди 40 ›», «Куда идти ›», «В самой игре ›», файлы): вся строка — переход, «›» в конце */
                     #_hints ._h_row._h_step { display: flex; align-items: center; gap: 10px; min-height: 48px; }
                     #_hints ._h_st { flex: 1; min-width: 0; }
@@ -8637,12 +9632,12 @@ if (!window.__rpgPluginHookInstalled) {
                     #_hints ._h_wholink { display: inline; padding: 0; border: 0; background: none; color: var(--mk-gold-light); font: inherit; text-decoration: underline;
                         text-underline-offset: 3px; cursor: pointer; }
                     @media (pointer: coarse) { #_hints ._h_wholink { display: inline-flex; align-items: center; min-height: 44px; } }
-                    #_hints ._h_back { min-height: 34px; padding: 0 12px; border: 1px solid var(--mk-gold-line); border-radius: var(--mk-radius-sm); background: transparent; color: var(--mk-gold-light);
+                    #_hints ._h_back { min-height: 34px; padding: 0 12px; border: 1px solid var(--mk-line-chip); border-radius: var(--mk-radius-sm); background: transparent; color: var(--mk-text);
                         font: 600 13px var(--mk-font); cursor: pointer; }
-                    @media (hover: hover) { #_hints ._h_back:hover { border-color: var(--mk-gold); } }
-                    #_hints ._h_back:active { border-color: var(--mk-gold); }
+                    @media (hover: hover) { #_hints ._h_back:hover { border-color: var(--mk-gold); color: var(--mk-gold-light); } }
+                    #_hints ._h_back:active { border-color: var(--mk-gold); color: var(--mk-gold-light); }
                     #_hints ._h_body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 4px 20px max(16px, env(safe-area-inset-bottom)) 20px; }
-                    @media (max-height: 500px) and (orientation: landscape) { #_hints ._h_body { padding: 2px 16px 12px; } #_hints ._h_head { min-height: 52px; padding: 4px 8px 4px 16px; } }
+                    @media (max-height: 500px) and (orientation: landscape) { #_hints ._h_body { padding: 2px 16px 12px; } #_hints ._h_head { min-height: 52px; padding: 4px 12px 4px 16px; } }
                     @media (orientation: portrait) { #_hints ._h_body { padding: 2px 16px max(16px, env(safe-area-inset-bottom)); } }
                     /* Заголовки разделов — кремовые, как в библиотеке: золото только у действий и выбранного */
                     #_hints h3 { margin: 18px 0 6px; color: var(--mk-text); font-size: 14px; font-weight: 600; }
@@ -8720,8 +9715,9 @@ if (!window.__rpgPluginHookInstalled) {
                     #_hints ._h_src { padding: 5px 0 5px 10px; border-left: 1px solid var(--mk-gold-line); overflow-wrap: anywhere; }
                     #_hints ._h_src b { margin-right: 8px; color: var(--mk-gold); font-weight: 400; font-variant-numeric: tabular-nums; }
                     #_hints ._h_src small { display: block; color: var(--mk-text-dim); font-size: 12px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-                    #_hints ._h_src ._h_new { display: inline; margin-left: 8px; color: var(--mk-gold); font-size: 11px; }
+                    #_hints ._h_src ._h_new { display: inline; margin-left: 8px; color: var(--mk-gold); font-size: 12px; }
                     #_hints ._h_ans ._h_back { margin-top: 6px; }
+                    @media (pointer: coarse) { #_hints ._h_seg button, #_hints ._h_tog { min-height: 44px; } }
                     @media (prefers-reduced-motion: reduce) { #_hints ._h_seg button, #_hints ._h_sw, #_hints ._h_sw::after { transition: none; } }
                 `;
                 document.head.appendChild(style);
@@ -8729,15 +9725,14 @@ if (!window.__rpgPluginHookInstalled) {
                 panel.id = '_hints';
                 panel.setAttribute('role', 'dialog');
                 panel.setAttribute('aria-label', T.hints);
-                const handle = make('button', '_h_handle');
+                handle = make('button', '_h_handle');
                 handle.type = 'button';
-                handle.setAttribute('aria-label', T.close);
                 // Ручка: вниз — закрыть, вверх — во весь экран (игру тогда не трогаем: её всё равно не видно)
                 sheetDrag(handle, panel, closeHints, (full) => {
-                    const on = full === null ? !panel.classList.contains('_full') : full;
-                    panel.classList.toggle('_full', on);
+                    setFull(full === null ? !panel.classList.contains('_full') : full);
                     sizeUp();
                 });
+                setFull(false);
                 head = make('div', '_h_head');
                 // Закрыть — общей круглой кнопкой со значком (_mk_x), как у перемотки
                 xBtn = make('button', '_h_x _mk_x');
@@ -8755,6 +9750,9 @@ if (!window.__rpgPluginHookInstalled) {
                 ['keydown', 'keyup', 'keypress', 'pointerdown', 'mousedown', 'touchstart', 'touchmove', 'wheel', 'contextmenu'].forEach((t) => panel.addEventListener(t, (e) => {
                     e.stopPropagation();
                 }, { passive: true }));
+                // Мышь по кнопкам и переключателям не забирает фокус у игры (как у плашки после P): иначе стрелки больше не вели героя, а
+                // пробел, которым листают реплики, нажимал бы переключатель снова. Поля и чтение файла — как были, Tab — тоже
+                if (!TOUCH_FIRST) panel.addEventListener('mousedown', (e) => { if (e.button === 0 && e.target.closest && e.target.closest('button')) e.preventDefault(); });
                 document.body.appendChild(panel);
                 // Esc — шаг назад, с первого экрана — выход (на телефоне с клавиатурой, на компьютере удобнее ×). Ловим раньше игры:
                 // иначе Esc откроет меню игры
@@ -8770,6 +9768,9 @@ if (!window.__rpgPluginHookInstalled) {
             }
             const body = () => panel.querySelector('._h_body');
             const lock = () => window.__rpgPanel || null;
+            let handle = null;
+            // Ручка нажатием раскрывает шторку и сворачивает: подпись для чтения с экрана — что она сделает
+            const setFull = (on) => { panel.classList.toggle('_full', on); handle.setAttribute('aria-label', on ? T.sheet_less : T.sheet_more); };
             let head = null;
             let xBtn = null;
             let slot = null;
@@ -8792,7 +9793,8 @@ if (!window.__rpgPluginHookInstalled) {
             // Высота шторки — замку места П: на полэкрана игра поднимается к верху; во весь экран (и с клавиатурой) игру не трогаем
             function sizeUp() {
                 const l = lock();
-                if (!l || !panel.classList.contains('_open') || panel.style.display === 'none' || !l.sheet() || panel.classList.contains('_kb')) return;
+                // Ручку тянут (sheetDrag ведёт высоту сам) — ещё не высота: место П помнит самую большую, и игра осталась бы крошечной
+                if (!l || !panel.classList.contains('_open') || panel.style.display === 'none' || !l.sheet() || panel.classList.contains('_kb') || panel.style.height) return;
                 const own = l.has('hints-step') ? 'hints-step' : 'hints';
                 l.size(own, panel.classList.contains('_full') ? 0 : panel.getBoundingClientRect().height);
             }
@@ -8800,8 +9802,11 @@ if (!window.__rpgPluginHookInstalled) {
                 const vv = window.visualViewport;
                 const l = lock();
                 const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
-                const on = !!panel && panel.classList.contains('_open') && !!l && l.sheet() && kb > 80 && panel.contains(document.activeElement);
+                const shown = !!panel && panel.classList.contains('_open') && panel.style.display !== 'none';
+                const on = shown && !!l && l.sheet() && kb > 80 && panel.contains(document.activeElement);
                 panel.classList.toggle('_kb', on);
+                // Закрытая или спрятанная под шагом молчит: клавиатура сейчас у другой панели, и она говорит о ней сама
+                if (shown && l && l.cover) l.cover(on);
                 panel.style.bottom = on ? `${kb}px` : '';
                 panel.style.height = on ? `${Math.round(vv.height)}px` : '';
             }
@@ -8882,7 +9887,7 @@ if (!window.__rpgPluginHookInstalled) {
                         b.classList.toggle('_on', on);
                         b.setAttribute('aria-checked', String(on));
                     }
-                    // Подпись к сердцу — от сервера (своя у закрытой версии), только если в этой игре оно есть
+                    // Подпись к сердцу — от сервера, только если в этой игре оно есть
                     sub.textContent = level !== 'off' && hintState.heartHint ? `${T.badges_hint[level]}. ${hintState.heartHint}` : T.badges_hint[level];
                 };
                 for (const level of ['off', 'danger', 'all']) {
@@ -9007,11 +10012,13 @@ if (!window.__rpgPluginHookInstalled) {
                 const label = (x) => { const f = T.ask_src[x.kind]; return (f ? f(x) : '') || x.place || x.event || x.title || ''; };
                 // «Показать»: метка над целью в игре (setupGoal). Только у строк, что панель и так показывает, и только если цель на
                 // этой карте: ответ мог остаться с другой
-                const goBtn = (row, spec) => {
+                // named — имя цели стоит в этой же строке (выходы, люди): на кнопке его не повторяем, только для чтения с экрана
+                const goBtn = (row, spec, { named = false } = {}) => {
                     if (!goal.can(spec)) return;
                     btns++;
-                    const named = spec.name && !/^(?:EV)?\d+$/i.test(spec.name);
-                    const b = make('button', '_h_back', named ? T.goal_show_name(spec.name) : T.goal_show);
+                    const full = spec.name && !/^(?:EV)?\d+$/i.test(spec.name) ? T.goal_show_name(spec.name) : T.goal_show;
+                    const b = make('button', '_h_back', named ? T.goal_show : full);
+                    if (named) b.setAttribute('aria-label', full);
                     b.type = 'button';
                     b.style.display = 'block';
                     b.addEventListener('click', () => { if (goal.set(spec)) closeHints(); });
@@ -9035,7 +10042,7 @@ if (!window.__rpgPluginHookInstalled) {
                     if (st && !d.found) {
                         if (st.exits && st.exits.length) {
                             out.append(make('div', '_h_lab', T.ask_exits));
-                            for (const x of st.exits) { const r = row2(x.name); if (!x.visited) r.append(make('small', '_h_new', T.ask_new)); goBtn(r, { map: body.stuck && body.stuck.mapId, ev: x.ev, name: x.name }); out.append(r); }
+                            for (const x of st.exits) { const r = row2(x.name); if (!x.visited) r.append(make('small', '_h_new', T.ask_new)); goBtn(r, { map: body.stuck && body.stuck.mapId, ev: x.ev, name: x.name }, { named: true }); out.append(r); }
                         }
                         if (st.todo && st.todo.length) {
                             out.append(make('div', '_h_lab', T.ask_todo));
@@ -9050,7 +10057,7 @@ if (!window.__rpgPluginHookInstalled) {
                                     r.append(a);
                                 } else r.append(document.createTextNode(x.event || T.ask_someone));
                                 if (x.line) r.append(make('small', '', x.line));
-                                goBtn(r, { map: body.stuck && body.stuck.mapId, ev: x.ev, name: x.event });
+                                goBtn(r, { map: body.stuck && body.stuck.mapId, ev: x.ev, name: x.event }, { named: true });
                                 out.append(r);
                             }
                         }
@@ -9078,6 +10085,17 @@ if (!window.__rpgPluginHookInstalled) {
                         out.append(b);
                     }
                 }
+                // Ответ ниже края шторки — поле вопроса под шапку, ответ сразу под ним: иначе кажется, что кнопка не сработала. Помещается —
+                // не двигаем; «Куда идти» своим экраном — сам список, он и так сверху
+                const reveal = () => {
+                    const b = panel && body();
+                    if (whereMode || !b || !b.contains(out)) return;
+                    const view = b.getBoundingClientRect(), r = out.getBoundingClientRect();
+                    const to = Math.round(b.scrollTop + form.getBoundingClientRect().top - view.top - 8);
+                    if (r.top >= view.top && (r.bottom <= view.bottom || to <= b.scrollTop)) return;
+                    const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    b.scrollTo({ top: to, behavior: calm ? 'auto' : 'smooth' });
+                };
                 function send(body, search) {
                     if (busy) return;
                     busy = true;
@@ -9085,6 +10103,7 @@ if (!window.__rpgPluginHookInstalled) {
                     stuck.disabled = true;
                     out.textContent = '';
                     out.append(make('p', '_h_dim', T.ask_busy));
+                    reveal();
                     const bySearch = !!search || !!(askPrice && !askPrice.allowed);
                     const sent = { ...body, lang: askLang, spoilers: spoil, ...(bySearch ? { search: true } : {}) };
                     fetch(`${BASE}/${encodeURIComponent(GAME_ID)}/ask`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sent) })
@@ -9093,17 +10112,20 @@ if (!window.__rpgPluginHookInstalled) {
                             idle();
                             // Нельзя (выключили, кончился день) — дальше поиском, и сразу поиском на тот же вопрос
                             if ((res.status === 403 || res.status === 429) && !bySearch && d && d.reason) { askPrice = { allowed: false, reason: d.reason }; paintNote(); send(body, true); return; }
-                            if (res.status === 202) { out.textContent = ''; out.append(make('p', '_h_dim', T.ask_building)); return; }
+                            if (res.status === 202) { out.textContent = ''; out.append(make('p', '_h_dim', T.ask_building)); reveal(); return; }
                             if (!res.ok || !d) throw new Error(String(res.status));
                             show(d, sent);
+                            reveal();
                         })
-                        .catch(() => { idle(); out.textContent = ''; out.append(make('p', '_h_dim', T.ask_failed)); });
+                        .catch(() => { idle(); out.textContent = ''; out.append(make('p', '_h_dim', T.ask_failed)); reveal(); });
                 }
                 const stuckBody = () => {
                     const live = liveState();
                     return { stuck: { mapId: liveMap(), self: liveSelf(), ...(live ? { live } : {}) } };
                 };
-                form.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value.trim(); if (q) { whereMode = false; send({ q }); } });
+                // Телефон: клавиатура закрывала бы ответ. Уехала — шторка снова ниже, и ответ мог уйти под её край
+                const hideKeys = () => { if (!TOUCH_FIRST) return; input.blur(); setTimeout(reveal, 400); };
+                form.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value.trim(); if (!q) return; whereMode = false; send({ q }); hideKeys(); });
                 stuck.addEventListener('click', () => { whereMode = false; send(stuckBody()); });
                 // Тот же запрос «Что делать дальше?», но search: true — без нейросети, цена 0; выходы приходят и когда ключ есть
                 askWhere = () => {
@@ -9130,7 +10152,8 @@ if (!window.__rpgPluginHookInstalled) {
                 hereNow = null;
                 mode = '';
                 if (panel) {
-                    panel.classList.remove('_open', '_where', '_full', '_kb');
+                    panel.classList.remove('_open', '_where', '_kb');
+                    setFull(false);
                     panel.style.display = panel.style.bottom = panel.style.height = '';
                 }
             }
@@ -9323,7 +10346,8 @@ if (!window.__rpgPluginHookInstalled) {
                 const l = lock();
                 if (l) l.open({ owner: 'hints', label, slot, leave: shutHints, hide: hidePanel, show: () => { showPanel(); if (again) again(); } });
                 panel.classList.add('_open');
-                panel.classList.remove('_full', '_kb');
+                panel.classList.remove('_kb');
+                setFull(false);
                 showPanel();
                 // Клавиша, зажатая при открытии, иначе осталась бы зажатой для движка: keyup уйдёт в панель
                 try { if (typeof Input !== 'undefined' && Input.clear) Input.clear(); } catch (e) { /* без сброса */ }
@@ -9361,12 +10385,15 @@ if (!window.__rpgPluginHookInstalled) {
         // Ключ «rpgfix…» — свой у библиотеки (setupGameStorage его не уносит в сейвы игры): один на все игры этого браузера
         let firstRun = false;
         try { firstRun = !localStorage.getItem('rpgfix_keys_seen'); } catch (e) { /* без хранилища — без карточки */ }
-        if (firstRun) whenGameShown(() => setTimeout(keysCard, 1500));
+        // Плашка после P уже на экране — ждём: карточка легла бы на «Подписать» и «Отменить»
+        const firstCard = () => { const shot = document.getElementById('_shot'); if (shot && !shot.classList.contains('_out')) setTimeout(firstCard, 1000); else keysCard(); };
+        if (firstRun) whenGameShown(() => setTimeout(firstCard, 1500));
         // «Где вышли»: уходя из игры (в библиотеку, «Назад», «Выход» игры), когда вкладку убрали (другая вкладка, телефон
         // заблокировали) и когда страницу выгружают (pagehide). «Играть» в библиотеке продолжит с неё, если она свежее
         // сейвов и моментов: сыгранное после перемотки без сохранения не пропадёт. Сбоку истории. Посреди сцены — тоже, на
         // той же реплике (mid; загрузка отмотает её, rewindMessage): iPhone выгружает свёрнутую вкладку, и сцена иначе
-        // начиналась бы со старого сейва. Только если после загрузки, своего момента или прошлой «Где вышли» играли (жали
+        // начиналась бы со старого сейва. Под «Скрыть» — тоже: игра под тёмным экраном стоит целой.
+        // Только если после загрузки, своего момента или прошлой «Где вышли» играли (жали
         // клавиши, касались; keptAt): второе сворачивание или pagehide следом без игры новой точки не дают. У старой MV
         // без времени ввода (inputAt — Infinity) это не держит: там точка не чаще раза в 30 с (уходят нашими кнопками — не
         // чаще раза в 1,5 с, как у всех), иначе сворачивание и pagehide следом (уход кнопкой и pagehide рамки) дали бы
@@ -9375,7 +10402,7 @@ if (!window.__rpgPluginHookInstalled) {
         let exitAt = 0;
         function exitPoint() {
             const at = inputAt();
-            if (hidden() || at <= keptAt || Date.now() - exitAt < (at === Infinity && !leaving ? 30e3 : 1500)) return NONE;
+            if (at <= keptAt || Date.now() - exitAt < (at === Infinity && !leaving ? 30e3 : 1500)) return NONE;
             let mid = false;
             try { mid = !!$gameMap.isEventRunning(); } catch (e) { return NONE; }
             let body = null;
@@ -9388,6 +10415,8 @@ if (!window.__rpgPluginHookInstalled) {
             return send({ ...body, mid, standalone }, { urgent: true }).then((r) => (r && r.id) || null, () => null);
         }
         leaveHooks.push(() => exitPoint());
+        // Момент (P) и его подпись ещё в дороге — уход их ждёт, как сейвы. Момент не записался (keptAt вернулся) — тогда «Где вышли»
+        leaveHooks.push(() => { const kept = keptAt; return Promise.all([sending, signing]).then(() => (keptAt < kept ? exitPoint() : null)); });
         // Закрывают вкладку, а последний ввод был больше чем через 3 минуты после сейва, момента или точки (не «сейчас»: кто
         // бросил игру и ушёл, того не держим) — браузер переспросит: «Где вышли» при
         // закрытии записывается как получится (pagehide ниже). Уходят нашими кнопками (leaving), под «Скрыть» или у
@@ -9408,6 +10437,7 @@ if (!window.__rpgPluginHookInstalled) {
         // Место П (__rpgPanel) зовёт при каждой смене панели: плашка после P идёт за панелью
         window.__rpgToastFollow = toastFollow;
         for (const id of ['_btn_moment', '_btn_rewind']) { const b = document.getElementById(id); if (b) b.hidden = false; }
+        if (window.__rpgRefit) window.__rpgRefit();   // картинка стоя держится над ними (padLift)
 
         // Открыли игру на моменте (окно игры в библиотеке → ?mark=<id>): сейв момента запрашиваем сразу, загружаем,
         // как только игра встанет на первый экран
@@ -9426,9 +10456,9 @@ if (!window.__rpgPluginHookInstalled) {
     function setupPadKeys() {
         const freePad = (n) => { try { return !(Input.gamepadMapper && Input.gamepadMapper[n] !== undefined); } catch (e) { return true; } };
         const key = (code, k) => window.dispatchEvent(new KeyboardEvent('keydown', { code, key: k, cancelable: true }));
-        // Пропуск — как зажатый Ctrl, но прямо в состоянии кнопок движка: событие клавиши плагины игры бывает отсекают
-        // (Hollow пропускает ненастоящие нажатия). Держим каждый кадр, пока RT зажат: Input.clear (плёнка, читы) его снял бы
-        const ctrl = (on) => { try { Input._currentState.control = on; } catch (e) { /* движок ещё не загружен */ } };
+        // Пропуск — прямо в состоянии кнопок движка и своим именем, а не Ctrl: тот у игры бывает занят (ACTIONS в setupTouchControls).
+        // Держим каждый кадр, пока RT зажат: Input.clear (плёнка, читы) его снял бы
+        const ctrl = (on) => { try { Input._currentState.rpgSkip = on; } catch (e) { /* движок ещё не загружен */ } };
         const panel = () => document.getElementById('_sys_panel');
         const menuOpen = () => !!panel()?.classList.contains('_open');
         const stripOpen = () => { const r = document.getElementById('_rewind'); return !!r && r.style.display !== 'none'; };
@@ -9526,14 +10556,19 @@ if (!window.__rpgPluginHookInstalled) {
             if (!ourKeyHit(e, keyCode)) return;
             e.preventDefault();
             e.stopImmediatePropagation();
-            if (!e.repeat) fn();
+            if (e.repeat) return;
+            flip(fn);
+            if (menuShown()) renderMenu();
         }, true);
     }
-    // На экране реплика, которая ждёт «дальше», — не выбор, не ввод числа и не выбор предмета
+    // На экране реплика, которая ждёт «дальше», — не выбор, не ввод числа и не выбор предмета (asking). Сам вопрос, пока печатается
+    // (_textState), — ещё реплика: касание его дописывает. Список уже открыт — выбирают: плагин пояснений (MPP_ChoiceEX) заново печатает
+    // текст на каждый шаг по ответам
+    const asking = () => $gameMessage.isChoice() || $gameMessage.isNumberInput() || $gameMessage.isItemChoice();
     const talking = () => {
         try {
-            return !!($gameMessage.isBusy() && !$gameMessage.isChoice() && !$gameMessage.isNumberInput() && !$gameMessage.isItemChoice()
-                && SceneManager._scene && SceneManager._scene._messageWindow);
+            const w = SceneManager._scene && SceneManager._scene._messageWindow;
+            return !!(w && $gameMessage.isBusy() && (!asking() || (w._textState && !listOpen())));
         } catch (e) { return false; }
     };
 
@@ -9548,11 +10583,13 @@ if (!window.__rpgPluginHookInstalled) {
     let linesBack = () => {};
     let linesForward = () => {};
     let rewindShown = () => false;
+    let rewindTalk = () => false;   // открыта на «Репликах»: разговор списком
     function setupCleanView() {
         const style = document.createElement('style');
         // Скрыто и то, что наши окна показывают своим style (кнопки гаснут и загораются сами)
-        // «Рядом» (ghosts.js) встаёт в body, пока меню ⚙ ещё не собрано, — своим правилом, а не через его контейнер
-        style.textContent = 'html._rpg_clean #_sys_menu_container, html._rpg_clean #_mob_ctrl, html._rpg_clean #_near_btn, html._rpg_clean #_near, html._rpg_clean #_game_note, html._rpg_clean #_keys { display: none !important; }';
+        // Окна ghosts.js («Рядом», передача, записка на карте) стоят в body — своим правилом, а не через контейнер меню ⚙. Пульт — без
+        // display: по нему стоит картинка (padLift), и при щипке она прыгнула бы
+        style.textContent = 'html._rpg_clean #_mob_ctrl { visibility: hidden !important; } html._rpg_clean #_sys_menu_container, html._rpg_clean #_near_btn, html._rpg_clean #_near, html._rpg_clean #_trade, html._rpg_clean #_trade_card, html._rpg_clean #_map_note, html._rpg_clean #_game_note, html._rpg_clean #_keys { display: none !important; }';
         const layers = new Map();   // слой окон → видим ли он был у игры
         const hideLayer = () => {
             const layer = typeof SceneManager !== 'undefined' && SceneManager._scene && SceneManager._scene._windowLayer;
@@ -9566,6 +10603,8 @@ if (!window.__rpgPluginHookInstalled) {
             if (on === cleanView) return;
             cleanView = on;
             document.documentElement.classList.toggle('_rpg_clean', on);
+            // Плашки рамки (значок «Вместе», приглашение) — тоже не на картинке (GameFrame)
+            if (FRAMED) try { window.parent.postMessage({ type: 'rpg:clean', on }, '*'); } catch (e) { /* без рамки */ }
             if (on) {
                 if (!style.parentNode) (document.head || document.documentElement).appendChild(style);
                 hideLayer();
@@ -9573,8 +10612,10 @@ if (!window.__rpgPluginHookInstalled) {
                 timer = setInterval(hideLayer, 200);
                 if (!note) return;
                 hint = document.createElement('div');
-                hint.style.cssText = 'position:fixed; left:50%; bottom:max(18px, env(safe-area-inset-bottom)); transform:translateX(-50%); color:rgba(255,255,255,0.45); font:500 12px var(--mk-font); white-space:nowrap; pointer-events:none; z-index:2147483646; transition:opacity .6s;';
-                hint.textContent = T.clean_back;
+                // Общая плашка: белая строка без подложки на снегу и песке не читалась
+                hint.className = '_mk_plate';
+                hint.style.cssText = 'position:fixed; left:50%; bottom:max(18px, env(safe-area-inset-bottom)); transform:translateX(-50%); white-space:nowrap; pointer-events:none; z-index:2147483646; transition:opacity .6s;';
+                hint.textContent = TOUCH_FIRST ? T.clean_back_touch : T.clean_back;
                 document.body.appendChild(hint);
                 const h = hint;
                 setTimeout(() => { h.style.opacity = '0'; }, 2200);
@@ -9593,7 +10634,8 @@ if (!window.__rpgPluginHookInstalled) {
             if (!cleanView && performance.now() > tailUntil) return;
             if (e.cancelable && e.type !== 'pointerup') e.preventDefault();
             e.stopImmediatePropagation();
-            if (e.type === 'pointerup' && cleanView) { setClean(false); tailUntil = performance.now() + 400; }
+            // Два пальца — «скрыть» или щипок (setupTwoFingers): картинка остаётся без текста
+            if (e.type === 'pointerup' && cleanView && !window.__rpgMulti) { setClean(false); tailUntil = performance.now() + 400; }
         };
         for (const type of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'touchstart', 'touchmove', 'touchend', 'click', 'wheel', 'contextmenu']) {
             window.addEventListener(type, swallow, { capture: true, passive: false });
@@ -9604,7 +10646,7 @@ if (!window.__rpgPluginHookInstalled) {
             e.stopImmediatePropagation();
             if (!e.repeat) setClean(false);
         }, true);
-        onOurKey(86, () => setClean(true));
+        onOurKey(86, () => { closeMenu(); setClean(true); });
         keyHelp.push({ keyCode: 86, text: T.keys_clean });
         queueMicrotask(() => addMenuItem({ id: '_sys_clean', icon: 'clean', label: T.clean, short: T.clean_short, onClick: () => { closeMenu(); setClean(true); } }));
     }
@@ -9628,15 +10670,15 @@ if (!window.__rpgPluginHookInstalled) {
     // когда набралось WHEEL_PAD точек; жест кончился, когда событий нет WHEEL_GAP мс
     const WHEEL_GAP = 250;
     const WHEEL_PAD = 30;
+    // Тачпад Chrome и Safari выдают тем, что у него wheelDeltaY — это −3 × deltaY; у колеса — щелчки по 120. Без
+    // wheelDeltaY (Firefox) колесо идёт строками (deltaMode 1), тачпад — точками
+    const wheelPad = (e) => (e.wheelDeltaY ? Math.abs(e.wheelDeltaY + 3 * e.deltaY) < 1 : e.deltaMode === 0);
     function wheelStep(s, e, now) {
         const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
         const fresh = now - s.last > WHEEL_GAP;
         s.last = now;
         if (!px || Math.abs(e.deltaX || 0) > Math.abs(e.deltaY)) return 0;
-        // Тачпад Chrome и Safari выдают тем, что у него wheelDeltaY — это −3 × deltaY; у колеса — щелчки по 120. Без
-        // wheelDeltaY (Firefox) колесо идёт строками (deltaMode 1), тачпад — точками
-        const pad = e.wheelDeltaY ? Math.abs(e.wheelDeltaY + 3 * e.deltaY) < 1 : e.deltaMode === 0;
-        if (!pad) {
+        if (!wheelPad(e)) {
             // Колесо со свободным ходом сыплет щелчками — не чаще шага в 80 мс
             if (now - (s.stepAt || 0) < 80) return 0;
             s.stepAt = now;
@@ -9655,7 +10697,7 @@ if (!window.__rpgPluginHookInstalled) {
     // без текста, отпустили — текст вернулся. Само колесо и нажатие игре не уходят. Колесо вниз — игре, как было
     function setupMouseReading() {
         const free = (e) => !(window.__rpgPanic && window.__rpgPanic.isOn()) && !document.getElementById('_sys_panel')?.classList.contains('_open')
-            && !(e.target && e.target.closest && (e.target.closest(OUR_UI) || e.target.closest('#_keys, #_hints, #_codehelp, #_whois') || isGameControl(e.target)));
+            && !(e.target && e.target.closest && (e.target.closest(OUR_UI) || e.target.closest(OUR_LAYERS) || isGameControl(e.target)));
         const reading = (e) => talking() && !listOpen() && free(e);
         const s = { last: 0, sum: 0, done: false, stepAt: 0 };
         window.addEventListener('wheel', (e) => {
@@ -9665,6 +10707,9 @@ if (!window.__rpgPluginHookInstalled) {
             if (!open && (e.deltaY >= 0 || !reading(e) || gamePlugin(BACKLOG_PLUGIN))) return;
             // Плёнку ведут вбок — пусть едет
             if (open && Math.abs(e.deltaX || 0) > Math.abs(e.deltaY)) return;
+            // «Реплики» тачпадом — обычная прокрутка: жест на реплику заставлял бы махать по разу на строку. Хвост жеста, который
+            // перемотку и открыл, — ещё не прокрутка: увёл бы список сразу вверх
+            if (rewindTalk() && wheelPad(e) && performance.now() - s.last > WHEEL_GAP) return;
             e.preventDefault();
             e.stopImmediatePropagation();
             const d = wheelStep(s, e, performance.now());
@@ -9724,7 +10769,7 @@ if (!window.__rpgPluginHookInstalled) {
         let skip = false;
         const skipFrame = () => {
             if (!skip) return;
-            try { Input._currentState.control = true; } catch (e) { /* движок ещё не загружен */ }
+            try { Input._currentState.rpgSkip = true; } catch (e) { /* движок ещё не загружен */ }
             requestAnimationFrame(skipFrame);
         };
         const setSkip = (on) => {
@@ -9733,7 +10778,7 @@ if (!window.__rpgPluginHookInstalled) {
             const btn = document.getElementById('_btn_skip');
             if (btn && !btn.classList.contains('_latched')) btn.classList.toggle('_on', on);
             if (on) { skipFrame(); return; }
-            try { Input._currentState.control = false; } catch (e) { /* движок ещё не загружен */ }
+            try { Input._currentState.rpgSkip = false; } catch (e) { /* движок ещё не загружен */ }
             // Отпустили — включённая кнопкой «Пропуск» остаётся включённой
             if (window.__rpgRelatch) window.__rpgRelatch();
         };
@@ -9744,12 +10789,17 @@ if (!window.__rpgPluginHookInstalled) {
             clearTimeout(holdTimer);
             down = null;
             if (window.__rpgTouchEnabled || e.button > 0 || !talking() || document.getElementById('_sys_panel')?.classList.contains('_open')) return;
+            // Второе касание сразу за ответом (setupAnswers) реплику не листает
+            if (performance.now() < window.__rpgAnswered) return;
             // Касание по открытому списку или кнопке движка перехватчик пропускает в игру — это не «листать реплику»
             if (window.__rpgTouchToUi && window.__rpgTouchToUi(e)) return;
             const t = e.target;
-            if (t && t.closest && ((t.closest(OUR_UI) && !t.closest('#_stick_zone, #_stick')) || t.closest('#_rewind, #_keys, #_hints, #_codehelp, #_whois') || isGameControl(t))) return;
+            if (t && t.closest && ((t.closest(OUR_UI) && !t.closest('#_stick_zone, #_stick')) || t.closest(OUR_LAYERS) || isGameControl(t))) return;
+            // Джойстик — видимый круг и 24 px вокруг, а не вся его зона: та накрывает почти половину картинки слева, и жесты там не
+            // работали. Без запаса палец, лёгший чуть выше круга, мотал бы текст. Не виден (реплика на полной картинке) — его там нет
+            const st = document.getElementById('_stick'), s = st && getComputedStyle(st).pointerEvents !== 'none' && st.getBoundingClientRect();
             const d = down = { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now(), moved: 0, held: false, multi: false,
-                stick: !!(t && t.closest && t.closest('#_stick_zone, #_stick')) };
+                stick: !!s && s.width > 0 && e.clientX > s.left - 24 && e.clientX < s.right + 24 && e.clientY > s.top - 24 && e.clientY < s.bottom + 24 };
             if (d.stick) return;
             holdTimer = setTimeout(() => {
                 if (down !== d || d.moved > 14 || !talking()) return;
@@ -9769,7 +10819,11 @@ if (!window.__rpgPluginHookInstalled) {
             if (d.held) { setSkip(false); return; }
             if (d.multi || e.type !== 'pointerup' || !talking()) return;
             const g = touchGesture(d, e.clientX, e.clientY, performance.now(), innerWidth);
-            if (g === 'tap') pressOk();
+            if (g === 'tap') {
+                // Вопрос дописываем сами: «ОК» игра в том же кадре приняла бы и за ответ на открывшийся выбор
+                const w = SceneManager._scene._messageWindow;
+                if (asking() && !w.pause) w._showFast = true; else pressOk();
+            }
             else if (d.stick) return;
             else if (g === 'up') setClean(true);
             else if (g === 'left') linesBack();
@@ -9786,7 +10840,7 @@ if (!window.__rpgPluginHookInstalled) {
         try { seen = !!localStorage.getItem('rpgfix_gestures_seen'); } catch (e) { /* без хранилища — без подсказки */ }
         if (seen) return;
         const hintTimer = setInterval(() => {
-            if (window.__rpgTouchEnabled || cleanView || !talking() || document.getElementById('_keys') || (window.__rpgPanic && window.__rpgPanic.isOn())) return;
+            if (window.__rpgTouchEnabled || cleanView || !talking() || hintWaits()) return;
             clearInterval(hintTimer);
             try { localStorage.setItem('rpgfix_gestures_seen', '1'); } catch (e) { /* покажем и в следующий раз */ }
             gameNote(T.gestures_hint);
@@ -9811,11 +10865,12 @@ if (!window.__rpgPluginHookInstalled) {
             // Общий флаг: пока «Без звука» включён, ни play() ролика, ни касание звук ему не возвращают
             window.__rpgOwnerMute = on;
             // Что у ролика было до нас, то и вернём: ролик, который игра заглушила сама, не должен получить звук
-            // Ролики только в памяти (титул: MpiTitleMovie) на странице не видны — берём и тех, что прошли через play().
+            // Ролики только в памяти (титул: MpiTitleMovie) на странице не видны — берём и тех, что созданы или прошли через play().
+            // Свой ролик «экран не гаснет» (setupWakeLock) не глушим: без звука он экран не держит.
             // Включаем после unlockVideo того же нажатия: он мог успеть вернуть звук ролику, которого мы ждали
             const own = ownStore();
             const all = new Set(document.querySelectorAll('video:not(#_wake_video), audio'));
-            own.list = own.list.filter((r) => { const v = r.deref(); if (v) all.add(v); return !!v; });
+            own.list = own.list.filter((r) => { const v = r.deref(); if (v && v.id !== '_wake_video') all.add(v); return !!v; });
             all.forEach((m) => {
                 if (on) {
                     ownRemember(m); m.muted = true;
@@ -9825,7 +10880,8 @@ if (!window.__rpgPluginHookInstalled) {
                     if (m.tagName === 'VIDEO' && !m.paused && !m.ended && !m.__rpgDot) parkVideo(m);
                     return;
                 }
-                const back = own.prev.has(m) ? own.prev.get(m) : false;
+                if (!own.prev.has(m)) return;   // появился под «Без звука» и ещё не шёл: мы его не глушили
+                const back = own.prev.get(m);
                 own.prev.delete(m);
                 if (m.paused && m.tagName === 'VIDEO') {
                     // Safari сам запускает остановленный ролик, когда ему вернули звук: отдаём звук при ближайшем play()
@@ -9886,15 +10942,49 @@ if (!window.__rpgPluginHookInstalled) {
     // кнопка A геймпада уводила «Игру окончена» на титул. Кто держит — по имени: открыли плёнку и нажали H — снятие
     // скрытия игру не пускает, пока открыта плёнка
     const holds = new Set();
+    // Когда ушло то, что закрывало игру (перемотка, «Ранее в игре», меню ⚙, панель): под его кнопкой может стоять «скрыть»
+    // (#_btn_hide). Infinity — «Ранее в игре» ещё открыто: рамка говорит, что убрала его, позже второго касания
+    let freeAt = -Infinity;
+    let heldAt = -Infinity;   // когда сняли любую паузу, и «Скрыть» тоже: ответы под картинкой (setupAnswers) сразу после неё не слушают
     function holdGame(who, on) {
-        if (on) holds.add(who); else holds.delete(who);
-        if (typeof SceneManager === 'undefined' || typeof SceneManager.updateScene !== 'function' || SceneManager.updateScene.__rpgHold) return;
+        if (on) holds.add(who); else { if (holds.delete(who)) heldAt = performance.now(); if (who !== 'panic') freeAt = performance.now(); }
+        holdHook();
+    }
+    // Обёртка кадра — с запуска, как только движок поднялся (или сразу, если уже держат: «Скрыть» на загрузке — иначе игра пошла бы под
+    // тёмным экраном). Одно меню ⚙ игру не держит, пока на экране «Загрузка» и когда в «Играть вместе» есть гости: у них она встала бы
+    // посреди хода. Спрашиваем каждый кадр — гость приходит и уходит при открытом меню.
+    // Она же следит, чтобы ввод между двумя кадрами сцены читался один раз: на iPhone пара плагинов (YEP_X_CoreUpdatesOpt и
+    // YEP_FpsSynchOption) читает его дважды, и «только что нажали» гасло раньше, чем его видело окно, — ни Z, ни касание строки.
+    // Обёртка ввода одна на игру: поверх неё встаёт хук комнаты (together-host), и вторая наша поверх него глушила бы ввод насовсем —
+    // внутренней казалось бы, что его уже прочли. inputRead: null — кадра сцены ещё не видели: у игры, что обновляет сцену мимо
+    // updateScene, чтение не считаем
+    let inputRead = null;
+    let readHooked = false;
+    function holdHook() {
+        clearTimeout(holdHook.t);
+        if (typeof SceneManager === 'undefined' || typeof SceneManager.updateScene !== 'function' || !(SceneManager._scene || holds.size)) {
+            if (holds.size || performance.now() < 120e3) holdHook.t = setTimeout(holdHook, 100);
+            return;
+        }
+        const read = SceneManager.updateInputData;
+        if (typeof read === 'function' && !readHooked) {
+            readHooked = true;
+            // Метку хука комнаты (__tg) — с собой: он уже внутри и второй раз вставать не должен
+            SceneManager.updateInputData = Object.assign(function() {
+                if (inputRead) return undefined;
+                if (inputRead === false) inputRead = true;
+                return read.apply(this, arguments);
+            }, read);
+        }
+        if (SceneManager.updateScene.__rpgHold) return;
         const orig = SceneManager.updateScene;
-        SceneManager.updateScene = function() { return holds.size ? undefined : orig.apply(this, arguments); };
+        const goes = () => !holds.size || (holds.size === 1 && holds.has('menu') && ((window.__rpgTogether && window.__rpgTogether.peers()) || !!document.getElementById('_loading_hint')));
+        SceneManager.updateScene = function() { inputRead = false; return goes() ? orig.apply(this, arguments) : undefined; };
         SceneManager.updateScene.__rpgHold = true;
     }
 
-    // Звук игры на паузе и обратно: WebAudio и ролики на странице. Кто держит — по имени, как holdGame: «Скрыть» и галерея библиотеки
+    // Звук игры на паузе и обратно: WebAudio и ролики — и те, что игра держит в памяти и рисует картинкой (MoviePicture).
+    // Кто держит — по имени, как holdGame: «Скрыть» и галерея библиотеки
     // над игрой («Её сцены», rpg:hold) могут лечь друг на друга, и снятие одного не включит звук, пока держит другой
     const mutes = new Set();
     let muteSaved = null;
@@ -9903,10 +10993,14 @@ if (!window.__rpgPluginHookInstalled) {
         const was = mutes.size > 0;
         if (on) mutes.add(who); else mutes.delete(who);
         if (!was && mutes.size) {
-            muteSaved = { audio: !!(ctx && ctx.state === 'running'), media: [...document.querySelectorAll('video, audio')].filter((m) => !m.paused) };
+            const media = new Set([...document.querySelectorAll('video, audio'), ...ownStore().list.map((r) => r.deref()).filter(Boolean)]);
+            muteSaved = { audio: !!(ctx && ctx.state === 'running'), media: [...media].filter((m) => !m.paused) };
             if (muteSaved.audio) ctx.suspend().catch(() => {});
             muteSaved.media.forEach((m) => { try { m.pause(); } catch (e) { /* ролик уже ушёл */ } });
+            // Скрыли на загрузке — звук игра заведёт уже под тёмным экраном
+            muteAll.t = setInterval(() => { const c = typeof WebAudio !== 'undefined' && WebAudio._context; if (c && c.state === 'running') { muteSaved.audio = true; c.suspend().catch(() => {}); } }, 200);
         } else if (was && !mutes.size && muteSaved) {
+            clearInterval(muteAll.t);
             if (muteSaved.audio && ctx) ctx.resume().catch(() => {});
             muteSaved.media.forEach((m) => { try { const p = m.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ролик уже ушёл */ } });
             muteSaved = null;
@@ -9914,17 +11008,51 @@ if (!window.__rpgPluginHookInstalled) {
     }
     // «Её сцены» в карточке «Кто есть кто»: рамка открыла галерею библиотеки над игрой и держит игру (rpg:hold) — кадр стоит, звук на
     // паузе; закрыли — игра идёт с той же реплики. Не панель: под галереей карточка остаётся, как была
+    // when: 'play' — «Ранее в игре» (RecapPlate): лист глухой, а игра под ним грузится. Загрузку, титул и вход в сейв не держим, встаём
+    // на карте или в бою: вступление иначе прошло бы невидимым. Дошла ли игра до них, знаем только мы, поэтому ждём здесь
     function setupLibraryHold() {
+        const playing = () => {
+            const s = typeof SceneManager !== 'undefined' && SceneManager._scene;
+            // _active — сцена запущена (MV и MZ). ?mark= и ?slot= в адресе — нужное место ещё не загружено, это чужая карта
+            return !!s && !!s._active && !SceneManager._nextScene && !/[?&](?:mark|slot)=/.test(location.search)
+                && ((typeof Scene_Map !== 'undefined' && s instanceof Scene_Map) || (typeof Scene_Battle !== 'undefined' && s instanceof Scene_Battle));
+        };
+        let waiting = 0;
         window.addEventListener('message', (e) => {
             if (e.source !== window.parent || !e.data || e.data.type !== 'rpg:hold') return;
-            const on = !!e.data.on;
-            holdGame('library', on);
-            muteAll('library', on);
+            const on = !!e.data.on, who = e.data.when === 'play' ? 'recap' : 'library';
+            const hold = () => { holdGame(who, on); muteAll(who, on); };
+            if (who === 'recap') clearInterval(waiting);
+            if (on && who === 'recap') { freeAt = Infinity; waiting = setInterval(() => { if (playing()) { clearInterval(waiting); hold(); } }, 50); return; }
+            hold();
             if (on) return;
             // Клавиша, зажатая в миг паузы, отпущена, пока игра не слышала, — иначе герой шёл бы сам
             try { if (typeof Input !== 'undefined' && Input.clear) Input.clear(); if (typeof TouchInput !== 'undefined' && TouchInput.clear) TouchInput.clear(); } catch (err) { /* без сброса */ }
             if (window.__rpgRelatch) window.__rpgRelatch();
         });
+    }
+
+    // Замок библиотеки считает минуты без действий, а нажатия в рамке до библиотеки не доходят: говорим ей, что человек здесь
+    // (не чаще раза в 10 секунд). Геймпад событий не шлёт — его спрашиваем раз в секунду. Время последнего действия — и слою
+    // призраков («нет на месте» через две минуты): оно обновляется при каждом нажатии, а не раз в десять секунд
+    function setupActive() {
+        window.__rpgActiveAt = Date.now();
+        if (!FRAMED) return;
+        let beat = 0;
+        const alive = () => {
+            const now = Date.now();
+            window.__rpgActiveAt = now;
+            if (now - beat < 10e3) return;
+            beat = now;
+            try { window.parent.postMessage({ type: 'rpg:active' }, '*'); } catch (e) { /* без рамки */ }
+        };
+        for (const type of ['keydown', 'pointerdown', 'touchstart', 'wheel']) window.addEventListener(type, alive, { capture: true, passive: true });
+        setInterval(() => {
+            try {
+                const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+                for (const pad of pads) if (pad && (pad.buttons.some((b) => b.pressed) || pad.axes.some((a) => Math.abs(a) > 0.5))) { alive(); return; }
+            } catch (e) { /* геймпады закрыты политикой страницы */ }
+        }, 1000);
     }
 
     // ============================================================================
@@ -9935,14 +11063,37 @@ if (!window.__rpgPluginHookInstalled) {
         let on = false;
         const cover = document.createElement('div');
         cover.id = '_panic';
-        cover.style.cssText = 'display:none; position:fixed; inset:0; z-index:2147483647; background:#0d0d10; cursor:pointer; touch-action:none;';
+        cover.style.cssText = 'display:none; position:fixed; inset:0; z-index:2147483647; background:var(--mk-bg-deep); cursor:pointer; touch-action:none;';
         const hint = document.createElement('div');
-        hint.style.cssText = 'position:absolute; left:50%; bottom:24px; transform:translateX(-50%); color:rgba(255,255,255,0.25); font:500 12px var(--mk-font); white-space:nowrap;';
-        hint.textContent = T.hide_back;
+        hint.style.cssText = 'position:absolute; left:50%; bottom:24px; transform:translateX(-50%); color:rgba(255,255,255,0.4); font:500 12px var(--mk-font); white-space:nowrap; transition:opacity .6s;';
+        hint.textContent = TOUCH_FIRST ? T.hide_back_touch : T.hide_back;
         cover.appendChild(hint);
+        // Как вернуть — видно пару секунд, потом экран просто чёрный и чужого взгляда не зовёт; тронули мышь или нажали не ту
+        // клавишу — строка снова на месте
+        let hintTimer = 0;
+        const flash = () => {
+            if (!on) return;
+            clearTimeout(hintTimer);
+            hint.style.opacity = '1';
+            hintTimer = setTimeout(() => { hint.style.opacity = '0'; }, 2500);
+        };
+        cover.addEventListener('pointermove', flash);
+        // Скрывают второпях, часто двумя касаниями подряд: первые 0,6 с касаний не слушаем, иначе второе вернуло бы картинку. Решает миг,
+        // когда палец лёг (at): и на тёмный экран, и двумя пальцами (setupTwoFingers). H и библиотеки это не касается
+        const DEAF_MS = 600;
+        // И возвращают двумя подряд: ещё 0,4 с экран, уже прозрачный, держит касания — под строкой «Коснитесь, чтобы вернуть» стоит
+        // «скрыть», и второе касание гасило игру снова, а по картинке листало реплику
+        const TAIL_MS = 400;
+        let tail = 0;
+        let since = 0;
+        const deaf = (at) => on && at - since < DEAF_MS;
+        let finger = null;
+        cover.addEventListener('pointerdown', (e) => { finger = deaf(performance.now()) ? null : e.pointerId; });
         function set(next) {
             if (next === on) return;
             on = next;
+            since = performance.now();
+            finger = null;
             holdGame('panic', on);
             muteAll('panic', on);
             if (on) {
@@ -9950,9 +11101,13 @@ if (!window.__rpgPluginHookInstalled) {
                 setClean(false);
                 // Последним в странице: поверх всех наших окон, открытых раньше
                 document.body.appendChild(cover);
+                clearTimeout(tail);
+                cover.style.opacity = '';
                 cover.style.display = 'block';
+                flash();
             } else {
-                cover.style.display = 'none';
+                cover.style.opacity = '0';
+                tail = setTimeout(() => { cover.style.display = 'none'; }, TAIL_MS);
                 // Клавиша, зажатая в миг скрытия, отпущена, пока игра не слышала, — иначе герой шёл бы сам
                 try { if (typeof Input !== 'undefined' && Input.clear) Input.clear(); if (typeof TouchInput !== 'undefined' && TouchInput.clear) TouchInput.clear(); } catch (e) { /* без сброса */ }
                 if (window.__rpgRelatch) window.__rpgRelatch();
@@ -9963,7 +11118,8 @@ if (!window.__rpgPluginHookInstalled) {
         // Пока скрыто, клавиши до игры не доходят — кроме браузерных (F5, F11, Tab, сочетания с Ctrl)
         const onKey = (e) => {
             const t = e.target;
-            const typing = (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]'))
+            // Поле числа (чит-меню) буквы не ждёт: там H — тоже «скрыть»
+            const typing = (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]') && !t.closest('input[inputmode="numeric"], input[type="number"]'))
                 || (typeof SceneManager !== 'undefined' && typeof Scene_Name !== 'undefined' && SceneManager._scene instanceof Scene_Name);
             if (e.code === 'KeyH' && !e.ctrlKey && !e.metaKey && !e.altKey && (!typing || on)) {
                 e.preventDefault();
@@ -9971,44 +11127,24 @@ if (!window.__rpgPluginHookInstalled) {
                 if (e.type === 'keydown' && !e.repeat) set(!on);
                 return;
             }
-            if (on && !e.ctrlKey && !e.metaKey && e.key !== 'Tab' && !/^F\d+$/.test(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); }
+            if (on && !e.ctrlKey && !e.metaKey && e.key !== 'Tab' && !/^F\d+$/.test(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); flash(); }
         };
         window.addEventListener('keydown', onKey, true);
         window.addEventListener('keyup', onKey, true);
-        for (const type of ['pointerdown', 'mousedown', 'touchstart', 'wheel', 'contextmenu']) {
+        // touchend, mouseup, click — тоже: ими движок будит звук (WebAudio), а касание в первые 0,6 с экран не снимает
+        for (const type of ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'mouseup', 'click', 'wheel', 'contextmenu']) {
             cover.addEventListener(type, (e) => { e.stopPropagation(); if (type !== 'wheel') e.preventDefault(); }, { passive: false });
         }
         // Касание двумя пальцами (setupTwoFingers) — «скрыть/вернуть» само: поднятый первым палец не должен снять экран раньше
-        cover.addEventListener('pointerup', (e) => { e.stopPropagation(); if (!window.__rpgMulti) set(false); });
+        cover.addEventListener('pointerup', (e) => { e.stopPropagation(); if (!window.__rpgMulti && e.pointerId === finger) set(false); });
         // H, нажатая в библиотеке, пока игра открыта (фокус не в рамке), приходит сюда сообщением
         window.addEventListener('message', (e) => {
             if (e.source === window.parent && e.data && e.data.type === 'rpg:quiet-toggle') set(!on);
             // Замок библиотеки (frontend/src/privacy.js): заперли — именно «скрыть», а не «переключить», сколько бы раз ни попросили
             if (e.source === window.parent && e.data && e.data.type === 'rpg:quiet-set') set(!!e.data.on);
         });
-        // Тот же замок считает минуты без действий, а нажатия в рамке до библиотеки не доходят: говорим ей, что человек здесь
-        // (не чаще раза в 10 секунд). Геймпад событий не шлёт — его спрашиваем раз в секунду. Время последнего действия — и слою
-        // призраков («нет на месте» через две минуты): оно обновляется при каждом нажатии, а не раз в десять секунд
-        window.__rpgActiveAt = Date.now();
-        if (FRAMED) {
-            let beat = 0;
-            const alive = () => {
-                const now = Date.now();
-                window.__rpgActiveAt = now;
-                if (now - beat < 10e3) return;
-                beat = now;
-                try { window.parent.postMessage({ type: 'rpg:active' }, '*'); } catch (e) { /* без рамки */ }
-            };
-            for (const type of ['keydown', 'pointerdown', 'touchstart', 'wheel']) window.addEventListener(type, alive, { capture: true, passive: true });
-            setInterval(() => {
-                try {
-                    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-                    for (const pad of pads) if (pad && (pad.buttons.some((b) => b.pressed) || pad.axes.some((a) => Math.abs(a) > 0.5))) { alive(); return; }
-                } catch (e) { /* геймпады закрыты политикой страницы */ }
-            }, 1000);
-        }
         addMenuItem({ id: '_sys_hide', icon: 'hide', label: T.hide, onClick: () => set(true) });
-        window.__rpgPanic = { set, isOn: () => on };
+        window.__rpgPanic = { set, isOn: () => on, deaf };
         // Библиотека просит прятать игру, когда её сворачивают (Настройки → «Прятать, когда сворачиваю»: в адресе hide=1):
         // в списке приложений телефона и вернувшись — тёмный экран, а не сцена
         let onLeave = false;
@@ -10035,10 +11171,12 @@ if (!window.__rpgPluginHookInstalled) {
             refit();
         };
         window.__rpgZoomReset = reset;
-        // Меню, панели и поля — их касания и прокрутка свои; кнопки пульта нажимают двумя пальцами сразу (бег + «ОК»),
+        // Меню и панели — картинку под ними не щиплют и не двигают, но «скрыть» работает и поверх них: кто-то вошёл как раз тогда, когда
+        // открыто меню. Поля ввода — совсем не наши; кнопки пульта нажимают двумя пальцами сразу (бег + «ОК»),
         // это не «скрыть» и не щипок
-        const OWN = '#_sys_menu_container, #_fps_monitor, #_spike_panel, #_cheats, #_keys_panel, #_codehelp, #_whois, input, textarea, select';
+        const OWN = '#_sys_menu_container, #_fps_monitor, #_spike_panel, #_cheats, #_keys_panel, #_codehelp, #_whois, #_near, #_trade, #_trade_card, #_map_note, input, textarea, select';
         const BUTTONS = '._btn, #_stick, #_btn_keys, ._key';
+        const FIELDS = 'input, textarea, select';
         const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
         // Слои, что встают по холсту в момент показа («Кто есть кто», «?» у кода, подсказки): при увеличении они оказались бы
         // мимо картинки. Пока такой слой открыт — картинка 1×, щипок её не увеличивает; открылся при увеличении — возвращаем 1×
@@ -10058,15 +11196,19 @@ if (!window.__rpgPluginHookInstalled) {
             const t = e.target && e.target.closest ? e.target : null;
             // Оба пальца иногда приходят одним событием (touches = 2, changedTouches = 2) — это тоже начало жеста
             if (e.touches.length === 1 || (e.touches.length === 2 && e.changedTouches.length === 2)) {
-                g = { first: now, second: 0, at: new Map(), dead: false, moved: false, still: !t || !t.closest(OWN), free: true, d0: 0, m0: null, z0: 1, tx0: 0, ty0: 0 };
+                g = { first: now, second: 0, at: new Map(), dead: false, moved: false, still: true, own: false, free: true, d0: 0, m0: null, z0: 1, tx0: 0, ty0: 0 };
                 multi(false);
             }
-            if (!g || !g.still) return;
+            if (!g) return;
+            if (t && t.closest(FIELDS)) g.still = false;
+            if (!g.still) return;
+            if (t && t.closest(OWN)) g.own = true;
             if (t && t.closest(BUTTONS)) { g.dead = true; g.free = false; }
             for (const p of e.changedTouches) g.at.set(p.identifier, { x: p.clientX, y: p.clientY });
             if (e.touches.length > 2) g.dead = true;
             if (e.touches.length >= 2) {
-                multi(true);
+                // Палец давно лежит на джойстике или кнопке, а другой нажал пункт или ответ — это не жест, нажатие не отменяем
+                if (g.free || now - g.first <= GAP_MS) multi(true);
                 if (!g.second) {
                     const a = e.touches[0], b = e.touches[1];
                     g.second = now;
@@ -10075,7 +11217,7 @@ if (!window.__rpgPluginHookInstalled) {
                     g.z0 = view.z; g.tx0 = view.tx; g.ty0 = view.ty;
                     if (now - g.first > GAP_MS) g.dead = true;
                 }
-                if (g.free) e.stopImmediatePropagation();
+                if (g.free && !g.own) e.stopImmediatePropagation();
             }
         };
         const onMove = (e) => {
@@ -10083,7 +11225,7 @@ if (!window.__rpgPluginHookInstalled) {
             if (!g || !g.still || !g.second || e.touches.length !== 2) return;
             if (!g.free) return;
             // Игра двумя пальцами не управляется: их движение ей не нужно (пока лежит один палец — как было)
-            e.stopImmediatePropagation();
+            if (!g.own) e.stopImmediatePropagation();
             const a = e.touches[0], b = e.touches[1];
             const d = dist(a, b);
             if (!g.moved) {
@@ -10095,6 +11237,7 @@ if (!window.__rpgPluginHookInstalled) {
                 if (!g.moved) return;
                 g.dead = true;
             }
+            if (g.own) return;
             // Под тёмным экраном «скрыть» приближать нечего
             if (window.__rpgPanic && window.__rpgPanic.isOn()) return;
             if (layerOpen()) { reset(); return; }
@@ -10112,11 +11255,11 @@ if (!window.__rpgPluginHookInstalled) {
             if (window.__rpgReplay || !g) return;
             if (e.type === 'touchcancel') g.dead = true;
             if (e.touches.length) return;
-            const { second, dead, still, free } = g;
+            const { first, second, dead, still, free } = g;
             const tap = still && free && !dead && second > 0 && g.at.size === 2 && performance.now() - second <= UP_MS;
             g = null;
             multi(false);
-            if (!tap || !window.__rpgPanic) return;
+            if (!tap || !window.__rpgPanic || window.__rpgPanic.deaf(first)) return;
             window.__rpgPanic.set(!window.__rpgPanic.isOn());
             // Нажатие, которое браузер досочинит из этого жеста, не должно ничего нажать
             const swallow = (c) => { c.preventDefault(); c.stopPropagation(); };
@@ -10166,6 +11309,34 @@ if (!window.__rpgPluginHookInstalled) {
             script.onerror = () => { loading = false; };
             document.head.appendChild(script);
         });
+        // Саму панель рисует рамка (frontend togetherDock.js), но на телефоне ей нужно место, как любой нашей: rpg:tg-panel с place
+        // ('bottom' | 'right', '' — не нужно) кладёт её в место П. Картинка уходит из-под неё, прежняя панель закрывается; открыли
+        // другую или ушли «назад» — закрывается она (rpg:tg-close, all). h — высота шторки на экране
+        const place = window.__rpgPanel;
+        let byFrame = false;
+        // Закрыли её здесь, а рамка об этом ещё не знает: её просьба, посланная до этого, отняла бы место у открытой панели
+        let dropped = false;
+        const leave = () => {
+            if (byFrame) return;
+            dropped = true;
+            window.parent.postMessage({ type: 'rpg:tg-close', all: true }, '*');
+        };
+        window.addEventListener('message', (e) => {
+            if (e.source !== window.parent || !e.data || e.data.type !== 'rpg:tg-panel') return;
+            const h = Number(e.data.h) > 0 ? Number(e.data.h) : -1;
+            if (!e.data.place) {
+                dropped = false;
+                byFrame = true;
+                if (place.has('together')) place.close();
+                byFrame = false;
+            } else if (!dropped) {
+                if (e.data.place === 'right') closeMenu();
+                if (!place.has('together')) place.open({ owner: 'together', h, leave });
+                else if (h > 0) place.size('together', h);
+            }
+        });
+        // Рамка просит место, только когда знает, что эта страница игры его даёт
+        window.parent.postMessage({ type: 'rpg:place' }, '*');
     }
 
     // ============================================================================
@@ -10187,7 +11358,7 @@ if (!window.__rpgPluginHookInstalled) {
         try { window.parent.postMessage({ type: 'rpg:gh', what: 'ready' }, '*'); } catch (e) { /* рамки нет */ }
         // Тексты слою ghosts.js: по префиксам, а не по одному. nearby, а не near: у UI_TEXT уже есть near_label и near_hint («Сцена рядом»)
         window.__rpgGhostsText = { emote: T.emote, emote_names: T.emote_names, close: T.close };
-        for (const k of Object.keys(T)) if (/^(trade_|note_|nearby|phrases$|st_names$|goal_steps$)/.test(k)) window.__rpgGhostsText[k] = T[k];
+        for (const k of Object.keys(T)) if (/^(trade_|note_|nearby|phrases$|st_names$|goal_steps$|trade$)/.test(k)) window.__rpgGhostsText[k] = T[k];
         // Короткое сообщение в столбике под ⚙ (его место считает colTop) — слою для «Аня тоже в этой игре»
         window.__rpgNote = (text, ms) => gameNote(text, ms);
         // «Рядом» в меню ⚙ — только пока слой призраков загружен и в игре есть комната; панель рисует ghosts.js. Телефон: вход —
@@ -10196,6 +11367,52 @@ if (!window.__rpgPluginHookInstalled) {
             id: '_sys_near', icon: 'near', label: T.nearby,
             hidden: () => !(window.__rpgGhostsApi && window.__rpgGhostsApi.nearAvail() && !window.__rpgGhostsApi.nearButton()),
             onClick: () => { closeMenu(); window.__rpgGhostsApi.nearToggle(); },
+        });
+    }
+
+    // Нажатие мимо «Рядом» закрывает панель и до игры не доходит: раньше им же герой шёл туда, куда щёлкнули, а на телефоне панель
+    // не закрывалась вовсе. По нашим кнопкам и полям самой игры нажатие идёт им, по джойстику — тоже (кроме реплики: там касание
+    // джойстика — «дальше»). Слушаем здесь, а не в ghosts.js: он грузится после запуска, и касания по игре съел бы перехватчик
+    // (setupTouchModeToggle). Нажатие забираем раньше «касание — дальше» (setupTapToRead), а события касания — возвращённой
+    // функцией уже после setupTwoFingers: «скрыть» двумя пальцами работает и при открытой панели
+    function setupNearOutside() {
+        let until = 0;   // 0 — не держим, Infinity — нажатие ещё идёт, время — хвост после него: мышь и щелчок приходят следом
+        const stop = (e) => { e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault(); };
+        const eat = (e) => {
+            if (!until || window.__rpgReplay) return;
+            if (Date.now() > until) { until = 0; return; }
+            if (e.isPrimary && /^pointer(up|cancel)$/.test(e.type)) until = Date.now() + 450;
+            stop(e);
+        };
+        const listen = (types, fn) => types.forEach((t) => window.addEventListener(t, fn, { capture: true, passive: false }));
+        const shown = () => !!window.__rpgGhostsApi && window.__rpgGhostsApi.nearShown();
+        const at = (e, sel) => !!(e.target && e.target.closest && e.target.closest(sel));
+        const ours = (e) => (at(e, '#_stick_zone, #_stick') ? !talking() : at(e, `${OUR_UI}, ${OUR_LAYERS}`) || isGameControl(e.target));
+        listen(['pointerdown'], (e) => {
+            if (window.__rpgReplay) return;
+            if (!e.isPrimary) { eat(e); return; }
+            until = 0;
+            if (!shown() || at(e, '#_near, #_near_btn')) return;
+            const own = ours(e);
+            // «Рядом» полосой справа: «Взять» в просьбе или «×» у цели нажимают, не закрывая её. Закройся она — картинка поехала бы на
+            // место, и плашка, что стоит по её середине, ушла бы из-под пальца раньше щелчка
+            if (own && document.documentElement.classList.contains('_rpg_pstrip')) return;
+            // Двойное касание вкладки: окно от первого переехало, второе пришлось на картинку — это не «мимо», панель остаётся
+            if (own || !window.__rpgGhostsApi.nearMoved()) window.__rpgGhostsApi.nearClose();
+            // Панель закрыло это самое касание — оно не второе: по «скрыть» прячет сразу
+            if (own) { freeAt = -Infinity; return; }
+            until = Infinity;
+            eat(e);
+        });
+        listen(['pointermove', 'pointerup', 'pointercancel', 'mousedown', 'mousemove', 'mouseup', 'click', 'contextmenu'], (e) => {
+            eat(e);
+            // Второе касание легло ещё на вкладку, а мышь и щелчок от него пришли, когда окно уже уехало
+            if (!window.__rpgReplay && shown() && window.__rpgGhostsApi.nearMoved() && !ours(e)) stop(e);
+        });
+        return () => listen(['touchstart', 'touchmove', 'touchend', 'touchcancel'], (e) => {
+            // Один палец листает список, второй задел картинку: два касания для движка — «отмена», и открылось бы меню игры. Панель
+            // остаётся, касание пропадает. Оба пальца по игре («скрыть», щипок) сюда не попадают: первый уже закрыл панель
+            if (!window.__rpgReplay && e.touches.length > 1 && shown() && !ours(e)) stop(e); else eat(e);
         });
     }
 
@@ -10446,7 +11663,9 @@ if (!window.__rpgPluginHookInstalled) {
         function forceAudioWakeUp() {
             const ctx = (typeof WebAudio !== 'undefined' && WebAudio._context) ? WebAudio._context : null;
             // 'interrupted' — iOS: звонок, Siri, выключенный экран
-            if (!ctx || ctx.state === 'running' || ctx.state === 'closed') return;
+            // Звук на паузе держим мы сами («Скрыть», галерея над игрой; muteAll): иначе то же касание, которым скрыли, подняв палец,
+            // включало бы музыку под тёмным экраном
+            if (!ctx || mutes.size || ctx.state === 'running' || ctx.state === 'closed') return;
             try {
                 ctx.resume().catch(() => {});
                 // Пустой звук — старый способ отпереть его на iOS, для движков постарше
@@ -10681,14 +11900,14 @@ if (!window.__rpgPluginHookInstalled) {
     const winShown = (w) => !!w && w.visible !== false && (w.openness === undefined || w.openness >= 255) && w.width > 0 && w.height > 0
         && !(w.parent && w.parent.visible === false);
     // Текст без кодов сообщений — как plainText в setupSceneMarks
-    const msgText = (s) => String(s || '').replace(/⁠/g, '').replace(/(?:\x1b|\\)[A-Za-z]+\d*\[[^\]]*\]|(?:\x1b|\\)[A-Za-z]+\d*<[^>]*>|\x1b|\\[A-Za-z{}|.!<>^$]/g, '').replace(/\s+/g, ' ').trim();
+    const msgText = (s) => String(s || '').replace(/⁠/g, '').replace(/(?:\x1b|\\)[A-Za-z]+\d*\[[^\]]*\]|(?:\x1b|\\)[A-Za-z]+\d*<[^>]*>|\x1b|\\[A-Za-z{}|.!<>^$#_-]/g, '').replace(/\s+/g, ' ').trim();
     const mkEl = (tag, cls, text) => {
         const el = document.createElement(tag);
         if (cls) el.className = cls;
         if (text !== undefined) el.textContent = text;
         return el;
     };
-    // Где игра сейчас: имя карты на экране, без него — в редакторе; «MAP057» человеку ничего не говорит
+    // Где игра сейчас: имя карты на экране, без него — в редакторе; «MAP043» человеку ничего не говорит
     const placeNow = () => {
         try {
             const shown = msgText($gameMap.displayName && $gameMap.displayName());
@@ -10716,6 +11935,8 @@ if (!window.__rpgPluginHookInstalled) {
         style.textContent = `
             #_codehelp { position: fixed; z-index: 2147483645; color: var(--mk-text); font: 400 14px/1.45 var(--mk-font); letter-spacing: 0; }
             #_codehelp *, #_whois * { box-sizing: border-box; }
+            /* ._ch_dim ниже — display: block, сильнее атрибута hidden: «цифр не нашлось» стояло под найденной строкой */
+            #_codehelp [hidden] { display: none !important; }
             /* «?» — кружок с пиксельным знаком, как ⚙: тёмный, тонкая золотая рамка */
             #_codehelp ._ch_q { position: fixed; width: 36px; height: 36px; padding: 0; display: flex; align-items: center; justify-content: center;
                 border: 1px solid var(--mk-gold-line-strong); border-radius: 50%; background: var(--mk-plate); color: var(--mk-gold-light);
@@ -10726,16 +11947,20 @@ if (!window.__rpgPluginHookInstalled) {
             #_codehelp ._ch_q:focus-visible, #_codehelp button:focus-visible, #_whois button:focus-visible { outline: 2px solid var(--mk-gold); outline-offset: 2px; }
             #_codehelp ._ch_box { position: fixed; width: min(340px, calc(100vw - 24px)); max-height: min(60vh, 420px); overflow: auto; padding: 12px 14px;
                 border: 1px solid var(--mk-line-window); border-radius: var(--mk-radius-lg); background: var(--mk-bg-card); -webkit-user-select: text; user-select: text; }
+            /* Телефон лёжа: шире — тогда ниже и помещается над окном числа */
+            @media (orientation: landscape) and (max-height: 500px) { #_codehelp ._ch_box { width: min(440px, calc(100vw - 24px)); } }
             #_codehelp ._ch_title { margin: 0 0 8px; color: var(--mk-text); font-weight: 600; }
             #_codehelp ._ch_line { margin: 0 0 8px; padding: 2px 0 2px 10px; border-left: 2px solid var(--mk-gold-line-strong); overflow-wrap: anywhere; }
             #_codehelp ._ch_line b { color: var(--mk-gold-light); font-weight: 600; }
             #_codehelp ._ch_line small, #_codehelp ._ch_dim { display: block; color: var(--mk-text-dim); font-size: 12px; }
             #_codehelp ._ch_dim { margin: 0 0 10px; font-size: 13px; }
             #_codehelp ._ch_row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-            #_codehelp ._ch_btn, #_whois ._w_btn { min-height: 36px; padding: 6px 12px; border: 1px solid var(--mk-gold-line); border-radius: var(--mk-radius-sm);
-                background: transparent; color: var(--mk-gold-light); font: 500 13px/1.2 var(--mk-font); cursor: pointer; }
-            #_codehelp ._ch_btn._ch_quiet { border-color: var(--mk-line-chip); color: var(--mk-text-dim); }
-            @media (hover: hover) { #_codehelp ._ch_btn:hover, #_whois ._w_btn:hover { border-color: var(--mk-gold); } }
+            #_codehelp ._ch_btn, #_whois ._w_btn { min-height: 36px; padding: 6px 12px; border: 1px solid var(--mk-line-chip); border-radius: var(--mk-radius-sm);
+                background: transparent; color: var(--mk-text); font: 500 13px/1.2 var(--mk-font); cursor: pointer; }
+            #_codehelp ._ch_btn._ch_quiet { color: var(--mk-text-dim); }
+            @media (pointer: coarse) { #_codehelp ._ch_btn { min-height: 44px; } }
+            @media (hover: hover) { #_codehelp ._ch_btn:hover, #_whois ._w_btn:hover { border-color: var(--mk-gold); color: var(--mk-gold-light); } }
+            #_codehelp ._ch_btn:active, #_whois ._w_btn:active { border-color: var(--mk-gold); color: var(--mk-gold-light); }
             #_codehelp ._ch_warn { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--mk-hair); }
             /* Само число — крупно пиксельным шрифтом, моноширинно: так его удобно переносить цифра за цифрой */
             #_codehelp ._ch_answer { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--mk-hair); }
@@ -10793,11 +12018,12 @@ if (!window.__rpgPluginHookInstalled) {
             #_whois ._w_nrow { display: flex; align-items: center; gap: 12px; }
             #_whois ._w_ntext { flex: 1; min-width: 0; margin: 0; }
             #_whois ._w_path { flex: none; min-height: 44px; padding: 0 14px; }
-            /* «Её сцены» — главная кнопка карточки: во всю ширину, золотом */
+            /* «Её сцены» — главная кнопка карточки: во всю ширину, залита золотом, как «Играть отсюда» */
             #_whois ._w_main { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 44px; margin-top: 18px; padding: 0 14px;
-                border: 1px solid var(--mk-gold); border-radius: var(--mk-radius-sm); background: var(--mk-gold-fill); color: var(--mk-gold-light); font: 600 15px/1.2 var(--mk-font); cursor: pointer; }
+                border: 1px solid var(--mk-gold); border-radius: var(--mk-radius-sm); background: var(--mk-gold); color: var(--mk-bg-deep); font: 600 15px/1.2 var(--mk-font); cursor: pointer; }
             #_whois ._w_main svg { width: 20px; height: 20px; }
-            @media (hover: hover) { #_whois ._w_main:hover { border-color: var(--mk-gold-light); } }
+            @media (hover: hover) { #_whois ._w_main:hover { background: var(--mk-gold-light); border-color: var(--mk-gold-light); } }
+            #_whois ._w_main:active { background: var(--mk-gold-light); border-color: var(--mk-gold-light); }
             #_whois ._w_none { margin: 16px 0 0; color: var(--mk-text-dim); }
             /* Список «Все люди»: заголовок с числом первой строкой, группы, строка человека — вся кнопка */
             #_whois ._w_ltitle { margin: 0 0 6px; color: var(--mk-text); font: 600 20px/1.25 var(--mk-font); }
@@ -10823,12 +12049,11 @@ if (!window.__rpgPluginHookInstalled) {
             #_hints ._w_hf:focus-visible { outline: 2px solid var(--mk-gold); outline-offset: 2px; }
             #_hints ._w_dot { position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--mk-gold); box-shadow: 0 0 0 2px var(--mk-bg-card); }
             #_hints ._w_hn { max-width: 64px; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-            #_hints ._w_hs { color: var(--mk-text-dim); font-size: 11px; }
+            #_hints ._w_hs { color: var(--mk-text-dim); font-size: 12px; }
             #_hints ._w_hs._new { color: var(--mk-gold); }
-            @media (pointer: coarse) { #_whois ._mk_x { width: 44px; min-width: 44px; height: 44px; } }
             /* Телефон лёжа: лицо 56, «С начала» — две строки и «⌄» */
             @media (max-height: 500px) and (orientation: landscape) {
-                #_whois ._w_head { min-height: 52px; padding: 4px 8px 4px 16px; }
+                #_whois ._w_head { min-height: 52px; padding: 4px 12px 4px 16px; }
                 #_whois ._w_body { padding: 10px 16px 14px; }
                 #_whois ._w_card > ._w_face { width: 56px; height: 56px; }
                 #_whois ._w_fact { margin-top: 8px; }
@@ -10841,12 +12066,12 @@ if (!window.__rpgPluginHookInstalled) {
             /* Телефон стоя — шторка: ручка, × в строке имени (шапки у первого шага нет), лицо 52, «С начала» — строкой и «⌄» */
             @media (orientation: portrait) {
                 #_whois ._w_handle { display: flex; }
-                /* Список — шаг «Подсказок»: на полэкрана, как они, с прокруткой внутри; карточка — по содержимому, не выше 70 % */
+                /* Список — шаг «Подсказок»: на полэкрана, как они, с прокруткой внутри; карточка — по содержимому, не выше 70 %, а на невысоком
+                   экране — столько, чтобы картинка 4:3 осталась во всю ширину (60 — ряд ⚙): под ней реплика, из-за которой карточку открыли */
                 #_whois._list { height: 50dvh; }
-                #_whois:not(._list) { max-height: 70dvh; }
+                #_whois:not(._list) { max-height: max(50dvh, min(70dvh, calc(100dvh - 60px - 75vw))); }
                 #_whois._first ._w_head { display: none; }
-                #_whois._first ._w_cardx { display: flex; flex: none; }
-                #_whois ._w_head { min-height: 52px; padding: 0 12px 6px 16px; }
+                #_whois._first ._w_cardx { display: flex; flex: none; margin-right: -4px; }
                 #_whois ._w_body { padding: 8px 16px 16px; }
                 #_whois ._w_card > ._w_face { width: 52px; height: 52px; }
                 #_whois ._w_from { display: none; }
@@ -11004,16 +12229,35 @@ if (!window.__rpgPluginHookInstalled) {
             if (left + size > innerWidth - 8) left = r.left - size - 8;
             q.style.left = `${Math.max(8, left)}px`;
             q.style.top = `${Math.max(8, Math.min(innerHeight - size - 8, r.top))}px`;
-            if (box) {
+            // Зовут четыре раза в секунду: ничего не сменилось — не трогаем, иначе прокрутка окошка прыгала бы к началу
+            const key = () => [r.left, r.top, r.width, r.height, innerWidth, innerHeight, box.scrollHeight].join();
+            if (box && box._at !== key()) {
+                box.style.width = box.style.maxHeight = '';
                 const bw = box.offsetWidth || 340, bh = box.offsetHeight || 200;
                 const qr = q.getBoundingClientRect();
                 let bl = qr.right - bw;
                 if (bl < 12) bl = 12;
                 if (bl + bw > innerWidth - 12) bl = innerWidth - 12 - bw;
-                let bt = qr.bottom + 8;
-                if (bt + bh > innerHeight - 12) bt = Math.max(12, qr.top - 8 - bh);
+                // Отступаем от окна числа, а не от «?»: код переписывают из окошка в число, видно должно быть и то и другое. Под ним; не
+                // влезло — над ним (чуть ниже ростом, остальное прокруткой); тесно и там — сбоку; негде совсем — как получится у «?»
+                const low = Math.max(qr.bottom, r.top + r.height) + 8, room = Math.min(qr.top, r.top) - 8 - 12;
+                let bt = low;
+                if (low + bh > innerHeight - 12) {
+                    const right = Math.max(qr.right, r.left + r.width) + 8, left = Math.min(qr.left, r.left) - 8;
+                    const onRight = innerWidth - 12 - right >= left - 12;
+                    const w = Math.floor(Math.min(bw, onRight ? innerWidth - 12 - right : left - 12));
+                    if (bh <= room || room >= 180) {
+                        if (bh > room) box.style.maxHeight = `${Math.floor(room)}px`;
+                        bt = 12 + room - Math.min(bh, Math.floor(room));
+                    } else if (w >= 220) {
+                        box.style.width = `${w}px`;
+                        bl = onRight ? right : left - w;
+                        bt = Math.max(12, Math.min(r.top, innerHeight - 12 - box.offsetHeight));
+                    } else bt = qr.bottom + 8 + bh > innerHeight - 12 ? Math.max(12, qr.top - 8 - bh) : qr.bottom + 8;
+                }
                 box.style.left = `${bl}px`;
                 box.style.top = `${bt}px`;
+                box._at = key();
             }
         };
         // Строка с цифрами подсвечена: человек сразу видит, где они
@@ -11125,6 +12369,7 @@ if (!window.__rpgPluginHookInstalled) {
             closeBox();
             q?.focus();
         }, true);
+        uppers.push(() => { if (!box) return false; closeBox(); return true; });
         // Касание мимо окна закрывает его; самому касанию — куда шло
         window.addEventListener('pointerdown', (e) => { if (box && !(e.target && e.target.closest && e.target.closest('#_codehelp'))) closeBox(); }, true);
     }
@@ -11205,7 +12450,7 @@ if (!window.__rpgPluginHookInstalled) {
     // человек есть, а карточка в игре его не находит. Копия, а не require: файл живёт в странице игры. Расхождение с сервером ловит
     // ingame.test.js («то же правило, что у сервера»). Словаря игры (dict) здесь нет. Поэтому неоднозначная форма («Имя: текст»,
     // «【Имя】текст», имя строкой без кавычки, «Имя「» в японском и китайском) — подпись, только если имя ведёт к человеку списка или
-    // указателя (env.note). Сервер решает это словарём, и такой человек у него и так есть, а мусора («Side Quest accepted: X»,
+    // указателя (env.note). Сервер решает это словарём, и такой человек у него и так есть, а мусора («Extra Task accepted: X»,
     // «【当前目标】前往…») в карточке не будет. Регулярки цельных форм собраны один раз: «кто говорит» спрашивают раз в секунду
     const speakerLine = (() => {
         const CODE_BR = String.raw`\\[A-Za-z]+\[[^\]\n]*\]`;
@@ -11257,7 +12502,7 @@ ja nein abbrechen weiter zurück kapitel stufe preis gegenstand fähigkeit hilfe
         const plainName = (s) => strip(s).trim();
         const hasText = (s) => /[\p{L}\p{N}]/u.test(strip(s));
         const blank = (v) => v === undefined || v === null;
-        // Похоже на имя: до 24 знаков и трёх слов, без знаков предложения, латиница — с заглавной (lower — роль «Male student 1»),
+        // Похоже на имя: до 24 знаков и трёх слов, без знаков предложения, латиница — с заглавной (lower — роль «Male sailor 1»),
         // японская строка — не фраза; сокращение с точкой («Dr. Sherry») — часть имени; двое-трое через «&», «/», «,» — каждый имя
         const ABBR = /\b(Mr|Mrs|Ms|Dr|St|Lt|Sgt|Capt|Col|Gen|No|Nr|Prof|Jr|Sr|Lv)\.(?=\s|\d|$)/giu;
         const JOIN = /\s*(?:[&＆,，、/／+]|\s(?:and|und|и)\s)\s*/u;
@@ -11475,7 +12720,7 @@ ja nein abbrechen weiter zurück kapitel stufe preis gegenstand fähigkeit hilfe
         const drawnText = (t) => String(t || '').replace(/⁠/g, '').replace(/(?:\x1b|\\)[A-Za-z]+\d*(?:\[[^\]]*\]|<[^>]*>)?|(?:\x1b|\\)[{}|.!<>^$]/g, '').replace(/\s+/g, ' ').trim();
         const rawOf = (w) => { for (const k of ['_name', '_text', '_drill_text']) if (typeof w[k] === 'string' && w[k]) return w[k]; return ''; };
         const drawnOf = (w, raw) => { let t = raw; try { if (w && typeof w.convertEscapeCharacters === 'function') t = w.convertEscapeCharacters(raw); } catch (e) { t = raw; } return drawnText(t); };
-        // Имя целиком из кода (\\V[382], \\n<\\V[201]>): без кодов в нём нет букв — сервер его не знает, тут может помочь лицо
+        // Имя целиком из кода (\\V[214], \\n<\\V[201]>): без кодов в нём нет букв — сервер его не знает, тут может помочь лицо
         const codedName = (raw) => /[\\\x1b][A-Za-z]+\[/.test(raw) && !/\p{L}/u.test(drawnText(raw));
         // Подпись первой строкой (окна имени нет) — то же правило, что у сервера (speakerLine.parse): \\N[n] и \\P[n] — именами героев
         // сейчас, \\V[n] — значением переменной сейчас: так окно её и нарисует
@@ -11868,8 +13113,9 @@ ja nein abbrechen weiter zurück kapitel stufe preis gegenstand fähigkeit hilfe
             const was = l ? l.top() : '';
             // Карточка уже открыта — та же панель, другой человек
             if (was === 'whois-card') { quick = quick && from === 'name'; renderCard(p, from); return; }
-            const step = from !== 'name' || was === 'hints' || was === 'hints-step' || was === 'whois-list';
-            quick = !step;
+            // Шагом — только над своими: чит-меню, «Рядом», окно обмена и «Играть вместе» прятаться под ним не умеют и легли бы друг на друга
+            const step = was === 'hints' || was === 'hints-step' || was === 'whois-list';
+            quick = !step && from === 'name';
             place({
                 owner: 'whois-card', label: p.name || p.src,
                 leave: () => { cardOf = null; quick = false; clearInterval(liveTimer); nextAsked.clear(); if (!l || l.top() !== 'whois-list') hideShell(); },
@@ -11986,6 +13232,8 @@ ja nein abbrechen weiter zurück kapitel stufe preis gegenstand fähigkeit hilfe
         }
         // Лицо для «Кто здесь»: кнопка, открывает карточку шагом «‹ Подсказки»
         function hereFace({ p, speaking, fresh }) {
+            // «Подсказки» часто открывают раньше карточки, а стили ставила только она: лица стояли в белых кнопках браузера
+            styleCodeWhois();
             const b = btn(`_w_hf${speaking ? ' _speak' : ''}`);
             // Золотая точка — у угла рамки, не на лице: сцену с ней можно открыть сейчас (сервер: ready). Не нажимается
             const wrap = mkEl('span', '_w_hfw');
@@ -12006,8 +13254,6 @@ ja nein abbrechen weiter zurück kapitel stufe preis gegenstand fähigkeit hilfe
         // P запоминает, кто говорил (setupSceneMarks, capture): ключ человека и написание — для «Ваших моментов с ней» в окне игры.
         // Данных людей ещё нет (окно имени не показывалось) — без него
         window.__rpgWhoNow = () => { const p = speaker(); return p ? { id: p.id, src: p.src || p.name || '' } : null; };
-        // Авто-текст ждёт, пока открыта карточка с окна имени (setupTextSkip, autoTurn): реплика стоит, пока её читают
-        window.__rpgWhoisHold = () => quick && !!panel && panel.style.display !== 'none';
         // Лицо в «Ранее в игре» (рамка библиотеки, RecapPlate): плашка закрылась — карточка этого человека здесь, в игре. Окно игры
         // под рамкой, вкладку оттуда не открыть
         window.addEventListener('message', (e) => {
@@ -12035,7 +13281,7 @@ ja nein abbrechen weiter zurück kapitel stufe preis gegenstand fähigkeit hilfe
             const quiet = saidNow().from !== 'box';
             if ((!data || (data.quiet && !quiet)) && !loading) { if (!data && Date.now() - failAt < 20e3) return; load(false, quiet); return; }
             const p = data ? speaker() : null;
-            if (!tappable(p, w) || hinted || !tapOn() || typing() || cleanView || bigPicture() || (window.__rpgPanic && window.__rpgPanic.isOn())) return;
+            if (!tappable(p, w) || hinted || !tapOn() || typing() || cleanView || bigPicture() || hintWaits()) return;
             hinted = true;
             try { localStorage.setItem('rpgfix_name_hint', '1'); } catch (e) { /* без хранилища — один раз за запуск */ }
             gameNote(T.whois_tap_hint, 4000);
@@ -12053,13 +13299,16 @@ ja nein abbrechen weiter zurück kapitel stufe preis gegenstand fähigkeit hilfe
                 const l = lock();
                 if (l) l.close(); else closeAll();
                 // По нашим кнопкам (⚙, «?» у числа) касание идёт им; по игре — нет: реплика не листается
-                if (at(`${OUR_UI}, #_hints, #_rewind, #_keys, #_codehelp, #_shot`)) return;
+                if (at(`${OUR_UI}, ${OUR_LAYERS}`)) return;
                 held = { person: null, until: 0 };
             } else if (!(window.__rpgPanic && window.__rpgPanic.isOn())) {
                 // Окно имени — только когда нажали в саму игру: поверх него бывают наши окна (перемотка во весь экран, «?» у ввода
                 // числа, клавиши) — нажатие им, а не карточке под ними. Зона джойстика — игре: на телефоне она и лежит над окном имени
-                if ((at(OUR_UI) && !at('#_stick_zone, #_stick')) || at('#_rewind, #_hints, #_keys, #_codehelp, #_whois, #_shot, #_game_note')) return;
-                if (!tapOn() || typing()) return;
+                if ((at(OUR_UI) && !at('#_stick_zone, #_stick')) || at(OUR_LAYERS)) return;
+                // Открыто меню ⚙ — нажатие мимо только закрывает его (setupMenuAway)
+                if (!tapOn() || typing() || document.getElementById('_sys_panel')?.classList.contains('_open')) return;
+                // Ответы слева лежат поверх окна имени — касание им
+                if (typeof Window_Selectable !== 'undefined' && sc()?._windowLayer?.children.some((l) => l instanceof Window_Selectable && l.active && winShown(l) && inRect(pageRectOf(l), e.clientX, e.clientY))) return;
                 const w = nameBox();
                 const t = w ? nameRect(w) : msgTarget();
                 const p = t && inRect(t, e.clientX, e.clientY) ? speaker() : null;
@@ -12129,11 +13378,17 @@ ja nein abbrechen weiter zurück kapitel stufe preis gegenstand fähigkeit hilfe
         setupUiLook();
         // Место П — до всех панелей, что в нём встают (карточка, «Подсказки», чит-меню)
         setupPanelPlace();
+        // «Человек здесь» и жесты двух пальцев — раньше всех: каждый следующий слушатель касание может забрать себе («Картинка без текста»,
+        // карточка по имени, перехватчик setupTouchModeToggle), и библиотека запиралась посреди игры, а «скрыть» двумя пальцами не прятало
+        setupActive();
+        setupTwoFingers();
         // Окно «Где были эти цифры» закрывается касанием мимо — слушает раньше перехватчика касаний (setupTouchModeToggle), он
         // глотает касания по игре на телефоне; и раньше «Кто есть кто»: тот забирает нажатие на окно имени целиком
         setupCodeHelp();
         // Нажатие на окно имени («Кто есть кто») — раньше всех, кто слушает касания: иначе реплика перелистнулась бы под карточкой
         setupWhois();
+        // Нажатие мимо «Рядом» — тоже раньше «касание — дальше» (setupTapToRead)
+        const nearTouches = setupNearOutside();
         applyConsoleFixes();
         applyCoreEnginePatches();
         setupBrowserStubs();
@@ -12166,14 +13421,18 @@ ja nein abbrechen weiter zurück kapitel stufe preis gegenstand fähigkeit hilfe
         setupTranslationParts();
         setupFpsMonitor();
         setupSpikeDiagnostics();
-        // До setupTouchModeToggle: его перехватчик глотает касания, а жесты двух пальцев должны увидеть их первыми
-        setupTwoFingers();
+        // До setupTouchModeToggle: его перехватчик глотает касания
+        setupMenuAway();
+        nearTouches();
         setupTouchModeToggle();
         injectCheats();
         setupSceneMarks();
+        // После setupSceneMarks: оба оборачивают окно ответов, и значки «что будет» считаются раньше кнопок
+        setupAnswers();
         setupKeysRelay();
         setupSlotLaunch();
         setupPanic();
+        holdHook();
         setupLibraryHold();
         setupTogether();
         setupGhosts();
@@ -12283,6 +13542,7 @@ ja nein abbrechen weiter zurück kapitel stufe preis gegenstand fähigkeit hilfe
             el.setAttribute('webkit-playsinline', 'playsinline');
             el.setAttribute('disablePictureInPicture', 'true');
             el.controls = false; // Отключаем элементы управления плеера
+            ownTrack(el);        // ролик может пойти и без play() (autoplay), и мимо страницы: «Скрыть» и «Без звука» должны его знать
         }
         return el;
     };
@@ -12353,7 +13613,8 @@ ja nein abbrechen weiter zurück kapitel stufe preis gegenstand fähigkeit hilfe
         // После касания звук можно вернуть: ролик, заглушённый раньше и остановленный, запускаем со звуком
         ownTrack(this);
         if (this.__rpgOwnPending !== undefined && !window.__rpgOwnerMute) { this.muted = this.__rpgOwnPending; this.__rpgOwnPending = undefined; }
-        if (window.__rpgOwnerMute) { ownRemember(this); this.muted = true; }
+        // Свой ролик «экран не гаснет» (muteAll запускает его снова после «Скрыть») не глушим и здесь — как в setupMute
+        if (window.__rpgOwnerMute && this.id !== '_wake_video') { ownRemember(this); this.muted = true; }
         else if (mutedState.touched && this.muted && mutedVideos.has(this)) { this.muted = false; mutedVideos.delete(this); }
         const call = this.__rpgPlayCall = (this.__rpgPlayCall || 0) + 1;
         const asked = { muted: this.muted };
@@ -12549,7 +13810,6 @@ ja nein abbrechen weiter zurück kapitel stufe preis gegenstand fähigkeit hilfe
 
         // 5. Защита от вечной загрузки при пропавших шрифтах (Для новых игр MZ)
         if (window.FontManager && window.FontManager.startLoading && !window.FontManager._fontPatchActive) {
-            const _origStartLoading = window.FontManager.startLoading;
             window.FontManager.startLoading = function(family, url) {
                 const source = "url(" + url + ")";
                 const font = new FontFace(family, source);

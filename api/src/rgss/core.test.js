@@ -125,7 +125,7 @@ test('ядро: файлы в api/src/rgss/core — ровно закреплё�
         'emscripten.libcxx.LICENSE.TXT', 'emscripten.libcxxabi.LICENSE.TXT', 'emscripten.compiler-rt.LICENSE.TXT', 'khronos-registry.NOTICE.txt']) {
         assert.ok(info.extra.has(`LICENSES/${lic}`), lic);
     }
-    // Сборка 2 с 12.12.2026 тоже без вшитого GMGSx (заплатка набора kit/patches/mkxp-z-no-gmgsx.patch): дерево mkxp-z — после неё
+    // Сборка 2 тоже без вшитого GMGSx (заплатка набора kit/patches/mkxp-z-no-gmgsx.patch): дерево mkxp-z — после неё
     const buildInfo = fs.readFileSync(path.join(__dirname, 'core', 'BUILD-INFO.txt'), 'utf8');
     assert.match(buildInfo, /^ *mkxp-z: .*\(tree 958c34a5d1b069f3ed64523b08908b73eae44da6\)$/m, 'ядро без вшитого GMGSx');
     assert.ok(!info.extra.has('LICENSES/GMGSx.sf2.NOTICE.txt'));
@@ -294,7 +294,7 @@ test('ядро обеих сборок: в js и wasm нет GMGSx и вшито
 // Сборка 3: стек ядра останавливает только ожидание файла. Emscripten (instrumentWasmImports) оборачивает в WebAssembly.Suspending
 // импорт, у функции которого isAsync, или чьё имя подходит под importPattern (invoke_*, __asyncjs__*). В emsdk 4.0.8 так помечен и
 // fd_sync (libwasi.js): PhysicsFS зовёт fsync при закрытии каждого записанного файла, и запись не из кадра (обработчик страницы)
-// роняла бы ядро SuspendError — набор подменяет fd_sync своим синхронным (kit/jspi/library_mimikin_lazy.js, 12.12). invoke_* нет:
+// роняла бы ядро SuspendError — набор подменяет fd_sync своим синхронным (kit/jspi/library_mimikin_lazy.js). invoke_* нет:
 // сборка 3 на wasm-SjLj, через кадр JS стек не остановить. В сборке 2 JSPI нет вовсе
 test('ядро сборки 3: останавливает стек только mimikin_lazy_wait, fd_sync — обычный импорт; в сборке 2 JSPI нет', () => {
     const build2 = fs.readFileSync(path.join(__dirname, 'core', 'mkxp-z_libretro.js'), 'utf8');

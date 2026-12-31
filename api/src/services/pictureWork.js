@@ -8,6 +8,7 @@ const { KEEP } = require('./galleryTags.js');
 const { Checker, same: sameAnswer, sameFrame } = require('./helperCheck.js');
 const compose = require('./sceneCompose.js');
 const P = require('../helper/protocol.js');
+const { wholeWebp } = require('../utils/wholeWebp.js');
 const os = require('os');
 
 // Доска работ разбора картинок: кадры, которые считает не сервер, а помощник — другой компьютер (api/src/routes/helper.js).
@@ -58,6 +59,17 @@ const VERIFY_MS = 5 * 60 * 1000;          // сверка дольше — ве�
 const SUSPECTS_MAX = 400;                 // кадров с последней удачной сверки, что снимаются при отключении склейки
 const EMPTY = Buffer.alloc(0);
 const SCAN_MAX = 64;                      // работ в начале очереди, которые pump просматривает
+// Страховка (rescue). STALL_MS — сколько работа доски может стоять без движения, дальше её считает сервер. Честно медленный помощник на
+// процессоре укладывается: дольше 5 мин он не считает ни один кадр (jobMs в helper/procs.js), а впереди у него — не больше аренды из
+// четырёх; у аренды с медленным замером срок длиннее — два её TTL, но не больше TTL_MAX. BENCH_MS — столько не даём кадров помощнику, который
+// продлевал аренду и за весь срок не прислал ни одного ответа. LEASES_MAX — столько раз кадр уходит в аренду и возвращается ни с чем.
+// Тем, кто просто ждёт в очереди, срок двойной: сначала отдаёт место тот, кто его держит, иначе с одним зависшим серверу уходила бы вся
+// очередь. Она движется — место работы в ней другое, и срок начинается заново: тысяча обложек у медленного помощника честно ждёт часами
+const STALL_MS = 15 * 60 * 1000;
+const BENCH_MS = 30 * 60 * 1000;
+const LEASES_MAX = 6;
+// Чего ждёт работа в этом состоянии — для строки в логе
+const WAITS_FOR = { waiting: 'места в очереди', planning: 'рецепта', preparing: 'миниатюры от сервера', ready: 'помощника', leasing: 'чтения кадра в аренду', leased: 'ответа помощника' };
 
 class WorkError extends Error {
     constructor(status, reason, what) { super(reason); this.status = status; this.reason = reason; if (what) this.what = what; }
@@ -93,6 +105,9 @@ class PictureWork extends EventEmitter {
         this.disk = { at: 0, ok: true };   // свободное место под склейки (statfs раз в DISK_CHECK_MS)
         this.diskMin = DISK_MIN;
         this.diskUntil = 0;            // после ENOSPC при записи кадра склеек помощнику не даём до этого времени
+        this.clock = () => performance.now();   // часы страховки: сон ноутбука и перевод времени — не простой
+        this.stallMs = STALL_MS;
+        this.told = { key: '', at: 0 };   // последняя строка страховки в логе: одно и то же не повторяем
     }
 
     // --- Помощники ---
@@ -111,7 +126,8 @@ class PictureWork extends EventEmitter {
         }
         h.seen = Date.now();
         if (info.gpu !== undefined) h.gpu = !!info.gpu;
-        if (info.name !== undefined) h.name = info.name;
+        // hello: помощника перезапустили — прежнее молчание не в счёт
+        if (info.name !== undefined) { h.name = info.name; h.benched = 0; }
         if (info.kinds) h.kinds = new Set(info.kinds);
         if (info.compose !== undefined) h.compose = !!info.compose;
         if (info.composeWhy !== undefined) h.composeWhy = info.composeWhy;
@@ -122,9 +138,12 @@ class PictureWork extends EventEmitter {
 
     onLink(h) { return h.waiting > 0 || Date.now() - h.seen < LINK_MS; }
 
+    // На связи и не отстранён страховкой (rescue): такому кадры даём
+    able(h) { return this.onLink(h) && this.clock() >= (h.benched || 0); }
+
     // Есть ли помощник на связи (для вида kind — тот, что умеет его считать): тогда проход кладёт кадры на доску
     helping(kind) {
-        for (const h of this.helpers.values()) if (this.onLink(h) && (!kind || h.kinds.has(kind))) return true;
+        for (const h of this.helpers.values()) if (this.able(h) && (!kind || h.kinds.has(kind))) return true;
         return false;
     }
 
@@ -134,7 +153,7 @@ class PictureWork extends EventEmitter {
     // Сколько кадров держать в готовности: скорость помощников на связи × 20 с, от 8 до 256
     target() {
         let fps = 0;
-        for (const h of this.helpers.values()) if (this.onLink(h)) fps += 1000 / this.perFrame(h, h.compose ? 'frame' : 'thumb');
+        for (const h of this.helpers.values()) if (this.able(h)) fps += 1000 / this.perFrame(h, h.compose ? 'frame' : 'thumb');
         return Math.max(BUFFER_MIN, Math.min(BUFFER_MAX, Math.ceil(fps * BUFFER_SECONDS)));
     }
 
@@ -195,8 +214,9 @@ class PictureWork extends EventEmitter {
             work = {
                 id: ++this.seq, frame, type, game, rel, layers, state: 'waiting', attempts: 0, waiters: {}, pending: new Set(), prepared: null, cancelled: false, lease: null,
                 // after — имя кадра, которого работа ждёт (его уже склеивают); plan, compose — рецепт; checking, held — сверка кадра и ответы,
-                // что её ждут; sourceMiss — кэш помощника уже раз «забыл» картинку; noPlan — рецепт не вышел, готовит сервер
-                after: null, plan: null, compose: null, checking: null, held: null, sourceMiss: false, noPlan: false,
+                // что её ждут; wrongFrame — сверка кадр отвергла; sourceMiss — кэш помощника уже раз «забыл» картинку; noPlan — рецепт не
+                // вышел, готовит сервер
+                after: null, plan: null, compose: null, checking: null, held: null, wrongFrame: false, sourceMiss: false, noPlan: false,
             };
             set.add(work);
             this.byFrame.set(frame, set);
@@ -209,7 +229,9 @@ class PictureWork extends EventEmitter {
         handle.promise = new Promise((resolve) => { work.waiters[kind] = { resolve, handle }; });
         handle.promise.then((r) => { handle.done = true; handle.result = r; });
         work.pending.add(kind);
-        if (!this.helping(kind)) this.settle(work, kind, { server: true });
+        // Кадр уже готов без рецепта: нужный файл лежит, а помощник получит обычное задание — склейку в нём никто бы не закрыл
+        if (kind === 'compose' && work.state === 'ready' && !work.compose) this.settle(work, kind, { value: true });
+        else if (!this.helping(kind)) this.settle(work, kind, { server: true });
         else { this.wake(); this.pump(); }
         return handle;
     }
@@ -283,7 +305,7 @@ class PictureWork extends EventEmitter {
             }
         }
         this.epoch++;
-        for (const h of this.helpers.values()) h.leases.clear();
+        for (const h of this.helpers.values()) { h.leases.clear(); h.benched = 0; }
         this.leases.clear();
         this.composing.clear();
         this.queue.length = 0;
@@ -309,7 +331,7 @@ class PictureWork extends EventEmitter {
     composer(kinds, cost = 0) {
         if (!this.diskOk()) return false;
         for (const h of this.helpers.values()) {
-            if (!this.onLink(h) || !h.compose || h.composeMem < cost) continue;
+            if (!this.able(h) || !h.compose || h.composeMem < cost) continue;
             if ([...kinds].every((k) => h.kinds.has(k))) return true;
         }
         return false;
@@ -354,15 +376,19 @@ class PictureWork extends EventEmitter {
         }
     }
 
+    // Место рецепта (planning) или миниатюры (preparing) работа отдаёт сама, а за зависшую — страховка (rescue): ровно один раз
+    takeSlot(work, lane) { this[lane]++; work.slot = lane; }
+    freeSlot(work) { if (work.slot) { this[work.slot]--; work.slot = null; } }
+
     // Рецепт кадра: слои, числа и sha256 картинок — без ffmpeg, на своих местах. Дальше работа ждёт помощника в ready, а сервер
     // склеивает не он. 'server' — рецепта нет (не склейка, слоёв не прочитать, лист не нарезался, источников больше предела, кадр
     // тяжелее памяти помощника, нужный файл уже есть): работа идёт обычным путём; 'later' — этот кадр уже склеивают, работа в
     // конец очереди; 'ready' — рецепт готов; 'gone' — работу сняли, пока он готовился
     async plan(work) {
         work.state = 'planning';
-        this.planning++;
+        this.takeSlot(work, 'planning');
         let out = 'server';
-        try { out = await this.planWork(work); } catch { out = 'server'; } finally { this.planning--; }
+        try { out = await this.planWork(work); } catch { out = 'server'; } finally { this.freeSlot(work); }
         if (work.state === 'done' || out === 'gone') return this.pump();
         if (out === 'server') { work.noPlan = true; work.state = 'waiting'; this.queue.unshift(work); }
         else if (out === 'later') { work.state = 'waiting'; this.queue.push(work); }
@@ -371,13 +397,12 @@ class PictureWork extends EventEmitter {
 
     async planWork(work) {
         const host = this.host;
-        const exists = (f) => fsp.access(f).then(() => true, () => false);
         const plan = await host.framePlan(work.game, work.rel);
         if (work.state === 'done') return 'gone';
         if (!plan) return 'server';
         // Нужный файл уже лежит — обычная работа: prepare найдёт его, а ожидатель склейки получит «готово». Миниатюре хватает и готового
         // кадра: другая склейка с теми же слоями (тот же кадр под другим именем) — миниатюра из него дешевле новой склейки
-        const have = work.type === 'thumb' ? (await exists(plan.thumb)) || (await exists(plan.out)) : await exists(plan.out);
+        const have = work.type === 'thumb' ? (await wholeWebp(plan.thumb)) || (await wholeWebp(plan.out)) : await wholeWebp(plan.out);
         if (work.state === 'done') return 'gone';
         if (have) return 'server';
         if (this.busy(plan.out)) { work.after = plan.out; return 'later'; }
@@ -403,13 +428,13 @@ class PictureWork extends EventEmitter {
 
     async prepare(work) {
         work.state = 'preparing';
-        this.preparing++;
+        this.takeSlot(work, 'preparing');
         let got = null;
         try {
             // Тихо — через общий ход кадров (нагрузка около одного ядра), быстро — сразу; фон, чтобы человек в галерее был первым
             got = await this.inBackground(() => this.host.pictureTurn(() => this.make(work))).catch(() => null);
         } finally {
-            this.preparing--;
+            this.freeSlot(work);
         }
         if (work.state === 'done') return this.pump();
         if (!got || got.server) {
@@ -453,6 +478,7 @@ class PictureWork extends EventEmitter {
     // Подходит ли готовая работа этому помощнику (mine — виды из его запроса): все её виды ему доступны, а если у неё рецепт или ждут
     // склейку — склейка у него включена, виды запроса её называют и кадр влезает в его память
     fits(w, h, mine) {
+        if (!this.able(h)) return false;
         if (![...w.pending].filter((k) => k !== 'compose').every((k) => mine.has(k))) return false;
         if (w.compose || w.pending.has('compose')) return mine.has('compose') && h.compose && (!w.compose || w.compose.cost <= h.composeMem);
         return true;
@@ -464,7 +490,6 @@ class PictureWork extends EventEmitter {
     // Задание type 'frame' — рецепт кадра (compose): вход пустой, картинки слоёв идут отдельно в blobs
     async lease(id, { max = FIRST_LEASE, kinds, waitMs = 20000, signal, have = null } = {}) {
         const h = this.touch(id);
-        const epoch = this.epoch;
         if (h.leases.size >= OPEN_LEASES) throw new WorkError(429, 'too-many-leases');
         if (h.waiting) return null;
         const mine = kinds ? new Set(kinds) : h.kinds;
@@ -491,10 +516,26 @@ class PictureWork extends EventEmitter {
         // Читаем кадры в аренду; не больше 32 МБ на аренду (из них картинок слоёв не больше LEASE_BLOB_BYTES), первый кадр — всегда
         const picked = eligible().slice(0, want);
         for (const work of picked) { this.unqueue(work); work.state = 'leasing'; }
+        const lease = { id: crypto.randomBytes(9).toString('hex'), helper: id, jobs: new Map(), created: Date.now(), expires: 0, ttl: 0, closed: false, until: 0 };
+        try { return await this.fillLease(h, lease, picked, have); } catch (e) {
+            // Аренда не собралась: на доске её нет, и взятые кадры не вернул бы никто. Для них это неудача, как у помощника: после двух — серверу
+            for (const work of picked.reverse()) {
+                if (work.state !== 'leasing' && (work.state !== 'leased' || work.lease !== lease)) continue;
+                work.lease = lease;
+                this.failed(work, lease);
+            }
+            throw e;
+        }
+    }
+
+    // Аренда из занятых кадров picked: прочитать, что отдаём, и положить на доску
+    async fillLease(h, lease, picked, have) {
+        // Счётчик выключений — с этого места, а не с начала запроса: он висит до 20 с, и если разбор за это время выключили и включили,
+        // кадры уже новые — аренда с прежним счётчиком терялась бы вместе с ними
+        const epoch = this.epoch;
         const jobs = [];
         const blobs = [];
         const sent = new Set();      // картинки, что уже положены в эту аренду
-        const lease = { id: crypto.randomBytes(9).toString('hex'), helper: id, jobs: new Map(), created: Date.now(), expires: 0, ttl: 0, closed: false, until: 0 };
         let bytes = 0;
         let blobBytes = 0;
         const back = [];
@@ -510,13 +551,14 @@ class PictureWork extends EventEmitter {
             const n = jobs.length;
             work.state = 'leased';
             work.lease = lease;
+            work.tries = (work.tries || 0) + 1;
             const kindsOf = [...work.pending].filter((k) => k !== 'compose');
             lease.jobs.set(n, { work, kinds: kindsOf, answered: false, recipe: !!got.recipe, frame: null });
             const plan = work.plan;
             jobs.push({
                 n, kinds: kindsOf, type: got.recipe ? 'frame' : work.type, size: got.data.length, sha256: crypto.createHash('sha256').update(got.data).digest('hex'),
                 w: work.prepared?.w, h: work.prepared?.h, data: got.data,
-                ...(got.recipe ? { compose: { screen: { w: plan.screen.w, h: plan.screen.h }, crop: plan.crop, layers: work.compose.layers, thumb: { w: plan.tw, h: plan.th }, max: plan.max, cost: work.compose.cost } } : {}),
+                ...(got.recipe ? { compose: { screen: { w: plan.screen.w, h: plan.screen.h }, crop: plan.crop, layers: got.recipe.layers, thumb: { w: plan.tw, h: plan.th }, max: plan.max, cost: got.recipe.cost } } : {}),
             });
         }
         // Не влезло в 32 МБ — обратно в начало очереди
@@ -533,24 +575,27 @@ class PictureWork extends EventEmitter {
         return { id: lease.id, ttl: lease.ttl, jobs, blobs };
     }
 
-    // Что кладём в аренду для работы: { data, add, recipe }. У рецепта data пустая, а add — картинки слоёв, которых помощник не назвал в
-    // have (или назвал, но его кэш их забыл — h.resend) и которых нет в этой аренде; каждая сверена с sha256 из рецепта. null — не
+    // Что кладём в аренду для работы: { data, add, recipe }. recipe — сам рецепт: пока читали слои, кадр мог доехать от прежней аренды
+    // (frameUpload), и у работы его уже нет — помощник склеит ещё раз, а его числа примутся. У рецепта data пустая, а add — картинки
+    // слоёв, которых помощник не назвал в have (или назвал, но его кэш их забыл — h.resend) и которых нет в этой аренде; каждая
+    // сверена с sha256 из рецепта. null — не
     // прочиталось или файл поменяли с тех пор: работа уйдёт серверу. Нужный файл за это время появился (кадр склеил человек или
     // сервер) — рецепт не нужен: замок снят, дальше обычное задание с байтами миниатюры или кадра
     async read(work, { h = null, have = null, sent = null } = {}) {
         try {
-            if (work.compose) {
+            const recipe = work.compose;
+            if (recipe) {
                 const plan = work.plan;
                 const file = work.type === 'thumb' ? plan.thumb : plan.out;
-                if (!(await fsp.access(file).then(() => true, () => false))) {
+                if (!(await wholeWebp(file))) {
                     const add = [];
-                    for (const src of work.compose.sources) {
+                    for (const src of recipe.sources) {
                         if (sent?.has(src.sha256) || (have?.has(src.sha256.slice(0, 16)) && !h?.resend.has(src.sha256))) continue;
                         const data = await src.read();
                         if (!data || data.length !== src.size || crypto.createHash('sha256').update(data).digest('hex') !== src.sha256) return null;
                         add.push({ sha256: src.sha256, size: data.length, data });
                     }
-                    return { data: EMPTY, add, recipe: true };
+                    return { data: EMPTY, add, recipe };
                 }
                 this.unlock(work);
                 work.compose = null;
@@ -615,8 +660,9 @@ class PictureWork extends EventEmitter {
                 continue;
             }
             job.answered = true;
-            // Рецепт, а кадра от помощника нет (не принят или не прислан): его числа ни к чему — на кадре сервера их считает сервер
-            if (job.recipe && !job.frame?.ok) {
+            // Рецепт, а кадра от помощника нет (не принят или не прислан) или сверка его уже отвергла, пусть и по другой аренде: его числа ни
+            // к чему — на кадре сервера их считает сервер
+            if (job.recipe && (!job.frame?.ok || work.wrongFrame)) {
                 for (const kind of job.kinds) {
                     if (!work.pending.has(kind)) continue;
                     if (!out.rejected.some((x) => x.n === r.n)) out.rejected.push({ n: r.n, reason: 'frame' });
@@ -647,11 +693,13 @@ class PictureWork extends EventEmitter {
         // Скорость помощника: время на кадр по его же отчёту, а нет его — по часам сервера
         const n = rows.length;
         if (n) {
-            // took — время по стене на эту часть (помощник считает параллельные кадры один раз), с потолком на кадр
-            const ms = Math.min(isNum(took) && took > 0 ? took : Date.now() - (lease.last || lease.created), n * FRAME_MS_MAX);
+            // took — время по стене на эту часть (помощник считает параллельные кадры один раз), с потолком на кадр. И не больше, чем живёт
+            // аренда: часы ПК после сна прыгают, а раздутый замер дал бы следующей аренде срок в полчаса. Часы сервера назад — не меньше 1 мс
+            const ms = Math.max(1, Math.min(isNum(took) && took > 0 ? took : Date.now() - (lease.last || lease.created), Date.now() - lease.created, n * FRAME_MS_MAX));
             for (const type of sample) h.ms[type] = h.ms[type] ? Math.round(h.ms[type] * 0.7 + (ms / n) * 0.3) : Math.round(ms / n);
             h.first = false;
             h.frames += n;
+            h.answeredAt = this.clock();
             this.emit('accepted', { helper: id, rows });
         }
         lease.last = Date.now();
@@ -867,6 +915,7 @@ class PictureWork extends EventEmitter {
         }
         if (!job.kinds.length) job.answered = true;
         lease.last = Date.now();
+        h.answeredAt = this.clock();
         if (!this.closeIfAnswered(lease) && !lease.closed) { lease.ttl = this.ttl(h, lease); lease.expires = Date.now() + lease.ttl; }
         this.pump();
         return { ok: true, late: job.frame.late };
@@ -886,7 +935,7 @@ class PictureWork extends EventEmitter {
             if (r && h) this.noteCompare(id, h, r.how, seq);
             const ok = !r || !!r.how;
             // Числа, что придут после вердикта «не сошлось», тоже не верим: results отправит их на сервер как 'frame'
-            if (!ok) job.frame.ok = false;
+            if (!ok) { job.frame.ok = false; work.wrongFrame = true; }
             // Вердикт «не сошлось»: сервер посчитает ответы по виду на своём кадре
             const held = work.held || [];
             work.held = null;
@@ -962,7 +1011,7 @@ class PictureWork extends EventEmitter {
             if (!own || !this.helpers.has(id)) return;
             const missed = Object.keys(values).filter((kind) => !(own[kind] !== undefined && sameAnswer(kind, values[kind], own[kind])));
             const ok = !missed.length;
-            // Что именно не сошлось: 21.11 пауза пришла без следа, и векторы от тегов отличили только пересчётом
+            // Что именно не сошлось: иначе у паузы нет следа, и векторы от тегов отличишь только пересчётом
             if (!ok) console.warn(`[Помощник] контрольный кадр не сошёлся: ${missed.join(', ')} — ${work.game} ${work.rel || ''}`.trim());
             this.emit('checked', { helper: id, game: work.game, ok });
             if (this.checks.record(id, ok)) {
@@ -1006,7 +1055,7 @@ class PictureWork extends EventEmitter {
         } catch { return null; } finally { await fsp.rm(tmp, { force: true }); }
     }
 
-    // --- Время: истёкшие аренды, пропавший помощник ---
+    // --- Время: истёкшие аренды, пропавший помощник, застрявшие работы ---
 
     wake() {
         if (this.timer) return;
@@ -1021,6 +1070,7 @@ class PictureWork extends EventEmitter {
             // Истекла: кадры возвращаются в очередь, а запоздалый ответ ещё примется, если кадр никто не сделал (results)
             if (now > lease.expires) this.closeLease(lease, { penalty: true });
         }
+        this.rescue();
         // Склейки у помощников больше нет (выключена воротами или промахами, диск полон): кадры с рецептом готовит сервер, а те, что
         // ждали только склейку, получают «сам»
         for (const work of [...this.ready]) {
@@ -1041,6 +1091,62 @@ class PictureWork extends EventEmitter {
         }
         if (!this.byFrame.size && !this.leases.size && this.timer) { clearInterval(this.timer); this.timer = null; }
         this.pump();
+    }
+
+    // Страховка от вечного ожидания, какой бы ни была причина: проход ждёт ответа доски, и потерянная работа держала бы его до перезапуска,
+    // а в журнале об этом ничего не было бы. Движение видно снаружи — состояние, место в очереди,
+    // аренда, ответы в ней, — поэтому пути, которые работу двигают, о страховке не знают. Стоит дольше срока — ответ «считай сам», а аренды
+    // без движения доска забывает: помощник получит 410 и возьмёт новую
+    rescue() {
+        const now = this.clock();
+        const stuck = [];
+        const movesOf = (lease) => { let n = 0; for (const j of lease?.jobs.values() || []) n += (j.answered ? 1 : 0) + (j.frame ? 1 : 0); return n; };
+        for (const line of [this.queue, this.ready]) line.forEach((w, i) => { w.at = i; });
+        for (const set of this.byFrame.values()) {
+            for (const w of set) {
+                const inLine = w.state === 'ready' || (w.state === 'waiting' && !w.after);
+                const sign = [w.state, w.after, w.lease?.id, movesOf(w.lease), inLine ? w.at : ''].join(' ');
+                // Кадр склеивает другая работа доски — у неё свой срок, по нему освободится и эта
+                const holder = w.after && this.composing.get(w.after);
+                if (w.sign !== sign || (holder && holder !== w && holder.state !== 'done')) { w.sign = sign; w.since = now; }
+                const idle = now - w.since;
+                const limit = inLine ? 2 * this.stallMs : w.lease ? Math.max(this.stallMs, Math.min(TTL_MAX, 2 * w.lease.ttl)) : this.stallMs;
+                if (idle > limit || (w.state === 'ready' && w.tries >= LEASES_MAX)) stuck.push({ w, idle });
+            }
+        }
+        if (!stuck.length) return;
+        // Одной строкой на весь случай: одинаковые работы — числом, пример — первая из них
+        const groups = new Map();
+        const leases = new Set();
+        for (const { w, idle } of stuck) {
+            const open = !!w.lease && this.leases.get(w.lease.id) === w.lease;
+            if (open) leases.add(w.lease);
+            const waits = w.after ? 'чужой склейки этого кадра' : w.checking ? 'сверки кадра' : w.state === 'ready' && w.tries >= LEASES_MAX ? `${LEASES_MAX} аренд без ответа` : WAITS_FOR[w.state];
+            const key = `${[...w.pending].join('+')}, ${w.state}, ждали ${waits}${w.state === 'leased' && !open && !w.checking ? ' (аренды на доске нет)' : ''}`;
+            const g = groups.get(key) || groups.set(key, { n: 0, idle: 0, w }).get(key);
+            g.n++;
+            g.idle = Math.max(g.idle, idle);
+        }
+        // Ни одного ответа за весь срок ни в этой аренде, ни в других — помощник только продлевает: дальше полчаса без него
+        const mute = new Set();
+        for (const lease of leases) {
+            const h = this.helpers.get(lease.helper);
+            if (h && !movesOf(lease) && now - (h.answeredAt ?? -Infinity) > this.stallMs) mute.add(h);
+        }
+        const key = [...groups.keys()].join('; ');
+        if (key !== this.told.key || now - this.told.at > this.stallMs) {
+            this.told = { key, at: now };
+            console.warn(`[Помощник] разбор стоял, кадры считает сервер: ${[...groups].map(([k, g]) => `${g.n} × ${k}, ${Math.round(g.idle / 60000)} мин, например ${g.w.game} ${g.w.rel}`).join('; ')}${mute.size ? `. Помощник не ответил ни разу — ${Math.round(BENCH_MS / 60000)} мин без него` : ''}`);
+        }
+        for (const { w } of stuck) {
+            this.freeSlot(w);
+            for (const kind of [...w.pending]) this.settle(w, kind, { server: true });
+        }
+        for (const lease of leases) {
+            this.closeLease(lease, { penalty: true });
+            this.leases.delete(lease.id);
+        }
+        for (const h of mute) h.benched = now + BENCH_MS;
     }
 }
 

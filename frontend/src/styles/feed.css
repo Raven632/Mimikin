@@ -59,7 +59,7 @@
 .feed-one { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; background: var(--bg-view); }
 .feed-one.land { flex-direction: row; }
 /* Галерея-вкладка: окно ленты начинается под шапкой, а на iPhone fixed-слой внутри прокручиваемого fixed-окна обрезается по его краям — строка
-   игры с × оставалась над обрезкой, под шапкой, и «По одному» было без выхода (владелец, 30.11). Слой ставим от низа шапки */
+   игры с × оставалась над обрезкой, под шапкой, и «По одному» было без выхода. Слой ставим от низа шапки */
 html.lib-gallery-page .feed-one { top: var(--header-stuck, 0px); }
 html.lib-gallery-page .feed-one .one-top { height: 56px; padding-top: 0; }   /* верхнее поле экрана уже закрыто шапкой */
 .one-top { flex: none; display: flex; align-items: center; gap: 12px; height: calc(56px + var(--safe-top)); padding: var(--safe-top) 2px 0 16px; border-bottom: 1px solid var(--gold-dim); background: var(--bg-view); }
@@ -79,7 +79,7 @@ html.lib-gallery-page .feed-one .one-top { height: 56px; padding-top: 0; }   /* 
 .one-end { padding: 0 24px; text-align: center; color: var(--text-dim); }
 .one-end-t { margin: 0 0 16px; color: var(--text); font-size: var(--fs-md); }
 .one-end-acts { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.one-end .gallery-play { min-height: 44px; }
+.one-end .gallery-play { min-height: 44px; padding: 0 16px; }
 .one-bot { flex: none; display: flex; align-items: center; gap: 4px; height: calc(64px + var(--safe-bottom)); padding: 0 6px var(--safe-bottom) 16px; border-top: 1px solid var(--gold-fill); background: var(--bg-view); }
 .one-scene-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-dim); font-size: var(--fs-sm); }
 .one-scene { min-height: 44px; margin-right: 4px; display: inline-flex; align-items: center; gap: 6px; }

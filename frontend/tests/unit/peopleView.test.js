@@ -205,7 +205,7 @@ test('главный кадр и «Не показывать → Размыва�
 test('кто выбран заранее: первая героиня со сценами, а не главный герой; главный — если он сам героиня (пол или «гости» в его сценах); поиск — первый найденный', () => {
   const shuun = { id: 'h', name: 'Shuun', group: 'main', lead: 1, gender: '', met: true, scenes: 54 };
   const cast = [shuun, { id: 'g', name: 'Mila', group: 'main', gender: '', met: true, scenes: 35 }, { id: 'f', name: 'Neili', group: 'main', gender: 'f', met: true, scenes: 33 }];
-  // Пол главного не известен, а у первой героини больше половины его сцен — он герой гарема: выбрана она
+  // Пол главного не известен, а у первой героини больше половины его сцен — он главный герой: выбрана она
   assert.equal(pickedOf(railOf(cast, { lock: false }), '').id, 'g');
   // Главный — мужчина: первая героиня, даже с малой долей сцен
   assert.equal(pickedOf(railOf([{ ...shuun, gender: 'm', scenes: 200 }, ...cast.slice(1)], { lock: false }), '').id, 'g');

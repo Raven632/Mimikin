@@ -34,10 +34,10 @@ test.describe('настройки на телефоне', () => {
     expect(await page.locator('.settings-nav-title').first().evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
     const rows = page.locator('.settings-row');
     await expect(rows.locator('.settings-row-name')).toHaveText(['Мой профиль', 'Вид и игра', 'Для других', 'Замок и маскировка', 'Что показывать', 'Пользователи', 'Копии', 'Источники', 'Перевод', 'Нейросеть', 'Разбор', 'Связь', 'Состояние']);
-    // «Мой профиль» — знак человека, имя и роль; у «Вида и игры» — язык; новая версия — у «Состояния» («О программе» — его часть), светлым золотом
+    // «Мой профиль» — знак человека, имя и роль; у «Вида и игры» строки нет: язык виден и так; новая версия — у «Состояния» («О программе» — его часть), светлым золотом
     await expect(row(page, 'account').locator('.pmark-wrap')).toBeVisible();
     await expect(row(page, 'account').locator('.settings-row-state')).toHaveText('demo, главный администратор');
-    await expect(row(page, 'look').locator('.settings-row-state')).toHaveText('Русский');
+    await expect(row(page, 'look').locator('.settings-row-state')).toHaveCount(0);
     await expect(row(page, 'jobs').locator('.settings-row-state')).toHaveText('Вышла версия 6.1');
     await expect(row(page, 'jobs').locator('.settings-row-state')).toHaveClass(/new/);
     await expect(row(page, 'jobs').locator('.settings-row-new')).toBeVisible();

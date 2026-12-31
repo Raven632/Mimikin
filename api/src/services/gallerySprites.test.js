@@ -191,17 +191,17 @@ describe('листы плагинов кадров (MoreCharacterFrames, GALV_Ch
         const mcf = sp.frameRules([on('MoreCharacterFrames')]);
         assert.equal(sp.framesOf(mcf, '$dance[8 8 8 8]', 4), 8);
         assert.equal(sp.framesOf(mcf, '$odd[4 6 8 2]', 6), 8, 'у каждого направления своё число');
-        assert.deepEqual(sp.gridOf(mcf, '$fusuma[16 16 16 16]'), { cols: 16, rows: 4, f: 16 });
+        assert.deepEqual(sp.gridOf(mcf, '$curtain[16 16 16 16]'), { cols: 16, rows: 4, f: 16 });
         assert.equal(sp.gridOf(mcf, '$odd[4 6 8 2]'), null, 'разные ряды сеткой не режутся');
         assert.equal(sp.gridOf(mcf, 'people[8 8 8 8]'), null, 'без «$» плагин режет лист вкривь');
         assert.deepEqual(sp.gridOf(mcf, '$Actor'), { cols: 3, rows: 4, f: 0 }, 'обычный лист — как раньше');
         assert.equal(sp.frameRules([{ ...on('MoreCharacterFrames'), status: false }]), null, 'выключенный плагин — правил нет');
         const galv = sp.frameRules([on('GALV_CharacterFrames', { 'Frame Speed Modifier': 'f * 0.8' })]);
         assert.deepEqual(sp.gridOf(galv, '!dot%(8)'), { cols: 32, rows: 8, f: 8 }, 'лист из восьми персонажей: 4n столбцов');
-        assert.deepEqual(sp.gridOf(galv, '$hand%(5)'), { cols: 5, rows: 4, f: 5 });
+        assert.deepEqual(sp.gridOf(galv, '$arm%(5)'), { cols: 5, rows: 4, f: 5 });
         const galvMz = sp.frameRules([on('GALV_CharacterFramesMZ', { fSpeedMod: 'f / 2', fileSymbol: '#' })]);
         assert.equal(sp.framesOf(galvMz, '$hand#(6)', 2), 6, 'символ — из параметра MZ');
-        assert.equal(sp.framesOf(galvMz, '$hand%(6)', 2), 0);
+        assert.equal(sp.framesOf(galvMz, '$arm%(6)', 2), 0);
         // Клетка: столбец — кадр в ряду персонажа, строка — направление
         assert.deepEqual(charCell('$dance[8 8 8 8]', 0, 6, 5, 8), { big: true, cols: 8, rows: 4, col: 5, row: 2 });
         assert.deepEqual(charCell('!dot%(8)', 5, 8, 3, 8), { big: false, cols: 32, rows: 8, col: 11, row: 7 });
@@ -333,7 +333,7 @@ describe('петли маршрута на обычных листах', () => {
     const se = { name: 'Clap', volume: 90, pitch: 100, pan: 0 };
     const sizes = { '$Pair(Pose1)': [288, 256], '$Slow': [288, 256], '$Blink': [144, 192], '$Blink2': [144, 192], '$Fountain': [144, 192], People: [576, 384],
         '$Walker': [144, 192], '!Flame': [576, 384], '$Arrow': [144, 192], '$Note': [72, 96], '$Mill': [864, 1152], '$Couple': [288, 320], '$Couple2': [288, 320],
-        '$Couple3': [288, 320], '!$dance[8 8 8 8]': [288, 256], '$士樱': [288, 256], '$Stage5': [288, 256], Hero: [576, 384] };
+        '$Couple3': [288, 320], '!$dance[8 8 8 8]': [288, 256], '$士兰': [288, 256], '$Stage5': [288, 256], Hero: [576, 384] };
     const couple = (name) => route([R(41, name, 0), ...turns(10)]);
     // Три стадии ванны: столбец 0 ждать 20, он же быстрее (ждать 14), столбец 1 ждать 18 со звуком; четвёртая страница — точный повтор первой
     const bath = () => ev(1, 'Bath', [
@@ -360,7 +360,7 @@ describe('петли маршрута на обычных листах', () => {
         ev(8, 'Couple', [page({ image: { characterName: '$Couple' }, list: [cmd205(0, couple('$Couple')), cmd205(0, couple('$Couple')), cmd205(0, couple('$Couple')),
             cmd205(0, couple('$Couple2')), cmd205(0, couple('$Couple2')), cmd205(0, couple('$Couple2')), end] }), loopPage('$Couple3', turns(14), { conditions: sw(81) })]),
         ev(9, 'Dance', [loopPage('!$dance[8 8 8 8]', turns(10), { conditions: sw(91) })]),
-        ev(10, 'Kohana', [loopPage('$士樱', turns(10), { conditions: sw(101) })]),
+        ev(10, 'Kohana', [loopPage('$士兰', turns(10), { conditions: sw(101) })]),
         // Длинный маршрут: два круга медленно, два быстрее — круг в 16 показов дольше обычного прогона
         ev(11, 'Stage', [loopPage('$Stage5', [...turns(26), ...turns(26), ...turns(16), ...turns(16)], { conditions: sw(111) })]),
         ev(12, 'Flame', [loopPage('!Flame', turns(5), { conditions: sw(121), stepAnime: true })]),

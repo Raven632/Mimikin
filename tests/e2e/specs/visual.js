@@ -20,9 +20,7 @@ const settle = async (page) => {
   await page.waitForTimeout(150);
 };
 
-// Живые цифры сервера (место на диске) меняются от прогона к прогону — в снимках они постоянные
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/storage**', (route) => route.fulfill({ json: { used: 10307921510, free: 25769803776 } }));
   await page.clock.setFixedTime(DEMO_NOW);
 });
 

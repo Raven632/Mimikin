@@ -40,7 +40,7 @@
  "shots": [
   {
    "caption": "Home: the game you played last, with Continue one click away.",
-   "alt": "Mimikin home page: the game played last with a Continue button, recently played games and games not started yet",
+   "alt": "Mimikin home page: the game played last with a Continue button and recently played games",
    "thumb": "Home"
   },
   {
@@ -83,7 +83,7 @@
  ],
  "installH": "Run it at home",
  "installP": "You need Linux with Docker Engine. Compose builds everything from the repository; Redis and the OCR service start with it.",
- "installSmall": "Then open http://your-server and create the owner account. The first build downloads the OCR models, a few hundred MB.",
+ "installSmall": "Then open http://your-server and create the owner account. The first build takes a while: it compiles FFmpeg and downloads the OCR models, a few hundred MB.",
  "copy": "Copy",
  "copied": "Copied",
  "copyFailed": "Select and copy",

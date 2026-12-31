@@ -10,12 +10,13 @@ export const bannerSmall = (nw, nh, w, h) => nw > 0 && nh > 0 && w > 0 && h > 0 
 export const BANNER_MIN_WIDTH = 761;
 export const bannerOn = () => typeof window !== 'undefined' && !!window.matchMedia?.(`(min-width: ${BANNER_MIN_WIDTH}px)`).matches;
 
-// Обработчик onLoad обложки: пометить плитку и отдать фону адрес картинки (как fitWide в coverUrl.js)
+// Обработчик onLoad обложки: пометить плитку и отдать фону адрес картинки (как fitWide в coverUrl.js). Адрес — любой, а не только маленькой:
+// до 1000 px справа целиком стоит каждая (library.css), а планшет поворачивают уже после загрузки
 export const fitBanner = (e) => {
   const img = e.currentTarget;
   const box = img.parentElement;
   if (!box || !bannerOn()) return;
   const small = bannerSmall(img.naturalWidth, img.naturalHeight, box.clientWidth, box.clientHeight);
   box.classList.toggle('pic-small', small);
-  if (small) box.style.setProperty('--cover', `url(${JSON.stringify(img.currentSrc || img.src)})`);
+  box.style.setProperty('--cover', `url(${JSON.stringify(img.currentSrc || img.src)})`);
 };

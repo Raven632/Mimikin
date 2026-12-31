@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { reloading } from './chunkReload';
 
 // Всё, что открыто поверх страницы, — стопкой слоёв: окно игры, поверх — его галерея, режим правки
 // или картинка на весь экран, окно подтверждения, меню «⋯». Со стопкой окна ведут себя одинаково
@@ -10,10 +11,13 @@ import { useEffect, useRef } from 'react';
 //   Tab ходит только по верхнему окну, а после закрытия фокус возвращается туда, откуда окно
 //     открыли, — на карточку игры, на кнопку.
 // Открытое меню шапки («⋯») — тоже слой с записью: «назад» закрывает меню и больше ничего (HeaderMenu).
-// Игра в рамке (GameFrame) ведёт историю сама и в её записи кладёт уровень слоёв (rpgLayer)
+// Игра в рамке (GameFrame) ведёт историю сама, но её запись — такая же ступень (pushOver, dropTop)
 const layers = [];
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])';
 
+// Телефон и планшет: «Назад» — привычный жест, и закрывает он то, что открыто последним, — меню и список тоже: у них там своя запись в истории.
+// С мышью меню записи не заводит. Спрашивают устройство, а не вид меню: телефон с открытым меню поворачивают
+export const backCloses = () => !!window.matchMedia?.('(max-width: 700px), (pointer: coarse)').matches;
 export const historyLevel = () => window.history.state?.rpgLayer || 0;
 // Открыто ли что-нибудь поверх страницы: горячие клавиши страницы («/» — в поиск) тогда молчат.
 // Вкладки шапки («Библиотека», «Найти», ViewLayer) — тоже слои, у каждой своя запись: «назад» возвращает на прежнюю вкладку, но они не окна: не в счёт
@@ -75,10 +79,14 @@ let moving = false;
 let move = 0;   // номер шага назад: запасной таймер отпускает только свой шаг
 const waiting = [];
 
-function pushEntry(layer) {
-  layer.level = historyLevel() + 1;
-  window.history.pushState({ rpgLayer: layer.level }, '');
+// Запись поверх нынешней — всегда ступенью выше, и у игры в рамке тоже (GameFrame, ChunkWait). У игры ступень была та же, что под ней, и
+// окно, закрытое в миг запуска («Вместе»), отступало на шаг меньше, чем надо: снимало запись игры вместо своей, а игра считала это «назад»
+export function pushOver(state, url) {
+  const rpgLayer = historyLevel() + 1;
+  window.history.pushState({ ...state, rpgLayer }, '', url);
+  return rpgLayer;
 }
+function pushEntry(layer) { layer.level = pushOver(); }
 
 function settle() {
   moving = false;
@@ -88,6 +96,7 @@ function settle() {
 
 function flushDrop() {
   if (dropTo === null || moving) return;
+  if (reloading()) { setTimeout(flushDrop, 5000); return; }
   const steps = historyLevel() - dropTo;
   dropTo = null;
   if (steps <= 0) { settle(); return; }
@@ -103,10 +112,13 @@ function dropEntry(toLevel) {
   dropTo = dropTo === null ? toLevel : Math.min(dropTo, toLevel);
   queueMicrotask(flushDrop);
 }
+// Игра в рамке снимает свою запись той же очередью: свой шаг назад рядом с шагом закрытого окна увёл бы со страницы
+export const dropTop = () => dropEntry(historyLevel() - 1);
 
-// «Назад»: закрываем слои, чья запись осталась выше той, на которую вернулись
-function onPopState() {
-  if (moving) { settle(); return; }
+// «Назад»: закрываем слои, чья запись осталась выше той, на которую вернулись. Свой шаг помечаем: он не просьба человека. С ним ушла и
+// запись игры, если она лежала выше закрытого окна, — после последнего шага (last) игра кладёт её снова
+function onPopState(e) {
+  if (moving) { settle(); e.ownStep = moving ? 'more' : 'last'; return; }
   const now = historyLevel();
   for (const layer of [...layers].reverse()) {
     if (layer.level > now && !layer.popped) {
@@ -146,9 +158,9 @@ function holdPage() {
 // Слой: ref — его корень (по нему ходит Tab и туда ставится фокус), onClose — закрыть его. После жеста
 // «назад» onClose получает функцию keep: вызвать её, если окно всё же осталось открытым.
 //   active  — открыт ли (у режима правки, меню, картинки — пока включены);
-//   history — своя запись в истории: «назад» закрывает. У меню и игры в рамке — нет;
+//   history — своя запись в истории: «назад» закрывает. У меню (кроме меню просмотра, backCloses) и игры в рамке — нет;
 //   escape  — закрывать ли по Escape. Игре в рамке Escape нужен самой — она его не отдаёт ниже;
-//   trap    — держать ли Tab внутри (у меню — нет: Tab из меню уходит дальше, как обычно);
+//   trap    — держать ли Tab внутри (у меню на странице — нет: Tab из меню уходит дальше, как обычно);
 //   focus   — куда поставить фокус при открытии: селектор внутри корня или 'self' — сам корень
 //             (просмотрщик картинок: стрелки и пробел — его, а не первой кнопки), иначе — на первое,
 //             что можно нажать. Поле ввода сюда не ставим: на телефоне выскочила бы клавиатура.

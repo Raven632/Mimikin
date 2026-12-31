@@ -1,6 +1,6 @@
 import { test, expect, menu, openTogether } from '../fixtures.js';
 
-// Окно «Вместе» (TogetherHub, с 12.12.2026): всё про других людей и свои устройства в одном месте. Раньше «Сейчас здесь» стояло
+// Окно «Вместе» (TogetherHub): всё про других людей и свои устройства в одном месте. Раньше «Сейчас здесь» стояло
 // над пунктами меню, «Присоединиться по коду» и «Открыть на телефоне» были отдельными пунктами, а призраки — в «Вид и игра».
 // Проверяем, что в одном окне есть всё: кто здесь и «Позвать», вход по коду, «Открыть на телефоне» (владелец), ссылка на «Для
 // других», где лежат призраки и обмен прогрессом; у обычного человека — то же без телефона; у одиночки — только код и телефон
@@ -69,6 +69,9 @@ test('владелец: одно окно «Вместе» — кто здесь
     await expect(go).toBeEnabled();
     await expect(hub.locator('[data-hub="phone"]')).toContainText('Открыть на телефоне');
     await expect(hub.locator('[data-hub="phone"]').getByRole('button', { name: 'Показать код' })).toBeVisible();
+    // Крестик — на линии заголовка окна, а не в углу рамки
+    const mid = async (loc) => { const b = await loc.boundingBox(); return b.y + b.height / 2; };
+    expect(Math.abs(await mid(hub.locator('.modal-close')) - await mid(hub.locator('#tg-hub-title')))).toBeLessThanOrEqual(3);
     await page.screenshot({ path: 'e2e/report/together-hub-owner.png' });
 
     // «Позвать» открывает окно приглашения поверх; закрыли его — «Вместе» на месте

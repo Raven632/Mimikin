@@ -1,11 +1,11 @@
 import { devices } from '@playwright/test';
-import { test, expect, USER, openLibrary, openGame, morePeople } from '../fixtures.js';
+import { test, expect, USER, openLibrary, openGame, morePeople, onStage } from '../fixtures.js';
 import { installCoopEngine } from '../coopEngine.js';
 
 // «Вдвоём» (api/public/together-host.js, раздел «Вдвоём»; TogetherPanel, TogetherView): хозяин — компьютер с игрой в рамке, гость — свой
 // телефон (iPhone 13) в роли второго героя. Демо-игра — не RPG Maker, поэтому движок подставной (tests/e2e/coopEngine.js): те же
 // имена и правила, что у MV, — Game_Follower, Game_Followers, Game_Player, события с кнопкой действия, сообщение, переход, бой.
-// Настоящие MV и MZ — tests/compat/check-coop.mjs. Старые три режима — together.spec.js
+// Старые три режима — together.spec.js
 const FRAME = '.game-frame iframe';
 const PANEL = '.tg-panel';
 
@@ -44,14 +44,22 @@ async function overlaps(phone) {
   });
 }
 const coopBtn = (page) => page.locator(`${PANEL} .tg-mode[data-mode="coop"]`);
+// Как играем — шагом «Настройки комнаты»; кто второй герой — на первом экране
+const settings = (page) => page.locator(`${PANEL} .tg-more`).click();
+const main = (page) => page.locator(`${PANEL} .tg-back`).click();
 
 async function guestJoin(page, browser, baseURL) {
   const ctx = await browser.newContext({ ...devices['iPhone 13'], baseURL, locale: 'ru-RU', reducedMotion: 'reduce' });
   expect((await ctx.request.post('/api/login', { data: USER })).ok()).toBeTruthy();
   const phone = await ctx.newPage();
+  await onStage(phone, 'Ember_and_Frost');
   await phone.goto('/');
-  await expect(phone.locator('.handoff-bar')).toContainText('Сейчас на компьютере:', { timeout: 10_000 });
-  await phone.locator('.handoff-bar').getByRole('button', { name: 'Подключиться' }).click();
+  // Та же игра, что в «Продолжить»: сцена говорит это сама, полосы нет
+  const stage = phone.locator('.home-continue');
+  await expect(stage.locator('.continue-title')).toHaveText('Ember & Frost');
+  await expect(stage.locator('.continue-now')).toHaveText('Сейчас на компьютере', { timeout: 10_000 });
+  await expect(phone.locator('.handoff-bar')).toHaveCount(0);
+  await stage.getByRole('button', { name: /^Вместе/ }).click();
   await expect(phone.locator('.tg-bar-control')).toBeVisible({ timeout: 15_000 });
   return { phone, ctx };
 }
@@ -63,6 +71,7 @@ const hostHold = async (page, frame, key, ms) => { await frame.locator('#tg-fake
 test('вдвоём: кнопка неактивна, пока игра грузится и если в ней свой плагин движения; причина написана; «Вместе» остаётся', async ({ page }) => {
   test.setTimeout(90_000);
   await hostOpen(page);
+  await settings(page);
   await expect(coopBtn(page)).toBeDisabled();
   await expect(page.locator(`${PANEL} [data-coop-wait]`)).toHaveText('Игра ещё загружается');
   await engine(page, { plugins: [{ name: 'SAN_AnalogMove', status: true }] });
@@ -80,13 +89,16 @@ test('вдвоём: второй герой гостя ходит сам, сте
     walls: [[10, 6], [10, 7]],
     events: [{ id: 'npc', x: 8, y: 9 }, { id: 'door', x: 6, y: 3, cmds: [{ code: 201, parameters: [] }, { code: 0 }] }],
   });
+  await settings(page);
   await expect(coopBtn(page)).toBeEnabled({ timeout: 15_000 });
   const { phone, ctx } = await guestJoin(page, browser, baseURL);
   try {
     // Включили «Вдвоём»: второй герой — этот гость, у него написано кто он
     await coopBtn(page).click();
     await expect(page.locator(`${PANEL} .tg-mode.on`)).toHaveText('Вдвоём');
+    await main(page);
     await expect(page.locator(`${PANEL} .tg-holder`)).toContainText('Второй герой:');
+    await expect(page.locator(`${PANEL} .tg-more b`)).toHaveText('Вдвоём');
     await expect(phone.locator('.tg-bar-control')).toHaveText('Вы — второй герой', { timeout: 10_000 });
     await expect.poll(() => frame.evaluate(() => window.__coP2().x !== window.__coHero().x || window.__coP2().y !== window.__coHero().y), { timeout: 5000 }).toBe(true);
     // 1. Стрелка гостя двигает второго героя, герой хозяина стоит
@@ -146,7 +158,7 @@ test('вдвоём: второй герой гостя ходит сам, сте
     for (const w of [320, 390, 430]) {
       await phone.setViewportSize({ width: w, height: 664 });
       for (const shown of [true, false]) {
-        await phone.locator('.tg-view').dispatchEvent('pointermove');
+        await phone.locator('.tg-view').dispatchEvent('pointermove', { pointerType: 'mouse' });
         if (!shown) await expect(phone.locator('.tg-view.bar')).toHaveCount(0, { timeout: 6000 });
         await phone.waitForTimeout(400);
         const r = await overlaps(phone);
@@ -156,9 +168,9 @@ test('вдвоём: второй герой гостя ходит сам, сте
       }
     }
     await phone.setViewportSize({ width: 390, height: 664 });
-    await phone.locator('.tg-view').dispatchEvent('pointermove');
+    await phone.locator('.tg-view').dispatchEvent('pointermove', { pointerType: 'mouse' });
     await phone.waitForTimeout(500);
-    // Для глаз владельца (экран телефона и компьютера в бою), не для проверки
+    // Посмотреть глазами (экран телефона и компьютера в бою), не для проверки
     await phone.screenshot({ path: testInfo.outputPath('guest-battle.png') });
     await page.screenshot({ path: testInfo.outputPath('host-battle.png') });
     await expect(frame.locator('#_coop_turn')).toHaveText('Ход гостя');
@@ -172,6 +184,7 @@ test('вдвоём: второй герой гостя ходит сам, сте
     // 8. В сейв ничего нашего не попадает; обратно в «Вместе» — второй встаёт к герою, хуки сняты
     expect(await frame.evaluate(() => window.__coSave())).not.toMatch(/coop|Вдвоём/i);
     await frame.evaluate(() => window.__coMap());
+    await settings(page);
     await page.locator(`${PANEL} .tg-mode`).first().click();
     await expect(page.locator(`${PANEL} .tg-mode.on`)).toHaveText('Вместе');
     await expect(phone.locator('.tg-bar-control')).toHaveText('Вместе', { timeout: 10_000 });
@@ -189,6 +202,7 @@ test('вдвоём: ошибка в игре — режим сам выключ�
   test.setTimeout(150_000);
   await hostOpen(page);
   const frame = await engine(page, {});
+  await settings(page);
   await expect(coopBtn(page)).toBeEnabled({ timeout: 15_000 });
   const { phone, ctx } = await guestJoin(page, browser, baseURL);
   try {
@@ -198,6 +212,9 @@ test('вдвоём: ошибка в игре — режим сам выключ�
     await frame.evaluate(() => { window.$gameMap.screenTileX = () => { throw new Error('плагин сломал карту'); }; });
     await expect(page.locator(`${PANEL} .tg-mode.on`)).toHaveText('Вместе', { timeout: 10_000 });
     await expect(page.locator(`${PANEL} [data-coop-fell="error"]`)).toContainText('ошибка', { timeout: 5000 });
+    // Почему режим сменился сам, видно и на первом экране: «Настройки» могли быть закрыты
+    await main(page);
+    await expect(page.locator(`${PANEL} [data-coop-fell="error"]`)).toBeVisible();
     await expect(phone.locator('.tg-bar-control')).toHaveText('Вместе', { timeout: 10_000 });
     expect(await frame.evaluate(() => window.__coP2().through)).toBe(true);
     // Игра живёт, гость жмёт — идёт герой хозяина
@@ -223,9 +240,11 @@ test('вдвоём за одним экраном: второй геймпад �
     navigator.getGamepads = () => window.__listPads;
     window.Input._updateGamepadState = (g) => window.__padSeen.push(g.index);
   });
+  await settings(page);
   await expect(coopBtn(page)).toBeEnabled({ timeout: 15_000 });
   await coopBtn(page).click();
   await expect(page.locator(`${PANEL} .tg-mode.on`)).toHaveText('Вдвоём');
+  await main(page);
   // Один геймпад — второго нет, написано что делать
   await expect(page.locator(`${PANEL} [data-pad="none"]`)).toContainText('Второй геймпад не найден');
   // Второй подключили: ждёт нажатия; в игре одноразовая записка
@@ -262,6 +281,7 @@ test('вдвоём за одним экраном: второй геймпад �
 test('вдвоём: игра так и не ответила — через минуту вместо «загружается» написано, что недоступно', async ({ page }) => {
   test.setTimeout(120_000);
   await hostOpen(page);
+  await settings(page);
   await expect(page.locator(`${PANEL} [data-coop-wait]`)).toHaveText('Игра ещё загружается');
   await page.waitForTimeout(30_000);
   await expect(page.locator(`${PANEL} [data-coop-wait]`)).toHaveCount(1);

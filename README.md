@@ -14,7 +14,7 @@ English | [Русский](README.ru.md) | [Deutsch](README.de.md)
 [![Release](https://img.shields.io/github/v/release/Raven632/Mimikin?style=flat-square&color=c9a84c)](https://github.com/Raven632/Mimikin/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/Raven632/Mimikin/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/Raven632/Mimikin/actions)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-c9a84c?style=flat-square)](LICENSE)
-![Tests](https://img.shields.io/badge/tests-2089_server%2C_1129_UI%2C_415_unit%2C_19_OCR-3fb950?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-2324_server%2C_1467_UI%2C_510_unit%2C_22_OCR-3fb950?style=flat-square)
 [![docker compose up](https://img.shields.io/badge/docker_compose-up-2496ED?style=flat-square&logo=docker&logoColor=white)](#quick-start)
 [![Demo](https://img.shields.io/badge/demo-in_the_browser-c9a84c?style=flat-square)](https://raven632.github.io/Mimikin/demo/)
 
@@ -30,22 +30,35 @@ The logo is a mimic, the treasure chest that bites. It lives in the page header.
 
 <table>
   <tr>
-    <td width="78%" valign="top"><img src="rest/img/library.png" alt="The library"></td>
-    <td width="22%" valign="top"><img src="rest/img/phone.png" alt="The library on a phone"></td>
+    <td width="78%" valign="top"><img src="rest/img/library.webp" alt="The home page of the library"></td>
+    <td width="22%" valign="top"><img src="rest/img/phone.webp" alt="The home page on a phone"></td>
   </tr>
   <tr>
-    <td align="center"><sub>The library. Every title is made up; the demo set ships with the repo.</sub></td>
-    <td align="center"><sub>Same library, phone.</sub></td>
+    <td align="center"><sub>Home. Every title is made up; the demo set ships with the repo.</sub></td>
+    <td align="center"><sub>Same page, phone.</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="rest/img/game.png" alt="The game window"></td>
+    <td colspan="2"><img src="rest/img/game.webp" alt="The game window"></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><sub>The game window: cover, status and Play on the left, summary and tabs on the right.</sub></td>
+    <td colspan="2" align="center"><sub>The game window: cover, Play and status on top, tabs with the summary and pictures below.</sub></td>
   </tr>
 </table>
 
-## New in 8.0
+## New in 8.1
+
+- **Scenes closer to the game.** They follow the game's own recollection list and take their names from it, scenes that were missing are there, long choice branches play, pictures appear, fade and move at the game's pace, and several background sounds play together.
+- **Appearance.** When a game lets you choose how the main character looks, the gallery shows one look in every scene, and you can switch it.
+- **Similar pictures in one stack.** Neighbours in an album that differ only a little are one tile with a count; a click opens them in place.
+- **Playing on a phone.** One tap on "hide" darkens the screen, pauses the game and mutes it. Answers appear as large buttons under the picture, on-screen buttons step aside for the dialogue, and Play together and Nearby open as sheets that leave the picture visible.
+- **Rewind** reads like a conversation: who said it, the whole line, the newest at the bottom.
+- **Home and the Library.** Home lists the games you really play. The Library remembers your place and your choice, its search forgives a typo and the wrong keyboard layout, and a change to several games can be undone. Phones held sideways and tablets have layouts of their own.
+- **Lighter.** The library image takes 0.51 GB instead of 1.21, the app opens faster, and the text-on-pictures service frees its memory when nobody needs it.
+
+Updating from 8.0 is a plain `git pull && docker compose up -d --build`; afterwards every gallery is rebuilt once in the background. From 7.x it takes one more command, see [Updating](#-updating). Every change is in the [changelog](CHANGELOG.md).
+
+<details>
+<summary><b>New in 8.0</b></summary>
 
 - **RPG Maker XP, VX and VX Ace.** These games now run in the browser too. The engine ships in the repository, and a 2 GB game starts after a few megabytes, because the browser fetches only the files the game reads.
 - **Play together.** Friends join your game from their own phone or computer: they see and hear it and can take the controls. At home and over Tailscale it works as installed; over the internet it needs a relay server.
@@ -58,7 +71,7 @@ The logo is a mimic, the treasure chest that bites. It lives in the page header.
 - **Analysis helper.** Another computer, with or without an NVIDIA card, can take picture analysis off the server. You build its image yourself from this repository.
 - **A calmer interface.** Home with one big picture and rows of covers, a game window with at most five tabs, Settings in two parts (Personal and Server), a PIN lock and tab disguise, and a "Don't show" list for topics you never want to see.
 
-Updating from 7.1 keeps your games, saves and settings; read [Updating](#-updating) first, because 8.0 uses one more port. Every change is in the [changelog](CHANGELOG.md).
+</details>
 
 ## What it does
 
@@ -68,7 +81,7 @@ Updating from 7.1 keeps your games, saves and settings; read [Updating](#-updati
 - XP, VX and VX Ace games run on mkxp-z, built for the browser. They get cloud saves, save history and play time; the gallery, translation and the in-game tools below are for MV and MZ games.
 - Saves live on the server. Overwritten slots go to "Save history" (the last five, then one per 10 minutes, up to 30 per slot). A save made offline never overwrites a newer one from another device. Saves that came inside the archive, or were left by an earlier copy of the game, show up as "Saves found" and are taken over when you say so.
 - `P` keeps a moment: a screenshot plus a save you can play from. The game also sets rewind points before scenes, choices, battles and map changes, and `Backspace` steps back, down to a single line of dialogue. "Path" lists the playthrough day by day and keeps separate playthroughs apart.
-- In the game: turbo ×3, auto and instant text, a cheat menu in plain words (party, items, variables, switches, teleport), saving anywhere on the map, on-screen and real gamepads, gestures on a phone, the mouse wheel for earlier lines.
+- In the game: turbo ×3, auto and instant text, a cheat menu in plain words (party, items, variables, switches, teleport), saving anywhere on the map, on-screen and real gamepads, gestures and large answer buttons on a phone, the mouse wheel for earlier lines.
 - Help when you are stuck: the "Choices" tab maps every choice, "Endings of the game" counts the ones you found, "Where to go" lists the exits and the people you have not finished talking to, and "Take me there" walks you to one. After a second defeat in the same battle the game offers to make it easier.
 - After a break of three days or more, "Previously in the game" reminds you where you were: your own note for next time and, with a language model, a short recap of your Path. The author's notes from the game folder open in the game menu, translated if you want.
 - Open the library on a phone: the "Together" menu shows a QR code of the address and how to add it to the home screen. When the same game is open on another of your devices, "Play here" moves it over.
@@ -76,8 +89,8 @@ Updating from 7.1 keeps your games, saves and settings; read [Updating](#-updati
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="rest/img/game-moments.png" alt="Moments of a game"></td>
-    <td width="50%" valign="top"><img src="rest/img/rgss.png" alt="An RPG Maker VX Ace game in the browser"></td>
+    <td width="50%" valign="top"><img src="rest/img/game-moments.webp" alt="Moments of a game"></td>
+    <td width="50%" valign="top"><img src="rest/img/rgss.webp" alt="An RPG Maker VX Ace game in the browser"></td>
   </tr>
   <tr>
     <td align="center"><sub>Moments: a screenshot and a save you can play from.</sub></td>
@@ -93,17 +106,17 @@ Updating from 7.1 keeps your games, saves and settings; read [Updating](#-updati
 
 ### Gallery
 
-- Built from the game's files, so you don't have to play first: CG, characters and backgrounds sorted into albums, frame sequences played as animation, videos, a sound room. Spine sets and Live2D models play with the game's own player.
+- Built from the game's files, so you don't have to play first: CG, characters and backgrounds sorted into albums, nearly identical neighbours in one stack, frame sequences played as animation, videos, a sound room. Spine sets and Live2D models play with the game's own player.
 - One "Gallery" window for the whole library, with a picture Feed, your Favorites and Scenes.
-- "Watch scene" replays an album the way the game stages it: pictures put together from their layers as the game does, its music and voices, animations at the game's pace, one loop at a time. Choices appear as buttons, as in the game. "No spoilers" hides what you have not reached yet.
+- "Watch scene" replays an album the way the game stages it: pictures put together from their layers as the game does, its music and voices, animations at the game's pace, one loop at a time. Choices appear as buttons, as in the game. If the game lets you choose how the main character looks, "Appearance" sets one look for every scene. "No spoilers" hides what you have not reached yet.
 - Search by what is drawn, typed in your own language. The CLIP model runs on your server.
-- `H` hides the covers and the tab title at once. In a game it also blanks the screen and mutes the sound. A PIN lock and a neutral tab title are in Settings, "Lock and disguise".
+- `H` hides the covers and the tab title at once. In a game it also blanks the screen and mutes the sound. On a phone a short two-finger tap does the same, and in a game the "hide" button. A PIN lock and a neutral tab title are in Settings, "Lock and disguise".
 
 <table>
   <tr>
-    <td width="34%" valign="top"><img src="rest/img/gallery.png" alt="Gallery, Scenes"></td>
-    <td width="33%" valign="top"><img src="rest/img/scene.png" alt="A scene replay"></td>
-    <td width="33%" valign="top"><img src="rest/img/animation.png" alt="An animation playing"></td>
+    <td width="34%" valign="top"><img src="rest/img/gallery.webp" alt="Gallery, Scenes"></td>
+    <td width="33%" valign="top"><img src="rest/img/scene.webp" alt="A scene replay"></td>
+    <td width="33%" valign="top"><img src="rest/img/animation.webp" alt="An animation playing"></td>
   </tr>
   <tr>
     <td align="center"><sub>Gallery → Scenes across the library.</sub></td>
@@ -119,7 +132,7 @@ Updating from 7.1 keeps your games, saves and settings; read [Updating](#-updati
 
 <table>
   <tr>
-    <td width="100%" valign="top"><img src="rest/img/game-who.png" alt="Who's who of a game"></td>
+    <td width="100%" valign="top"><img src="rest/img/game-who.webp" alt="Who's who of a game"></td>
   </tr>
   <tr>
     <td align="center"><sub>Who's who: the people of a game, their scenes and numbers.</sub></td>
@@ -136,20 +149,20 @@ Updating from 7.1 keeps your games, saves and settings; read [Updating](#-updati
 - Paste a file-host link and your MyJDownloader fetches it; the library installs whatever arrives. An `_inbox` folder and an SFTP seedbox work the same way.
 - Updating a game keeps its saves, play time and metadata. The old version moves to `_old` and comes back with one click.
 - Several people in one library. The owner adds them in Settings, "Users"; everyone sees the same games and keeps their own saves, moments, notes, lists, ratings and play time. Only the owner changes the library.
-- Your way of looking at it: views (details, large, list, wall) with groups by status, list or date, series, selecting several games at once, your own lists and notes, a "My playing days" calendar on the statistics page.
+- Your way of looking at it: views (details, large, list, wall) with groups by status, list or date, series, selecting several games at once (with "Undo"), a search that forgives a typo, your own lists and notes, a "My playing days" calendar on the statistics page.
 - Picture tags: every analysed picture gets tags from one fixed list, always shown in English (Russian and German words find them too), so you can filter the library by what is drawn, browse all pictures as a feed or search by a picture of your own. "Don't show" hides the tags you never want to see, on your account only.
 
 ### Translate and ask
 
 - Machine translation of MV/MZ games on the server: dialogue, plugin parameters, text kept in plugin files, and labels drawn on pictures (PaddleOCR and manga-ocr). The game server swaps the text in while it serves files, so the game on disk stays original and switching translation off is instant.
 - "Game words": names, places, items and menu words are translated once for the whole game, and you can fix any of them. A long message goes to the translator as one piece. "As you play" translates the menus and the start first, then each place when you reach it; "Whole game now" does it in one go. If the game already has text in your language, the library says so before it starts.
-- Engines run in order: DeepL, a language model, Microsoft, Google, LibreTranslate. When one uses up its free monthly quota, the next takes over, and each line is translated once for all games. Keys go into ⋯ → Settings → Translation and Language model.
+- Engines run in order: DeepL, a language model, Microsoft, Google, LibreTranslate. When one runs out of its free allowance, the next takes over, and each line is translated once for all games. Into Russian the language model goes first. Keys go into ⋯ → Settings → Translation and Language model.
 - With a language model: "Ask the game" (where is the key, where do I go next) answers from the game's own text, with or without spoilers; "What to do next?" suggests a next step from where you are; the library search understands a description in your own words; scenes get titles; the game window says what the game is about. Without a key, "Ask the game" still searches the game text. Prices are shown in cents, and Settings, "Language model" lists what was spent and on what.
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="rest/img/translation.png" alt="The Translation tab"></td>
-    <td width="50%" valign="top"><img src="rest/img/game-hints.png" alt="The Hints tab"></td>
+    <td width="50%" valign="top"><img src="rest/img/translation.webp" alt="The Translation tab"></td>
+    <td width="50%" valign="top"><img src="rest/img/game-hints.webp" alt="The Hints tab"></td>
   </tr>
   <tr>
     <td align="center"><sub>The Translation tab of a game.</sub></td>
@@ -167,8 +180,8 @@ Updating from 7.1 keeps your games, saves and settings; read [Updating](#-updati
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="rest/img/settings.png" alt="Settings"></td>
-    <td width="50%" valign="top"><img src="rest/img/settings-rig.png" alt="Settings, Analysis, Spine and Live2D"></td>
+    <td width="50%" valign="top"><img src="rest/img/settings.webp" alt="Settings"></td>
+    <td width="50%" valign="top"><img src="rest/img/settings-rig.webp" alt="Settings, Analysis, Spine and Live2D"></td>
   </tr>
   <tr>
     <td align="center"><sub>Settings: Personal and Server.</sub></td>
@@ -178,10 +191,10 @@ Updating from 7.1 keeps your games, saves and settings; read [Updating](#-updati
 
 <table>
   <tr>
-    <td width="25%" valign="top"><img src="rest/img/phone-game.png" alt="Game window on a phone"></td>
-    <td width="25%" valign="top"><img src="rest/img/phone-scene.png" alt="A scene on a phone"></td>
-    <td width="25%" valign="top"><img src="rest/img/phone-gallery.png" alt="Gallery on a phone"></td>
-    <td width="25%" valign="top"><img src="rest/img/phone-settings.png" alt="Settings on a phone"></td>
+    <td width="25%" valign="top"><img src="rest/img/phone-game.webp" alt="Game window on a phone"></td>
+    <td width="25%" valign="top"><img src="rest/img/phone-scene.webp" alt="A scene on a phone"></td>
+    <td width="25%" valign="top"><img src="rest/img/phone-gallery.webp" alt="Gallery on a phone"></td>
+    <td width="25%" valign="top"><img src="rest/img/phone-settings.webp" alt="Settings on a phone"></td>
   </tr>
   <tr>
     <td colspan="4" align="center"><sub>On a phone: the game window, a scene, the gallery and Settings.</sub></td>
@@ -228,7 +241,7 @@ The library and the games live on two ports. A game reaches its own files and sa
 
 ## How it ships
 
-Every push to `main` runs GitHub Actions: API tests (Node, Redis, ffmpeg, 7-Zip), a check of the deploy scripts, OCR tests, lint, unit tests and build of the interface, 1129 Playwright tests in Docker without network access, and a build and tour of the browser demo. When the tests and the build pass, CI moves the `deploy` branch. The server never asks the GitHub API anything. A systemd timer checks that branch every minute, rebuilds, and waits for the site to answer. If it doesn't answer within two minutes, the script puts the previous image and database back and sends a Telegram alert.
+Every push to `main` runs GitHub Actions: API tests (Node, Redis, ffmpeg, 7-Zip), a check of the deploy scripts, OCR tests, lint, unit tests and build of the interface, 1467 Playwright tests in Docker without network access, and a build and tour of the browser demo. When the tests and the build pass, CI moves the `deploy` branch. The server never asks the GitHub API anything. A systemd timer checks that branch every minute, rebuilds, and waits for the site to answer. If it doesn't answer within two minutes, the script puts the previous image and database back and sends a Telegram alert.
 
 ```mermaid
 flowchart LR
@@ -247,7 +260,7 @@ You need Linux with Docker Engine. Docker Desktop works too, but big archives ar
 git clone https://github.com/Raven632/Mimikin.git
 cd Mimikin
 cp .env.example .env              # optional; every setting is described inside
-docker compose up -d --build      # the first build downloads the OCR models, a few hundred MB
+docker compose up -d --build      # the first build takes a while: it compiles FFmpeg and downloads the OCR models (a few hundred MB)
 ```
 
 Open `http://<server>` and create the owner account right away: until then anyone who reaches the port can take the server, so do not open the port to the internet before that. The server starts without a `.env`. These are the settings you are most likely to touch:
@@ -277,8 +290,8 @@ docker compose exec rpg-library node scripts/demo-library.js /games
 <summary><b>Requirements</b></summary>
 
 - Docker with Compose 2.24.4 or newer (the `!override` examples below need it), on a 64-bit system.
-- Memory: picture analysis starts only with 2 GB or more; the OCR service may take up to 2 GB of its own (`OCR_MEMORY`).
-- Disk: room for your games. Before an upload starts, the library checks that there is room to unpack about 1.5 times the archive.
+- Memory: picture analysis starts only with 2 GB or more; the OCR service may take up to 2 GB of its own (`OCR_MEMORY`) and gives it back after 10 minutes without pictures (`OCR_IDLE_SECONDS`).
+- Disk: the images take about 1.5 GB (library 0.51, text on pictures 0.90), the build cache a few GB more. Then room for your games. Before an upload starts, the library checks that there is room to unpack about 1.5 times the archive.
 
 **Skipping the text-on-pictures service.** Next to `docker-compose.yml` create `docker-compose.override.yml`:
 
@@ -326,10 +339,10 @@ The API restarts on its own when `api/src` changes (`node --watch`). Vite serves
 <summary><b>Tests</b></summary>
 
 ```bash
-(cd api && npm ci && npm test)                          # 2089 server and HTTP tests; needs ffmpeg, Redis for http.test.js, 7-Zip for the backup tests
-(cd frontend && npm ci && npm run lint && npm test)     # ESLint and 415 unit tests of the interface
-tests/e2e/run.sh                                        # 1129 Playwright tests in Docker, offline, desktop and phone widths
-(cd ocr && python -m unittest test_pipeline)            # 19 OCR tests; needs numpy, pillow, opencv-python-headless
+(cd api && npm ci && npm test)                          # 2324 server and HTTP tests; needs ffmpeg, Redis for http.test.js, 7-Zip for the backup tests
+(cd frontend && npm ci && npm run lint && npm test)     # ESLint and 510 unit tests of the interface
+tests/e2e/run.sh                                        # 1467 Playwright tests in Docker, offline, desktop and phone widths
+(cd ocr && python -m unittest test_pipeline)            # 22 OCR tests; needs numpy, pillow, opencv-python-headless
 ```
 
 The server tests use Node's built-in runner and no network. External sources are faked; uploads and the game server run on real HTTP servers on free ports. Without `7zz` the 20 tests of backups and save archives are skipped. A separate check, `tests/compat`, opens every game of a library in headless Chromium and reports the scene it reached. `tests/demo` records and checks the browser demo. The screenshots above come from a demo library of made-up games (`api/scripts/demo-library.js`).
@@ -399,14 +412,23 @@ git pull && docker compose up -d --build
 
 Games, the database and saves stay in the games folder. Take a backup first ("⋯ → Settings → Backups") before a jump to a new major version. ⋯ → Settings → Status → About says when a new version is out. Old images stay behind and take disk space; `docker image prune` removes them and does not touch your data.
 
-**From 7.x to 8.0.** The database is upgraded on the first start; games, saves, settings, keys, people and sign-ins stay.
+**From 8.0 to 8.1.** The command above, nothing to set up. The first build takes a few minutes longer than before, because FFmpeg is now built from source. After the start the library does two things once, in the background: it rebuilds every gallery, one game at a time and only while nobody is using the app (the old gallery works until its turn), and it reads the text on pictures again (up to an hour per 3,000 pictures). An analysis helper needs a new image too, see "Analysis helper on another computer".
+
+**From 7.x to 8.** The repository started a new history with 8.0, so `git pull` in a 7.x folder stops with an error. Update once with:
+
+```bash
+git fetch origin && git reset --hard origin/main
+docker compose up -d --build
+```
+
+Your `.env`, `docker-compose.override.yml` and games are not in the repository and stay; changes you made to the repository's own files are discarded. After that `git pull` works as usual. The database is upgraded on the first start; games, saves, settings, keys, people and sign-ins stay.
 
 - 8.0 publishes one more port, `3478/udp` (STUN for "Play together"). If something on the machine already uses it, the container does not start ("port is already allocated"): set `STUN_PORT` to a free number in `.env`, or `STUN_PORT=0`.
 - If `docker-compose.override.yml` replaces the ports (`ports: !override`, see "Reverse proxy and HTTPS"), add `- "3478:3478/udp"` there as well: `!override` drops every port it does not list, the STUN one too.
 - A `backups` folder appears next to `docker-compose.yml`. Nothing is written there until you turn it on in Settings, "Backups".
 - Galleries are rebuilt once in the background; the first opening of a gallery may say it is being prepared.
 - With picture analysis on, one more model is downloaded (face detection, 12 MB), and the OCR service reads picture texts again with its new version in the background (up to an hour per 3,000 pictures).
-- A backup downloaded from 7.1 ("Download a backup") restores into 8.0.
+- A backup downloaded from 7.1 ("Download a backup") restores into 8.x.
 
 **Update with a button.** The update helper in ⋯ → Settings → Status → About (Watchtower in HTTP API mode, or a compatible one) pulls a new image and restarts the container. It is for installs that run a ready image; with Compose and this repository, update with the two commands above. The helper gets access to Docker, which means the host, so let it listen only inside a network of its own.
 
@@ -483,7 +505,7 @@ Its first start downloads language models, several GB; `LT_LOAD_ONLY` limits the
 
 The server goes through your games' pictures in the background: each frame gets a vector and tags. Picture search, the feed, the tags and the faces in Who's who depend on it. It is on by default and can be switched in "⋯ → Settings → Analysis" (no restart), where a queue shows what is left. Quiet mode takes about one CPU core, Fast up to three. It does not start under 2 GB of memory. A large library takes a few days the first time, then minutes per new game. Models (about 750 MB) are downloaded once from Hugging Face into `games/_media/_models` and checked by sha256; with the analysis off nothing is downloaded.
 
-A `.zip`, `.7z` or `.rar` put into `games/_inbox` joins the library by itself. The folder is checked every 15 seconds and an archive is taken once its size has stopped changing. Parts named `.part1.rar`, `.part2.rar` wait for each other. A failed archive goes to `_inbox/_failed`. `INBOX_DIR` moves the folder.
+A `.zip`, `.7z` or `.rar` put into `games/_inbox` joins the library by itself. The folder is checked every 15 seconds and an archive is taken once its size has stopped changing. Parts named `.part1.rar`, `.part2.rar` wait for each other. A failed archive goes to `_inbox/_failed`; ⋯ → Statistics → "Space" lists what lies there. `INBOX_DIR` moves the folder.
 
 </details>
 
@@ -503,7 +525,7 @@ Thumbnails of frames and whole layer pictures from every game go to that compute
 docker build -f Dockerfile.helper -t mimikin-helper .
 ```
 
-The image holds the helper's code, Node, FFmpeg and, for the graphics card, CUDA libraries from NVIDIA and ONNX Runtime from Microsoft's NuGet package, checked by sha256. It has no games, no models and no sign-in data. It is x86-64 only. `mimikin-helper:latest` is what the "Connect a computer" window uses by default; another name goes into its "Helper image" field. After a server update the helper says "Out of date": build the image again from the same version and press "New command".
+The image holds the helper's code, Node, FFmpeg and, for the graphics card, CUDA libraries from NVIDIA and ONNX Runtime from Microsoft's NuGet package, checked by sha256. It has no games, no models and no sign-in data. It is x86-64 only. `mimikin-helper:latest` is what the "Connect a computer" window uses by default; another name goes into its "Helper image" field. After a server update the helper says "Out of date": run `git pull` in the repository folder on that computer, build the image again, remove the old container with `docker rm -f mimikin-helper`, press "New command" and paste the new line. The models stay in their volume and are not downloaded again.
 
 With a card you need the NVIDIA driver, and on Linux also the NVIDIA Container Toolkit; on Windows, Docker Desktop with the WSL 2 backend and a current driver on Windows itself. "Without a graphics card" runs the same image on the processor: slower, about like the server itself, but it takes the load off the server.
 
@@ -575,7 +597,7 @@ A patch is laid over a hard-linked copy of the game (`cp -al`). Changed files ar
 <details>
 <summary><b>Gallery index and scenes</b></summary>
 
-Only the first 40 bytes of each picture are read: PNG `IHDR`, WebP `VP8`/`VP8L`/`VP8X` and RPG Maker's encrypted headers give the size. Size and byte density sort pictures into CG, characters, backgrounds and layers. Names group frames into albums, and the game's own events, read from its map and common-event files, give scenes with dialogue, choices, music and the pictures the game moves. Gallery builds run in a separate low-priority process, and the browser composes scene frames itself from the layers, so the server mostly serves files. Thumbnails are WebP, made once by FFmpeg. Picture search runs a quantized CLIP model in `onnxruntime-node`.
+Only the first 40 bytes of each picture are read: PNG `IHDR`, WebP `VP8`/`VP8L`/`VP8X` and RPG Maker's encrypted headers give the size. Size and byte density sort pictures into CG, characters, backgrounds and layers. Names group frames into albums, and the game's own events, read from its map and common-event files, give scenes with dialogue, choices, music and the pictures the game moves. Gallery builds run in a separate low-priority process, a build that fails leaves the previous gallery in place, and the browser composes scene frames itself from the layers, so the server mostly serves files. Thumbnails are WebP, made once by FFmpeg; files of earlier builds that nothing uses are deleted after 14 days. Picture search runs a quantized CLIP model in `onnxruntime-node`.
 
 </details>
 
@@ -614,7 +636,7 @@ SQLite in WAL mode. Telegram alerts: everything but problems arrives without sou
 
 ## Status
 
-8.0.1 is the current release. Mimikin is a one-person project, and I run it on my own home server.
+8.1.0 is the current release. Mimikin is a one-person project, and I run it on my own home server.
 
 Known limits:
 
@@ -639,7 +661,7 @@ The engine for RPG Maker XP, VX and VX Ace games (mkxp-z with the RetroArch web 
 
 Mimikin ships no Spine runtime and no Live2D code. Spine sets and Live2D models play with the player that the game itself brings, loaded from the game's folder into a frame on the games address. If a game has none, the owner can upload a spare one in Settings → Analysis → "Spine and Live2D", taken from its official page under its own license (Spine Runtimes License, Live2D licenses); it stays on that server and is given only to that frame. Without a separate games address (`GAME_ISOLATION=off`) these albums show a still frame.
 
-New third-party code is checked before it goes in: who maintains it, what its install and build scripts do, whether it reaches the network, whether it hides data. npm packages are pinned by lock files, the engine by commit and sha256, and models are checked by sha256 when downloaded. Not everything was read line by line: the engine's code was searched for network access, program starts and hidden data, and about 8 % of what its fork adds was read in full. Docker base images are pinned by digest, GitHub Actions by commit, and the 7-Zip download by sha256. Licenses and sources: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+New third-party code is checked before it goes in: who maintains it, what its install and build scripts do, whether it reaches the network, whether it hides data. npm packages are pinned by lock files, the engine by commit and sha256, and models are checked by sha256 when downloaded. Not everything was read line by line: the engine's code was searched for network access, program starts and hidden data, and about 8 % of what its fork adds was read in full. Docker base images are pinned by digest, GitHub Actions by commit, the 7-Zip download by sha256, and FFmpeg is compiled from Debian's source package, whose signature apt checks. Licenses and sources: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Thanks
 

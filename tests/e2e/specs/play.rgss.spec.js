@@ -236,10 +236,15 @@ function probe() {
 // Рамка игры как Frame (для evaluate)
 const gameFrame = async (page) => (await page.locator(FRAME).elementHandle()).contentFrame();
 const mk = async (page, f, arg) => (await gameFrame(page)).evaluate(f, arg);
-// Выйти из игры кнопкой рамки
+// Выйти из игры кнопкой страницы: пока игра идёт, она сначала спрашивает, уходит второе нажатие (картинки ещё нет — сразу). Вопрос
+// держится 4 с: на занятой машине второе нажатие может опоздать и спросить заново, поэтому нажимаем, пока рамка не ушла
 async function toLibrary(page) {
-  await page.frameLocator(FRAME).getByRole('button', { name: /библиотек/i }).click();
-  await expect(page.locator('.game-frame')).toHaveCount(0, { timeout: 10_000 });
+  const home = page.frameLocator(FRAME).getByRole('button', { name: /библиотек/i });
+  await home.click();
+  await expect(async () => {
+    if (await page.locator('.game-frame').count()) await home.click({ timeout: 2000 }).catch(() => {});
+    await expect(page.locator('.game-frame')).toHaveCount(0, { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
 }
 // «Да» (Enter) — дольше кадра: движок опрашивает кнопки раз в кадр
 async function pressOk(page) {
@@ -311,8 +316,7 @@ test('игра на VX Ace: загрузка, окно без кадров и м
   await expect.poll(() => saveHead(page, id, 'Save02.rvdata2'), { timeout: 20_000, message: 'Save02.rvdata2 на сервере' }).toMatch(MARSHAL);
   expect(sentAt - downAt, 'Save02 ушёл при закрытии файла, а не опросом').toBeLessThan(1000);
 
-  await page.frameLocator(FRAME).getByRole('button', { name: /библиотек/i }).click();
-  await expect(page.locator('.game-frame')).toHaveCount(0, { timeout: 10_000 });
+  await toLibrary(page);
   // Сыгранная игра: сейвы есть, а «Продолжить» и «Моменты» всё так же нет — встать на место умеет только MV/MZ
   await expect(modal.locator('.continue-line')).toHaveCount(0);
   await expect(modal.locator('.modal-tab', { hasText: 'Моменты' })).toHaveCount(0);
@@ -340,6 +344,109 @@ test('игра на VX Ace в браузере без JSPI: сборка 2 яд�
   await expect.poll(() => mk(page, () => window.__mk.loud), { timeout: 20_000, message: 'звук MIDI на выходе ядра' }).toBeGreaterThan(20);
   expect(await mk(page, () => window.__mk.peak), 'громкость MIDI').toBeGreaterThan(0.05);
   await toLibrary(page);
+});
+
+// Дом стоит там, где у игр MV меню ⚙: одно нажатие не должно обрывать игру. На телефоне клавиши H нет — «Скрыть» двумя пальцами
+test.describe('телефон', () => {
+  test.use({ hasTouch: true });
+  test('игра на VX Ace: дом сначала спрашивает; кнопка «скрыть» и касание двумя пальцами прячут игру, второе касание подряд её не возвращает; «Назад» телефона спрашивает, как дом; кнопки мимо картинки видны и лёжа', async ({ page }) => {
+    await page.addInitScript(() => { if (window === window.top) { window.__row = []; window.addEventListener('message', (e) => { if (e.data?.type === 'rpg:pad-row') window.__row.push(e.data.right); }); } });
+    await openLibrary(page);
+    const id = await upload(page, 'ok', OK_TITLE);
+    const modal = await openAdded(page, id, OK_TITLE);
+    await modal.locator('#modal-play-btn').click();
+    await expect(page.locator(FRAME)).toBeVisible();
+    await expect.poll(async () => (await goldBand(page)).h >= 30, { timeout: 75_000, message: 'первая картинка' }).toBe(true);
+    await page.setViewportSize({ width: 844, height: 390 });
+    const g = page.frameLocator(FRAME);
+    const home = g.getByRole('button', { name: /библиотек/i });
+    const ask = g.locator('.leave-ask');
+
+    // Одно нажатие — вопрос, игра на месте; касание картинки — играть дальше
+    await home.tap();
+    await expect(ask).toBeVisible();
+    await expect(ask).toContainText('Несохранённое пропадёт');
+    await page.touchscreen.tap(422, 200);
+    await expect(ask).toBeHidden();
+    // Не ответили — вопрос уходит сам, и следующее нажатие снова спрашивает, а не закрывает
+    await home.tap();
+    await expect(ask).toBeVisible();
+    await expect(ask).toBeHidden({ timeout: 6000 });
+    await home.tap();
+    await expect(ask).toBeVisible();
+    // Клавиши остались игре: Enter («да») — не нажатие дома
+    await page.keyboard.press('Enter');
+    await expect(ask).toBeHidden();
+    await expect(page.locator('.game-frame')).toHaveCount(1);
+
+    // Два пальца по очереди, как рука: первый, второй, первый поднялся, второй поднялся
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type, xs) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: xs.map((x) => ({ x, y: 150, id: x })) });
+    const two = async (hold = 0) => {
+      // Разом, не дожидаясь ответа на каждое: ответ приходит, когда страница разобрала событие, а её главный поток занят ядром
+      await Promise.all([send('touchStart', [380]), send('touchStart', [380, 460])]);
+      if (hold) await page.waitForTimeout(hold);
+      await Promise.all([send('touchEnd', [460]), send('touchEnd', [])]);
+    };
+    const quiet = g.locator('.quiet');
+    await two(600);
+    await page.waitForTimeout(300);
+    await expect(quiet, 'долгое касание — не скрытие').toBeHidden();
+    await two();
+    await expect(quiet).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(quiet, 'поднятые пальцы не вернули игру').toBeVisible();
+    // Первые 0,6 с тёмный экран касаний не слушает: второпях касаются дважды
+    await page.waitForTimeout(500);
+    await two();
+    await expect(quiet).toBeHidden();
+    // «Скрыть» на пульте: лёжа над джойстиком, стоя внизу посередине, вровень с «меню»
+    const hide = g.getByRole('button', { name: 'Скрыть игру' });
+    const mid = (l) => l.evaluate((el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    expect(Math.abs((await mid(hide))[0] - (await mid(g.locator('.stick')))[0])).toBeLessThan(2);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(async () => Math.round((await mid(hide))[0])).toBe(195);
+    expect(Math.abs((await mid(hide))[1] - (await mid(g.locator('.btn-cancel')))[1])).toBeLessThan(2);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(async () => Math.round((await mid(hide))[0])).toBeLessThan(100);
+    const at = await mid(hide);
+    await Promise.all([page.touchscreen.tap(...at), page.touchscreen.tap(...at)]);
+    await page.waitForTimeout(300);
+    await expect(quiet, 'второе касание подряд картинку не вернуло').toBeVisible();
+    await page.waitForTimeout(500);
+    // Возвращают тоже двумя касаниями, и второе — по «скрыть» под пальцем — игру снова не гасит
+    await page.touchscreen.tap(...at);
+    await page.waitForTimeout(120);
+    await page.touchscreen.tap(...at);
+    await page.waitForTimeout(600);
+    await expect(quiet).toBeHidden();
+
+    // Узкий экран: кнопки лежат на картинке, «скрыть» встаёт под дом и говорит рамке, сколько места заняла, — приглашение на неё не ляжет
+    await page.setViewportSize({ width: 667, height: 375 });
+    await expect(hide).toHaveClass(/top/);
+    await expect.poll(() => page.evaluate(() => window.__row.at(-1))).toBe(56);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(() => page.evaluate(() => window.__row.at(-1))).toBe(0);
+
+    // Лёжа кнопки по бокам от картинки: ничего не закрывают и в покое видны
+    const pad = g.locator('.pad');
+    await expect(g.locator('.stick')).toBeVisible();
+    await expect(pad).toHaveClass(/idle/, { timeout: 8000 });
+    await expect.poll(() => pad.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeCloseTo(0.7, 2);
+
+    // «Назад» телефона — тот же вопрос, игра на месте; не ответили — играем дальше
+    await page.goBack();
+    await expect(ask).toBeVisible();
+    await expect(ask).toBeHidden({ timeout: 6000 });
+    await expect(page.locator('.game-frame')).toHaveCount(1);
+
+    // Второе нажатие дома — уйти. И второе «Назад» — тоже
+    await home.tap();
+    await expect(ask).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.goBack();
+    await expect(page.locator('.game-frame')).toHaveCount(0, { timeout: 10_000 });
+  });
 });
 
 test('игра на VX Ace упала при запуске: экран остановки с её текстом, без «Продолжить»', async ({ page }) => {
@@ -373,11 +480,10 @@ test('игра на VX Ace без оглавления: запасной пут�
   expect(packageAsks, 'после 429 пакет попросили ещё раз').toBeGreaterThanOrEqual(2);
   expect(await flagWritten(page, id, 'Save01.rvdata2'), 'файл игры во вложенной папке перезаписан (папки — из каталога ZIP64)').toBe(true);
   expect(files.pieces, 'кусков нет — игра из пакета').toEqual([]);
-  await page.frameLocator(FRAME).getByRole('button', { name: /библиотек/i }).click();
-  await expect(page.locator('.game-frame')).toHaveCount(0, { timeout: 10_000 });
+  await toLibrary(page);
 });
 
-// Проверка 11.12: файл стартового набора не дошёл, страница откатилась на пакет, а пакет ограничен 500 МБ (у файлов по запросу —
+// Файл стартового набора не дошёл, страница откатилась на пакет, а пакет ограничен 500 МБ (у файлов по запросу —
 // 8 ГБ) — человек видел «Игра — 1944 МБ, в браузере до 500 МБ», хотя «Играть» игру пустил. Теперь — какой файл не дошёл
 test('игра на VX Ace: файл стартового набора не дошёл, пакет «слишком большой» — экран «не догружается» с именем файла; «Перезапустить» поднимает игру', async ({ page }) => {
   await openLibrary(page);
@@ -402,8 +508,27 @@ test('игра на VX Ace: файл стартового набора не до
   await crash.getByRole('button', { name: 'Перезапустить' }).click();
   await expect.poll(() => saveHead(page, id, 'Save01.rvdata2'), { timeout: 75_000, message: 'Save01.rvdata2 на сервере' }).toMatch(MARSHAL);
   await expect(crash).toHaveCount(0);
-  await page.frameLocator(FRAME).getByRole('button', { name: /библиотек/i }).click();
-  await expect(page.locator('.game-frame')).toHaveCount(0, { timeout: 10_000 });
+  await toLibrary(page);
+});
+
+// Скрыли, пока ядро поднималось: картинки под тёмным экраном не будет, сколько ни жди, — это не «игра не догружается»
+test('игра на VX Ace, скрытая на загрузке: и через полторы минуты темно, без экрана остановки; вернули — игра идёт', async ({ page }) => {
+  await openLibrary(page);
+  const id = await upload(page, 'ok', OK_TITLE);
+  const modal = await openAdded(page, id, OK_TITLE);
+  await modal.locator('#modal-play-btn').click();
+  const g = page.frameLocator(FRAME);
+  await expect(g.locator('.loader')).toBeVisible();
+  await page.locator(FRAME).evaluate((el) => el.contentWindow.postMessage({ type: 'rpg:quiet-set', on: true }, '*'));
+  await expect(g.locator('.quiet')).toBeVisible();
+  // Загрузчик уходит через 15 с после старта ядра. Дальше — часы страницы вперёд: сторож смотрит раз в 5 с
+  await expect(g.locator('.loader')).toBeHidden({ timeout: 75_000 });
+  await mk(page, () => { const now = Date.now; Date.now = () => now() + 100e3; });
+  await page.waitForTimeout(6000);
+  await expect(page.locator('.game-crash')).toHaveCount(0);
+  await page.locator(FRAME).evaluate((el) => el.contentWindow.postMessage({ type: 'rpg:quiet-set', on: false }, '*'));
+  await expect.poll(async () => (await goldBand(page)).h >= 30, { timeout: 20_000, message: 'картинка вернулась' }).toBe(true);
+  await toLibrary(page);
 });
 
 test('игра на VX в архиве RGSS2A: заголовки архива — из подсказки pre, архив целиком не качается', async ({ page }) => {
@@ -425,13 +550,12 @@ test('игра на VX в архиве RGSS2A: заголовки архива �
   expect(arch.length, 'скрипты — из архива кусками').toBeGreaterThan(0);
   const far = arch.filter((p) => !p.bg && p.c >= 8);
   expect(far, JSON.stringify(arch)).toEqual([]);
-  await page.frameLocator(FRAME).getByRole('button', { name: /библиотек/i }).click();
-  await expect(page.locator('.game-frame')).toHaveCount(0, { timeout: 10_000 });
+  await toLibrary(page);
 });
 
 // Три движка на том ядре, что выбрал браузер: титул (золотой прямоугольник), «Да» → Save02, перезапись файла во вложенной папке,
 // музыка MIDI (XP и VX ставят звуковой шрифт при старте движка, VX Ace — при первом MIDI). Сейв закрывается через PhysicsFS, а
-// она зовёт fsync: в сборке 3 это обычный импорт, не остановка стека (иначе запись не из кадра роняла бы ядро — правка 12.12),
+// она зовёт fsync: в сборке 3 это обычный импорт, не остановка стека (иначе запись не из кадра роняла бы ядро),
 // поэтому останавливает стек только ожидание файла. Второй запуск: сейв прошлой сессии дошёл до игры — она пишет Save03
 for (const [engine, name, ext] of [['xp', 'XP', 'rxdata'], ['vx', 'VX', 'rvdata'], ['vxace', 'VX Ace', 'rvdata2']]) {
   test(`игра на ${name}: титул, «Да», сейвы, MIDI через TimGM6mb; после перезапуска игра видит свой сейв`, async ({ page }) => {

@@ -16,7 +16,7 @@ const { rgssPlaytime } = require('./rgssSave.js');
 const CJK = /[\u3040-\u30ff\u3400-\u9fff]/;
 const PLACE_TR_TTL = 90 * 86400;
 
-// Название места — читаемым: управляющие коды вон, «Caves_action_stage» и «AbandonedShrine» — по
+// Название места — читаемым: управляющие коды вон, «Cellar_boss_stage» и «AbandonedShrine» — по
 // словам. «MAP001», «12», «OP» и пустое — не место: такое не показываем
 function placeName(raw) {
     const name = String(raw || '')

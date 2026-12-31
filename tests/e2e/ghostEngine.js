@@ -1,7 +1,7 @@
 // Подставной движок MV для теста «Призраков» (specs/ghosts.spec.js). Демо-игры библиотеки — не проекты RPG Maker, поэтому то, что
 // читает и дополняет api/public/ghosts.js, кладём в страницу игры сами: Scene_Map и Spriteset_Map с обновлением по кадрам, героя
 // ($gamePlayer) с плавным шагом в 16 кадров на клетку, Game_Character и Sprite_Character с теми методами, которыми пользуется
-// слой, Bitmap с подписью и холст, на котором всё видно. Настоящий движок этим не проверяется — см. tests/compat/check-ghosts.mjs
+// слой, Bitmap с подписью и холст, на котором всё видно. Настоящий движок этим не проверяется
 export function installStubEngine(opts) {
   const TS = 48, W = 17, H = 13;
   const canvas = document.createElement('canvas');
@@ -183,7 +183,7 @@ export function installStubEngine(opts) {
 
   // Что видно в тесте: чужие герои на карте — ник, клетка (дробная), непрозрачность
   window.__stub = {
-    ghosts: () => (SceneManager._scene instanceof Scene_Map ? tilemap.children.filter((s) => s._character) : []).map((s) => ({ name: s.children[0]?.bitmap?._text, x: s._character._realX, y: s._character._realY, opacity: s._character._opacity, sprite: s._character._characterName, silhouette: !!s.children[1]?.visible, labelW: s.children[0]?.bitmap?.width })),
+    ghosts: () => (SceneManager._scene instanceof Scene_Map ? tilemap.children.filter((s) => s._character) : []).map((s) => ({ name: s.children[0]?.bitmap?._text, x: s._character._realX, y: s._character._realY, opacity: s._character._opacity, sprite: s._character._characterName, silhouette: !!s.children[1]?.visible, labelW: s.children[0]?.bitmap?.width, labelSize: s.children[0]?.bitmap?.fontSize })),
     walk: (dx, dy) => { P._x += dx; P._y += dy; P.d = dx > 0 ? 6 : dx < 0 ? 4 : dy > 0 ? 2 : 8; },
     // Перейти на другую карту, как «Передача игрока»: карта и герой меняются разом
     transfer: (id, x, y, loop) => { map.id = id; map.loop = !!loop; P._x = P._realX = x; P._y = P._realY = y; },

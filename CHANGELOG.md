@@ -2,6 +2,125 @@
 
 All notable changes to this project are documented here.
 
+## [8.1.0] — 2026-12-31
+
+**Upgrading from 8.0:** `git pull && docker compose up -d --build`, nothing to set up. The database gets one new table on
+the first start; games, saves, settings, keys, people and sign-ins stay. Afterwards the library does two things once, in
+the background: it rebuilds every gallery, one game at a time and only while nobody is using the app (the old gallery
+keeps working until its turn), and it reads the text on pictures again. The first build takes a few minutes longer than
+before, because FFmpeg is now built from source. If you use an analysis helper, build its image again too. On 7.x or
+older a plain `git pull` does not work: see "Updating" in the README.
+
+### Added
+
+- **Appearance.** Some games let the player choose how the main character looks: hair, outfit, body. The gallery now shows
+  one look in every scene, cover and moving tile: the one you pick, otherwise the one from your latest save, otherwise the
+  one the game starts with. The "Appearance" button is above the scene list (in "Filters" on a phone). Each person has a
+  choice of their own.
+- **Stacks of similar pictures.** Three or more neighbours in an album with the same drawing, such as another face or
+  a slightly different tone, are one tile with a count. A click opens them in place, "Collapse" folds them back, and the
+  arrows in the viewer still go through every picture.
+- **Hide the game with one tap.** On a phone the on-screen controls have a "hide" button: the screen goes dark, the game
+  pauses and falls silent, a tap brings it back. RPG Maker XP, VX and VX Ace games have it too. A short two-finger tap now
+  hides everything on Home, in the Library, in Find and in the game window as well.
+- **Large answer buttons on a phone.** Held upright, up to four answers stand under the picture as buttons, and one tap
+  answers. Where they do not fit, the first tap on a line highlights it and the second one answers.
+- **"Undo" after changing several games at once.** A status, rating or list set for the selected games can be taken back;
+  every game gets its previous value.
+- **Search in the Library forgives a typo** (one per word) and the wrong keyboard layout, Russian or English, and says that
+  what it found is only similar. A game hidden by a status or a filter is offered with one button.
+- **Space** lists the archives the library could not accept (`_inbox/_failed`) and has a line for the library's own
+  backups.
+- **Leftover gallery pictures are deleted.** Once a day, when nobody is using the server, pictures of earlier gallery
+  builds that nothing points to any more are deleted once they are older than 14 days. Favorites, moments and covers do
+  not depend on them. `VIEW_PREP=0` turns this off.
+
+### Changed
+
+- **Gallery scenes are closer to the game.** They follow the order of the game's own recollection list or room, take their
+  names from it, and have better covers. Scenes that were missing are there now, including several scenes that share one
+  animation. Pictures appear, fade and move at the game's pace, blend modes and layered pictures sit where the game puts
+  them, a picture the game has taken away goes dark instead of staying bright, and up to four background sounds play at
+  once.
+- **Long choice branches play.** A branch that was too long used to be a grey option; now it is loaded when you get to it.
+- **The scene player** has one row of buttons; sound, skip, speed and language are under "More". On a phone the Scenes
+  header is one row too, and the rest is in "Filters".
+- **Home shows what you really play.** "Continue" and "Recently played" list games you played for 10 minutes, or 3 with
+  a save, and games you marked "Playing" yourself. "Not started" shows different games every day. When the game in
+  "Continue" is open on another of your devices, the big picture says so and offers "Play here".
+- **The Library remembers your place**, your order and your filters. "See all" on Home, a list or a tag opens it for one
+  visit only. Titles that contain the word come first in search, and Enter opens the best match.
+- **Phones held sideways, tablets and narrow windows** have layouts of their own on Home and in the Library: sheets from
+  the bottom, whole titles in "List", no covers under the camera cutout. Very wide and vertical covers are shown whole.
+- **Over a running game.** The ⚙ menu pauses the game (not while guests play along). All panels share one header and
+  one close button. On-screen buttons step aside for the dialogue and stand out on bright scenes, and a wide keyboard
+  covers less of it. Back and Escape close the open panel first instead of leaving the game.
+- **Rewind** shows the lines as a conversation: who said it, the whole text, the newest at the bottom.
+- **Cheat menu.** Search results and starred cheats come first, "Undo" returns the number you started from, and "On: 3"
+  opens a list where each mode can be turned off by itself.
+- **Play together and Nearby on a phone** are sheets at the bottom, or a strip on the right when the phone is held
+  sideways, and the picture moves out from under them. The host's first screen has only the code, the link, the people and
+  "Stop"; the rest is in "Room settings". A guest can hide their own screen with two fingers.
+- **Less gold.** Gold is for the main button, what is selected, actions and scores. The list of shortcuts is grouped by
+  place.
+- **Smaller images.** The library image takes 0.51 GB on disk instead of 1.21, the text-on-pictures image 0.90 GB instead
+  of 1.09. FFmpeg is built from Debian's own source package with only the parts Mimikin uses, so covers and thumbnails are
+  made sooner. Pictures in rare formats (SVG, ICO) are shown as they are, without a small copy. The engine files for XP, VX
+  and VX Ace games (38 MB) are a layer of their own and are not written again with every update.
+- **The app opens faster**, and after an update the browser downloads much less. If the connection drops while a window is
+  loading, the library stays on the screen.
+- **Text on pictures** is read faster. The models load with the first picture and leave the memory after 10 minutes
+  without pictures; `OCR_IDLE_SECONDS` in `.env` changes the time, `0` keeps them loaded.
+- **Self-hosting.** On systems with SELinux the pull-based deploy reads the file labels before it stops the old version, so
+  the library is away for less time (`DEPLOY_WARM_MAX`, in seconds; `0` turns it off). Crashed helper processes no longer
+  leave core dumps on the host. Server tests live in `api/tests/`, split by topic.
+
+### Fixed
+
+- **"Continue" could open an older save** when you had played on another device while Home stayed open, or when the game was
+  still running there. It starts from the newest place now.
+- **A failed gallery build no longer replaces a good gallery.** The old one stays and the build is repeated later. Broken
+  files in the picture cache are noticed and made again.
+- **"Where you left" is no longer lost** when you lock the phone, leave while the game is hidden, or leave before a moment
+  has been sent.
+- **Search on a phone and a tablet:** a second tap on the magnifier hides the field and clears the search.
+- **The Library no longer opens empty after an update from 7.x.** A saved filter or order that does not exist any more becomes
+  "All" and "Newest first".
+- **Taps in a running game do only what you aimed at.** Lists on the left side of the picture can be tapped (the stick's
+  invisible area used to take the tap), a tap outside a panel only closes it, and a double tap on an answer no longer
+  answers the next question too.
+- **"»", a held finger and RT on a gamepad only skip the text.** They also pressed the game's own Ctrl, and in some games
+  the dialogue disappeared or kept running.
+- **Hiding a game hides all of it**, notices and the "Play together" badge too, and it stays silent until you bring it back.
+- **Rewind:** closing it while a point is loading cancels the jump, and a server that does not answer is no longer shown as
+  "No points yet".
+- **Play together:** while the guest has control, the host's taps no longer reach the game's answers and menus, and the
+  arrow keys work again after a click in the room's panel. A game started from "Together" no longer closes itself.
+- **The PIN lock** no longer locks the library while you read by tapping the picture.
+- **Some games on an iPhone did not hear Z and taps**, because two plugins read the buttons twice in one frame.
+- **Scenes:** the same menu met twice keeps two separate answers, "Auto" waits while the picture is hidden, a jingle
+  interrupts only the music, and "Watch in a row" keeps its sound on an iPhone.
+- **Gallery viewer:** the open picture is loaded before its neighbours, one that did not load is asked for again and then
+  offers "Try again", and `P` works while the controls are hidden.
+- **Upload: an archive that failed to unpack is not lost on a full disk.** It stays on the server and is moved to
+  `_inbox/_failed` later. The same archive rejected twice takes the space once.
+- **Text on pictures no longer stops finding text** after the first label that had to be read on its own.
+- **Picture analysis no longer gets stuck** when it is switched off and on, when a batch of the analysis helper fails, or
+  while somebody is using the app.
+- **DeepL Free after its one-time 1,000,000 characters.** The key answers "limit" while its own counter shows 0 used. The
+  text goes to the next service, DeepL is tried again once an hour, and Settings says that it refuses.
+- **The text-on-pictures service no longer tries to send usage statistics to Microsoft.** onnxruntime has this telemetry
+  switched on in its Linux builds; it is off now, in the service and while its image is built.
+
+### Security
+
+- **Packages that check and build the interface:** cross-spawn 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
+  GHSA-w3gc-668g-rf8f), minimatch 11.0.31 (GHSA-3924-r96c-gp9w, GHSA-p9q2-3w37-w9wr) with brace-expansion 5.1.6, and
+  semver 6.3.2 (GHSA-rfgr-cjwv-66j6). They never reach the finished site, so a running library was not affected.
+- `npm audit` still reports tar 7.5.24 in the server's packages: the rest is fixed only in tar 8, which sqlite3 and
+  the onnxruntime-node version used here do not accept. Mimikin uses tar only while packages are being installed, and the
+  finished image no longer contains it.
+
 ## [8.0.1] — 2026-12-23
 
 A security update. **Everyone should update; do it today if people outside your home network can open your library.**
@@ -336,7 +455,7 @@ then "⋯ → Telegram" in the library.
   "CG", "Characters" (full-height portraits), "Backgrounds" (map and battle backdrops, pictures named
   like `Bg_…`, `Sky…`, `背景…`) and "All" (with the transparent layers the game builds its scenes
   from, and interface). An album is one scene with all its variants and frames — the name up to its
-  first part with a number (`eva_c132_…` → CG 132, `CG_end_14` → `CG_end`): on a large game the
+  first part with a number (`ada_c118_…` → CG 118, `CG_end_14` → `CG_end`): on a large game the
   album count went from 4,527 to 316. Its cover is its first real picture, not a transparent layer.
   Swipe or arrows flip through frames and on to the next album, "Play" runs the frames as an
   animation, the grid loads more as you scroll, and "Album 3 of 58 · frame 2 of 8" says where you

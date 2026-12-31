@@ -53,7 +53,7 @@ test.describe('Галерея на компьютере: просмотр, вк�
   test.describe('с движением', () => {
     test.use({ reducedMotion: 'no-preference' });
     // Окно «Кадры» из Ленты — только носитель просмотра: пока кадр открывается, виден и улетает обратно, его шапка, сетка и фон не
-    // рисуются, и под летящей картинкой — сама Лента (владелец, iPhone, 30.11: 1–2 кадра мелькало окно «Кадры»)
+    // рисуются, и под летящей картинкой — сама Лента (на iPhone 1–2 кадра мелькало окно «Кадры»)
     test('кадр из Ленты: при открытии, просмотре и уходе шапка и сетка окна «Кадры» не рисуются, под просмотром — Лента', async ({ page }) => {
       await status(page);
       await page.route(/\/api\/pictures\/feed$/, (route) => route.fulfill({ json: { games: [{ id: 'Starfall_Inn', total: 3, frames: FRAMES }] } }));
@@ -86,7 +86,7 @@ test.describe('Галерея на компьютере: просмотр, вк�
       expect(seen.painted, seen.what).toBe(0);
     });
 
-    // Кадры ухода для глаз владельца: анимации ставим на паузу и листаем по времени (tests/e2e/report/fix1130, папка не в git)
+    // Кадры ухода — посмотреть глазами: анимации ставим на паузу и листаем по времени (tests/e2e/report/look, папка не в git)
     test('кадры ухода просмотра в Ленту (снимки)', async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await status(page);
@@ -102,7 +102,7 @@ test.describe('Галерея на компьютере: просмотр, вк�
       const total = await page.evaluate(() => Math.max(...document.getAnimations().map((a) => a.effect.getComputedTiming().duration)));
       for (let k = 0; k < 8; k++) {
         await page.evaluate((ms) => document.getAnimations().forEach((a) => { a.currentTime = ms; }), (total * k) / 7 - (k === 7 ? 1 : 0));
-        await page.screenshot({ path: `e2e/report/fix1130/close-${k}.png` });
+        await page.screenshot({ path: `e2e/report/look/close-${k}.png` });
       }
     });
   });
@@ -132,6 +132,9 @@ test.describe('Галерея на компьютере: просмотр, вк�
     await menu(page, 'Галерея');
     const tag = page.locator('.gallery:not(.gallery-away) .tag-tool:visible');
     const at = [];
+    const rows = [];
+    // Середина подписи: у вкладки и у кнопки они на одной высоте
+    const middle = (loc) => loc.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return b.top + b.height / 2; });
     for (const name of ['Лента', 'поиск', 'Сцены']) {
       // Поиск по картинкам — не вкладка: знак в строке шапки на «Ленте»
       if (name === 'поиск') await page.locator('.header-search input').fill('кровать');
@@ -143,10 +146,18 @@ test.describe('Галерея на компьютере: просмотр, вк�
       ]);
       // Кнопка стоит в строке вкладок: по высоте внутри ряда, правее вкладок
       expect(t.y).toBeGreaterThanOrEqual(row.y - 1);
-      expect(t.y + t.height).toBeLessThanOrEqual(row.y + row.height + 2);
+      // Между кнопкой и линией под рядом — воздух
+      expect(row.y + row.height - t.y - t.height).toBeGreaterThanOrEqual(8);
+      expect(Math.abs(await middle(page.locator('.lib-tabs:visible [role="tab"]').first()) - await middle(tag))).toBeLessThanOrEqual(1);
       expect(t.x).toBeGreaterThan(row.x + row.width - 1);
       at.push(t.y);
+      rows.push(row.height);
     }
+    // «Избранное» — вкладка без кнопок: ряд той же высоты, содержимое под ним не прыгает
+    await page.locator('.lib-tabs:visible [role="tab"]', { hasText: 'Избранное' }).click();
+    await expect(tag).toHaveCount(0);
+    rows.push((await page.locator('.lib-tabs:visible').boundingBox()).height);
+    expect(Math.max(...rows) - Math.min(...rows)).toBeLessThan(1);
     // Доли пикселя при округлении не в счёт: прыжок, на который жаловались, был 5 px
     expect(Math.max(...at) - Math.min(...at)).toBeLessThan(1);
   });

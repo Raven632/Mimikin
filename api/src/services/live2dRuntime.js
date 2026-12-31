@@ -8,7 +8,8 @@
 const fsp = require('fs').promises;
 const path = require('path');
 const { pluginEntries } = require('../utils/pluginEntries.js');
-const { scriptList, gamePixi, gameEngine, readText, exists, PLUGIN_MIN } = require('./spineRuntime.js');
+const { readAgain } = require('../utils/trouble.js');
+const { scriptList, gamePixi, gameEngine, readText, PLUGIN_MIN } = require('./spineRuntime.js');
 
 // Ядро игры: самое новое по MocVersion_NN в файле (найденное не по имени: у игр их несколько, старое лежит рядом и не
 // грузится). Равные — больший файл. moc — в номерах формата moc3 (gallery.js, mocVersion): 30→1, 33→2, 40→3, 42→4, 50→5,
@@ -23,12 +24,12 @@ const cubismOfText = (text) => {
 async function live2dCore(root) {
     const cores = [];
     const walk = async (rel, depth) => {
-        for (const e of await fsp.readdir(path.join(root, rel), { withFileTypes: true }).catch(() => [])) {
+        for (const e of await readAgain(rel, () => fsp.readdir(path.join(root, rel), { withFileTypes: true })).catch(() => [])) {
             const r = `${rel}/${e.name}`;
             if (e.isDirectory() && depth < 3) await walk(r, depth + 1);
             else if (e.isFile() && /^live2dcubismcore.*\.js$/i.test(e.name)) {
                 try {
-                    const text = await fsp.readFile(path.join(root, r), 'latin1');
+                    const text = await readAgain(r, () => fsp.readFile(path.join(root, r), 'latin1'));
                     cores.push({ rel: r, moc: mocOfText(text), size: text.length });
                 } catch { /* нечитаемое ядро пропускаем */ }
             }

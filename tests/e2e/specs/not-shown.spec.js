@@ -1,4 +1,4 @@
-import { test, expect, openHome, openLibrary, openGame, menu, apiGames, openSettingsTab } from '../fixtures.js';
+import { test, expect, openHome, openLibrary, openGame, menu, openSettingsTab } from '../fixtures.js';
 import { mockGallery } from '../galleryMock.js';
 
 // «Не показывать»: список тегов человека и способ (убрать совсем или размыть) действуют одинаково в библиотеке, на Главной
@@ -125,22 +125,6 @@ test.describe('не показывать', () => {
     await expect(page.locator('.gallery-view')).toHaveCount(0);
   });
 
-  // Шапка «Библиотеки» показывает обложку последней игры крупно: закрытая «Размывать» игра туда не встаёт
-  test('шапка «Библиотеки»: при «размывать» картинка игры со скрытым тегом в шапку не встаёт', async ({ page }) => {
-    await openLibrary(page);
-    const art = page.locator('.lib-mast-art img');
-    await expect(art).toHaveCount(1);
-    const src = await art.getAttribute('src');
-    const game = (await apiGames(page)).find((g) => g.cover && src.includes(g.cover));
-    const tag = (game?.tags || []).map((x) => (typeof x === 'string' ? x : x?.name)).find(Boolean);
-    expect(tag, `тег игры из шапки: ${game?.title}`).toBeTruthy();
-    await set(page, { add: [tag], mode: 'blur' });
-    await page.reload();
-    await expect(page.locator('.library > .game-card').first()).toBeVisible();
-    await expect(page.locator('.card-cover[data-veil]').first()).toBeVisible();
-    if (await art.count()) expect(await art.getAttribute('src')).not.toContain(game.cover);
-  });
-
   // Кнопки «Показ», «Смотреть подряд» и «Случайная» идут мимо плиток: закрытое «Размывать» они не должны открыть сами
   test('галерея: «Размывать» — «Показ» начинает с открытого альбома и закрытый пропускает', async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.setItem('rpg_fav_step', '3'); } catch { /* без хранилища */ } });
@@ -211,7 +195,7 @@ test.describe('не показывать', () => {
       if (personId) await page.request.post(`/api/users/${personId}/state`, { data: { state: 'removed' } });
     }
   });
-  // Запретные темы (только владелец), с 12.12.2026: отдельного заголовка нет, свои записи — первой группой «Ваши» внутри свёрнутого
+  // Запретные темы (только владелец): отдельного заголовка нет, свои записи — первой группой «Ваши» внутри свёрнутого
   // «Всегда запрещено», сразу под «Не показывать»: поле ввода «не хочу видеть» на странице одно на виду. Встроенное — только читать
   test('запретные темы: «Всегда запрещено» под «Не показывать», внутри «Ваши» — чипы, «уже всегда», тост с «Отменить», ошибка; встроенное — таблички', async ({ page }) => {
     // Список владельца общий на сервер тестов: что бы ни случилось, после теста он пуст

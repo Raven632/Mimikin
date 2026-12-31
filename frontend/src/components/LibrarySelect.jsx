@@ -1,14 +1,16 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useLayer } from '../layers';
 import Picker from './Picker';
-import { StarRow, IconMore } from './icons';
+import { StarRow, IconCheck, IconMore } from './icons';
 import { useMedia } from '../useMedia';
 
 const STATUSES = ['playing', 'done', 'dropped', 'wish'];
 const NO_STATUS = 'none';
 // Такого имени у подборки не бывает: имена без управляющих символов
 const NEW_LIST = '\u0000new';
-const PHONE = '(max-width: 700px)';
+// Та же граница, что у одной строки панели (library.css): кнопки компьютера в неё не влезали, немецкие подписи обрезались. И телефон лёжа:
+// в два ряда панель занимала треть экрана
+const PHONE = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)';
 
 // Панель режима выбора (librarySelect.js) внизу экрана. Выбор варианта в списке сразу применяется ко всем выбранным играм,
 // поэтому список всегда показывает своё название, а не последний выбор
@@ -54,7 +56,10 @@ const LibrarySelect = ({ select, owner, lists, t }) => {
     <>
       <div className="select-room" />
       <div ref={bar} className="select-bar" role="group" aria-label={t.select_bar}>
-        <span className="select-count" role="status">{t.select_count(select.count)}</span>
+        {/* На телефоне — галочка и число: слово «Выбрано» отнимало место у «Статуса» и «В подборку»; читалке — вся фраза */}
+        <span className="select-count" role="status">
+          {phone ? <><span className="select-count-word">{t.select_count(select.count)}</span><IconCheck /><span aria-hidden="true">{select.count}</span></> : t.select_count(select.count)}
+        </span>
         {!phone && <button type="button" disabled={select.busy || select.allPicked} onClick={select.selectAll}>{t.select_all}</button>}
         <Picker label={t.select_status} value="" disabled={off} onChange={pickStatus}
           options={[{ value: '', label: t.select_status }, ...STATUSES.map((key) => ({ value: key, label: t[`status_${key}`] })), { value: NO_STATUS, label: t.select_no_status }]} />

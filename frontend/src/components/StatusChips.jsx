@@ -1,6 +1,6 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useFadeEdges } from '../fadeEdges';
-import { IconNotStarted, IconShelf } from './icons';
+import { IconShelf } from './icons';
 
 // Быстрый фильтр по статусу. Живёт в одной строке с «Продолжить», а не отдельным
 // рядом под поиском: справа от чипов было пустое место шириной в полэкрана.
@@ -20,6 +20,22 @@ const StatusChips = ({ value, onChange, t, shelf = 0, counts = null, present = {
   // Статус один на всю библиотеку: чипы ничего не отберут
   const useless = real.length < 2 && shelf === 0 && value !== 'shelf';
   useFadeEdges(ref, [shelf > 0, real.join(), useless]);
+  // Выбранный чип — на виду: разовый заход с Главной ставит его за краем ленты, и не понять, почему игр мало. Виден целиком —
+  // ленту не трогаем: она не должна ехать из-под пальца. Ширина ряда меняется и после первой отрисовки (встали значки, повернули телефон)
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return undefined;
+    const show = () => {
+      const chip = box.querySelector('.chip.active');
+      if (!chip) return;
+      const [b, c] = [box.getBoundingClientRect(), chip.getBoundingClientRect()];
+      if (c.left < b.left - 1 || c.right > b.right + 1) box.scrollLeft += c.left - b.left - (b.width - c.width) / 2;
+    };
+    show();
+    const resize = new ResizeObserver(show);
+    resize.observe(box);
+    return () => resize.disconnect();
+  }, [value, useless]);
   if (useless) return null;
 
   return (
@@ -27,7 +43,7 @@ const StatusChips = ({ value, onChange, t, shelf = 0, counts = null, present = {
       {[
         ['all', t.filter_all],
         ...[['playing', t.status_playing],
-          ['new', <><IconNotStarted /> {t.status_new}</>],
+          ['new', t.status_new],
           ['done', t.status_done],
           ['dropped', t.status_dropped],
           ['wish', t.status_wish]].filter(([key]) => real.includes(key)),

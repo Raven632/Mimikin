@@ -4,7 +4,8 @@ import { test, expect, openLibrary, openGame } from '../fixtures.js';
 // список, кадры, сейвы и маршруты «убрать» / «вернуть» подставляем (формат — api/src/routes/marks.js), кадр берём из демо-библиотеки
 const GAME = 'Ember_and_Frost';
 const NOW = Date.now();
-const min = (n) => NOW - n * 60e3;
+// «N минут назад» — сегодня в любое время суток: после полуночи дню столько ещё нет, и минуты короче, порядок тот же
+const min = (n) => NOW - n * Math.min(60e3, (NOW - new Date(NOW).setHours(0, 0, 0, 0)) / 61);
 
 async function setup(page, { marks, slots = [], limit = 200 }) {
   const games = await (await page.request.get('/api/games')).json();
@@ -81,6 +82,53 @@ test.describe('Вкладка «Моменты»: полки', () => {
     await expect(page.locator('.shots-frames .shots-item')).toHaveCount(0);
     await frames.click();
     await expect(page.locator('.shots-frames .shots-item')).toHaveCount(1);
+  });
+
+  test('короткие дни стоят в одном ряду, длинный — с нового; черта под датой на всю ширину дня; порядок кадров прежний', async ({ page }) => {
+    // Полдень n дней назад: «сколько-то часов назад» ночью попало бы в другой день
+    const noon = (n, k = 0) => new Date(new Date(NOW).setHours(0, 0, 0, 0)).getTime() - (n - 0.5) * 86400e3 - k * 60e3;
+    const shot = (id, at) => ({ ...own(id, id, 'Cellar', at), kind: 'shot', save: false });
+    await setup(page, { marks: [
+      own('today', 'today', 'Hall', min(0)), own('d1', 'd1', 'Hall', noon(1)), own('d3', 'd3', 'Hall', noon(3)),
+      ...Array.from({ length: 8 }, (_, k) => own(`long${k}`, `long${k}`, 'Hall', noon(5, k))),
+      own('pair0', 'pair0', 'Hall', noon(9)), own('pair1', 'pair1', 'Hall', noon(9, 1)),
+      shot('s1', noon(1)), shot('s2', noon(2)),
+    ] });
+    await open(page, null);
+    await page.locator('.shots-frames-head').click();
+    const read = () => page.locator('.shots-day').evaluateAll((days) => days.map((day) => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: Math.round(r.y), right: r.right, w: r.width }; };
+      const head = day.querySelector('.shots-day-head');
+      return { ...box(day), line: box(head).w, lineWidth: getComputedStyle(head).borderBottomWidth, cards: [...day.querySelectorAll('.shots-card')].map(box) };
+    }));
+    for (const [width, cols] of [[1440, 6], [1100, 4], [768, 3]]) {
+      await page.setViewportSize({ width, height: 900 });
+      const shelf = (await page.locator('.shots').boundingBox()).width;
+      const [a, b, c, long, pair, f1, f2] = await read();
+      const all = [a, b, c, long, pair, f1, f2];
+      expect([a.y, b.y, c.y], `${width}: три дня по одному кадру — рядом`).toEqual([a.y, a.y, a.y]);
+      expect(a.right).toBeLessThan(b.x);
+      expect(b.right).toBeLessThan(c.x);
+      expect(long.x).toBe(a.x);
+      expect(long.y).toBeGreaterThan(a.y);
+      expect(new Set(long.cards.slice(0, cols).map((r) => r.y)).size, `${width}: у длинного дня полный ряд`).toBe(1);
+      expect(long.cards[cols].y).toBeGreaterThan(long.cards[0].y);
+      expect(pair.y).toBeGreaterThan(long.cards.at(-1).y);
+      expect(pair.cards[1].y).toBe(pair.cards[0].y);
+      // Кадры без сейва раскладывает та же сетка
+      expect(f2.y).toBe(f1.y);
+      // Кадр везде одной ширины — той же, что у обычной сетки «сколько войдёт по 190 px»; черта доходит до края последнего кадра дня
+      expect(cols).toBe(Math.floor((shelf + 14) / (190 + 14)));
+      for (const w of all.flatMap((d) => d.cards.map((r) => r.w))) expect(Math.abs(w - (shelf - (cols - 1) * 14) / cols)).toBeLessThan(0.5);
+      for (const d of all) {
+        expect(d.lineWidth).toBe('1px');
+        expect(Math.abs(d.x + d.line - Math.max(...d.cards.map((r) => r.right)))).toBeLessThan(1);
+      }
+      // Tab и читалка идут по разметке: она совпадает с тем, как кадры стоят на экране, — слева направо, сверху вниз
+      const order = all.slice(0, 5).flatMap((d) => d.cards);
+      expect(order).toEqual([...order].sort((p, q) => p.y - q.y || p.x - q.x));
+    }
+    await expect(page.locator('.shots > .shots-days .shots-cap-name')).toHaveText(['today', 'd1', 'd3', ...Array.from({ length: 8 }, (_, k) => `long${k}`), 'pair0', 'pair1']);
   });
 
   test('счётчик по заголовку X-Marks-Limit; у лимита клетки теплеют', async ({ page }) => {

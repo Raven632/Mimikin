@@ -3,6 +3,7 @@
 // galleryView.js, sceneRows): то же название, обложка и нумерация одинаковых названий — правится вместе с ним.
 // Оглавления галерей читаются по разу: строки игры лежат в памяти, пока файл оглавления тот же (новая сборка — заново)
 const fsp = require('fs').promises;
+const sceneOrder = require('./sceneOrder.js');
 const sceneUnlock = require('./sceneUnlock.js');
 const { keyName } = require('../utils/keyName.js');
 
@@ -50,14 +51,20 @@ function tabRows(albums, dialogue) {
         if (!a.script || (a.kind === 'dialogue') !== dialogue) continue;
         const name = a.title || keyName(a.key);
         const files = a.files || [];
-        // ev — событие сцены для «Без спойлеров» (как у rowEvent галереи): у гостей альбома своего события нет
-        const ev = sceneUnlock.eventOfAlbum(a);
-        const base = { key: a.key, kind: a.kind || '', ...(a.spine ? { spine: true } : {}), ...(a.live2d ? { live2d: true } : {}) };
+        // ev — событие сцены для «Без спойлеров» (как у rowEvent галереи)
+        const evOf = (n) => { const ev = sceneUnlock.eventOfScene(a, n); return ev ? { ev } : {}; };
+        // aev — событие альбома целиком, со страницей, и у гостей тоже: по нему плеер находит место, где сцену остановили, когда ключ
+        // альбома после пересборки сдвинулся (frontend: viewResume.js)
+        const base = { key: a.key, ...(a.ev ? { aev: a.ev } : {}), kind: a.kind || '', ...(a.spine ? { spine: true } : {}), ...(a.live2d ? { live2d: true } : {}) };
         if (Array.isArray(a.scenes) && a.scenes.length) {
-            a.scenes.forEach((g, n) => rows.push({ ...base, ...(ev && !n ? { ev } : {}), n, title: g.t || name, sum: g.sum || null, cover: files[g.f?.[0]] || a.cover || files[0] || '',
-                ...anim(ev && !n ? ev : '', (g.f || []).map((i) => files[i]), g.sum) }));
-        } else rows.push({ ...base, ...(ev ? { ev } : {}), n: 0, title: name, sum: a.sum || null, cover: a.cover || files[0] || '', ...anim(ev, files, a.sum) });
+            a.scenes.forEach((g, n) => rows.push({ ...base, ...evOf(n), n, title: g.t || name, sum: g.sum || null, cover: files[g.f?.[0]] || a.cover || files[0] || '', ...(g.looks ? { looks: g.looks } : {}),
+                ...anim(evOf(n).ev, (g.f || []).map((i) => files[i]), g.sum) }));
+        } else rows.push({ ...base, ...evOf(0), n: 0, title: name, sum: a.sum || null, cover: a.cover || files[0] || '', ...(a.looks ? { looks: a.looks } : {}), ...anim(evOf(0).ev, files, a.sum) });
     }
+    // Место сцены — то же, что в галерее игры (galleryView.js sceneRows): номера у одинаковых названий обязаны совпасть
+    const places = dialogue ? null : sceneOrder.placesOf(albums);
+    const placeOf = (r) => places.get(`${r.key}\n${r.n}`);
+    if (places) rows.sort((a, b) => placeOf(a) - placeOf(b));
     const total = new Map();
     for (const r of rows) total.set(r.title, (total.get(r.title) || 0) + 1);
     const seen = new Map();
@@ -80,7 +87,7 @@ const tagsFit = ({ tags = [], not = [], hide = [] }) => (have) => tags.every((x)
 // в галерее игры. У игры, где ни у одной сцены нет события, закрывать нечего: не узнать, что найдено. → функция строки или null
 function shutOf(shut, id, rows) {
     if (!shut || !shut.locked.has(id) || !rows.some((r) => r.ev && r.kind !== 'dialogue')) return null;
-    // Строка без своего события (гость многосценного альбома, сцена без события) закрыта: в галерее игры rowEvent даёт '', foundOf — null,
+    // Строка без своего события (гость из прежней сборки, сцена без события) закрыта: в галерее игры rowEvent даёт '', foundOf — null,
     // а veiledRow закрывает всё, что не true (GameGallery.jsx), так что здесь то же самое
     return (r) => r.kind !== 'dialogue' && !shut.found.has(`${id}|${r.ev || ''}`);
 }
@@ -107,7 +114,7 @@ class LibraryScenes {
         for (const a of index ? index.albums : []) {
             if (!a.script) continue;
             const list = a.files || [];
-            const mark = (f, n) => { if (f && !files.has(f) && title.has(`${a.key}\n${n}`)) files.set(f, { key: a.key, n, title: title.get(`${a.key}\n${n}`) }); };
+            const mark = (f, n) => { if (f && !files.has(f) && title.has(`${a.key}\n${n}`)) files.set(f, { key: a.key, ...(a.ev ? { ev: a.ev } : {}), n, title: title.get(`${a.key}\n${n}`) }); };
             if (Array.isArray(a.scenes) && a.scenes.length) a.scenes.forEach((g, n) => { for (const i of g.f || []) mark(list[i], n); });
             else for (const f of list) mark(f, 0);
         }
@@ -145,10 +152,12 @@ class LibraryScenes {
         return hit.rowTags;
     }
 
-    // Сцена, в которой есть кадр (поиск по картинкам, «Смотреть сцену»): { key, n, title } или null
+    // Сцена, в которой есть кадр (поиск по картинкам, «Смотреть сцену»): { key, ev?, n, title } или null; ev — событие альбома (aev строки)
     async sceneOf(id, file) {
         await this.rowsOf(id);
-        return this.memo.get(id)?.files.get(file) || null;
+        const files = this.memo.get(id)?.files;
+        // Кадр другого вида героини (services/sceneLooks.js) — сцена его двойника: сцена в списке одна
+        return files?.get(file) || (this.gallery.plainFrame && files?.get(await this.gallery.plainFrame(id, file))) || null;
     }
 
     // ids — игры по порядку (недавние первыми). per — первых строк на игру; game — только эта игра, все строки. tags, not,
@@ -190,7 +199,7 @@ class LibraryScenes {
     }
 
     // Очередь для плеера: order — по играм и по порядку в игре, порциями с from; random — QUEUE случайных сцен всей
-    // библиотеки. Только то, что нужно плееру: игра, ключ, номер, название. → { queue, more } (more — есть следующая порция)
+    // библиотеки. Только то, что нужно плееру: игра, ключ, событие альбома, номер, название. → { queue, more } (more — есть следующая порция)
     async queue(ids, { random = false, from = 0, tags = [], not = [], hide = [], shut = null, ...filter } = {}) {
         const ok = pass(filter);
         const fit = tagsFit({ tags, not, hide });
@@ -200,7 +209,7 @@ class LibraryScenes {
             const have = await this.rowTags(id);
             const closes = shutOf(shut, id, rows);
             rows.forEach((r, i) => {
-                if (ok(r) && fit(have[i]) && !(closes && closes(r))) all.push({ game: id, key: r.key, n: r.n, title: r.title });
+                if (ok(r) && fit(have[i]) && !(closes && closes(r))) all.push({ game: id, key: r.key, ...(r.aev ? { ev: r.aev } : {}), n: r.n, title: r.title });
             });
         }
         if (random) {

@@ -42,8 +42,9 @@ const T = {
     old_browser: 'Браузер устарел для этой игры: нужен Safari 16 или новее',
     no_core: 'Движок для игр на VX Ace, VX и XP здесь не установлен',
     hide_back: 'Вернуть: H или касание',
+    hide_back_touch: 'Коснитесь, чтобы вернуть',
     // Экранные кнопки — подписи под кнопкой и названия для чтения с экрана, как у MV (rpg-fixes: ok, menu, ok_hint…)
-    stick: 'Крестовина', ok: 'ок', menu: 'меню', dash: 'бег',
+    stick: 'Крестовина', ok: 'ок', menu: 'меню', dash: 'бег', hide: 'скрыть', hide_hint: 'Скрыть игру',
     ok_hint: (k) => `Выбрать (${k})`, menu_hint: (k) => `Назад, меню (${k})`, dash_hint: 'Бег (Shift)', key_hint: (k) => `Клавиша ${k}`,
     offline: 'Нет сети: сейв остался в браузере и уйдёт позже',
     lost: 'Нет сети и места в браузере: не закрывайте игру',
@@ -56,6 +57,7 @@ const T = {
     // Ядро сборки 3 ждёт файл с сервера дольше 2 с: страница живая, можно ждать или уйти
     waiting: 'Жду файл с сервера…',
     quit: 'Выйти',
+    unsaved: 'Несохранённое пропадёт',
   },
   en: {
     core: (a, b) => `Engine — ${a} of ${b} MB`,
@@ -70,7 +72,8 @@ const T = {
     old_browser: 'This browser is too old for this game: Safari 16 or newer is needed',
     no_core: 'The engine for VX Ace, VX and XP games is not installed here',
     hide_back: 'Bring it back: H or a tap',
-    stick: 'D-pad', ok: 'ok', menu: 'menu', dash: 'run',
+    hide_back_touch: 'Tap to return',
+    stick: 'D-pad', ok: 'ok', menu: 'menu', dash: 'run', hide: 'hide', hide_hint: 'Hide the game',
     ok_hint: (k) => `Confirm (${k})`, menu_hint: (k) => `Back, menu (${k})`, dash_hint: 'Run (Shift)', key_hint: (k) => `Key ${k}`,
     offline: 'No network: the save stays in the browser and is sent later',
     lost: 'No network and no browser space: keep the game open',
@@ -81,6 +84,7 @@ const T = {
     too_big: (size, limit) => `The game is ${size} MB; the browser runs games up to ${limit} MB`,
     waiting: 'Waiting for a file from the server…',
     quit: 'Quit',
+    unsaved: 'Unsaved progress will be lost',
   },
   de: {
     core: (a, b) => `Engine — ${a} von ${b} MB`,
@@ -91,11 +95,12 @@ const T = {
     retry: 'Erneut versuchen',
     without: 'Ohne sie spielen',
     home: 'Zur Bibliothek',
-    stopped: 'Das Spiel wurde beendet',
+    stopped: 'Das Spiel wurde angehalten',
     old_browser: 'Browser zu alt für dieses Spiel: Safari 16 oder neuer nötig',
     no_core: 'Die Engine für VX Ace, VX und XP ist hier nicht installiert',
     hide_back: 'Zurück mit H oder Tippen',
-    stick: 'Steuerkreuz', ok: 'ok', menu: 'Menü', dash: 'Rennen',
+    hide_back_touch: 'Tippen zum Zurückkehren',
+    stick: 'Steuerkreuz', ok: 'ok', menu: 'Menü', dash: 'Rennen', hide: 'Ausblenden', hide_hint: 'Spiel ausblenden',
     ok_hint: (k) => `Auswählen (${k})`, menu_hint: (k) => `Zurück, Menü (${k})`, dash_hint: 'Rennen (Umschalt)', key_hint: (k) => `Taste ${k}`,
     offline: 'Kein Netz: Spielstand bleibt im Browser, wird später gesendet',
     lost: 'Kein Netz und kein Platz im Browser: Spiel offen lassen',
@@ -106,6 +111,7 @@ const T = {
     too_big: (size, limit) => `Das Spiel hat ${size} MB, im Browser laufen Spiele bis ${limit} MB`,
     waiting: 'Warte auf eine Datei vom Server…',
     quit: 'Beenden',
+    unsaved: 'Nicht Gespeichertes geht verloren',
   },
 };
 const LANG = (() => {
@@ -149,6 +155,7 @@ const ICONS = {
   home: ['M3 11l9-7 9 7', 'M5.5 9.5V20h13V9.5', 'M10 20v-5h4v5'],
   chevron: ['M7 14.5l5-5 5 5'],
   shift: ['M12 4l-8 8.5h4.5V20h7v-7.5H20z'],
+  hide: ['M3 3l18 18', 'M10.6 5.1A10 10 0 0 1 12 5c5 0 9 5 9 7a8.6 8.6 0 0 1-2.4 3.4M6.4 6.5C4.3 7.9 3 10.4 3 12c0 2 4 7 9 7a9.4 9.4 0 0 0 4.2-1', 'M9.9 9.9a3 3 0 0 0 4.2 4.2'],
 };
 const icon = (name) => {
   const s = svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' });
@@ -211,7 +218,12 @@ plate.setAttribute('role', 'status');
 
 const quietCover = el('div', 'quiet');
 quietCover.hidden = true;
-quietCover.append(el('span', 'quiet-hint', t.hide_back));
+// Клавиши H на телефоне нет — строка говорит только о касании (как у MV: rpg-fixes, setupPanic)
+const quietHint = el('span', 'quiet-hint', window.matchMedia?.('(pointer: coarse)').matches ? t.hide_back_touch : t.hide_back);
+quietCover.append(quietHint);
+// Строка гаснет сама через пару секунд (page.css): тёмный экран чужого взгляда не зовёт. Тронули мышь или нажали не ту клавишу — снова видна
+const flashHint = () => { for (const a of quietHint.getAnimations?.() || []) { a.currentTime = 0; a.play(); } };
+quietCover.addEventListener('pointermove', flashHint);
 
 const fail = el('div', 'fail');
 fail.hidden = true;
@@ -224,19 +236,85 @@ const waitQuit = el('button', 'btn', t.quit);
 waitQuit.type = 'button';
 waitBox.append(el('span', 'wait-text', t.waiting), waitQuit);
 
-document.body.append(loader, plate, waitBox, home, fail, quietCover);
+// «В библиотеку» во время игры — сначала вопрос (ниже, у home.addEventListener): дом стоит там, где у игр MV ⚙, и рука тянется к нему за меню
+const leaveBox = el('div', 'leave-ask');
+leaveBox.hidden = true;
+leaveBox.setAttribute('role', 'alert');
+const leaveYes = el('button', 'btn', t.quit);
+leaveYes.type = 'button';
+leaveBox.append(el('span', 'wait-text', t.unsaved), leaveYes);
+
+document.body.append(loader, plate, waitBox, leaveBox, home, fail, quietCover);
 
 // ---------- рамка: «Скрыть», замок, уход ----------
 let quiet = false;
 let session = null;
+// Скрывают второпях, часто двумя касаниями подряд: первые 0,6 с касаний не слушаем, иначе второе вернуло бы картинку (как у MV:
+// rpg-fixes, setupPanic). Решает миг, когда палец лёг: и на тёмный экран, и двумя пальцами. H и библиотеки это не касается
+const DEAF_MS = 600;
+// Возвращают тоже двумя подряд: ещё 0,4 с экран, уже прозрачный, держит касания — иначе второе приходилось на «скрыть» под ним
+const TAIL_MS = 400;
+let quietTail = 0;
+let quietAt = 0;
+let quietFinger = null;
+const deaf = (at) => quiet && at - quietAt < DEAF_MS;
+// «Ранее в игре» (рамка, rpg:hold): под листом игра стоит, как у MV, но только с первой картинки — грузиться он ей не мешает. freeAt —
+// когда лист убрали: второе касание второпях приходилось на «скрыть» под ним (Infinity — ещё открыт: рамка говорит об этом позже касания)
+let recapOn = false;
+let freeAt = -Infinity;
+// До старта ядра — только чёрный слой; после — ещё и пауза: кадры, скрипты и звук стоят
+const applyPause = () => { if (session) session.pause(quiet || (recapOn && firstPicture)); };
 function setQuiet(on) {
+  if (!quiet && on) { quietAt = performance.now(); quietFinger = null; }
+  const back = quiet && !on;
   quiet = !!on;
-  quietCover.hidden = !quiet;
-  // До старта ядра — только чёрный слой; после — ещё и пауза: кадры, скрипты и звук стоят
-  if (session) session.pause(quiet);
+  clearTimeout(quietTail);
+  quietCover.classList.toggle('gone', back);
+  if (back) quietTail = setTimeout(() => { quietCover.hidden = true; }, TAIL_MS);
+  else quietCover.hidden = !quiet;
+  applyPause();
   toFrame({ type: 'rpg:quiet', on: quiet });
 }
-quietCover.addEventListener('pointerup', (e) => { e.preventDefault(); setQuiet(false); });
+quietCover.addEventListener('pointerdown', (e) => { quietFinger = deaf(performance.now()) ? null : e.pointerId; });
+quietCover.addEventListener('pointerup', (e) => { e.preventDefault(); if (!twoFingers && e.pointerId === quietFinger) setQuiet(false); });
+
+// Короткое касание двумя пальцами — «Скрыть» и обратно, как у игр MV: клавиши H на телефоне нет. Пороги — rpg-fixes, setupTwoFingers
+// (они же в frontend/src/twoFinger.js): второй палец лёг не позже 150 мс после первого, оба подняты не позже 350 мс после второго,
+// сдвиг меньше 12 px. Кнопки и джойстик нажимают двумя пальцами сразу — это игра; угол вокруг джойстика и джойстик, вставший под
+// первый палец (.float), — экран. twoFingers — жест ещё идёт: поднятый первым палец не должен снять тёмный экран раньше жеста
+const GAP_MS = 150;
+const UP_MS = 350;
+const MOVE_PX = 12;
+let twoFingers = false;
+let twoOff = 0;
+let tap2 = null;
+const onTouch = (e) => {
+  // Время самого касания, а не разбора: пока ядро считает кадр, события ждут, и быстрое касание сошло бы за долгое
+  const now = e.timeStamp;
+  if (e.type === 'touchstart') {
+    if (e.touches.length === e.changedTouches.length) tap2 = { first: now, second: 0, dead: false, at: new Map() };
+    if (!tap2) return;
+    if (e.target?.closest?.('button, .stick:not(.float)') || e.touches.length > 2) tap2.dead = true;
+    for (const p of e.changedTouches) tap2.at.set(p.identifier, { x: p.clientX, y: p.clientY });
+    if (e.touches.length < 2 || tap2.second) return;
+    tap2.second = now;
+    if (now - tap2.first > GAP_MS) tap2.dead = true;
+    if (!tap2.dead) { twoFingers = true; clearTimeout(twoOff); }
+  } else if (tap2) {
+    for (const p of e.changedTouches) {
+      const o = tap2.at.get(p.identifier);
+      if (o && Math.hypot(p.clientX - o.x, p.clientY - o.y) > MOVE_PX) tap2.dead = true;
+    }
+    if (e.type === 'touchcancel') tap2.dead = true;
+    if (e.type === 'touchmove' || e.touches.length) return;
+    const hit = tap2.second > 0 && !tap2.dead && now - tap2.second <= UP_MS && !deaf(tap2.first);
+    tap2 = null;
+    // С запасом: pointerup последнего пальца на iOS может прийти после touchend
+    twoOff = setTimeout(() => { twoFingers = false; }, 60);
+    if (hit) setQuiet(!quiet);
+  }
+};
+for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(type, onTouch, { capture: true, passive: true });
 
 window.addEventListener('message', (e) => {
   if (e.source !== window.parent || !LIB || e.origin !== LIB.origin || !e.data || typeof e.data !== 'object') return;
@@ -244,7 +322,13 @@ window.addEventListener('message', (e) => {
   // Замок библиотеки спрашивает каждые 700 мс, пока не ответим, — отвечаем с первой секунды, ещё до старта ядра
   if (type === 'rpg:quiet-set') setQuiet(!!e.data.on);
   else if (type === 'rpg:quiet-toggle') setQuiet(!quiet);
-  else if (type === 'rpg:leave-request') leave();
+  else if (type === 'rpg:hold' && e.data.when === 'play') { recapOn = !!e.data.on; freeAt = recapOn ? Infinity : performance.now(); applyPause(); }
+  // «Назад» — тот же вопрос, что у дома: точек «Где вышли» у этих игр нет, несохранённое пропало бы. Второе «Назад» уходит. Под тёмным
+  // экраном вопроса не видно, а отдать игру другому устройству (why: 'handoff') просят не отсюда — уходим сразу
+  else if (type === 'rpg:leave-request') {
+    if (e.data.why !== 'back' || quiet || !leaveBox.hidden || !askLeave(true)) leave();
+    else toFrame({ type: 'rpg:stay' });
+  }
   // rpg:key (снимок, перемотка, чит-меню MV) у игр RGSS ничего не значит
 });
 
@@ -277,6 +361,7 @@ const onKey = (e) => {
   if (quiet && !e.ctrlKey && !e.metaKey && e.key !== 'Tab' && !/^F\d+$/.test(e.key)) {
     e.preventDefault();
     e.stopImmediatePropagation();
+    flashHint();
   }
 };
 window.addEventListener('keydown', onKey, true);
@@ -402,6 +487,23 @@ function fit() {
   if (ch > room) { ch = room; cw = (ch * w) / h; }
   document.documentElement.style.setProperty('--cw', `${Math.floor(cw)}px`);
   document.documentElement.style.setProperty('--ch', `${Math.floor(ch)}px`);
+  markClear();
+}
+// Кнопки не лежат на картинке (телефон стоя, а чаще и лёжа) — закрывать им нечего, и в покое они остаются видны (.pad.clear).
+// Лёжа на картинке — «скрыть» уходит с неё под дом (.top), как у MV под ⚙; рамке говорим, сколько места справа она заняла: приглашение
+// и плашка новой версии встают левее (rpg:pad-row, GameFrame)
+let rowSent = -1;   // первый раз говорим и 0: в рамке могла остаться прошлая страница игры
+function markClear() {
+  const p = canvas.getBoundingClientRect();
+  const clear = padShown && ![stick, ...buttons.children].some((b) => {
+    const r = b.getBoundingClientRect();
+    return r.right > p.left && r.left < p.right && r.bottom > p.top && r.top < p.bottom;
+  });
+  pad.classList.toggle('clear', clear);
+  const top = padShown && !clear && window.innerWidth > window.innerHeight;
+  hideBtn.classList.toggle('top', top);
+  const right = top ? Math.round(window.innerWidth - hideBtn.getBoundingClientRect().left) : 0;
+  if (right !== rowSent) { rowSent = right; toFrame({ type: 'rpg:pad-row', right }); }
 }
 window.addEventListener('resize', fit);
 window.addEventListener('orientationchange', () => setTimeout(fit, 300));
@@ -457,6 +559,7 @@ async function crash(message, lostInfo = null) {
   hideLoader();
   hidePad();
   waitBox.hidden = true; // ядро могло упасть в ожидании файла: строка «Жду файл…» не должна остаться над экраном ошибки
+  hideAsk();
   const scene = firstPicture ? 'RGSS' : 'Scene_Boot';
   const text = String(message || 'RGSS stopped').slice(0, 500);
   // Замер — до остановки: после stop() у сессии уже нет ядра. В конце стека, чтобы обрезка до 2000 знаков его не съела
@@ -513,6 +616,7 @@ function onExit({ code, message, reason }) {
 
 function onFirstPicture() {
   firstPicture = true;
+  if (recapOn) applyPause();
   hideLoader();
   showWait();
   // Фоновая догрузка и списки карт — после первой картинки: до неё канал нужен старту
@@ -543,7 +647,7 @@ function onTrouble(info) {
 // Ожидание, начатое до первой картинки и не кончившееся к ней, строка покажет с первой картинкой (onFirstPicture)
 let waitNow = null;
 function showWait() {
-  waitBox.hidden = !waitNow || !firstPicture || crashed || leaving;
+  waitBox.hidden = !waitNow || !firstPicture || crashed || leaving || !leaveBox.hidden;
 }
 function onWait(info) {
   waitNow = info || null;
@@ -586,7 +690,7 @@ async function run(tries = 0, noJspi = false) {
     });
     if (leaving || crashed) { s.stop().catch(() => {}); return; }
     session = s;
-    if (quiet) session.pause(true);
+    if (quiet || recapOn) applyPause();
     showPad();
     fit();
     // Клавиши — игре: фокус на холсте (рамка библиотеки отдаёт фокус странице при загрузке)
@@ -618,19 +722,22 @@ async function run(tries = 0, noJspi = false) {
 // Как у MV (rpg-fixes, setupLoadingHint): рамка показывает «не догружается», владельцу — строка в журнале ошибок (kind hang)
 let stuck = '';
 let hangReported = false;
+// Под «Скрыть» игра стоит нарочно, и экран остановки лёг бы поверх тёмного — отсчёт заново с возвращения
+let shownAt = 0;
 setInterval(() => {
   samplePerf();
   if (crashed || leaving || stuck) return;
   const now = Date.now();
+  if (quiet) { shownAt = now; return; }
   let file = '';
   let got = 0;
-  if (!started && !asking && now - lastBytesAt > 45e3) {
+  if (!started && !asking && now - Math.max(lastBytesAt, shownAt) > 45e3) {
     const coreDone = bytes.core[1] > 0 && bytes.core[0] >= bytes.core[1];
     // Файлы по запросу — какого файла ждём (оглавление, файл стартового набора); пакет (и после отказа оглавления) — его имя
     file = !coreDone ? 'mkxp-z_libretro.wasm' : lazy && !lazy.stopped ? lazy.waiting : 'game.mkxpz';
     got = coreDone ? bytes.game[0] : bytes.core[0];
     stuck = 'load';
-  } else if (started && !firstPicture && now - startedAt > 90e3) {
+  } else if (started && !firstPicture && now - Math.max(startedAt, shownAt) > 90e3) {
     file = 'first picture';
     stuck = 'picture';
   }
@@ -654,13 +761,48 @@ function toLibrary() {
 async function leave() {
   if (leaving) return;
   leaving = true;
+  hideAsk();
   const s = session;
   session = null;
   try { await s?.stop(); } catch { /* уже остановлена */ }
   await sync.flush(4000);
   toLibrary();
 }
-home.addEventListener('click', () => { if (crashed) toLibrary(); else leave(); });
+// Дом во время игры: вопрос на 4 с, уходит второе нажатие дома или «Выйти». Любое другое нажатие — играть дальше, вопрос уходит.
+// На загрузке и после остановки терять нечего — уходим сразу
+const ASK_MS = 4000;
+let askedAt = 0;
+let askTimer = 0;
+function hideAsk() {
+  if (leaveBox.hidden) return;
+  clearTimeout(askTimer);
+  if (leaveBox.contains(document.activeElement)) canvas.focus({ preventScroll: true });
+  leaveBox.hidden = true;
+  showWait();
+}
+// Показать вопрос. toGame — клавиши остаются игре. false — спрашивать не о чем: игра ещё грузится или уже остановилась
+function askLeave(toGame) {
+  // Картинки нет дольше 15 с — тёмный титул, загрузчик уже ушёл (onProgress)
+  if (crashed || !session || !started || (!firstPicture && Date.now() - startedAt < 15e3)) return false;
+  askedAt = Date.now();
+  plate.hidden = true; // место у плашек одно
+  leaveBox.hidden = false;
+  showWait();
+  askTimer = setTimeout(hideAsk, ASK_MS);
+  (toGame ? canvas : leaveYes).focus({ preventScroll: true });
+  return true;
+}
+home.addEventListener('click', (e) => {
+  if (crashed) { toLibrary(); return; }
+  // Второй щелчок двойного — ещё не ответ
+  if (!leaveBox.hidden) { if (Date.now() - askedAt > 400) leave(); return; }
+  // Нажали мышью или пальцем — клавиши остаются игре: иначе Enter («да» в игре) нажал бы дом ещё раз. С клавиатуры — на «Выйти»
+  if (!askLeave(!!e.detail)) leave();
+});
+leaveYes.addEventListener('click', () => { leave(); });
+for (const type of ['pointerdown', 'keydown']) {
+  window.addEventListener(type, (e) => { if (!e.target?.closest?.('.home, .leave-ask') && e.key !== 'Tab') hideAsk(); }, { capture: true, passive: true });
+}
 
 // ---------- экранные кнопки ----------
 // Как у MV (rpg-fixes, setupTouchControls; вид — #_mob_ctrl): слева джойстик, справа «да» (крупная), «меню» и «бег».
@@ -700,7 +842,15 @@ for (const [name, key, cap, hint] of BTN) {
   buttons.append(b);
 }
 pad.append(zone, stick, buttons);
-document.body.append(pad);
+// «Скрыть» — отдельная золотая кнопка Mimikin, как у MV (#_btn_hide): стоя внизу посередине, лёжа над джойстиком. Не в .pad: вместе с
+// ним в покое она гасла бы, а искать её приходится второпях
+const hideBtn = el('button', 'btn-hide glass');
+hideBtn.type = 'button';
+hideBtn.hidden = true;
+hideBtn.setAttribute('aria-label', t.hide_hint);
+hideBtn.append(icon('hide'), el('span', 'cap', t.hide));
+hideBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); if (performance.now() - freeAt >= 400) setQuiet(true); });
+document.body.append(pad, hideBtn);
 
 const press = (name, down) => { if (session) session.pressButton(name, down); };
 // Место под кнопками под картинкой (телефон стоя)
@@ -710,14 +860,14 @@ function showPad() {
   if (padShown || !session || crashed) return;
   if (!(touched || window.matchMedia?.('(pointer: coarse)').matches)) return;
   padShown = true;
-  pad.hidden = false;
+  pad.hidden = hideBtn.hidden = false;
   fit();
   sleepSoon();
 }
 function hidePad() {
   if (!padShown) return;
   padShown = false;
-  pad.hidden = true;
+  pad.hidden = hideBtn.hidden = true;
   releaseStick();
   fit();
 }
@@ -727,12 +877,13 @@ let idleTimer = 0;
 const wake = () => { pad.classList.remove('idle'); clearTimeout(idleTimer); };
 const sleepSoon = () => {
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => { if (stickId === null && !held.size) pad.classList.add('idle'); }, 3500);
+  // Мерим ещё раз: экран могли повернуть, пока джойстик стоял под пальцем
+  idleTimer = setTimeout(() => { if (stickId === null && !held.size) { markClear(); pad.classList.add('idle'); } }, 3500);
 };
 
 // Касания по кнопкам — не странице: iOS иначе начинала бы выделение (лупа), прокрутку и масштаб
 for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'contextmenu']) {
-  pad.addEventListener(type, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  for (const n of [pad, hideBtn]) n.addEventListener(type, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 }
 
 // Джойстик: палец лёг на сам джойстик — направление от его середины (как крестовина: стрелка нажата сразу); лёг рядом, в углу —

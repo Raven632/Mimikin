@@ -17,13 +17,11 @@ const GLOBAL = [
     { path: '/api/games/lookup-queue', boot: true },
     { path: '/api/check', boot: true },
     { path: '/api/wishlist', boot: true },
-    { path: '/api/storage', boot: true },
     { path: '/api/play-days', boot: true },
     { path: '/api/games/trash', q: ['count'], asks: [{}, { count: '1' }] },
     { path: '/api/games/space' },
     { path: '/api/games/audit' },
     { path: '/api/games/translation/terms' },
-    { path: '/api/games/translation/usage' },
     { path: '/api/settings/services' },
     { path: '/api/settings/favorite-tags' },
     { path: '/api/settings/known-langs' },
@@ -95,7 +93,7 @@ const UI = ['en', 'ru', 'de'];
 const LINE_SEARCH = { path: '/api/lines/search', q: ['q'] };
 const LINE_WORDS = ['inn', 'lantern', 'stars', 'soup', 'lamp', 'winter', 'gate', 'airship', 'whale', 'festival'];
 
-// Поиск картинок по словам (D16): ответ записан на фиксированный список. Слова ложатся рядом с кадрами через CLIP, поэтому
+// Поиск картинок по словам: ответ записан на фиксированный список. Слова ложатся рядом с кадрами через CLIP, поэтому
 // список выбран так, чтобы у каждого слова нашлись кадры демо-игр (замок, море, снег, ночь, сундук, лес, маяк)
 const WORD_SEARCH = { path: '/api/pictures/search', q: ['q'] };
 const PICTURE_WORDS = ['castle', 'sea', 'snow', 'night', 'chest', 'forest', 'lighthouse'];
@@ -117,7 +115,6 @@ const MUST = {
 const GB = 1024 ** 3;
 const FAKE_DISK = { total: 2000 * GB, free: 1380 * GB };
 function scrub(path, body) {
-    if (path === '/api/storage') return { ...body, free: FAKE_DISK.free, ...(body.total !== undefined ? { total: FAKE_DISK.total } : {}) };
     if (path === '/api/games/space') return { ...body, disk: { ...body.disk, free: FAKE_DISK.free, total: FAKE_DISK.total } };
     // В записи нет модели тегов (демо ищет по словам только моделью CLIP): без неё разбор помечен «не вышло», а в демо он
     // работает — как на сервере, где обе модели на месте

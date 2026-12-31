@@ -2,7 +2,7 @@ import { test, expect, openLibrary, openGame } from '../fixtures.js';
 import { mockFilm, startShow, moreBtn, moreMenu, moreRow } from '../filmMock.js';
 import { demoIds, mockFeed, openFeed } from '../feedMock.js';
 
-// «Как кино», «Дальше похожие» и «По вкусу» в этой версии без входов (frontend/src/framePicks.js): строгого отбора кадров нет, и эти
+// «Как кино», «Дальше похожие» и «По вкусу» — без входов (frontend/src/framePicks.js): строгого отбора кадров нет, и эти
 // места были бы всегда пусты. Даже когда сервер (подмена /film) отдал бы годные кадры, меню «Ещё» их не предлагает, а окно не спрашивает
 // /film, ?film=1 и /api/taste. «Вкуса ленты» в Настройках тоже нет — settings-split.spec
 const img = (page) => page.locator('.gallery-view > img:not(.gallery-layer)');

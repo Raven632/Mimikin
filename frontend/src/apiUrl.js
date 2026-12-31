@@ -1,4 +1,4 @@
-import { DEMO } from './demoHooks';
+import { DEMO } from './demoHooks.js';
 
 // Адреса картинок, звуков и видео, которые страница берёт у сервера, и файлов из public. Все — здесь: в демо-сборке
 // у страницы нет сервера, и каждый такой адрес заменяется файлом рядом со страницей (frontend/demo/install.js).
@@ -9,7 +9,11 @@ export const mediaUrl = (url) => (DEMO ? window.mimikinDemo.media(url) : url);
 
 // Файл альбома: what — thumb | image | audio | video | spine | live2d. max — предел размера для live2d. more — ещё параметры
 // («&ready=1», «&near=0»): ключ записи демо их не учитывает (keys.js mediaKey)
-export const galleryUrl = (id, what, file, max = 0, more = '') => mediaUrl(`/api/gallery/${e(id)}/${what}?f=${e(file)}${max ? `&max=${max}` : ''}${more}`);
+//
+// У миниатюр роликов WebM — своя отметка (t): обложки прозрачных роликов стали снимать другим декодером, а прежнюю браузер держит
+// по старому адресу до года. У остальных миниатюр её нет — заново они не качаются. Обложки роликов снова поменялись — подними
+const COVER_REV = 1;
+export const galleryUrl = (id, what, file, max = 0, more = '') => mediaUrl(`/api/gallery/${e(id)}/${what}?f=${e(file)}${max ? `&max=${max}` : ''}${what === 'thumb' && /\.webm$/i.test(file) ? `&t=${COVER_REV}` : ''}${more}`);
 // «Файлы» в окне игры: what — list | text (JSON) | raw (сам файл для <img>, <audio>, <video> и ссылки «Открыть»)
 export const gameFileUrl = (id, what, path, more = '') => {
   const url = `/api/game-files/${e(id)}/${what}?f=${e(path)}${more}`;

@@ -113,8 +113,8 @@ test('окно кадров: по кругу показа, без повторо
   assert.deepEqual(timingOf({ seq: [0, 2, 1], delays: [1, 2, 3] }, 3), { seq: [0, 2, 1], delays: [1, 2, 3] });
 });
 
-// Подделка работы: кадр — «ImageBitmap» w×h с номером, приходит через ms; считаем живые (не закрытые) кадры
-function fakeWork({ w = 100, h = 100, ms = 1, fail = null, never = null } = {}) {
+// Подделка работы: кадр — «ImageBitmap» w×h с номером, приходит через ms; считаем живые (не закрытые) кадры. down(номер) — сбой сети
+function fakeWork({ w = 100, h = 100, ms = 1, fail = null, never = null, down = null } = {}) {
   const live = new Set();
   const st = { live, max: 0, asked: [], recipes: 0 };
   st.call = (op, args, signal) => {
@@ -124,6 +124,7 @@ function fakeWork({ w = 100, h = 100, ms = 1, fail = null, never = null } = {}) 
       if (args.rel === never) return;
       const t = setTimeout(() => {
         if (args.rel === fail) { reject(new Error('не склеилось')); return; }
+        if (down?.(Number(args.rel.split('/').pop()))) { reject(Object.assign(new Error('нет сети'), { net: true })); return; }
         const b = { width: w, height: h, i: Number(args.rel.split('/').pop()), close() { live.delete(b); } };
         live.add(b);
         st.max = Math.max(st.max, live.size);
@@ -234,6 +235,94 @@ test('плеер: следующего кадра нет — onStall(true), пр
   q.destroy();
 });
 
+test('плеер: один кадр не приходит из-за сети — повторы с паузой, потом анимация идёт мимо него; вернулся — снова на месте', async (t) => {
+  let gone = true;
+  const work = fakeWork({ down: (i) => gone && i === 2 });
+  const canvas = fakeCanvas();
+  const errors = [];
+  const p = makePlayer(canvas, { game: 'g', files: frames(5), fps: 100, onError: (e, i) => errors.push(i) }, { call: work.call, budget: 10 * MB });
+  t.after(() => p.destroy());
+  p.play();
+  await sleep(200);
+  // Повтор ещё ждёт паузу: анимация стоит перед пропавшим кадром
+  assert.deepEqual(canvas.drawn, [0, 1]);
+  await sleep(2400);
+  assert.deepEqual(errors, []);
+  const asked = work.asked.filter((r) => r.endsWith('/2')).length;
+  assert.ok(asked >= 3, `кадр просили ${asked}`);
+  assert.deepEqual(canvas.drawn.slice(0, 8), [0, 1, 3, 4, 0, 1, 3, 4], 'на его месте — прежний');
+  gone = false;
+  await sleep(300);
+  assert.ok(canvas.drawn.slice(-12).includes(2), 'вернулся');
+});
+
+test('плеер: сеть пропала совсем — onError после повторов, один раз, и при коротком альбоме; закрыли в паузе — ничего не просит', async (t) => {
+  const run = (n, down) => {
+    const st = { errors: [], work: fakeWork({ down }), canvas: fakeCanvas() };
+    st.p = makePlayer(st.canvas, { game: 'g', files: frames(n), fps: 100, w: 100, h: 100, onError: (e) => st.errors.push(!!e.net) }, { call: st.work.call, budget: 10 * MB });
+    t.after(() => st.p.destroy());
+    return st;
+  };
+  let up = true;
+  // Длинная и короткая с самого начала; длинная, у которой связь пропала на ходу
+  const all = [run(20, () => true), run(5, () => true), run(2, () => true), run(600, () => !up)];
+  all.forEach((x) => x.p.play());
+  await sleep(300);
+  up = false;
+  assert.deepEqual(all.map((x) => x.errors), [[], [], [], []], 'короткий обрыв ещё не ошибка');
+  await sleep(6500);
+  assert.deepEqual(all.map((x) => x.errors), [[true], [true], [true], [true]]);
+  assert.ok(all[3].canvas.drawn.length > 200, 'что успело прийти — показано');
+  const asked = all.map((x) => x.work.asked.length);
+  const shut = run(20, () => true);
+  await sleep(50);
+  shut.p.destroy();
+  const n = shut.work.asked.length;
+  await sleep(700);
+  assert.equal(shut.work.asked.length, n);
+  assert.deepEqual(all.map((x) => x.work.asked.length), asked, 'вставший плеер сеть больше не трогает');
+});
+
+// Кадры большие (в памяти помещается шесть), отказы вразброс, анимация длинная: впереди всегда есть кадр, который только что спросили, —
+// «впереди нет ни одного» не наступало бы никогда, и плеер молча стоял бы минутами
+test('плеер: длинная анимация из больших кадров, связь пропала на ходу — onError за секунды, а не через круг', async (t) => {
+  let up = true;
+  const work = fakeWork({ down: () => !up });
+  const call = async (op, args, signal) => { if (!up) await sleep(Math.random() * 300); return work.call(op, args, signal); };
+  const errors = [];
+  const p = makePlayer(fakeCanvas(), { game: 'g', files: frames(600), fps: 25, w: 2000, h: 2000, onError: (e) => errors.push(!!e.net) }, { call, budget: 100 * MB });
+  t.after(() => p.destroy());
+  p.play();
+  await sleep(300);
+  up = false;
+  for (let i = 0; i < 120 && !errors.length; i++) await sleep(100);
+  assert.deepEqual(errors, [true]);
+});
+
+test('плеер на паузе: выбрали пропавший кадр — его просят снова, а не пришёл — onError (на экране был бы чужой кадр)', async (t) => {
+  let gone = true;
+  const work = fakeWork({ down: (i) => gone && i === 2 });
+  const canvas = fakeCanvas();
+  const errors = [];
+  const p = makePlayer(canvas, { game: 'g', files: frames(5), fps: 100, onError: (e, i) => errors.push(i) }, { call: work.call, budget: 10 * MB });
+  t.after(() => p.destroy());
+  p.play();
+  await sleep(2500);
+  p.pause();
+  assert.ok(!canvas.drawn.includes(2) && canvas.drawn.length > 4, 'идёт мимо пропавшего');
+  gone = false;
+  p.seek(2);
+  await sleep(50);
+  assert.equal(canvas.drawn.at(-1), 2, 'пришёл — на экране');
+  assert.deepEqual(errors, []);
+  gone = true;
+  const q = makePlayer(fakeCanvas(), { game: 'g', files: frames(5), fps: 100, onError: (e, i) => errors.push(i) }, { call: work.call, budget: 10 * MB });
+  t.after(() => q.destroy());
+  q.seek(2);
+  await sleep(2500);
+  assert.deepEqual(errors, [2]);
+});
+
 test('плеер: экран обновляется реже кадров — на холст ложится только последний кадр к обновлению, onFrame — на каждый', async () => {
   const slow = 40;
   globalThis.requestAnimationFrame = (fn) => setTimeout(fn, slow);
@@ -339,4 +428,32 @@ test('плеер: клип «один раз» с порядком A B A пос�
   assert.deepEqual(canvas.drawn, [0, 1, 0, 0, 1, 0], 'второй круг целиком');
   assert.equal(ended, 2);
   p.destroy();
+});
+
+test('Urls: окна закрыли — отпускаются все, кроме того, что ещё на экране; вытесненный адрес окну больше не отдаётся', () => {
+  const revoked = [];
+  const real = URL.revokeObjectURL;
+  URL.revokeObjectURL = (u) => { revoked.push(u); real.call(URL, u); };
+  try {
+    let t = 0;
+    const onScreen = new Set();
+    const urls = new Urls(100, { now: () => t, holdMs: 1000, shown: (u) => onScreen.has(u) });
+    const [a, b] = ['a', 'b'].map((k) => urls.add(k, new Blob(['12345'])));
+    assert.deepEqual([urls.alive(a), urls.alive('blob:чужой')], [true, false]);
+    onScreen.add(b);
+    urls.clear();
+    assert.deepEqual([urls.total, urls.get('a'), urls.alive(a)], [0, '', false]);
+    assert.deepEqual(revoked, [], 'картинка ещё гаснет');
+    t = 1000;
+    urls.sweep();
+    assert.deepEqual(revoked, [a]);
+    // Открыли снова — новый адрес, со старым не путается
+    const again = urls.add('a', new Blob(['12345']));
+    assert.ok(again !== a && urls.alive(again));
+    onScreen.clear();
+    urls.sweep();
+    assert.deepEqual(revoked, [a, b]);
+  } finally {
+    URL.revokeObjectURL = real;
+  }
 });

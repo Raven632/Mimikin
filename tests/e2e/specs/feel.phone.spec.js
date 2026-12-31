@@ -8,7 +8,6 @@ const PRICE = { allowed: true, usd: [0.003, 0.006], peak: false, owner: true, ga
 const words = (page) => page.route(/\/api\/library-search(\?lang=ru)?$/, (route) => route.fulfill({ json: PRICE }));
 // fixtures.js по умолчанию отмечает записки усвоенными; здесь проверяем их самих
 const fresh = (page) => page.addInitScript(() => { if (!sessionStorage.getItem('coach-reset')) { localStorage.removeItem('mimikin_coach_seen'); sessionStorage.setItem('coach-reset', '1'); } });
-const seen = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('mimikin_coach_seen') || '[]'));
 
 test.describe('телефон: строка под кнопками и записка первого раза', () => {
   // Записки «Не помните название?» больше нет: она закрывала первый ряд обложек. Вместо неё — кнопка в пустой выдаче

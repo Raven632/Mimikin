@@ -122,6 +122,7 @@ const TEXT = {
             'rgss-incomplete': 'the archive holds part of an RPG Maker VX Ace, VX or XP game (a translation or patch): there is no Game.ini or scripts file',
             'no-game': 'no game in the archive: there is no www folder and no index.html',
             'no-game-nested': 'no game in the archive or the archives inside it: there is no www folder and no index.html',
+            'inbox-move': 'the archive stayed on the server: it cannot be moved to _inbox/_failed',
             'archive-bad': 'the file does not open as an archive: it is damaged or not an archive at all',
             'archive-broken': '7-Zip found errors in the data, the archive is damaged. Check your copy and upload it again',
             'archive-volumes': 'the archive comes in several parts. Pack the game into one archive',
@@ -190,6 +191,7 @@ const TEXT = {
             'rgss-incomplete': 'im Archiv liegt nur ein Teil eines Spiels aus RPG Maker VX Ace, VX oder XP (Übersetzung oder Patch): Game.ini oder die Skriptdatei fehlt',
             'no-game': 'im Archiv ist kein Spiel: weder ein Ordner www noch eine index.html',
             'no-game-nested': 'weder im Archiv noch in den Archiven darin ist ein Spiel: kein Ordner www und keine index.html',
+            'inbox-move': 'das Archiv bleibt auf dem Server: es lässt sich nicht nach _inbox/_failed verschieben',
             'archive-bad': 'die Datei lässt sich nicht als Archiv öffnen: Sie ist beschädigt oder gar kein Archiv',
             'archive-broken': '7-Zip hat Fehler in den Daten gefunden, das Archiv ist beschädigt. Prüfe deine Kopie und lade sie erneut hoch',
             'archive-volumes': 'das Archiv besteht aus mehreren Teilen. Packe das Spiel in ein einziges Archiv',
@@ -732,7 +734,7 @@ class TelegramService {
         // Люди: их строки (в том числе отмеченные картинки галереи) и сейвы (_saves/.people/<id>/<игра>/…). Добавляется,
         // только если они есть, — у владельца без других людей отпечаток тот же, что и до них, и копия не уходит лишний раз
         // после обновления
-        for (const table of ['user_games', 'user_wishlist', 'user_gallery_favorites']) {
+        for (const table of ['user_games', 'user_wishlist', 'user_gallery_favorites', 'gallery_looks']) {
             const rows = await this.sql().all(`SELECT * FROM ${table} ORDER BY 1, 2`).catch(() => []);
             if (rows.length) h.update(`${table}:${JSON.stringify(rows)}`);
         }

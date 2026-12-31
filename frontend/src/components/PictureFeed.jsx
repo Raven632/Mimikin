@@ -11,7 +11,7 @@ import { FRAME_PICKS } from '../framePicks';
 import { readOne, slidesOf, writeOne } from '../feedOne';
 import { useHidden, veilOf } from '../hiddenTags';
 import StateView from './StateView';
-import { showToastNow } from './toastStore';
+import { saveFav } from '../favSave';
 import TasteWhy from './TasteWhy';
 import FeedOne from './FeedOne';
 import { tagQuery, usePictureTagFilter } from './PictureTagFilter';
@@ -93,7 +93,7 @@ const PictureFeed = ({ games, t, sel, setSel, field = null, tabs = null, away = 
   const [reload, setReload] = useState(0);
   const [more, setMore] = useState(false);    // «Ещё круг» грузится
   const [open, setOpen] = useState(null);     // { game, file, key } — открытая галерея
-  const [scene, setScene] = useState(null);   // { game, file, key, n, title } — открытая сцена
+  const [scene, setScene] = useState(null);   // { game, file, key, ev, n, title } — открытая сцена
   const [favs, setFavs] = useState(() => new Set());
   const [box, setBox] = useState({ w: 0, h: 0, col: 0 });   // ширина окна ленты, ширина её содержимого (без полей) и высота экрана — для рядов
   const [speed] = useState(readSpeed);
@@ -204,11 +204,9 @@ const PictureFeed = ({ games, t, sel, setSel, field = null, tabs = null, away = 
   const toggleFavRequest = async (game, frame) => {
     const k = favKey(game, frame.file);
     const on = !favsNow.current.has(k);
-    const r = await fetch(on ? '/api/favorites' : `/api/favorites?game=${encodeURIComponent(game)}&f=${encodeURIComponent(frame.file)}`, on
-      ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game, file: frame.file, kind: 'cg' }) }
-      : { method: 'DELETE' }).catch(() => null);
-    // Сеть или сервер не ответили: сердце не меняется молча — тихий тост говорит почему; false — вспышку двойного тапа не показываем
-    if (!r?.ok) { showToastNow(t.err_net, 'error'); return false; }
+    // Сеть или сервер не ответили: сердце не меняется молча — тихий тост говорит почему (favSave.js, там же срок: зависший запрос не
+    // держит очередь); false — вспышку двойного тапа не показываем
+    if (!(await saveFav(t, on, { game, file: frame.file, kind: 'cg' })).ok) return false;
     const next = new Set(favsNow.current);
     if (on) next.add(k); else next.delete(k);
     favsNow.current = next;
@@ -403,7 +401,7 @@ const PictureFeed = ({ games, t, sel, setSel, field = null, tabs = null, away = 
       )}
       {scene && (
         <Suspense fallback={null}>
-          <SceneView key={`${scene.game}\n${scene.key}\n${scene.n}\n${scene.file}`} game={{ id: scene.game }} t={t} album={{ key: scene.key }} n={scene.n} title={scene.title}
+          <SceneView key={`${scene.game}\n${scene.key}\n${scene.n}\n${scene.file}`} game={{ id: scene.game }} t={t} album={{ key: scene.key, ev: scene.ev }} n={scene.n} title={scene.title}
             atFile={scene.file} speed={speed} hidden={hidden} onClose={() => setScene(null)} />
         </Suspense>
       )}

@@ -113,16 +113,23 @@ const CSP = [
     'report-uri /csp-report',
 ].join('; ');
 
-// Версия rpg-fixes.js для адреса — время изменения его, чит-меню или «Играть вместе», что позже (проверяем не чаще раза в
-// 10 секунд). Чит-меню и together-host.js rpg-fixes грузит с той же версией: без неё браузер сутки держал старое cheats.js
-// после обновления
-const FIXES = path.join(__dirname, '..', '..', 'public', 'rpg-fixes.js');
-const LAZY = ['cheats.js', 'together-host.js', 'ghosts.js'].map((f) => path.join(__dirname, '..', '..', 'public', f));
-let fixesSeen = { at: 0, v: '' };
+// Версия rpg-fixes.js для адреса — по содержимому его и того, что он грузит с той же версией (чит-меню, «Играть вместе»,
+// призраки): без неё браузер сутки держал старое cheats.js после обновления. Не по времени файла: в образе оно меняется с каждой
+// сборкой, и после любого обновления все устройства качали бы те же скрипты заново. Файлы читаем, только когда их время
+// или размер другие (проверяем не чаще раза в 10 секунд)
+const SCRIPTS = ['rpg-fixes.js', 'cheats.js', 'together-host.js', 'ghosts.js'].map((f) => path.join(__dirname, '..', '..', 'public', f));
+let fixesSeen = { at: 0, key: '', v: '' };
 async function fixesVersion() {
     if (Date.now() - fixesSeen.at > 10e3) {
-        const [st, ...lazy] = await Promise.all([FIXES, ...LAZY].map((f) => fsp.stat(f).catch(() => null)));
-        fixesSeen = { at: Date.now(), v: st ? String(Math.round(Math.max(st.mtimeMs, ...lazy.map((x) => (x ? x.mtimeMs : 0))))) : String(Date.now()) };
+        const stats = await Promise.all(SCRIPTS.map((f) => fsp.stat(f).catch(() => null)));
+        const key = stats.map((st) => (st ? `${st.mtimeMs}:${st.size}` : '')).join('|');
+        let v = fixesSeen.v;
+        if (!v || key !== fixesSeen.key) {
+            const hash = crypto.createHash('sha256');
+            for (const f of SCRIPTS) hash.update(path.basename(f)).update('\0').update(await fsp.readFile(f).catch(() => Buffer.alloc(0))).update('\0');
+            v = hash.digest('hex').slice(0, 12);
+        }
+        fixesSeen = { at: Date.now(), key, v };
     }
     return fixesSeen.v;
 }
@@ -888,7 +895,7 @@ function createGameApp({ secret, sessions = null, store, marks = null, journal =
         });
         // «Кто есть кто» прямо в игре (gameHints.people): встречен ли — по «Пути» того, чьим ключом открыта игра. Лица и картинки —
         // отсюда же: адреса библиотеки странице игры не открыты (другой адрес, своя кука). quiet=1 — заранний запрос игры у реплики
-        // без окна имени: только ответ, перевод мест в очередь не встаёт и язык не отмечается (К3)
+        // без окна имени: только ответ, перевод мест в очередь не встаёт и язык не отмечается
         app.get('/hints/:key/:game/people', checkWriter, async (req, res) => {
             res.setHeader('Cache-Control', 'no-store');
             if (typeof hints.people !== 'function') return res.status(404).json({ error: 'not-found' });

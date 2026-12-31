@@ -74,7 +74,7 @@ async function replace(userId, { limited, games }) {
     }
 }
 
-// Открыть одну игру: ответ «да» на запрос и своя загрузка (services/requests.js, uploads.js). Строка — только ограниченному: человек
+// Открыть одну игру: ответ «да» на запрос и своя загрузка (uploads.js). Строка — только ограниченному: человек
 // со всеми играми её и так видит, а лишняя строка всплыла бы, ограничь его потом
 async function grant(userId, gameId) {
     await dbService.get().run('INSERT OR IGNORE INTO user_game_access (user_id, game_id, at) SELECT id, ?, ? FROM users WHERE id = ? AND games_limited = 1', [gameId, Date.now(), userId]);

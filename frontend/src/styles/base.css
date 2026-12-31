@@ -2,7 +2,8 @@
 
 /* Шрифты свои, с сервера (frontend/public/ui-fonts, лицензии OFL рядом): ни одного запроса к Google.
    Только латиница и кириллица, начертания 400–700 (у Tiny5 — одна латиница: он только для надписи MIMIKIN). swap — текст виден сразу
-   запасным шрифтом. Главные два файла грузятся заранее (index.html) */
+   запасным шрифтом. Главные два файла грузятся заранее (index.html).
+   Браузер хранит файлы год (api/src/utils/siteFiles.js): другой набор букв — другое имя файла */
 @font-face { font-family: 'Fira Sans'; font-style: normal; font-weight: 400; font-display: swap; src: url('/ui-fonts/fira-sans-cyrillic-400-normal.woff2') format('woff2'); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
 @font-face { font-family: 'Fira Sans'; font-style: normal; font-weight: 400; font-display: swap; src: url('/ui-fonts/fira-sans-latin-400-normal.woff2') format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
 @font-face { font-family: 'Fira Sans'; font-style: normal; font-weight: 500; font-display: swap; src: url('/ui-fonts/fira-sans-cyrillic-500-normal.woff2') format('woff2'); unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
@@ -51,7 +52,7 @@
      на место, идёт по --ease-out. Ease-in там, где что-то встаёт на видимое место, не берём: оно влетает на полной скорости */
   --px-frame: 80ms;
   --ease-out: cubic-bezier(.2, 0, 0, 1);
-  /* Длительности движения — одна мера на весь интерфейс (решение владельца, 29.11.2026). Уход всегда быстрее входа.
+  /* Длительности движения — одна мера на весь интерфейс. Уход всегда быстрее входа.
      Списки и меню — «A, тихо»: 140 / 90 мс; тост 140 / 100; окна и листы — «B, мягко»: окна 200 / 140, лист 300 / 220 по кривой iPhone.
      Полёт окна игры считает windowFly.js (240 / 200). Сырые миллисекунды в стилях запрещены (tests/unit/motion-tokens.test.js).
      --t-fast — отклик наведения и цвета; --t-press — нажатие; --t-fade и --t-reveal — проявление картинки и раскрытие блока на месте */
@@ -72,7 +73,7 @@
   --ease-in: cubic-bezier(.3, 0, 1, 1);
   --ease-sheet: cubic-bezier(.32, .72, 0, 1);
   --flash: #fff6dc;
-  /* Палитра — чёрный и золото (брендбук 30.11.2026, владелец: «контур, а не заливка»; сине-чёрный попробовали — «синий сильно выбивается»):
+  /* Палитра — чёрный и золото («контур, а не заливка»; сине-чёрный попробовали — синий сильно выбивается):
      почти чёрный с тёплым оттенком и золото; синий и фиолетовый запрещены (тон 200–330° — напротив золота). Слои различаются
      только светлотой: страница → плита → окно → меню. Золото — главное действие (одно на экран), выбранное, рамка фокуса,
      знак и заголовок страницы; остальное — слоновая кость и тонкий латунный контур. Старые #1c1a21/#13111a и сине-чёрный
@@ -140,14 +141,15 @@
   /* Тусклый текст — золотистый беж (из семьи золота, не нейтральный серый): 8.76:1 к странице, 7.93:1 к окну.
      Было #a89878, до того #8f8470 (пепельный, 5.1:1) */
   --text-dim: #b6aa8f;
-  --text-faint: #958872; /* ручка шторки и совсем второстепенное: не для текста, который читают */
+  --text-faint: #958872; /* ручка шторки и совсем второстепенное (имена под названием сцены): не для текста, который читают */
   /* Ширина колонки контента. Раньше панель инструментов и блок «Продолжить» были
      1100px, а сетка игр 1400px: на широком экране их левые края расходились на
      150px, и страница шла ступеньками. Теперь величина одна на всех. */
   --content-width: 1600px;
   /* Поля страницы и верх первого ряда — одни на всех страницах (Библиотека, Найти, Галерея), как у шапки: левые края сходятся.
+     Телефон лёжа: поле не уже выреза экрана, иначе первая обложка и чип «Все» уходили под него.
      --page-inline — то же для блоков во всю ширину окна (окна Галереи, position: fixed): колонка выходит та же, что у Библиотеки */
-  --page-pad: 20px;
+  --page-pad: max(20px, var(--safe-left), var(--safe-right));
   --page-top: 16px;
   --page-inline: max(var(--page-pad), calc((100% - var(--content-width)) / 2 + var(--page-pad)));
   /* Вырезы экрана. На айфоне в режиме веб-приложения (viewport-fit=cover и прозрачная строка
@@ -155,6 +157,8 @@
      меню «⋯» уходила под них, и меню было не открыть. В браузере и на компьютере они нулевые */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   /* Высота кнопок: обычная и крупная (controls.css); на сенсорных экранах обычная — 44px, ниже */
   --btn-h: 40px;
   --btn-h-lg: 48px;
@@ -190,6 +194,9 @@ body {
   min-height: calc(100 * var(--vh));
   overflow-x: hidden;
 }
+
+/* Подсказка внутри поля — тем же тусклым, что пояснения: у браузера своя, холодно-серая */
+input::placeholder, textarea::placeholder { color: var(--text-dim); opacity: 1; }
 
 /* Выделение текста — золотом, а не синим системным */
 ::selection { background: var(--gold-line); color: var(--on-gold); }
@@ -236,7 +243,7 @@ html.layer-open body { overflow: clip; }
 }
 
 /* Поля страницы на телефоне — как у шапки (16) */
-@media (max-width: 700px) { :root { --page-pad: 16px; } }
+@media (max-width: 700px) { :root { --page-pad: max(16px, var(--safe-left), var(--safe-right)); } }
 
 /* Части строки фактов (MetaLine): разделяет их только воздух. Отступ — справа у каждой, кроме последней;
    вместе с пробелом между частями выходит около 16px */
@@ -244,7 +251,7 @@ html.layer-open body { overflow: clip; }
 /* Часть не рвётся посередине («вышла в эту / минуту»): на новую строку уходит целиком, а длиннее строки — переносится внутри себя.
    В строках с многоточием часть остаётся строчной: целую многоточие спрятало бы, а не обрезало */
 .meta-part { display: inline-block; max-width: 100%; }
-:is(.continue-meta, .shots-cap-txt, .shots-rw-txt, .shots-detail-text, .lookup-meta, .fav-where) .meta-part { display: inline; }
+:is(.continue-meta, .continue-facts, .shots-cap-txt, .shots-rw-txt, .shots-detail-text, .lookup-meta, .fav-where) .meta-part { display: inline; }
 /* Слово и его число («Уровень: 12») не рвутся на двух строках */
 .meta-nb { white-space: nowrap; }
 
@@ -256,3 +263,7 @@ html.layer-open body { overflow: clip; }
 /* Отрисовка упала (ErrorBoundary): строка и кнопка посреди экрана вместо пустой чёрной страницы */
 .app-crash { min-height: calc(100 * var(--vh)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; color: var(--text); }
 .app-crash p { margin: 0; max-width: 420px; }
+
+/* Подзаголовок внутри раздела окна (настройки, вкладки игры): обычный жирный, а не пиксельный. Размер — свой у места,
+   где нужен поменьше или побольше */
+.sub-head { margin: 0; font: 600 1.125rem/1.25 var(--font-sub); letter-spacing: 0; text-transform: none; color: var(--text); }

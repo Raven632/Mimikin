@@ -3,7 +3,7 @@
 
 Нестабильный — упал в одном прогоне и прошёл в другом на том же дереве (две ночи подряд — это уже два дерева, не считаем).
 Упал в обоих прогонах — это поломка (kind=fail), в «нестабильные» не идёт. Без новых служб: файл дописывается вручную
-командами ниже, коммитит владелец.
+командами ниже.
 
   scripts/flaky-ledger.py local api-1.log [api-2.log]   дописать из журналов ci-local (его вызывает ci-local.sh)
   scripts/flaky-ledger.py pull [--days N]               забрать ночные и обычные запуски GitHub (нужен mimikin-ci, 90 дней логов)
@@ -26,6 +26,7 @@ HEADER = ['date', 'source', 'run', 'commit', 'kind', 'file', 'test']
 ANSI = re.compile(r'\x1b\[[0-9;]*m')
 # Журнал Actions: «задание<TAB>шаг<TAB>время текст» (в сыром журнале шага — только «время текст»)
 STAMP = re.compile(r'^(?:[^\t]*\t[^\t]*\t)?\d{4}-\d\d-\d\dT[\d:.]+Z ')
+RUN = re.compile(r'^> \S+ test\s*$')   # строка, которой npm начинает каждый npm test
 TITLE = re.compile(r'^✖ failing tests:?\s*$')
 AT = re.compile(r'^test at (\S+?):\d+:\d+\s*$')
 FAIL = re.compile(r'^✖ (.+?)(?: \([\d.]+(?:ms|s)\))?\s*$')
@@ -36,14 +37,21 @@ def lines_of(text):
 
 
 def blocks(text):
-    """Блоки «✖ failing tests:» журнала: на каждый прогон npm test один. В блоке — [(файл, имя)] листовых тестов"""
+    """Упавшие тесты из «✖ failing tests:», по прогонам npm test: [(файл, имя)] листовых тестов. Наборов в прогоне два (server.* разом,
+    остальные по одному), у каждого свой блок — складываем их вместе. Журнал без строк npm: блок — прогон"""
     out = []
     cur = None
     where = ''
+    npm = same = False
     for line in lines_of(text):
+        if RUN.match(line):
+            npm, same = True, False
+            continue
         if TITLE.match(line):
-            cur = []
-            out.append(cur)
+            if not same:
+                cur = []
+                out.append(cur)
+            same, where = npm, ''
             continue
         if cur is None:
             continue
@@ -52,9 +60,10 @@ def blocks(text):
             where = m.group(1)
             continue
         m = FAIL.match(line)
-        # Только строки с начала: ошибки и вложенные наборы идут с отступом
-        if m and not line.startswith(' '):
+        # Только строки с начала: ошибки и вложенные наборы идут с отступом. Без «test at» перед именем — это уже ход следующего набора
+        if m and where and not line.startswith(' '):
             cur.append((where, m.group(1)))
+            where = ''
     return out
 
 

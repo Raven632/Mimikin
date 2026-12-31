@@ -20,12 +20,12 @@ for (const e of ROLES) {
     for (const k of [...e.en, e.ru, e.de]) if (k) { const t = low(k).split(' ').pop(); if (t.length >= 3 && !CJK.test(t)) heads.add(t); }
 }
 
-// Решает последнее слово: «Priest Orlen» — имя с должностью, «Surly Old Man» — роль
+// Решает последнее слово: «Priest Orlen» — имя с должностью, «Grumpy Old Man» — роль
 // Часть имени после norm: «Guard A» → «Guard», «村人B» → «村人»
 const coreOf = (src) => sceneCast.norm(src) || String(src ?? '').trim();
 
 // Безымянная роль: имя целиком в словаре или в наборах слов (класс, должность); или несколько слов, и последнее — роль («Grumpy
-// Receptionist», «Surly Old Man», «Hilltop Male Student»); буква или номер на конце («Guard A», «村人B») не мешают. Имя и роль («Priest
+// Receptionist», «Grumpy Old Man», «Hilltop Male Student»); буква или номер на конце («Guard A», «村人B») не мешают. Имя и роль («Priest
 // Orlen», «Guard Bram») — имя. Герой Actors.json и главный — человек всегда: решает вызывающий (isRole знает только строку)
 function isRole(src) {
     const core = coreOf(src);

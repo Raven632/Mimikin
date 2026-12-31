@@ -22,11 +22,13 @@ const faces = require('./galleryFaces.js');
 const compose = require('./sceneCompose.js');
 const mapFloor = require('./mapFloor.js');
 const gallerySprites = require('./gallerySprites.js');
+const sceneOrder = require('./sceneOrder.js');
+const sceneLooks = require('./sceneLooks.js');
 const { MAX_FRAME_BYTES } = require('../helper/protocol.js');
 const { THUMB_WIDTH } = compose;
 const { PictureWork } = require('./pictureWork.js');
 const { PictureQueueLog } = require('./pictureQueue.js');
-const { analysisOn, turnedOff, tooSmall, modelsOnDisk, modelsFailed, stopDownloads, clearFailure, FrameTurns, FFMPEG_ONE } = require('./galleryModels.js');
+const { analysisOn, turnedOff, tooSmall, modelsOnDisk, modelsFailed, stopDownloads, clearFailure, FrameTurns, within, FFMPEG_ONE } = require('./galleryModels.js');
 const { option } = require('../utils/options.js');
 const { FEED_BLOCKED, onOwnerChange, ownerGen } = require('../utils/blockedTags.js');
 const { ByteLru } = require('../utils/byteLru.js');
@@ -36,8 +38,14 @@ const { pluginEntries, pluginParts } = require('../utils/pluginEntries.js');
 const drillFrames = require('./drillFrames.js');
 const rpgCrypt = require('../utils/rpgCrypt.js');
 const imageHead = require('../utils/imageHead.js');
+const { isWebp, wholeWebp, settleFile } = require('../utils/wholeWebp.js');
 const { dhash: imagePrint } = require('../utils/imagehash.js');
 const { keyName } = require('../utils/keyName.js');
+const trouble = require('../utils/trouble.js');
+const galleryHealth = require('./galleryHealth.js');
+const similar = require('./galleryNear.js');
+const { slicer } = require('../utils/slice.js');
+const stale = require('./galleryStale.js');
 
 // Галерея из файлов самой игры: её картинки — CG, персонажи, фоны — листать, не проходя игру.
 // Файлы игры только читаем: оглавление и миниатюры — в _media/<игра>/, расшифровка — в памяти.
@@ -118,16 +126,25 @@ async function videoFlags(root) {
     return out;
 }
 // Прозрачность WebM: элемент AlphaMode (53 C0) = 1 в заголовке дорожки — в первых 64 КБ (сверено с ffprobe на 1455 роликах)
-async function videoAlpha(file) {
+async function videoAlpha(file) { return !!(await alphaHead(file)); }
+// Начало прозрачного WebM; null — не WebM или без прозрачности
+async function alphaHead(file) {
     const fh = await fsp.open(file, 'r').catch(() => null);
-    if (!fh) return false;
+    if (!fh) return null;
     try {
         const { buffer, bytesRead } = await fh.read(Buffer.alloc(64 * 1024), 0, 64 * 1024, 0);
         const b = buffer.subarray(0, bytesRead);
-        return b.length > 4 && b.readUInt32BE(0) === 0x1a45dfa3 && b.indexOf(Buffer.from([0x53, 0xc0, 0x81, 0x01])) >= 0;
+        return b.length > 4 && b.readUInt32BE(0) === 0x1a45dfa3 && b.indexOf(Buffer.from([0x53, 0xc0, 0x81, 0x01])) >= 0 ? b : null;
     } finally {
         await fh.close();
     }
+}
+// Чем ffmpeg читать прозрачный WebM: свои декодеры vp8 и vp9 прозрачность не берут, и под ней на обложке остаётся серое или
+// чёрное; её видит только libvpx. Кодек — в том же заголовке дорожки. [] — прозрачности нет, декодер обычный
+async function alphaDecoder(file) {
+    const b = await alphaHead(file);
+    if (!b) return [];
+    return b.includes('V_VP9') ? ['-c:v', 'libvpx-vp9'] : b.includes('V_VP8') ? ['-c:v', 'libvpx'] : [];
 }
 // Файлы моделей Spine и Live2D рядом с текстурами
 const RIG = /\.(atlas(\.txt)?|skel|moc3?|model3?\.json)$/i;
@@ -188,6 +205,17 @@ const insetBox = (share, box) => {
     return share >= INSET_MIN_SHARE && bw * bh >= INSET_AREA[0] && bw * bh <= INSET_AREA[1] && bw <= INSET_SIDE && bh <= INSET_SIDE && share / (bw * bh) >= INSET_FILL;
 };
 const NARROW = 0.4;   // доля столбцов с рисунком: у персонажа в рост — полоса посередине (28 %), у позы сцены — 47 % и шире
+const VEIL_OP = 200;          // затемнение с такой непрозрачностью прячет картинку под собой (обложка, plainCover)
+const SCREEN_NEAR = 1.03;     // CG больше записанного экрана не больше чем во столько — тот же экран (screenFor)
+// Картинка сцены, а не персонаж (сборка: выше, чем шире, меньше экрана или узкая фигура на прозрачном холсте). Имя с «CG» («MCG-7B»,
+// «NCG_6») — заглавными или отдельным словом
+const SCENE_NAME = /CG|(?:^|[_\-/ ])h?cg(?=[_\-/ \d]|$)/;
+const SCENE_PLACES = 3;      // картинку одной сцены показывают столько мест, не больше: говорящий персонаж — в десятках разговоров
+const SCENE_COLS = 0.5;      // рисунок занимает столько столбцов своей картинки…
+const SCENE_SHARE = 0.2;     // …и столько её площади — тело сцены, а не фигура с пустыми краями
+const NARROW_MIN = 0.25;     // узкая фигура на холсте во весь экран: уже — деталь (рука, лицо), а не картинка сцены
+const SCENE_SERIES = 4;      // столько картинок альбома событие показывает подряд, без условий, — серия кадров, а не выбор одежды или лица
+const CUTIN_NAME = /cut[-_ ]?in|カットイン/i;   // врезка поверх сцены или боя — не её картинка
 const FEED_FRAMES = 4;       // рисунков игры в ленте подряд
 const FEED_TRY = 6;          // запасных кадров альбома, если у первых скрытые теги
 // Фоновые сборки оглавлений идут, только когда столько мс человек ничего не спрашивал у сервера: сборка большой игры занимает главный
@@ -210,14 +238,19 @@ const CAST_FILES = 80;      // слоёв кадров сцены для пох�
 const CAST_NAMES = 60;      // имён файлов кадров немой сцены в cast.json (поиск имени человека в них)
 const FRAME_EXT = /\.(?:png|jpe?g|webp|webm|ogv|mp4|gif|bmp|rpgmvp|rpgmvo|ogg|m4a)_?$/i;
 const THUMB_TIMEOUT_MS = 30 * 1000;
+// Склейке с огромными слоями — столько же ещё на каждые FRAME_POINTS точек, что пройдёт ffmpeg (pointsOf): восемь слоёв 4000×3056 на
+// медленном процессоре склеиваются 10 с, а рядом с другой работой — и полминуты. Числа в игре бывают любые, поэтому не больше десяти сроков
+const FRAME_POINTS = 40e6;
+const FRAME_WAITS = 10;
 const HEAD_BYTES = 4096;
 // Ролик-петля: не длиннее двух секунд и без звука. У игр библиотеки такие — кадры сцен по кругу
 // (в Ivory Spring 250 из 252 роликов), а короткие со звуком — реплики (Mirror Lake)
 const LOOP_MAX_SECONDS = 2.05;
 const PROBE_TIMEOUT_MS = 10 * 1000;
-// ffprobe не ответил хоть про один ролик — оглавление временное: через час соберём заново, иначе петля
-// так и осталась бы роликом с плеером
-const PROBE_RETRY_MS = 60 * 60 * 1000;
+// Замер, который сорвал сервер, а не файл (pixels), — ещё раз, по одному и с большим пределом: под нагрузкой 10 с не хватает и
+// целой картинке. Столько замеров уже сорвалось — сервер лёг: второй раз не меряем, сборка и так не заменит прежнюю (galleryHealth.js)
+const MEASURE_AGAIN_MS = 60 * 1000;
+const MEASURE_LOST_MAX = 20;
 // Лёгкая копия PNG для просмотра (view()): с какого размера оригинала её делаем, во сколько раз она должна быть
 // меньше, чтобы стоило её держать, и до какого размера человека дожидаются (больше — отдаём оригинал, копию делаем
 // фоном к следующему разу). Диск у сервера почти полон, поэтому при малом остатке копий не пишем. Следом за
@@ -225,7 +258,7 @@ const PROBE_RETRY_MS = 60 * 60 * 1000;
 const VIEW_MIN = 256 * 1024;
 const VIEW_RATIO = 0.8;
 const VIEW_WAIT_MAX = 3 * 1024 * 1024;
-// И сколько его ждут: нисколько. Копия большой картинки в тихом режиме (1,6 ГГц) идёт 0,7–1,3 с, и даже 0,4 с ожидания каждый
+// И сколько его ждут: нисколько. Копия большой картинки на медленном процессоре идёт 0,7–1,3 с, и даже 0,4 с ожидания каждый
 // кадр ленты без копии отдавал на 0,4 с позже. Оригинал сейчас (по LAN он всегда быстрее), копия — к следующему разу; кадры ленты
 // и обложки CG копии получают заранее (queueViews, prepViews). Откат — 400
 const VIEW_WAIT_MS = 0;
@@ -236,21 +269,23 @@ const VIEW_TIMEOUT_MS = 120 * 1000;
 // чем через VIEW_RETRY_MS. Потолок view/ на игру — на случай, когда человек сам листает тысячи картинок
 const VIEW_RETRY_MS = 10 * 60 * 1000;
 const VIEW_DIR_MAX = 2 * 1024 ** 3;
-// Копия бывает только у обычной картинки (PNG и зашифрованные): ролики, склейки (их сервер и так отдаёт WebP), картинки сайтов,
-// JPEG, GIF и WebP — без неё
+// Копия бывает только у обычной картинки (PNG и зашифрованные): ролики, склейки (их сервер и так отдаёт WebP), JPEG, GIF и
+// WebP — без неё
 function viewable(rel) {
-    return typeof rel === 'string' && !VIDEO.test(rel) && !rel.startsWith(CG_PREFIX) && !rel.startsWith('@web/') && !/\.(jpe?g|gif|webp)$/i.test(rel);
+    return typeof rel === 'string' && !VIDEO.test(rel) && !rel.startsWith(CG_PREFIX) && !/\.(jpe?g|gif|webp)$/i.test(rel);
 }
 // Очередь копий кадров, которые лента только что отдала (queueViews): одна лента — ~430 кадров, больше двух тысяч никто не долистает
 const VIEW_QUEUE_MAX = 2000;
 // Проход копий по обложкам CG (prepViews): встаёт, когда все копии библиотеки вместе дошли до VIEW_PREP_MAX (диск почти полон;
-// решение владельца — 1 ГБ). Копии того, что открыл человек или отдала лента, идут и сверх него: их держат VIEW_DIR_MAX и
+// 1 ГБ). Копии того, что открыл человек или отдала лента, идут и сверх него: их держат VIEW_DIR_MAX и
 // VIEW_MIN_FREE, а без них лента снова была бы PNG целиком. Один проход — не дольше VIEW_PREP_PASS_MS, остаток — следующему.
 // Машина занята (загрузка выше VIEW_PREP_LOAD на ядро: CI, сборки) — пауза VIEW_PREP_PAUSE_MS
 const VIEW_PREP_MAX = (Number(process.env.VIEW_PREP_MAX) || 1024) * 2 ** 20;   // в МБ
 const VIEW_PREP_PASS_MS = 60 * 60 * 1000;
 const VIEW_PREP_LOAD = 0.75;
 const VIEW_PREP_PAUSE_MS = 30 * 1000;
+// Стопки похожих (galleryNear.js): у части плиток не было миниатюр — игру пересчитываем при открытии, но не чаще раза в сутки
+const NEAR_AGAIN_MS = 24 * 60 * 60 * 1000;
 
 // Анимированный PNG: число проигрываний (acTL; 0 — без конца) и задержка последнего кадра в мс (последний fcTL).
 // Не APNG, а у APNG один кадр — null: такой просто картинка
@@ -287,12 +322,15 @@ function setLastFrameDelay(webp, ms) {
 // заводим вперёд
 const FRAME_BATCH = 8;
 const FRAME_BATCHES = 3;
-// Склейка кадра на помощнике (framePlan, frameSources): источники кадра в сумме больше этого склеивает сам сервер (на dev таких 22
-// кадра), в памяти ключей «файл → sha256» — не больше SRC_MEMO, ждать образцы распознавания у судьи — не дольше SAMPLE_WAIT_MS,
+// Склейка кадра на помощнике (framePlan, frameSources): источники кадра в сумме больше этого склеивает сам сервер, в памяти ключей «файл → sha256» — не больше SRC_MEMO, ждать образцы распознавания у судьи — не дольше SAMPLE_WAIT_MS,
 // старые временные файлы склейки убираются через TIDY_MS
 const FRAME_SOURCE_MAX = 16 * 1024 * 1024;
 const SRC_MEMO = 50000;
 const SAMPLE_WAIT_MS = 10 * 60 * 1000;
+// Свой прогон кадра в проходе — не дольше OWN_WAIT_MS (ход кадров отдаёт застрявшее раньше, FrameTurns); проход стоит — ответы, что уже
+// пришли, пишутся в файл раз в PASS_HOLD_MS
+const OWN_WAIT_MS = 15 * 60 * 1000;
+const PASS_HOLD_MS = 60 * 1000;
 const TIDY_MS = 10 * 60 * 1000;
 // Кэш замеров пишется целиком или не пишется: оборванная запись (убитая сборка, диск полон) оставляла половину JSON, и следующая
 // сборка принимала её за «нет замеров» и мерила всё заново. Свой временный файл на процесс — две записи не склеятся; остаток
@@ -314,8 +352,8 @@ const scenesStamp = (st) => {
     thumbRev = thumbRev || crypto.createHash('sha1').update(`${GalleryService.prototype.thumbPath}\n${GalleryService.prototype.thumbNames}`).digest('hex').slice(0, 8);
     return `${thumbRev}:${st.size}:${st.mtimeMs}`;
 };
-// Набор файлов игры из сообщения процесса сборки ({ print, at }) — только правильного вида: из него пишется пометка (commitIndex)
-const filesOf = (f) => (f && typeof f.print === 'string' && /^[0-9a-f]{16}$/.test(f.print) && Number.isSafeInteger(f.at) && f.at > 0 ? { print: f.print, at: f.at } : null);
+// Набор файлов игры из сообщения процесса сборки ({ print, extra, at }) — только правильного вида: из него пишется пометка (commitIndex)
+const filesOf = (f) => (f && [f.print, f.extra].every((x) => typeof x === 'string' && /^[0-9a-f]{16}$/.test(x)) && Number.isSafeInteger(f.at) && f.at > 0 ? { print: f.print, extra: f.extra, at: f.at } : null);
 // Ответ builtAtOf: filesAt — только у оглавлений, собранных с версией файлов (у прежних его нет, и ответ прежний — { builtAt })
 const builtOf = (x) => (x.filesAt > 0 ? { builtAt: x.builtAt, filesAt: x.filesAt } : { builtAt: x.builtAt });
 // Распознавание (galleryVision.js): альбом CG, где ни один из VISION_SAMPLES кадров не похож на сцену больше чем на
@@ -354,7 +392,7 @@ const DHASH_NEAR = 22;
 const FLAT_NAME = /^(?:white|black|fade|flash|blank|whiteout|blackout|transition)(?:[_\-\s]?(?:out|in))?(?:[_\-\s]?\d+)?$/i;
 const FLAT_BYTES = 0.02;
 // Сплошная картинка без прозрачности реже DENSE — кадр сцены, только если разброс яркости по миниатюре 32×24 от такого (flatShare).
-// Замер по 95 играм: кадры D2-* Briar Gate — 45; логотип кружка — 34, обучение на тёмном фоне — 23, фон титров — 14, закат — 26
+// Кадры сцен Briar Gate — 45; логотип кружка — 34, обучение на тёмном фоне — 23, фон титров — 14, закат — 26
 const FLAT_OPAQUE_SPREAD = 40;
 // Мусор среди CG («END», титры на чёрном, пустой фон под текст, заливка): разброс яркости ниже JUNK_FLAT — одноцветное; средняя
 // яркость (0…255) ниже JUNK_DARK при разбросе ниже JUNK_TEXT — почти чёрное поле с надписью. Пороги — как у «Из игры»
@@ -362,6 +400,10 @@ const FLAT_OPAQUE_SPREAD = 40;
 const JUNK_FLAT = 8;
 const JUNK_DARK = 12;
 const JUNK_TEXT = 24;
+// Почти пустой «персонаж» (junkAlbums): видно меньше такой доли холста (у деталей — до 0,036, у фигур — от 0,1). Меряем только те
+// альбомы, где все файлы легче FAINT_BYTES байт на точку, — фигура столько не весит
+const FAINT_SEEN = 0.04;
+const FAINT_BYTES = 0.06;
 const JUNK_FRAMES = 4;   // мусор — альбом из нескольких кадров (затемнение, «END»); большие альбомы — сцены, их не меряем
 // Сколько байт читаем, чтобы найти одинаковые картинки под разными именами, и сколько — с каждого края файла для
 // отпечатка
@@ -391,37 +433,48 @@ const INDEX_VERSION = 42;
 // Отметка сборки с границами клипов у анимаций событий (clips, once): оглавление без неё пересобирается без смены INDEX_VERSION
 // (kindStale), поэтому тут не версия, а константа
 const CLIP_CUTS = 1;
-// Отметка «мягкой» пересборки (решение владельца 11.12): галереи со сценами, собранные до сборки в своём процессе, теряли часть
+// Отметка «мягкой» пересборки: галереи со сценами, собранные до сборки в своём процессе, теряли часть
 // сцен (ceWrites) и могли отдавать 404 склеек во время пересборки. Они пересобираются раз, по одной, когда людей нет (refresh), —
 // только когда включена сборка в своём процессе: в процессе API такая пересборка держала бы сервер десятки секунд.
 // Как CLIP_CUTS — без смены INDEX_VERSION, прежнее оглавление отдаётся, пока строится новое. Поднимать, когда меняется разбор
-// сцен (galleryScenes.js), а не картинки: устаревают только галереи со сценами.
-// 1: сборка в своём процессе (11.12)
-// 2: звук и выборы сцен (12.12): музыка карты, голоса из плагинов, звуки по таблицам, позы advanced_pictures, выборы, которые решают
+// сцен (galleryScenes.js), а не картинки: устаревают только галереи со сценами (для всех — RULES_BUILD).
+// 1: сборка в своём процессе
+// 2: звук и выборы сцен: музыка карты, голоса из плагинов, звуки по таблицам, позы advanced_pictures, выборы, которые решают
 // позже, бюджет прогонов веток, LL_GalgeChoiceWindow, отметка e у меню с пустыми другими вариантами (плеер проходит его молча)
-// 3: анимации, которых не хватало (16.12): петли параллельных страниц со вступлением и сменой кадра по соседним номерам — в сценах
+// 3: анимации, которых не хватало: петли параллельных страниц со вступлением и сменой кадра по соседним номерам — в сценах
 // и альбомах «#par», направление тряски (плагин игры, DirectivityShake), спрайты карты на листах плагинов кадров (MoreCharacterFrames,
 // GALV_CharacterFrames) и темп StepSpeed, анимация без сырой основы под склейками-окнами (dropBaseFrame). Игра без сцен, но с
-// плагином кадров тоже собирается раз заново (SHEETS_BUILD): альбомы спрайтов на его листах появились с этой отметкой. Там же —
+// плагином кадров тоже собирается раз заново: альбомы спрайтов на его листах появились с этой отметкой. Там же —
 // петли своего маршрута поворотов на обычных листах «$» (Marble Vale): событие — альбом, страница-стадия — клип
-// 4: петли страниц как в игре (17.12): застывший кадр окошка-врезки поверх готовой CG в альбом CG не идёт (CG остаётся чистой),
+// 4: петли страниц как в игре: застывший кадр окошка-врезки поверх готовой CG в альбом CG не идёт (CG остаётся чистой),
 // петля останавливается, когда сцена стирает картинки, альбом-кадр петли без реплик — не сцена
 const SCENES_BUILD = 4;
-// С какой отметки сцен собираются альбомы спрайтов на листах плагинов кадров (gallerySprites.frameRules)
-const SHEETS_BUILD = 3;
+// Отметка правил для всех галерей, со сценами и без: порядок и названия, обложки, «Без сцены», враги и лица. Как SCENES_BUILD — мягкая:
+// прежнее оглавление отдаётся, пока строится новое, по одной игре, когда людей нет
+// 1: качество галереи: режимы наложения, параллельные страницы под репликами, кадры без сплошной основы, размер экрана,
+// порядок сцен по списку самой игры, группа врагов и крупных лиц
+// 2: сцены как в игре: убранная картинка темнеет, а не висит яркой, картинки проявляются и едут; длинные ветки выбора — своими
+// файлами; внешность героини, которую выбирает игрок, — все сцены в одном виде
+// 3: сцены, которых не хватало: несколько сцен одной анимации, сцена в копиях, разговор в «иначе» — гостями альбома, у гостей — ветки
+// выбора; фон в несколько слоёв и звук новой карты внутри сцены
+const RULES_BUILD = 3;
+// Все отметки правил одной строкой: оглавления с разными отметками сравнивать нельзя — новое законно другое (galleryHealth.judge).
+// Новая общая отметка — сюда же. rulesOf — ещё и отметки, которые есть не у каждой игры
+const RULES = [INDEX_VERSION, CLIP_CUTS, SCENES_BUILD, RULES_BUILD].join('.');
+const rulesOf = (index) => [[index.v, index.clipCuts, index.scenesBuild, index.rulesBuild].join('.'), index.codeCg || '', index.packed || ''].join(' ');
 // Вызов Spine-плагина в скрипте события (PKD Spine2DPlayer, PictureSpine): такие события без картинок читаем отдельно (readSources)
 // и Live2D (PictureLive2D, Live2DInterfaceMZ) — они идут теми же слоями
 const SPINE_CALL = /\b(?:CreateSAnim|SAnim|RemoveSAnim)\s*\(|\$gameScreen\s*\.\s*(?:spine|live2d)\s*\(/;
 const callsSpine = (list) => list.some((x) => x && (((x.code === 355 || x.code === 655) && SPINE_CALL.test(String(x.parameters?.[0]))) || (x.code === 357 && x.parameters?.[0] === 'Live2DInterfaceMZ')));
 const SPINE_SOURCES_MAX = 1500; // событий только со Spine или Live2D на игру: каждое разбирается отдельно, у испорченных данных предела нет (у Amber Lane — 530: кирпичи Live2D зовут десятки карт)
 const SCENES_MAX = 40;       // сцен-гостей на альбом: больше в одном списке выбора не нужно (и файлов сценариев — не тысячи)
-const SCRIPT_BYTES = 256 * 1024; // файл сценария с ветками выбора: сверх — самые длинные ветки «big» (без веток самый большой — 131 КБ у Amber Crown)
+const SCRIPT_BYTES = 256 * 1024; // файл сценария с ветками выбора: сверх — самые длинные ветки своими файлами (без веток самый большой — 131 КБ у Amber Crown)
 // Таблицы реплик плагина DialogFromCSVwithPic (data/*.csv): на файл, на все и сколько файлов. У единственной такой игры
 // 166 файлов на 2,2 МБ — пределы только от испорченных данных
 const CSV_MAX = 4 * 1024 * 1024;
 const CSV_TOTAL = 32 * 1024 * 1024;
 const CSV_FILES = 1000;
-// Подсказка облака (services/galleryCloud.js): альбом «Слоёв» или «Прочего», чьи картинки облачный набор считает CG,
+// Подсказка со стороны (файл cloudPath рядом с оглавлением, если он есть): альбом «Слоёв» или «Прочего», чьи картинки она считает CG,
 // — в CG. Это CG без фона: края прозрачные, и по замеру непрозрачности он выглядел слоем (Clockwork Vale — 166 таких)
 const CLOUD_PROMOTE = new Set(['layer', 'other']);
 const RANK = { video: 6, animation: 5, cg: 4, portrait: 3, backdrop: 2, layer: 1, other: 0, engine: -1 };
@@ -429,27 +482,51 @@ const RANK = { video: 6, animation: 5, cg: 4, portrait: 3, backdrop: 2, layer: 1
 // слоёв>», которые склеивает ffmpeg. Отпечаток — по составу: та же картинка после пересборки — тот же адрес (избранное
 // не теряется); слои сменились — новый адрес ищет movedFrames. Описание слоёв — рядом с оглавлением, gallery-scenes.json
 const CG_PREFIX = '@cg/';
-// Кадр листа анимации (cell) — тоже в отпечатке; у прочих слоёв его нет, и адреса прежних склеек не меняются. Слой в отпечатке
-// (layerKey) — он же для сверки склеек прежней и новой сборки (movedFrames)
+// Кадр листа анимации (cell) — тоже в отпечатке; у прочих слоёв его нет, и адреса прежних склеек не меняются. Слой без режима
+// наложения (layerKey) — он же для сверки склеек прежней и новой сборки (movedFrames)
 const layerKey = (l) => {
     const k = [l.rel, l.x, l.y, l.o, l.zx, l.zy, l.op];
     if (l.cell) k.push([l.cell.i, l.cell.n, l.cell.dir]);
     return k;
 };
-const cgHash = (layers) => crypto.createHash('sha1').update(JSON.stringify(layers.map(layerKey))).digest('hex').slice(0, 20);
+// Режим наложения (b) — в отпечатке только у слоя, у которого он есть: адреса всех прочих склеек прежние. В сверке сборок его нет:
+// тот же кадр, у слоя которого режим только теперь прочитали, — тот же кадр, и сердечко переезжает
+const drawKey = (l) => { const b = compose.blendOf(l); return b ? [...layerKey(l), b] : layerKey(l); };
+const cgHash = (layers) => crypto.createHash('sha1').update(JSON.stringify(layers.map(drawKey))).digest('hex').slice(0, 20);
 // Кадр с полом из карты (комната под прозрачной фигурой, mapFloor.js): пол — не слой, слои кадра прежние, а адрес — от слоёв и
 // ключа пола (та же фигура в другой комнате — другой кадр). Без пола — прежний cgHash
-const frameHash = (layers, floor) => (floor && floor.key ? crypto.createHash('sha1').update(`${JSON.stringify(layers.map(layerKey))}\n${floor.key}`).digest('hex').slice(0, 20) : cgHash(layers));
+const frameHash = (layers, floor) => (floor && floor.key ? crypto.createHash('sha1').update(`${JSON.stringify(layers.map(drawKey))}\n${floor.key}`).digest('hex').slice(0, 20) : cgHash(layers));
 // Описание полов рядом со слоями в gallery-scenes.json: хэш кадра → { key, map } (map — камера для mapFloor.renderFloor). Ключ
 // не похож на хэш кадра: читатели слоёв по хэшу его не видят
 const FLOORS = '~floors';
-// Склейка в разрешении CG (W2-hires): хэш кадра → k (во сколько раз склейка больше экрана). Правило отрисовки, а не часть кадра:
+// Склейка в разрешении CG: хэш кадра → k (во сколько раз склейка больше экрана). Правило отрисовки, а не часть кадра:
 // адрес кадра от него не меняется, меняется только файл готовой склейки
 const HIRES = '~hires';
 // Слой пола при склейке: «файл» — PNG в floorDir игры, а не картинка игры (renderFrames и frameSources читают его оттуда)
 const FLOOR_REL = '@floor/';
+// Файлы, которые можно спросить по оглавлению (resolve). parts — файлы слоёв склеек, которых нет в альбомах (основа под слоями, кадр листа
+// анимации): их читает склейка
+const indexFiles = (index) => [index.albums.flatMap((a) => a.files), index.parts, index.spineFiles, index.live2dFiles, index.looks?.files].flatMap((x) => (Array.isArray(x) ? x : []));
+// Слои кадра hash и экран в разрешении CG (HIRES, k): всё, от чего вместе с полом (floorLayer) зависит имя файла склейки (frameOut). Зовут и
+// drawOf, и уборка ничьих картинок (liveNames): второй копии правила быть не должно — разойдись они, стёрся бы живой кадр
+function enlarged(hash, layers, all, screen) {
+    const k = Math.min(HIRES_MAX, Math.max(1, Number(all?.[HIRES]?.[hash]) || 1));
+    if (k === 1) return { k, layers, size: screen };
+    const big = (v) => Math.round((Number(v) || 0) * k * 1000) / 1000;
+    return {
+        k, size: { w: Math.round(screen.w * k), h: Math.round(screen.h * k) },
+        layers: layers.map((l) => ({ ...l, x: big(l.x), y: big(l.y), zx: big(l.zx ?? 100), zy: big(l.zy ?? 100), ...(Array.isArray(l.crop) ? { crop: l.crop.map((v) => Math.round((Number(v) || 0) * k)) } : {}) })),
+    };
+}
+// Слой пола: файл рисован в целом масштабе (Math.ceil(k)), на экран ложится в k раз крупнее обычного
+function floorLayer(file, k) {
+    const z = Math.round(100 * k / Math.ceil(k) * 1000) / 1000;
+    return { rel: `${FLOOR_REL}${path.basename(file)}`, x: 0, y: 0, zx: z, zy: z, op: 255 };
+}
+// Обложка прозрачного ролика — под своим именем (thumbOf)
+const alphaRel = (rel) => `${rel}\nalpha`;
 // Поля слоя в рецепте для браузера (recipes): только то, что нужно для рисования. name и прочее из сборки не уходят
-const DRAW_FIELDS = ['rel', 'x', 'y', 'o', 'zx', 'zy', 'op', 'cell', 'crop'];
+const DRAW_FIELDS = ['rel', 'x', 'y', 'o', 'zx', 'zy', 'op', 'b', 'cell', 'crop'];
 // Вторая часть версии для устройства (workVersion) — склейки и их вид. Поменяли вид миниатюр (thumbPath) или рецептов (recipes) —
 // допишите сюда знак: браузеры возьмут склейки и миниатюры заново, файлы игры у них останутся
 const DRAW_REV = '';
@@ -516,6 +593,15 @@ function movedFrames(before, after, shown, was = {}, wholes = null, kindOf = nul
                 if (c !== n || n < 2 || f !== base) continue;
                 if (!best || c > best.c || (c === best.c && i < best.i)) best = { t, c, n, i };
             }
+            // Сменилась только основа (вместо подложки — фигуры, которые под ней потерялись): все прочие слои на месте, и их не
+            // меньше трёх — это поза целиком, а не общий свет. Основа — сама CG: под теми же слоями уже другая картинка, не она
+            if (!best && old.size >= 4 && !cgKeys.includes(base)) {
+                for (const [t, c] of common) {
+                    const { i, n, keys } = order.get(t);
+                    if (c !== old.size - 1 || keys.has(base)) continue;
+                    if (!best || n < best.n || (n === best.n && i < best.i)) best = { t, c, n, i };
+                }
+            }
         }
         if (best) { out[h] = best.t; continue; }
         const b = layers[0];
@@ -523,6 +609,10 @@ function movedFrames(before, after, shown, was = {}, wholes = null, kindOf = nul
         if (wholes && kindOf && old.size >= 2 && b && b.rel && wholes.has(b.rel) && !b.cell && !Array.isArray(b.crop) && !(Number(b.x) || 0) && !(Number(b.y) || 0)
             && Number(b.zx ?? 100) > 0 && Number(b.zy ?? 100) > 0 && Number(b.op ?? 255) >= 255
             && layers.slice(1).every((l) => l && l.rel !== b.rel && !['cg', 'layer', 'backdrop', 'animation'].includes(kindOf(l.rel)))) out[h] = b.rel;
+        // CG поверх подложки (чёрный лист, комната) теперь лежит в альбоме сама: тот же кадр без подложки. Другой CG или персонажа под ней нет
+        const top = layers.at(-1);
+        if (!out[h] && wholes && kindOf && old.size >= 2 && top?.rel && wholes.has(top.rel) && kindOf(top.rel) === 'cg' && !top.cell && !Array.isArray(top.crop) && Number(top.op ?? 255) >= 255
+            && layers.slice(0, -1).every((l) => l && l.rel !== top.rel && !['cg', 'portrait', 'animation'].includes(kindOf(l.rel)))) out[h] = top.rel;
     }
     for (const [from, to] of Object.entries(was || {})) {
         if (listed.has(from) || from in out) continue;
@@ -644,6 +734,8 @@ function give(l, bg) {
     if (l.front.length) { l.jobs++; l.front.shift()(false); return; }
     while (l.back.length && l.jobs < l.size && l.bgJobs < l.bgMax) { l.jobs++; l.bgJobs++; l.back.shift()(true); }
 }
+// Повторные замеры (pixels): по одному, пока сервер занят
+const measureLane = lane(1);
 // Человек ждёт то, что начал фон (тот же кадр склейки): фоновые заявки встают в общую очередь
 function boost(l) {
     l.front.push(...l.back.splice(0));
@@ -652,6 +744,16 @@ const isRtp = (rel, size) => {
     const m = /^img\/(titles1|titles2|parallaxes)\/([^/]+)\.(png|rpgmvp|png_)$/i.exec(rel);
     return !!m && RTP.has(`${m[1].toLowerCase()}/${m[2].toLowerCase()}:${/^png$/i.test(m[3]) ? size : size - 16}`);
 };
+
+// Свои враги и крупные лица (extraAlbums): в папках движка больше мелочи и рисунков из комплекта RPG Maker, поэтому берём только
+// картинки от EXTRA_MIN точек по обеим сторонам. Комплектных врагов узнаём по имени и размеру картинки: байты у них бывают другие —
+// игры пережимают свои файлы; «SF_…» — всегда комплект. Лист лиц (4×2 клетки, вдвое шире высоты) — не крупное лицо. Файл легче
+// EXTRA_EMPTY байта на точку — пустой холст: враг, которого рисует плагин или картинка боя
+const EXTRA_DIRS = ['enemies', 'sv_enemies', 'faces'];
+const EXTRA_MIN = 300;
+const EXTRA_EMPTY = 0.02;
+const isExtra = (dir, name, { w, h, size }) => w >= EXTRA_MIN && h >= EXTRA_MIN && size >= EXTRA_EMPTY * w * h
+    && (dir === 'faces' ? w !== 2 * h : !/^SF_/i.test(name) && !RTP.has(`enemies/${name.toLowerCase()}:${w}x${h}`));
 
 // Стоячий портрет по имени: «tachie», «tati1_…» (立ち絵 латиницей), «立ち絵»
 const STANDING = /(?:^|[_\-/ ])(?:tachie?|tati(?:e)?)(?:[_\-/ ]|\d|$)|立ち?絵|立绘/i;
@@ -680,10 +782,10 @@ const galleryPlugin = (name) => /gallery|recollection|回想/i.test(name) || /CG
 // рисунок: по байтам слой, а замер видит экран, закрытый целиком (кадры D2-* у Briar Gate — мужчина в окне на сером фоне)
 const flatPng = (e) => (!!e.alpha || !!e.noAlpha) && !e.webp && !e.palette && !e.animated && !e.video && e.size >= FLAT_BYTES * e.w * e.h && e.size < DENSE * e.w * e.h;
 // Мусор по [яркость, разброс] (JUNK_*): одноцветное или почти чёрное поле. Плоский рисунок с таким замером остаётся слоем —
-// веки поверх экрана («closing_eye» в Pinemoor: чёрное с прозрачным окном), затемнения
+// веки поверх экрана («falling_lid» в Pinemoor: чёрное с прозрачным окном), затемнения
 const junkTones = (m) => !!m && (m[1] < JUNK_FLAT || (m[0] < JUNK_DARK && m[1] < JUNK_TEXT));
 
-function classify({ w, h, size, webp, palette, animated, video, loop, hud, opaque = 1, cols = 1, visible, framed }, screen, rel = '') {
+function classify({ w, h, size, webp, palette, animated, video, loop, hud, opaque = 1, cols = 1, visible, framed, scene }, screen, rel = '') {
     // alt — другие размеры «во весь экран» (altScreens): картинка вровень с любым из них — полноэкранная
     const fits = (r) => w >= 0.8 * r.w && h >= 0.8 * r.h;
     if (!video && (isUiDir(rel) || isRtp(rel, size))) return 'engine';
@@ -691,7 +793,8 @@ function classify({ w, h, size, webp, palette, animated, video, loop, hud, opaqu
     // Движется, но мелкая (значок, курсор, спрайт эффекта, 192×192): не анимация сцены — «Прочее»
     if (animated) return w && h && w < 0.35 * screen.w && h < 0.35 * screen.h ? 'other' : 'animation';
     if (!w || !h) return 'other';
-    const full = fits(screen) || (screen.alt || []).some(fits);
+    // scene — картинка сцены не по размеру экрана (сборка, sceneAlbums): судим её, как полноэкранную
+    const full = scene || fits(screen) || (screen.alt || []).some(fits);
     if (inBackdropDir(rel)) return full || h >= 0.8 * screen.h ? 'backdrop' : 'other';
     if (full) {
         // Реже по байтам — прозрачный слой. Кроме плоского рисунка, у которого замер (visible есть только у них) видит экран,
@@ -700,9 +803,9 @@ function classify({ w, h, size, webp, palette, animated, video, loop, hud, opaqu
             && !(typeof visible === 'number' && (opaque >= OPAQUE_LAYER || visible >= VISIBLE_CG));
         // framed — врезка в рамке, которую показывает событие сцены (сборка, solidCutIn): сама по себе картинка, не слой
         if (thin || (opaque < OPAQUE_LAYER && cols < NARROW && !framed)) return 'layer';
-        // Выше, чем шире, — кукла в рост («at01», «mt914» 720×810, куклы по слоям), а не CG: CG — горизонтальные. И
+        // Выше, чем шире, — кукла в рост («ax01», «mt350» 720×800, куклы по слоям), а не CG: CG — горизонтальные. И
         // стоячий портрет на холсте во весь экран — по имени
-        if ((h > w * 1.05 && screen.w > screen.h) || STANDING.test(path.posix.basename(rel))) return 'portrait';
+        if ((h > w * 1.05 && screen.w > screen.h && !scene) || STANDING.test(path.posix.basename(rel))) return 'portrait';
         // Фон по имени — только плотный: прозрачный («battle_…», «Menu_…» — героиня в рост, «Effect_…» — дымка) слой
         return BACKDROP_NAME.test(path.posix.basename(rel)) ? (opaque < OPAQUE_LAYER ? 'layer' : 'backdrop') : 'cg';
     }
@@ -710,13 +813,45 @@ function classify({ w, h, size, webp, palette, animated, video, loop, hud, opaqu
     return 'other';
 }
 
+// Где события показывают картинки: имя (путь в img/pictures без расширения, нижний регистр) → { by: события, runs: их отрезки без
+// ветвлений, from: места, says: реплик, пока она на экране }. Место — страница события; общее событие — все, откуда его зовут: портрет, который кладёт одно общее событие,
+// видно в десятках разговоров, и по самому событию его от картинки одной сцены не отличить
+function pictureUse(sources) {
+    const use = new Map();
+    const callers = new Map();
+    for (const s of sources) for (const c of Array.isArray(s.list) ? s.list : []) if (c?.code === 117) (callers.get(`ce${c.parameters?.[0]}`) || callers.set(`ce${c.parameters?.[0]}`, new Set()).get(`ce${c.parameters?.[0]}`)).add(s.id);
+    for (const s of sources) {
+        const places = callers.get(s.id) || new Set([s.id]);
+        const on = new Map();
+        let run = 0;
+        const show = (n, name) => {
+            const key = name.replace(/\\/g, '/').toLowerCase();
+            if (!use.has(key)) use.set(key, { by: new Set(), runs: new Set(), from: new Set(), says: 0 });
+            use.get(key).by.add(s.id);
+            use.get(key).runs.add(`${s.id}:${run}`);
+            for (const id of places) use.get(key).from.add(id);
+            on.set(n, key);
+        };
+        for (const c of Array.isArray(s.list) ? s.list : []) {
+            const p = c?.parameters || [];
+            if ([111, 411, 412, 402, 403, 404].includes(c?.code)) run++;
+            if (c?.code === 231 && typeof p[1] === 'string') show(p[0], p[1]);
+            else if (c?.code === 235) on.delete(p[0]);
+            else if (c?.code === 101) for (const key of new Set(on.values())) use.get(key).says++;
+            else if ((c?.code === 355 || c?.code === 655) && typeof p[0] === 'string') for (const m of p[0].matchAll(/showPicture\s*\(\s*([^,()]+),\s*(['"`])([^'"`]+)\2/g)) show(Number(m[1]) || m[1], m[3]);
+        }
+    }
+    return use;
+}
+
 // Покадровая анимация: файлы одного альбома различаются только последним номером, номера идут почти подряд, все
-// одного размера. Страницы одной сцены («CG12_1…CG12_5») и варианты позы — не она: нужны номера с нулями до
-// одной ширины («ci_deepkiss_0000…0007», «kyouko … _00000…») и не меньше шести кадров, либо двенадцать и больше.
+// одного размера. Страницы одной сцены («CG31_1…CG31_5») и варианты позы — не она: нужны номера с нулями до
+// одной ширины («fire_0000…0007», «door_anna_00000…») и не меньше шести кадров, либо двенадцать и больше.
 // listed — игра сама назвала эти кадры одним списком (параметры плагина анимации, см. listedFrames): тогда это не страницы
-// и не варианты, и хватает двух кадров подряд и коротких номеров («Boat-001…003», «…Lean_0…2»)
+// и не варианты, и хватает двух кадров подряд и коротких номеров («Raft-001…003», «…Lean_0…2»)
 const SEQ_MIN = 6;
 const SEQ_MANY = 12;
+const SEQ_STEPPED = 12;
 const TALK_W = 0.36;        // портрет разговора: ширина фигуры до такой доли экрана…
 const TALK_H = 0.6;         // …высота от такой доли, и стоит на нижнем краю
 const TALK_EVENTS = 10;     // основа кадра есть в стольких событиях и больше — это говорящий персонаж, а не сцена
@@ -755,6 +890,9 @@ const FLOOR_MAP_BYTES = 128 * 1024 * 1024;  // …и байт их клеток:
 // рисуется во столько раз крупнее, но не больше HIRES_MAX и только от HIRES_MIN (иначе разница не видна, а файл тяжелее)
 const HIRES_MAX = 2;
 const HIRES_MIN = 1.5;
+const LOOK_PEEK = 5;         // кадров живой плитки у сцены в другом виде героини — как у обычной (libraryScenes.js, PEEK)
+const LOOK_TRIES = 8;        // мест сцен, среди которых ищем образец вида (lookSamples)
+const LOOKS_MS = 180000;     // мс на сборку видов всех сцен игры: каждый вид — свой прогон сцены вместе с ветками. Дольше — остальные сцены без видов
 const SHOT_IOU = 0.5;       // рамки основ перекрываются на столько (пересечение к объединению) — кадры одного плана
 const LISTED_MAX = 64;      // имён в списке кадров плагина: больше — список предзагрузки, а не анимация
 function isFrameSequence(files, sizeOf, listed = false) {
@@ -776,7 +914,11 @@ function isFrameSequence(files, sizeOf, listed = false) {
     if (!listed && files.length < SEQ_MANY && (unpadded || widths.size !== 1 || [...widths][0] < 3)) return false;
     nums.sort((a, b) => a - b);
     if (new Set(nums).size !== nums.length) return false;
-    if (nums[nums.length - 1] - nums[0] + 1 > Math.ceil(nums.length * 1.25)) return false;
+    // Номера ровно через 2–4 (0_412, 0_414, …) — из анимации оставили каждый второй кадр. Страницы и варианты сцены так подряд не
+    // нумеруют, но просим SEQ_STEPPED кадров; через 5 и 10 — уже разделы меню
+    const gap = nums[1] - nums[0];
+    const step = nums.length >= SEQ_STEPPED && gap <= 4 && nums.every((n, i) => !i || n - nums[i - 1] === gap) ? gap : 1;
+    if ((nums[nums.length - 1] - nums[0]) / step + 1 > Math.ceil(nums.length * 1.25)) return false;
     const dims = new Set(files.map((f) => sizeOf(f)));
     return dims.size === 1;
 }
@@ -837,7 +979,7 @@ function placedRect(l, e, box) {
     return [x + bx0 * e.w * ax, y + by0 * e.h * ay, x + bx1 * e.w * ax, y + by1 * e.h * ay];
 }
 
-// Во сколько раз склейку рисовать крупнее экрана (W2-hires): слой, чей файл крупнее экрана в HIRES_MIN раз и больше, а на экране
+// Во сколько раз склейку рисовать крупнее экрана: слой, чей файл крупнее экрана в HIRES_MIN раз и больше, а на экране
 // уменьшен (CG 2220×1248 в 50 % на экране 1110×624 — 2). Не больше HIRES_MAX; меньше HIRES_MIN — 1 (кадр прежний). Кадры игр, где
 // файлы по размеру экрана, не меняются
 function hiresOf(layers, entries, screen) {
@@ -870,6 +1012,22 @@ function coverPicker({ sorted, kind, frames, entries, kindOf, screen, head, gath
     return () => { const p = pick(); return back.get(p) || p; };
 }
 
+// Ключ — адрес альбома: по нему открываются сценарий и «продолжить с места», а двое под одним ключом получали чужое. Первый оставляет
+// свой, следующим — номер, перед пометками сервера («имя#2#loop»): по концу ключа узнают петли, keyName.js срезает и то и другое.
+// Ответ — [прежний ключ, новый] переименованных
+function uniqueKeys(albums) {
+    const taken = new Set();
+    const renamed = [];
+    for (const a of albums) {
+        const was = a.key;
+        const [, name, marks] = /^(.*?)((?:#[a-z]+)*)$/s.exec(was);
+        for (let n = 2; taken.has(a.key); n++) a.key = `${name}#${n}${marks}`;
+        taken.add(a.key);
+        if (a.key !== was) renamed.push([was, a.key]);
+    }
+    return renamed;
+}
+
 // Выбор обложки по картинкам альбома (без полов из карты, см. coverPicker)
 function plainCover({ sorted, kind, frames, entries, kindOf, screen, head, gathered }) {
     const layersOf = (f) => frames[f.slice(CG_PREFIX.length)] || [];
@@ -877,7 +1035,7 @@ function plainCover({ sorted, kind, frames, entries, kindOf, screen, head, gathe
     // первый файл своего раздела, который закрывает экран; прозрачная заглушка (0% непрозрачного) — не обложка
     // Затемнение игры (картинка одного цвета на весь экран, мелкая по весу, поверх основы — «(a)-04» белое, «(a)-01» чёрное) основу
     // закрывает: склейка с ним — белый или чёрный экран, а не CG
-    const veil = (l) => { const e = entries.get(l.rel); return !!e && !(e.opaque < OPAQUE_BASE) && e.w >= 0.95 * screen.w && e.h >= 0.95 * screen.h && e.size < 0.02 * e.w * e.h && Number(l.zx ?? 100) >= 100 && Number(l.zy ?? 100) >= 100 && Number(l.op ?? 255) >= 255; };
+    const veil = (l) => { const e = entries.get(l.rel); return !!e && !(e.opaque < OPAQUE_BASE) && e.w >= 0.95 * screen.w && e.h >= 0.95 * screen.h && e.size < 0.02 * e.w * e.h && Number(l.zx ?? 100) >= 100 && Number(l.zy ?? 100) >= 100 && Number(l.op ?? 255) >= VEIL_OP; };
     // Врезка-полоска (основа обрезана до малой части экрана), затемнение и начало выезда — не лицо сцены: обложкой они только если нет ничего другого
     const weak = (f) => {
         const layers = f.startsWith(CG_PREFIX) ? layersOf(f) : [];
@@ -906,13 +1064,13 @@ function plainCover({ sorted, kind, frames, entries, kindOf, screen, head, gathe
     // (первая склейка по порядку — часто стоящая пара или затемнение). Файл-основа склейки — голая основа, её нет
     const layered = new Set(sorted.filter((f) => f.startsWith(CG_PREFIX)).flatMap((f) => layersOf(f).map((l) => l.rel)));
     const whole = ofKind.filter((f) => !f.startsWith(CG_PREFIX) && !layered.has(f));
-    // Обложка прода остаётся, если она и так плотная картинка на весь экран (не затемнение): менять её стоит, только когда это
+    // Прежняя обложка остаётся, если она и так плотная картинка на весь экран (не затемнение): менять её стоит, только когда это
     // прозрачная фигура или заглушка. Основа, ушедшая в склейки, остаётся обложкой своего альбома — файла в нём уже нет, но плитке он не нужен
     const e0 = head && entries.get(head);
     const good = !!e0 && !e0.video && e0.w >= 0.8 * screen.w && e0.h >= 0.8 * screen.h && (!e0.alpha || !(e0.opaque < OPAQUE_BASE)) && !veil({ rel: head });
-    // Обложка прода — первый файл раздела альбома — остаётся, если она и так плотная и не голая основа склейки: менять стоит
-    // только сломанное (прозрачная фигура, заглушка, затемнение), а не то, что на проде и так было нормальной картинкой.
-    // Обложка прода, которой в альбоме уже нет (основа ушла в склейки), — только когда ничего плотного в нём не нашлось
+    // Прежняя обложка — первый файл раздела альбома — остаётся, если она и так плотная и не голая основа склейки: менять стоит
+    // только сломанное (прозрачная фигура, заглушка, затемнение), а не то, что и так было нормальной картинкой.
+    // Прежняя обложка, которой в альбоме уже нет (основа ушла в склейки), — только когда ничего плотного в нём не нашлось
     const prod = sorted.find((f) => !f.startsWith(CG_PREFIX) && kindOf.get(f) === kind) || sorted[0];
     const ep = prod && entries.get(prod);
     const keep = !!prod && !layered.has(prod) && !blank(prod) && covers(prod) && !veil({ rel: prod }) && (!ep || ep.video || !ep.w || (ep.w >= 0.8 * screen.w && ep.h >= 0.8 * screen.h));
@@ -1144,9 +1302,9 @@ function dropBaseFrame(albums, frames) {
     return n;
 }
 
-// Имя альбома — имя картинки до первой части с цифрой: «eva_c132_0_1_0211013_…» → «eva_c132» (все
-// варианты CG №132), «ecg_onna7_3» → «ecg_onna7», «074 (3)» → «074», «SceneB_05cleanup-11» →
-// «SceneB_05cleanup». Порядковый номер в начале («1_受付嬢_普») пропускаем, если дальше есть буквы
+// Имя альбома — имя картинки до первой части с цифрой: «ada_c118_0_1_0507021_…» → «ada_c118» (все
+// варианты CG №118), «pic_neko7_3» → «pic_neko7», «074 (3)» → «074», «SceneB_05cleanup-11» →
+// «SceneB_05cleanup». Порядковый номер в начале («1_門番_普») пропускаем, если дальше есть буквы
 function albumKey(rel) {
     const dir = path.posix.dirname(rel);
     const name = bareName(path.posix.basename(rel));
@@ -1162,17 +1320,17 @@ function albumKey(rel) {
         let t = tokens[i];
         if (/^[_\-\s.()@]+$/.test(t)) { if (key) key += t; continue; }
         if (!key && /^\d+$/.test(t) && /\p{L}/u.test(tokens.slice(i + 1).join(''))) continue;
-        // Номер, слитый с именем не латиницей («1引导», «2引导»), — тоже порядковый
+        // Номер, слитый с именем не латиницей («1路牌», «2路牌»), — тоже порядковый
         if (!key && /^\d+[^\x00-\x7f]/.test(t) && !/\d/.test(t.replace(/^\d+/, ''))) t = t.replace(/^\d+/, '');
         if (/\d/.test(t)) {
-            // Последняя часть имени — номер кадра или варианта («CG_badend_14», «ct_02b», «t_prince8»):
+            // Последняя часть имени — номер кадра или варианта («CG_dusk_14», «kt_02b», «t_knight8»):
             // без него — одна сцена, один персонаж
             const rest = tokens.slice(i + 1).filter((x) => !/^[_\-\s.()@]+$/.test(x));
             if (!rest.length) { key += t.replace(/\(?\d+\)?[a-z]?$/i, ''); break; }
             // Номер и одна буква через пробел («Poppy Picnic 8 D», «… 8 S») — то же, что «8D»: кадр и вариант, не сцена
             if (rest.length === 1 && /^[a-z]$/i.test(rest[0]) && /^\d+$/.test(t) && /\p{L}/u.test(key)) break;
             key += t;
-            // Дальше ровно два номера через «_» или «-» — сцена и страница («e01_001_004» — набор e01, сцена 001): альбом
+            // Дальше ровно два номера через «_» или «-» — сцена и страница («k07_003_006» — набор k07, сцена 003): альбом
             // сцены. «x01 (1) (2)» — другое
             const tail = tokens.slice(i + 1).join('');
             if (rest.length === 2 && /^[_-]\d+[_-]\d+$/.test(tail)) key += tokens[i + 1] + rest[0];
@@ -1188,7 +1346,10 @@ function albumKey(rel) {
 // нет или выключен, параметра нет — «нет», как у самого плагина
 // Звук сцен из данных игры. soundIds — таблицы «ID → файл» (data/Bgm_list.json { bgmID, File, AutoVolume }, Bgs_list, Se_list: плагины
 // PlayBGMId, PlayBGSId, PlaySEId); mapVoice — голоса BasicMapVoice_MZ (включён в plugins.js): data/MapVoice.json { voices: [{ name, … }] }
-// и папка FolderPrefix («voice/» → audio/voice/<папка 000>/<имя>). Нет файлов — пусто: сцены как раньше
+// и папка FolderPrefix («voice/» → audio/voice/<папка 000>/<имя>). Нет файлов — пусто: сцены как раньше. bgs — плагины, с которыми фоновых
+// звуков разом несколько: lines — ParallelBgs, линии ('line' — «Затухание BGS» гасит текущую, 'all' — все), art — Art_MultiBgs, slot и
+// seSlot — слой по умолчанию у GOG_MultiBgsLayer и GOG_SeFollowAudio. gains — поправки к отдельным файлам из настроек NRP_AudioManager:
+// [вид, имя, { vol, pitch — в процентах, pan — прибавка }]; пустое поле — без поправки, 0 — поправка
 async function soundTables(root) {
     const data = path.join(root, 'data');
     const out = {};
@@ -1210,6 +1371,27 @@ async function soundTables(root) {
         const [kind, ...rest] = String(bmv.parameters?.FolderPrefix || 'voice/').split('/').filter(Boolean);
         if (names && names.length && kind) out.mapVoice = { kind: kind.toLowerCase(), base: rest.map((x) => `${x.toLowerCase()}/`).join(''), names };
     }
+    const plugin = (re) => (plugins || []).find((x) => x && x.status === true && re.test(String(x.name)) && !/\\|\.\./.test(x.name));
+    const line = plugin(/(?:^|\/)ParallelBgs$/i);
+    // Гасит ли «Затухание BGS» одну линию, видно только по коду: версии у MV и MZ зовутся одинаково
+    const code = line ? await readGameText(root, path.join(root, 'js', 'plugins', `${line.name}.js`)).catch(() => '') : '';
+    const gog = plugin(/(?:^|\/)GOG_MultiBgsLayer$/), after = plugin(/(?:^|\/)GOG_SeFollowAudio$/);
+    const bgs = {
+        ...(code ? { lines: code.includes('_bgsFadeOutByLine') ? 'line' : 'all' } : {}),
+        ...(plugin(/(?:^|\/)Art_MultiBgs$/) ? { art: true } : {}),
+        ...(gog ? { slot: String(gog.parameters?.defaultSlot || 'layer1') } : {}),
+        ...(after ? { seSlot: String(after.parameters?.defaultExtraSlot || 'layer1') } : {}),
+    };
+    if (Object.keys(bgs).length) out.bgs = bgs;
+    const nrp = plugin(/(?:^|\/)NRP_AudioManager$/);
+    out.gains = nrp ? ['bgm', 'bgs', 'me', 'se'].flatMap((kind) => {
+        try {
+            const list = JSON.parse(nrp.parameters?.[`${kind[0].toUpperCase()}${kind.slice(1)}Settings`] || '[]').map((x) => JSON.parse(x));
+            const by = (x) => Object.fromEntries([['vol', x.Volume], ['pitch', x.Pitch], ['pan', x.Pan]].filter(([, v]) => v !== undefined && v !== '' && Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)]));
+            // Имя в списке дважды — плагин берёт первую запись
+            return list.filter((x) => x.Name).map((x) => [kind, String(x.Name), by(x)]).reverse();
+        } catch { return []; }
+    }) : [];
     return out;
 }
 
@@ -1261,7 +1443,7 @@ const SPINE_SKIP = new Set(['audio', 'movies', 'node_modules', 'fonts', 'locales
 async function findSpines(root) {
     const found = [];
     const walk = async (rel, depth) => {
-        const list = await fsp.readdir(path.join(root, rel), { withFileTypes: true }).catch(() => []);
+        const list = await trouble.readAgain(rel, () => fsp.readdir(path.join(root, rel), { withFileTypes: true })).catch(() => []);
         const names = new Set(list.filter((e) => e.isFile()).map((e) => e.name));
         for (const name of names) {
             const m = /^(.+)\.atlas$/i.exec(name);
@@ -1286,7 +1468,7 @@ async function findSpines(root) {
                 if (!pages.length || pages.some((r) => r.includes('..'))) continue;
                 for (const r of pages) await fsp.access(path.join(root, r));
                 found.push({ rel, stem: m[1], atlas: atlasRel, skeleton: skeletonRel, version, pages, animations });
-            } catch { /* не набор Spine или битый — остаётся как было */ }
+            } catch (e) { trouble.unread(`${rel}/${name}`, e); /* не набор Spine или битый — остаётся как было */ }
         }
         if (depth >= 8) return;
         for (const e of list) if (e.isDirectory() && !SPINE_SKIP.has(e.name.toLowerCase()) && !e.name.startsWith('.')) await walk(`${rel}/${e.name}`, depth + 1);
@@ -1350,7 +1532,7 @@ async function findLive2D(root) {
     if (!core) return [];
     const found = [];
     const walk = async (rel, depth) => {
-        const list = await fsp.readdir(path.join(root, rel), { withFileTypes: true }).catch(() => []);
+        const list = await trouble.readAgain(rel, () => fsp.readdir(path.join(root, rel), { withFileTypes: true })).catch(() => []);
         for (const e of list) {
             const m = e.isFile() && /^(.+)\.model3\.json$/i.exec(e.name);
             if (!m) continue;
@@ -1406,7 +1588,7 @@ async function findLive2D(root) {
                     ...(label !== undefined ? { tags: listed.tags.get(low) || {}, def: listed.def } : {}), textures: must.slice(1).map(at), motions, exps,
                     files: [...new Set([`${dir}/${e.name}`.replace(/^\//, ''), ...paths, ...motions.map((x) => x.file).filter(Boolean), ...exps.map((x) => x.file)])],
                 });
-            } catch { /* не модель или битая — остаётся как было */ }
+            } catch (err) { trouble.unread(`${rel}/${e.name}`, err); /* не модель или битая — остаётся как было */ }
         }
         if (depth >= 8) return;
         for (const e of list) if (e.isDirectory() && !SPINE_SKIP.has(e.name.toLowerCase()) && !e.name.startsWith('.')) await walk(`${rel}/${e.name}`, depth + 1);
@@ -1471,6 +1653,12 @@ function pngSize(head) {
     const noAlpha = valid && (type === 0 || type === 2) && trns === false;
     return { w: b.readUInt32BE(16), h: b.readUInt32BE(20), ...(alpha ? { alpha: true } : {}), ...(type === 3 ? { palette: true } : {}), ...(noAlpha ? { noAlpha: true } : {}) };
 }
+// Размер слоя-источника для склейки: { iw, ih }, неизвестен — {}. JPEG не берём: ffmpeg поворачивает его по Exif, и стороны из
+// заголовка не обязаны сойтись с тем, что он прочитает
+function sourceSize(data) {
+    const s = pngSize(data.subarray(0, 512));
+    return s && !s.jpeg && s.w > 0 && s.h > 0 ? { iw: s.w, ih: s.h } : {};
+}
 
 // Размер картинки-файла по её началу head. Под .rpgmvp и .png_ бывает JPEG: подпись сложена с ключом, а на месте «IHDR» —
 // Exif (8×65810 вместо 1600×900), поэтому зашифрованное сначала открываем ключом игры keyHex. Простой JPEG с Exif длиннее
@@ -1487,8 +1675,9 @@ function probeVideo(file) {
         const proc = spawn('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height', '-of', 'json', file]);
         let out = '';
         const timer = setTimeout(() => proc.kill('SIGKILL'), PROBE_TIMEOUT_MS);
-        proc.stdout.on('data', (d) => { out += d; });
         proc.on('error', () => { clearTimeout(timer); resolve(null); });
+        if (!proc.stdout) return;   // труб нет, следом придёт error (см. shrink)
+        proc.stdout.on('data', (d) => { out += d; });
         proc.on('close', () => {
             clearTimeout(timer);
             try {
@@ -1544,7 +1733,7 @@ const cutFamily = (rel) => {
 };
 
 // Вырезки без фона, у которых в склейках всегда есть пол: сестра по имени («pic_ruth/l1_topB_cloth1» — одежда, что в других
-// склейках лежит поверх тела и фона) не стала слоем ни одной склейки и в «CG» висела бы голой, без фона. Вырезка в одной
+// склейках лежит поверх тела и фона) не стала слоем ни одной склейки и в «CG» висела бы одна, без фона. Вырезка в одной
 // склейке без пола под собой снимает признак со всей семьи (CG события без фона, которую игра показывает сама).
 // Деталью семья считается, только если одна из её вырезок в склейке лежит на другой и заметно легче её (одежда на теле, не
 // вариант тела на варианте): вырезка прямо на полу («фон + фигура») — сама сцена, и её сёстры по имени — такие же целые кадры. Сестра тяжелее таких деталей
@@ -1613,22 +1802,27 @@ class GalleryService {
         this.refreshRunning = false;
         // Сборка оглавления в своём процессе (useBuildProcess): null — собираем в процессе API, как раньше (тесты, откат)
         this.buildHost = null;
+        this.staleHost = null;         // подсчёт ничьих картинок — так же, в своём процессе
         this.buildCurrent = null;      // задание, что держит место сборки сейчас (для вытеснения фоновой человеком)
         this.buildFails = new Map();   // игра → { n, at, kind, oom }: сборка в процессе не удалась, до паузы новую не начинаем; oom — нехваток памяти подряд
         this.failBackoff = [10 * 60e3, 60 * 60e3, 6 * 60 * 60e3];
+        this.retryTimers = new Map();  // игра → таймер повтора сборки, вышедшей со сбоем (retryLater)
         this.lastHumanAt = 0;          // когда человек в последний раз что-то спрашивал у сервера (noteHuman)
         this.humanQuietMs = HUMAN_QUIET_MS;
         this.refreshPauseMs = REFRESH_PAUSE_MS;
         this.refreshWaitMax = REFRESH_WAIT_MAX_MS;
+        this.ownWaitMs = OWN_WAIT_MS;
+        this.passHoldMs = PASS_HOLD_MS;
         this.builtMemo = new Map();    // игра → { mtimeMs, size, builtAt } — builtAtOf
-        this.frameMemo = new Map();    // игра → { mtimeMs, size, value } — включён ли плагин кадров листа (framePlugin)
         this.builtLog = [];            // последние сборки { id, from, to } — для журнала остановок (busyNow)
-        // игра → { index, files: Set, bytes } — прочитанное оглавление; держим по весу (GALLERY_MEMO_MB), а не «20 игр»: лента обходит 90+ игр
+        // игра → { index, files: Set, bytes } — прочитанное оглавление; держим по весу (GALLERY_MEMO_MB), а не «20 игр»: лента обходит все игры
         this.memo = new ByteLru((Number(process.env.GALLERY_MEMO_MB) || 48) * 2 ** 20);
         this.soundMemo = new Map();    // игра → { list, files: Set } — звуки (sounds())
         this.langMemo = new Map();     // игра → { dir, table } — языки сцен (sceneLangs()), не больше LANG_MEMO игр
         this.langPending = new Map();  // `${игра}|${папка сценариев}` → сборка таблицы, которая идёт
         this.langWait = LANG_WAIT;     // сколько сцена ждёт таблицу языков, мс
+        this.scriptBytes = SCRIPT_BYTES;
+        this.looksMs = LOOKS_MS;
         this.castMemo = new Map();     // игра → { dir, table } — кто в сценах (cast()), не больше LANG_MEMO игр
         this.castPending = new Map();  // `${игра}|${папка сценариев}` → расчёт, который идёт
         this.thumbLane = lane(3);
@@ -1643,6 +1837,10 @@ class GalleryService {
         this.viewPrepMax = VIEW_PREP_MAX;
         this.viewPrepPassMs = VIEW_PREP_PASS_MS;
         this.viewPrepPauseMs = VIEW_PREP_PAUSE_MS;
+        this.nearQueue = [];                // игры, которым считать стопки похожих; открытая и новая — впереди (nearSoon)
+        this.nearRun = null;                // идущий разбор nearQueue
+        this.nearLast = Promise.resolve();  // последний начатый расчёт (nearMake): следующий ждёт его
+        this.warming = new Map();           // игра → идущий прогрев миниатюр (prewarm): стопки считаем после него
         this.sceneLane = lane(Math.max(2, Math.min(4, os.cpus().length)));
         this.vision = vision;
         this.tags = tags;
@@ -1687,7 +1885,7 @@ class GalleryService {
     // broken: файл есть, но не читается (недописан) — поиск такой ответ не запоминает, а читает заново
     async visionLoad(id) {
         let text;
-        try { text = await fsp.readFile(this.visionPath(id), 'utf8'); } catch { return { scores: {}, embeds: {} }; }
+        try { text = await trouble.readAgain('ответы распознавания', () => fsp.readFile(this.visionPath(id), 'utf8')); } catch { return { scores: {}, embeds: {} }; }
         try {
             const c = JSON.parse(text);
             return c && c.version === this.vision.version && c.scores ? { scores: c.scores, embeds: c.embeds || {} } : { scores: {}, embeds: {} };
@@ -1707,17 +1905,27 @@ class GalleryService {
         return [...new Set([a.cover || f[0], f[Math.floor(f.length / 2)], f[f.length - 1]])].filter(Boolean).slice(0, VISION_SAMPLES);
     }
 
+    // Кадры, о которых судим вместе: альбом — один набор образцов, «Без сцены» — каждая картинка сама по себе: там лежат чужие друг
+    // другу картинки, и по обложке с меню вся куча ушла бы в «Прочее» вместе с CG
+    visionGroups(a) {
+        return a.loose ? a.files.map((f) => [f]) : [this.visionSamples(a)];
+    }
+
     // Фоном, по одной картинке: распознать кадры альбомов CG, у которых ответа ещё нет, и пересобрать оглавление
     // (остальное у пересборки — из кэшей, секунды). На игру — один проход за раз; новых ответов нет — без пересборки,
     // так что кадр, который не распознать (миниатюра не вышла), не гоняет сборку по кругу
     // progress — очередь разбора, которая начала проход (runPictures). Фоновый проход считает кадры по очереди с разбором
     // (pictureTurn); начатый открытием галереи — сразу: его ответов ждёт человек
+    // → промис прохода; answered у него — «ответы записаны». Пересборка ждёт, пока человек не пользуется приложением (untilQuiet, до
+    // 10 мин), и очередь разбора (runPictures) её не ждёт: у своего прохода её делает visionLater, у начатого сборкой — сам проход
     visionPass(id, progress = null) {
         this.visionRuns = this.visionRuns || new Map();
         if (this.visionRuns.has(id)) return this.visionRuns.get(id);
         if (!this.vision.available || turnedOff()) return Promise.resolve();
         const gen = this.forgotten.get(id) || 0;
         const turn = progress || background.getStore() ? (fn) => this.pictureTurn(fn) : (fn) => fn();
+        let answered;
+        const answers = new Promise((resolve) => { answered = resolve; });
         const run = inBackground(async () => {
             const index = await this.cached(id);
             if (!index) return;
@@ -1753,7 +1961,7 @@ class GalleryService {
                     await Promise.race([sample.promise, new Promise((resolve) => { timer = setTimeout(resolve, SAMPLE_WAIT_MS); })]);
                     clearTimeout(timer);
                 }
-                const went = await turn(async () => {
+                const went = await this.ownFrame(id, rel, 'распознавание', turn(async () => {
                     if (progress?.stopped || turnedOff()) return false;
                     // «Очередь разбора» в «Настройках» видит образец, который сервер распознаёт сейчас (pictureQueue.js)
                     if (progress) progress.judging = rel;
@@ -1762,7 +1970,9 @@ class GalleryService {
                         if (thumb) { try { score = await this.vision.score(thumb, seen); } catch { score = VISION_FAILED; } }
                     } finally { if (progress?.judging === rel) progress.judging = null; }
                     return true;
-                });
+                }), () => 'late');
+                // Застрял: как нечитаемый (альбом остаётся в CG), но без записи — следующий проход попробует снова
+                if (went === 'late') return had ?? VISION_FAILED;
                 // Разбор выключили, пока кадр ждал очереди: как будто модели нет — готовое сохраняем, дальше не считаем
                 if (!went) return undefined;
                 if (thumb) {
@@ -1782,7 +1992,7 @@ class GalleryService {
             };
             // Альбомы CG — до первого кадра, похожего на сцену (нечитаемый кадр — тоже конец: альбом остаётся в CG); пробы
             // сцен-панелей — после них, до первого уверенного кадра, нечитаемые пропускаем (сборка ждёт ответа по всем)
-            const lists = [...index.albums.filter((a) => a.kind === 'cg' && !a.anim && !a.panel).map((a) => ({ files: this.visionSamples(a), enough: VISION_SCENE })),
+            const lists = [...index.albums.filter((a) => a.kind === 'cg' && !a.anim && !a.panel).flatMap((a) => this.visionGroups(a)).map((files) => ({ files, enough: VISION_SCENE })),
                 ...(index.visionProbe || []).map((files) => ({ files, enough: VISION_PROMOTE, probe: true }))];
             let stop = false;
             for (const { files, enough, probe } of lists) {
@@ -1804,16 +2014,30 @@ class GalleryService {
                 await fsp.rename(`${out}.tmp`, out);
             } catch (e) { console.warn(`[Галерея] ${id}: ответы распознавания не записаны: ${e.message}`); return; }
             if (!added) return;
-            // Оглавление не удаляем: пока идёт пересборка, открытая галерея работает по прежнему. Сборка, начатая до записи
-            // ответов, их не видела — дождаться её и собрать ещё раз
-            await this.building.get(id)?.promise;
-            if ((this.forgotten.get(id) || 0) !== gen) return;
-            this.memo.delete(id);
-            await this.buildQuiet(id);
+            if (progress) { this.visionLater(id, gen); return; }
+            answered();
+            await this.visionBuild(id, gen);
         }).catch((e) => console.warn(`[Галерея] ${id}: распознавание: ${e.message}`))
-            .finally(() => this.visionRuns.delete(id));
+            .finally(() => { this.visionRuns.delete(id); answered(); });
+        run.answered = answers;
         this.visionRuns.set(id, run);
         return run;
+    }
+
+    // Пересборка по новым ответам распознавания. Оглавление не удаляем: пока она идёт, открытая галерея работает по прежнему.
+    // Сборка, начатая до записи ответов, их не видела — дождаться её и собрать ещё раз
+    async visionBuild(id, gen) {
+        await this.building.get(id)?.promise;
+        if ((this.forgotten.get(id) || 0) !== gen) return;
+        this.memo.delete(id);
+        await this.buildQuiet(id);
+    }
+
+    // То же для очереди разбора, которая уже ушла к следующей игре: по одной, и тишины каждая ждёт сама. Иначе за десять минут, что
+    // человек листает, их набралось бы на десятки игр, и они пошли бы подряд, хотя он всё ещё здесь
+    visionLater(id, gen) {
+        this.visionBuilds = (this.visionBuilds || Promise.resolve()).then(() => this.visionBuild(id, gen))
+            .catch((e) => console.warn(`[Галерея] ${id}: распознавание: ${e.message}`));
     }
 
     // Файл разбора кадров: { model, items: { ключ кадра (visionKey): строка } }; от другой модели — пусто. Пустая строка —
@@ -1863,11 +2087,10 @@ class GalleryService {
         const ready = tagging ? {} : (await this.visionLoad(id)).embeds;
         const all = await this.scenesOf(id);
         const keep = new Set();
-        let fresh = 0;
         let done = true;
         const dropper = this.dropper(id, kind, items);
         let cut = dropper.prune();
-        const save = async (prune) => {
+        const saver = this.passSaver(PASS_SAVE, () => (this.forgotten.get(id) || 0) === gen, async (prune) => {
             cut = dropper.prune() || cut;
             const kept = prune ? Object.fromEntries(Object.entries(items).filter(([k]) => keep.has(k))) : items;
             try {
@@ -1875,7 +2098,7 @@ class GalleryService {
                 await fsp.rename(`${out}.tmp`, out);
                 await this.holdersAdd(kind, id, kept);
             } catch (e) { console.warn(`[Галерея] ${id}: разбор картинок не записан: ${e.message}`); }
-        };
+        });
         // Ответ кадра своим прогоном: 'break' — дальше не идти (готовое сохраняем), 'continue' — кадр в следующий проход,
         // 'return' — игры больше нет; иначе ответ уже в items
         const computeFrame = async (rel, key, mark) => {
@@ -1911,7 +2134,8 @@ class GalleryService {
             return undefined;
         };
         // «Очередь разбора» в «Настройках» видит кадр, который сервер считает сам, и сколько их он успел (pictureQueue.js)
-        const compute = (rel, key) => this.queueLog.own(progress, kind, id, rel, (mark) => computeFrame(rel, key, mark));
+        const compute = (rel, key) => this.ownFrame(id, rel, tagging ? 'теги' : 'векторы',
+            this.queueLog.own(progress, kind, id, rel, (mark) => computeFrame(rel, key, mark)), () => { done = false; return 'continue'; });
         // Помощник разбора на связи (pictureWork.js): кадры уходят на доску, в работе их до окна W, ответы пишутся по мере прихода.
         // Кадр, который помощник не осилил, считаем сами (compute). Помощника нет — окно один кадр и всё идёт, как всегда
         const pending = [];
@@ -1925,26 +2149,34 @@ class GalleryService {
                 return this.visionKey(rel, size, layers);
             },
         }) : null;
+        // Ответ помощника — в items и в счёт, как только пришёл, а не когда до кадра дойдёт проход: пока тот считает сам или ждёт застрявший
+        // кадр, готовое не теряется и «осталось» в «Настройках» не стоит
+        const take = (p, r) => {
+            if (p.taken || r?.value === undefined || (this.forgotten.get(id) || 0) !== gen) return;
+            p.taken = true;
+            items[p.key] = r.value;
+            saver.add();
+            this.passTick(progress, id);
+            this.holdersLive(kind, id, p.key, items, model);
+        };
         const settle = async () => {
-            const p = pending.shift();
+            const p = await this.nextDone(pending);
             const r = await p.handle.promise;
             if (r.cancelled) { done = false; return 'break'; }
             if ((this.forgotten.get(id) || 0) !== gen) return 'return';
             if (r.server) {
                 const res = await compute(p.rel, p.key);
-                if (!p.counted) { p.counted = true; this.passTick(progress, id); }
+                this.passTick(progress, id);
                 if (res) return res;
-            } else {
-                items[p.key] = r.value;
-                if (!p.counted) { p.counted = true; this.passTick(progress, id); }
-            }
-            this.holdersLive(kind, id, p.key, items, model);
-            if (++fresh % PASS_SAVE === 0) await save(false);
+                this.holdersLive(kind, id, p.key, items, model);
+                saver.add();
+            } else take(p, r);
+            await saver.step();
             return undefined;
         };
         // 'break' и 'return' — тем, что осталось на доске, ждать нечего; 'continue' — кадр уже пропущен
         const drain = async (all) => {
-            while (pending.length && (all || pending.length >= this.work.window(kind) || pending[0].handle.done)) {
+            while (pending.length && (all || pending.length >= this.work.window(kind) || pending.some((p) => p.handle.done))) {
                 const res = await settle();
                 if (res === 'break' || res === 'return') return res;
             }
@@ -1969,14 +2201,8 @@ class GalleryService {
                     if (!ready[key]) this.passTick(progress, id);
                     items[key] = same;
                 } else if (this.work.helping(kind)) {
-                    // Ответ помощника идёт в счёт, как только пришёл: в файл ответы ложатся по порядку (settle), а «осталось» в
-                    // «Настройках» не должно стоять, пока первый кадр окна ждёт сверки или пересчёта, а за ним готовы десятки
-                    const p = { rel, key, handle: this.work.submit({ game: id, kind, rel, key, layers }), counted: false };
-                    p.handle.promise.then((r) => {
-                        if (r.value === undefined || p.counted || (this.forgotten.get(id) || 0) !== gen) return;
-                        p.counted = true;
-                        this.passTick(progress, id);
-                    });
+                    const p = { rel, key, handle: this.work.submit({ game: id, kind, rel, key, layers }) };
+                    p.handle.promise.then((r) => take(p, r));
                     pending.push(p);
                     const res = await drain(false);
                     if (res === 'break') { broke = true; break; }
@@ -1990,28 +2216,52 @@ class GalleryService {
                     if (res === 'return') return;
                     if (res === 'continue') continue;
                 }
-                if (++fresh % PASS_SAVE === 0) await save(false);
+                saver.add();
+                await saver.step();
             }
             if (!broke && (await drain(true)) === 'return') return;
         } finally {
+            saver.end();
             if (progress?.cur === cur) progress.cur = null;
             // Ответы помощника, что уже пришли, но до settle не дошли (разбор выключили, проход прервался): пишем, а не
             // выбрасываем — иначе помощник считал впустую до окна кадров. Игру пересобрали — ключи уже другие, не пишем
-            if ((this.forgotten.get(id) || 0) === gen) {
-                for (const p of pending) {
-                    const value = p.handle.done ? p.handle.result?.value : undefined;
-                    if (value === undefined || items[p.key] !== undefined) continue;
-                    items[p.key] = value;
-                    fresh++;
-                    this.holdersLive(kind, id, p.key, items, model);
-                }
-            }
+            for (const p of pending) if (p.handle.done) take(p, p.handle.result);
             this.work.release(pending.map((p) => p.handle));
         }
         if ((this.forgotten.get(id) || 0) !== gen) return;
         cut = dropper.prune() || cut;
-        if (fresh || cut || (done && Object.keys(items).length !== keep.size)) await save(done);
+        if (saver.fresh || cut || (done && Object.keys(items).length !== keep.size)) await saver.save(done);
         dropper.end();
+    }
+
+    // Когда проход разбора пишет файл ответов: каждые every новых кадров (step), а стоит на одном кадре — раз в passHoldMs всё, что уже
+    // пришло: перезапуск сервера готового не теряет. Записи идут по одной — временный файл у них общий. alive — игру не пересобрали
+    passSaver(every, alive, write) {
+        const s = { fresh: 0, left: 0, last: Promise.resolve() };
+        s.add = () => { s.fresh++; s.left++; };
+        s.save = (prune) => { s.left = 0; s.last = s.last.catch(() => {}).then(() => write(prune)); return s.last; };
+        s.step = () => (s.left >= every ? s.save(false) : undefined);
+        const timer = setInterval(() => { if (s.left && alive()) s.save(false); }, this.passHoldMs);
+        timer.unref?.();
+        s.end = () => clearInterval(timer);
+        return s;
+    }
+
+    // Кадр прохода, на который доска уже ответила, — из любого места окна; таких нет — первый, на который ответит. По порядку ждать нельзя:
+    // один застрявший кадр держал бы ответы остальных, а так он занимает только своё место в окне
+    async nextDone(pending) {
+        const at = () => pending.findIndex((p) => p.handle.done);
+        if (at() < 0) await Promise.race(pending.map((p) => p.handle.promise));
+        return pending.splice(Math.max(0, at()), 1)[0];
+    }
+
+    // Кадр, который проход считает сам, — не дольше ownWaitMs: зависшее чтение диска не держит очередь навсегда. Срок вышел — ответ late(),
+    // кадр остаётся следующему проходу
+    ownFrame(id, rel, what, job, late) {
+        return within(job, this.ownWaitMs, () => {
+            console.warn(`[Галерея] ${id}: ${rel} (${what}) не посчитан за ${Math.round(this.ownWaitMs / 60000)} мин — оставляю следующему проходу`);
+            return late();
+        });
     }
 
     // Кадры сцен для лиц (facePass): у каждого альбома сцены с людьми по «Кто в сцене» — до FACE_FRAMES кадров, равномерно
@@ -2064,11 +2314,10 @@ class GalleryService {
         const { items } = await this.passLoad(out, model);
         const all = await this.scenesOf(id);
         const keep = new Set();
-        let fresh = 0;
         let done = true;
         const dropper = this.dropper(id, 'faces', items);
         let cut = dropper.prune();
-        const save = async (prune) => {
+        const saver = this.passSaver(FACE_SAVE, () => (this.forgotten.get(id) || 0) === gen, async (prune) => {
             cut = dropper.prune() || cut;
             const kept = prune ? Object.fromEntries(Object.entries(items).filter(([k]) => keep.has(k))) : items;
             try {
@@ -2076,7 +2325,7 @@ class GalleryService {
                 await fsp.rename(`${out}.tmp`, out);
                 await this.holdersAdd('faces', id, kept);
             } catch (e) { console.warn(`[Галерея] ${id}: лица в сценах не записаны: ${e.message}`); }
-        };
+        });
         const stale = () => progress?.stopped || (this.forgotten.get(id) || 0) !== gen;
         // Лица кадра своим прогоном: 'break' / 'continue' / 'return' — как у compute в picturePass; иначе ответ уже в items
         const computeFrame = async (rel, key, mark) => {
@@ -2105,24 +2354,32 @@ class GalleryService {
             items[key] = value;
             return undefined;
         };
-        const compute = (rel, key) => this.queueLog.own(progress, 'faces', id, rel, (mark) => computeFrame(rel, key, mark));
+        const compute = (rel, key) => this.ownFrame(id, rel, 'лица', this.queueLog.own(progress, 'faces', id, rel, (mark) => computeFrame(rel, key, mark)), () => { done = false; return 'continue'; });
         // Помощник на связи — кадры уходят на доску (как в picturePass); не осилил — считаем сами
         const pending = [];
+        const take = (p, r) => {
+            if (p.taken || r?.value === undefined || (this.forgotten.get(id) || 0) !== gen) return;
+            p.taken = true;
+            items[p.key] = r.value;
+            saver.add();
+            this.holdersLive('faces', id, p.key, items, model);
+        };
         const settle = async () => {
-            const p = pending.shift();
+            const p = await this.nextDone(pending);
             const r = await p.handle.promise;
             if (r.cancelled) { done = false; return 'break'; }
             if ((this.forgotten.get(id) || 0) !== gen) return 'return';
             if (r.server) {
                 const res = await compute(p.rel, p.key);
                 if (res) return res;
-            } else items[p.key] = r.value;
-            this.holdersLive('faces', id, p.key, items, model);
-            if (++fresh % FACE_SAVE === 0) await save(false);
+                this.holdersLive('faces', id, p.key, items, model);
+                saver.add();
+            } else take(p, r);
+            await saver.step();
             return undefined;
         };
         const drain = async (all) => {
-            while (pending.length && (all || pending.length >= this.work.window('faces') || pending[0].handle.done)) {
+            while (pending.length && (all || pending.length >= this.work.window('faces') || pending.some((p) => p.handle.done))) {
                 const res = await settle();
                 if (res === 'break' || res === 'return') return res;
             }
@@ -2142,11 +2399,14 @@ class GalleryService {
                 const same = await this.borrowed(id, 'faces', model, rel, key, layers).catch(() => undefined);
                 if (same) {
                     items[key] = same;
-                    if (++fresh % FACE_SAVE === 0) await save(false);
+                    saver.add();
+                    await saver.step();
                     continue;
                 }
                 if (this.work.helping('faces')) {
-                    pending.push({ rel, key, handle: this.work.submit({ game: id, kind: 'faces', rel, key, layers }) });
+                    const p = { rel, key, handle: this.work.submit({ game: id, kind: 'faces', rel, key, layers }) };
+                    p.handle.promise.then((r) => take(p, r));
+                    pending.push(p);
                     const res = await drain(false);
                     if (res === 'break') { broke = true; break; }
                     if (res === 'return') return;
@@ -2156,26 +2416,19 @@ class GalleryService {
                 if (res === 'break') { broke = true; break; }
                 if (res === 'return') return;
                 if (res === 'continue') continue;
-                if (++fresh % FACE_SAVE === 0) await save(false);
+                saver.add();
+                await saver.step();
             }
             if (!broke && (await drain(true)) === 'return') return;
         } finally {
-            // Ответы помощника, что уже пришли, но до settle не дошли (разбор выключили, проход прервался): пишем, а не
-            // выбрасываем — иначе помощник считал впустую до окна кадров. Игру пересобрали — ключи уже другие, не пишем
-            if ((this.forgotten.get(id) || 0) === gen) {
-                for (const p of pending) {
-                    const value = p.handle.done ? p.handle.result?.value : undefined;
-                    if (value === undefined || items[p.key] !== undefined) continue;
-                    items[p.key] = value;
-                    fresh++;
-                    this.holdersLive('faces', id, p.key, items, model);
-                }
-            }
+            saver.end();
+            // Ответы помощника, что уже пришли, но до settle не дошли, — как в picturePass
+            for (const p of pending) if (p.handle.done) take(p, p.handle.result);
             this.work.release(pending.map((p) => p.handle));
         }
         if ((this.forgotten.get(id) || 0) !== gen) return;
         cut = dropper.prune() || cut;
-        if (fresh || cut || (done && Object.keys(items).length !== keep.size)) await save(done);
+        if (saver.fresh || cut || (done && Object.keys(items).length !== keep.size)) await saver.save(done);
         dropper.end();
     }
 
@@ -2191,7 +2444,7 @@ class GalleryService {
     // Галерея готова к первому открытию: игру добавили или обновили — оглавление и миниатюры делаются сразу, фоном, а человек
     // не ждёт сборку, когда нажмёт «Галерея». Если он успел раньше, state() подхватит ту же сборку. Игра с готовым оглавлением
     // пропускается (обход всей библиотеки при старте — только чтение). По одной; first — новую или обновлённую игру следующей.
-    // Включается вместе с разбором кадров (galleryModels, analysisOn): на dev и в тестах сборка идёт по открытию, как раньше
+    // Включается вместе с разбором кадров (galleryModels, analysisOn): без него (и в тестах) сборка идёт по открытию, как раньше
     prepare(ids, { first = false } = {}) {
         if (!analysisOn()) return;
         const rest = (this.prepareIds || []).filter((id) => !ids.includes(id));
@@ -2433,7 +2686,7 @@ class GalleryService {
 
     // Ответ записан в items прохода, но в файл ляжет позже (раз в PASS_SAVE кадров): копия в очереди сразу за этой игрой
     // (с помощником она проходит за минуты) уже может его взять. Ключ — в индекс, а список ответов игры — сам items прохода,
-    // а не файл: перечитывать все файлы после каждой записи дорого (одни векторы на prod — 67 МБ)
+    // а не файл: перечитывать все файлы после каждой записи дорого (одни векторы — десятки мегабайт)
     holdersLive(kind, id, key, items, model) {
         const memo = this.holders?.[kind];
         if (!memo || memo.model !== model) return;
@@ -2497,7 +2750,7 @@ class GalleryService {
     // Разбор кадров библиотеки (picturePass) — две очереди, векторы и теги, каждая сама по себе: векторы быстрые (~0,35 с
     // на кадр с миниатюрой) и проходят библиотеку за часы, теги (~1,2 с) — за сутки-двое. Игры — по порядку ids
     // (недавние первыми); first — новую или пересобранную игру взять следующей. Включается переключателем в «Настройках»,
-    // а не трогали его — PICTURE_PASS (образ и docker-compose.yml): на dev и в тестах — нет, разбор всей библиотеки надолго
+    // а не трогали его — PICTURE_PASS (образ и docker-compose.yml): без неё и в тестах — нет, разбор всей библиотеки надолго
     // занимает ядра машины: одно в тихом режиме, до трёх в быстром (picture_speed, pictureTurn)
     queuePictures(ids, { first = false } = {}) {
         if (!analysisOn() || !this.vision.available) return;
@@ -2550,7 +2803,12 @@ class GalleryService {
                     if (kind === 'embeds') {
                         // Помощник со склейкой на связи — образцы альбомов он склеивает до того, как визионпасс дойдёт до них
                         await this.visionAhead(q.game).catch(() => {});
-                        try { await this.visionPass(q.game, q); } finally { this.visionAheadEnd(q.game); }
+                        // Ждём ответов, а не пересборки: она стоит, пока человек в приложении, и с ней стояли векторы всех игр, а
+                        // помощник сидел без работы. Пересоберётся — игра встанет в очередь ещё раз (onBuilt), как и для тегов
+                        try {
+                            const run = this.visionPass(q.game, q);
+                            await (run.answered || run);
+                        } finally { this.visionAheadEnd(q.game); }
                         // Остаток игры считали до распознавания: векторы образцов уже есть — пересчёт, иначе «осталось» у игры
                         // стояло бы на число образцов выше и до конца игры (а итог потом падал рывком)
                         if (q.done > was && q.todo.has(q.game) && !q.stopped) {
@@ -2687,10 +2945,8 @@ class GalleryService {
         this.searchIdle.unref?.();
         const stamp = (f) => fsp.stat(f).then((st) => st.mtimeMs, () => 0);
         const own = `${await stamp(this.visionPath(id))},${await stamp(this.picturesPath(id))},${await stamp(this.tagsPath(id))}`;
-        // Новые картинки сайтов (webPictures.js) — после своих кадров игры, в тех же векторах и тегах
-        const web = this.webPics ? await this.webPics.searchRows(id).catch(() => null) : null;
-        if (own === '0,0,0' && !web) return null;
-        const at = `${own},${await stamp(this.indexPath(id))},${web?.stamp || 0}`;
+        if (own === '0,0,0') return null;
+        const at = `${own},${await stamp(this.indexPath(id))}`;
         let mine = this.searchMemo.get(id);
         if (!mine || mine.at !== at || mine.version !== this.vision.version) {
             const seen = await this.visionLoad(id);
@@ -2705,8 +2961,7 @@ class GalleryService {
             // Оглавления нет (собирается) — сверять не с чем, показываем как есть
             const known = (await this.cached(id).catch(() => null)) ? this.memo.get(id)?.files : null;
             const keys = Object.keys(embeds).filter((k) => embeds[k]);
-            const webN = web ? web.names.length : 0;
-            const mat = new Int8Array((keys.length + webN) * EMBED_SIZE);
+            const mat = new Int8Array(keys.length * EMBED_SIZE);
             const names = [];
             const byTag = new Map();
             for (const key of keys) {
@@ -2717,21 +2972,6 @@ class GalleryService {
                 mat.set(v, row * EMBED_SIZE);
                 names.push(name);
                 const pairs = tagged.items[key] ? tags.unpack(tagged.items[key]) : [];
-                for (let k = 0; k < pairs.length; k += 2) {
-                    let list = byTag.get(pairs[k]);
-                    if (!list) byTag.set(pairs[k], (list = { rows: [], ps: [] }));
-                    list.rows.push(row);
-                    list.ps.push(pairs[k + 1]);
-                }
-            }
-            // Картинки сайта: уже проверены и чистые (webRows), поэтому сверки с оглавлением нет
-            for (let w = 0; w < webN; w++) {
-                const v = unpackEmbed(web.embeds[w]);
-                if (v.length !== EMBED_SIZE) continue;
-                const row = names.length;
-                mat.set(v, row * EMBED_SIZE);
-                names.push(web.names[w]);
-                const pairs = tags.unpack(web.tags[w]);
                 for (let k = 0; k < pairs.length; k += 2) {
                     let list = byTag.get(pairs[k]);
                     if (!list) byTag.set(pairs[k], (list = { rows: [], ps: [] }));
@@ -2764,7 +3004,7 @@ class GalleryService {
     // сама картинка в «Похожих» (и её копии в той же игре); hide — имена тегов: кадры с ними не показываем (скрытые теги,
     // server.js). neutral — вектор нейтрального запроса («a picture»): бессмыслица («zzqxw») лучшим кадром не ближе к
     // нему, чем любой запрос, а настоящее слово выделяет лучший кадр из всей библиотеки сильнее: «лучший минус средний»
-    // у запроса больше, чем у нейтрального, на SEARCH_MARGIN (на dev: «zzqxw» 0,027, «asdfgh» 0,026, нейтральный 0,028,
+    // у запроса больше, чем у нейтрального, на SEARCH_MARGIN (например: «zzqxw» 0,027, «asdfgh» 0,026, нейтральный 0,028,
     // «sad» 0,034, «night» 0,036, остальные слова от 0,054); иначе ответ пуст, а не 60 случайных кадров.
     // Запрос, понятый тегами разметчика (groups), и «Похожие» этой проверке не подлежат. tags и not — панель «Теги» окна
     // «Галерея»: ищем только среди кадров, где уверенно есть все tags и нет ни одного из not (как скрытые — отбрасываются до
@@ -2884,7 +3124,9 @@ class GalleryService {
     async frameTags(id, file) {
         const names = await this.tags.list();
         const mine = names ? await this.searchData(id) : null;
-        const row = mine ? mine.names.indexOf(file) : -1;
+        // Кадр другого вида героини сам не разобран — теги у его двойника
+        const own = mine ? mine.names.indexOf(file) : -1;
+        const row = mine && own < 0 ? mine.names.indexOf(await this.plainFrame(id, file)) : own;
         const sure = Math.ceil(tags.SURE * 255);
         const out = [];
         if (row < 0) return out;
@@ -3050,7 +3292,7 @@ class GalleryService {
         let total = 0;
         for (const id of ids) {
             const mine = [];   // теги подходящих рисунков игры
-            for (const a of (await this.feedAll(id).catch(() => null)) || []) {
+            for (const a of (await this.feedAlbums(id).catch(() => null)) || []) {
                 let fits = false;
                 const seen = new Set();
                 for (const x of a.frames) {
@@ -3117,8 +3359,6 @@ class GalleryService {
         const at = `${own},${await stamp(this.indexPath(id))}`;
         const hit = this.feedMemo.get(id);
         if (hit?.at === at) {
-            this.feedCountsMemo = this.feedCountsMemo || new Map();
-            this.feedCountsMemo.set(id, hit.counts);
             return hit.albums;
         }
         const names = await this.tags.list();
@@ -3152,35 +3392,14 @@ class GalleryService {
             }
         }
         // Недописанный файл не запоминаем
-        if (broken) this.feedMemo.delete(id); else if (gen === ownerGen()) this.feedMemo.set(id, { at, albums, counts: { bad: bad.size, people } });
-        this.feedCountsMemo = this.feedCountsMemo || new Map();
-        if (gen === ownerGen()) this.feedCountsMemo.set(id, { bad: bad.size, people });
+        if (broken) this.feedMemo.delete(id); else if (gen === ownerGen()) this.feedMemo.set(id, { at, albums });
         return albums;
-    }
-
-    // Лента с новыми картинками сайтов (webPictures.js): свои альбомы игры и альбомы сайта вместе. Свои считаются как раньше —
-    // gameCg.picks («Из игры») по-прежнему берёт feedAlbums, картинки сайта туда не идут. Доля детских кадров по игре у сайта общая со своей
-    async feedAll(id) {
-        const own = await this.feedAlbums(id).catch(() => null);
-        if (!this.webPics) return own;
-        const counts = { ...(this.feedCountsMemo?.get(id) || { bad: 0, people: 0 }), limit: FEED_BLOCKED, tries: FEED_TRY };
-        const web = await this.webPics.feedAlbums(id, counts).catch(() => []);
-        // Игра не размечена (null), а картинки сайта есть — ленте этого хватает; детская доля своих кадров (пустой own []) игру убирает целиком
-        if (own && !own.length && counts.bad > 0 && counts.bad >= counts.people * FEED_BLOCKED) return own;
-        return own || web.length ? [...(own || []), ...web] : own;
     }
 
     // «Не показывать» (services/hidden.js): кадры игры, на которых разметчик уверенно видит один из этих тегов. wanted — имена
     // тегов разметчика. → Map файл → имя тега; пусто — тегов нет или игра не размечена. Читает один файл тегов, без векторов;
     // помнит несколько последних игр, пока файл и список те же: галерея, подбор CG и ленты людей спрашивают одно и то же подряд
     async filesWithTags(id, wanted = []) {
-        const own = await this.ownFilesWithTags(id, wanted);
-        const web = this.webPics && wanted.length ? await this.webPics.filesWithTags(id, wanted).catch(() => null) : null;
-        if (!web?.size) return own;
-        return new Map([...own, ...web]);
-    }
-
-    async ownFilesWithTags(id, wanted = []) {
         const none = new Map();
         if (!wanted.length) return none;
         const at = await fsp.stat(this.tagsPath(id)).then((st) => st.mtimeMs, () => 0);
@@ -3216,7 +3435,7 @@ class GalleryService {
     // лента берёт кадры из сотни игр, и сверка заново разбирала десятки больших gallery.json на каждое открытие ленты (~3 с).
     // Выход за папку игры проверяем всё равно
     async frameSize(id, rel) {
-        if (typeof rel !== 'string' || rel.startsWith(CG_PREFIX) || rel.startsWith('@web/') || VIDEO.test(rel)) return null;
+        if (typeof rel !== 'string' || rel.startsWith(CG_PREFIX) || VIDEO.test(rel)) return null;
         this.sizeMemo = this.sizeMemo || new Map();
         const k = `${id}\n${rel}`;
         if (this.sizeMemo.has(k)) return this.sizeMemo.get(k);
@@ -3249,7 +3468,7 @@ class GalleryService {
         const least = need.length || not.length ? 1 : 2;
         const out = [];
         for (const id of ids) {
-            const albums = await this.feedAll(id).catch(() => null);
+            const albums = await this.feedAlbums(id).catch(() => null);
             const list = [];
             const taken = new Set();   // один файл бывает в двух альбомах
             for (const a of albums || []) {
@@ -3282,20 +3501,19 @@ class GalleryService {
     }
 
     // Прогрев после запуска (server.js, через ~10 с, отдельно от «Кто есть кто»): оглавления ленты всех игр, чтобы первое открытие «Галереи»
-    // после обновления не ждало ~6 с чтения файлов тегов. Вместе с картинками сайтов (feedAll): их пары с кадрами игры считаются
-    // по отпечаткам всех её картинок, у 80 игр это ~25 с. Игра за игрой, между ними цикл событий свободен
+    // после обновления не ждало ~6 с чтения файлов тегов. Игра за игрой, между ними цикл событий свободен
     async warmFeed(ids) {
         this.feedWarming = true;   // журнал остановок (utils/stallLog.js) называет прогрев ленты, если сервер встал
         try {
             for (const id of ids) {
-                await this.feedAll(id).catch(() => null);
+                await this.feedAlbums(id).catch(() => null);
                 await new Promise((resolve) => setImmediate(resolve));
             }
         } finally { this.feedWarming = false; }
     }
 
     // Окно поиска по картинкам открылось — векторы всех игр поднимаем, пока человек печатает: после запуска или получаса тишины
-    // (SEARCH_IDLE_MS) первый запрос читал их сам, ~5 с на 110 тысяч кадров (на ночных 1,6 ГГц дольше). Тот же подъём нужен ленте «По вкусу».
+    // (SEARCH_IDLE_MS) первый запрос читал их сам, ~5 с на 110 тысяч кадров (на медленном процессоре дольше). Тот же подъём нужен ленте «По вкусу».
     // Одна загрузка за раз, игра за игрой, между играми цикл событий свободен; memo ничего не держит, если векторы уже подняты
     warmSearch(ids) {
         if (this.searchWarm) return this.searchWarm;
@@ -3369,28 +3587,53 @@ class GalleryService {
         return probeVideo(file);
     }
 
-    // Отпечаток картинки (dHash 8×8: светлее ли точка соседа справа) — чтобы делить по рисунку альбом, у которого имена
-    // ничего не говорят. Сбой — null
-    async dhash(file, root) {
-        const data = decrypt(await fsp.readFile(file), await mediaKey(root));
+    // Картинка, ужатая ffmpeg до нескольких точек (vf), — для замеров ниже: { px } — их байты, не меньше need. Неудача — { failed }:
+    // файл битый, и так будет всегда. Или { failed, lost }: виноват сервер — вышло время, ffmpeg не запустился или его сняли
+    shrink(data, vf, need, ms) {
         return new Promise((resolve) => {
-            const proc = spawn('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-frames:v', '1', '-vf', 'scale=9:8:flags=area,format=gray', '-f', 'rawvideo', 'pipe:1']);
-            try { os.setPriority(proc.pid, 10); } catch { /* не важно */ }
+            const proc = spawn('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-frames:v', '1', '-vf', vf, '-f', 'rawvideo', 'pipe:1']);
+            // Сборка оглавления идёт фоном по всем играм: не отнимаем процессор у игр и страниц
+            try { os.setPriority(proc.pid, 10); } catch { /* нет прав или процесс уже вышел — не важно */ }
             const out = [];
-            const timer = setTimeout(() => proc.kill('SIGKILL'), PROBE_TIMEOUT_MS);
+            const timer = setTimeout(() => proc.kill('SIGKILL'), ms);
+            proc.on('error', () => { clearTimeout(timer); resolve({ failed: true, lost: true }); });
+            if (!proc.stdout) return;   // открыто слишком много файлов: труб нет, следом придёт error
             proc.stdout.on('data', (d) => out.push(d));
             proc.stdin.on('error', () => {});
-            proc.on('error', () => { clearTimeout(timer); resolve(null); });
-            proc.on('close', (code) => {
+            proc.on('close', (code, signal) => {
                 clearTimeout(timer);
                 const px = Buffer.concat(out);
-                if (code !== 0 || px.length < 72) return resolve(null);
-                let bits = '';
-                for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits += px[y * 9 + x] > px[y * 9 + x + 1] ? '1' : '0';
-                resolve(BigInt(`0b${bits}`).toString(16).padStart(16, '0'));
+                resolve(code === 0 && px.length >= need ? { px } : { failed: true, ...(signal ? { lost: true } : {}) });
             });
             proc.stdin.end(data);
         });
+    }
+
+    // То же по файлу игры. Сорванный сервером замер — ещё раз (MEASURE_AGAIN_MS); сорвался и он — отметка сборке: раньше такая
+    // картинка молча считалась непрозрачной, и от занятого сервера CG в оглавлении становилось в полтора раза больше
+    async pixels(file, root, vf, need) {
+        const rel = path.relative(root, file).replace(/\\/g, '/');
+        const data = decrypt(await trouble.readAgain(rel, () => fsp.readFile(file)), await mediaKey(root));
+        const health = trouble.watcher();
+        // spawn бросает и сразу (нет памяти на новый процесс) — это тоже сервер, а не файл
+        const shrink = (ms) => this.shrink(data, vf, need, ms).catch(() => ({ failed: true, lost: true }));
+        let r = await shrink(PROBE_TIMEOUT_MS);
+        if (r.lost && !(health?.lost >= MEASURE_LOST_MAX)) {
+            const bg = await take(measureLane);
+            try { r = await shrink(MEASURE_AGAIN_MS); } finally { give(measureLane, bg); }
+        }
+        if (health && r.lost) { health.lost++; health.fail(`замер ${rel}`); } else if (health && r.failed) health.broken.add(rel);
+        return r;
+    }
+
+    // Отпечаток картинки (dHash 8×8: светлее ли точка соседа справа) — чтобы делить по рисунку альбом, у которого имена
+    // ничего не говорят. Сбой — null
+    async dhash(file, root) {
+        const { px } = await this.pixels(file, root, 'scale=9:8:flags=area,format=gray', 72);
+        if (!px) return null;
+        let bits = '';
+        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits += px[y * 9 + x] > px[y * 9 + x + 1] ? '1' : '0';
+        return BigInt(`0b${bits}`).toString(16).padStart(16, '0');
     }
 
     // Доля непрозрачного и ширина рисунка: ffmpeg ужимает картинку до 32×24 и отдаёт пиксели RGBA. Ответ —
@@ -3398,78 +3641,51 @@ class GalleryService {
     // в долях картинки, доля видимых точек (с полупрозрачным фоном сцены) и [яркость, разброс], как у tonesOf, — с тех же точек,
     // без второго ffmpeg. Не разобрал — считаем непрозрачной (останется CG, как раньше)
     async opaqueShare(file, root) {
-        const data = decrypt(await fsp.readFile(file), await mediaKey(root));
-        return new Promise((resolve) => {
-            const proc = spawn('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-frames:v', '1', '-vf', 'scale=32:24:flags=area,format=rgba', '-f', 'rawvideo', 'pipe:1']);
-            // Сборка оглавления идёт фоном по всем играм: не отнимаем процессор у игр и страниц
-            try { os.setPriority(proc.pid, 10); } catch { /* нет прав или процесс уже вышел — не важно */ }
-            const out = [];
-            // Снятый по времени замер — не битый файл (сервер был занят): timedOut, чтобы неудачу не запоминали
-            let late = false;
-            const timer = setTimeout(() => { late = true; proc.kill('SIGKILL'); }, PROBE_TIMEOUT_MS);
-            proc.stdout.on('data', (d) => out.push(d));
-            proc.stdin.on('error', () => {});
-            const whole = { share: 1, cols: 1, failed: true };
-            proc.on('error', () => { clearTimeout(timer); resolve(whole); });
-            proc.on('close', (code) => {
-                clearTimeout(timer);
-                const px = Buffer.concat(out);
-                if (code !== 0 || px.length < 32 * 24 * 4) return resolve(late ? { ...whole, timedOut: true } : whole);
-                let solid = 0, seen = 0;
-                const perCol = new Array(32).fill(0);
-                const lum = new Array(32 * 24);
-                // Рамка рисунка (где хоть что-то видно): окно врезки на пустом холсте во весь экран
-                let x0 = 32, y0 = 24, x1 = 0, y1 = 0;
-                for (let i = 0; i < 32 * 24; i++) {
-                    const a = px[i * 4 + 3];
-                    if (a >= 240) { solid++; perCol[i % 32]++; }
-                    if (a >= 48) seen++;
-                    // Яркость на чёрном (прозрачное — чёрное), как в tonesOf
-                    lum[i] = ((0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]) * a) / 255;
-                    if (a >= 32) { x0 = Math.min(x0, i % 32); x1 = Math.max(x1, (i % 32) + 1); y0 = Math.min(y0, Math.floor(i / 32)); y1 = Math.max(y1, Math.floor(i / 32) + 1); }
-                }
-                const box = x1 > x0 ? [x0 / 32, y0 / 24, x1 / 32, y1 / 24] : [0, 0, 1, 1];
-                const mean = lum.reduce((s, y) => s + y, 0) / lum.length;
-                const tones = [Math.round(mean), Math.round(Math.sqrt(lum.reduce((s, y) => s + (y - mean) ** 2, 0) / lum.length))];
-                resolve({ share: solid / (32 * 24), cols: perCol.filter((n) => n >= 2).length / 32, box, visible: seen / (32 * 24), tones });
-            });
-            proc.stdin.end(data);
-        });
+        const { px, lost } = await this.pixels(file, root, 'scale=32:24:flags=area,format=rgba', 32 * 24 * 4);
+        // Сорванный сервером замер — не битый файл: timedOut, чтобы неудачу не запоминали
+        if (!px) return { share: 1, cols: 1, failed: true, ...(lost ? { timedOut: true } : {}) };
+        let solid = 0, seen = 0;
+        const perCol = new Array(32).fill(0);
+        const lum = new Array(32 * 24);
+        // Рамка рисунка (где хоть что-то видно): окно врезки на пустом холсте во весь экран
+        let x0 = 32, y0 = 24, x1 = 0, y1 = 0;
+        for (let i = 0; i < 32 * 24; i++) {
+            const a = px[i * 4 + 3];
+            if (a >= 240) { solid++; perCol[i % 32]++; }
+            if (a >= 48) seen++;
+            // Яркость на чёрном (прозрачное — чёрное), как в tonesOf
+            lum[i] = ((0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]) * a) / 255;
+            if (a >= 32) { x0 = Math.min(x0, i % 32); x1 = Math.max(x1, (i % 32) + 1); y0 = Math.min(y0, Math.floor(i / 32)); y1 = Math.max(y1, Math.floor(i / 32) + 1); }
+        }
+        const box = x1 > x0 ? [x0 / 32, y0 / 24, x1 / 32, y1 / 24] : [0, 0, 1, 1];
+        const mean = lum.reduce((s, y) => s + y, 0) / lum.length;
+        const tones = [Math.round(mean), Math.round(Math.sqrt(lum.reduce((s, y) => s + (y - mean) ** 2, 0) / lum.length))];
+        return { share: solid / (32 * 24), cols: perCol.filter((n) => n >= 2).length / 32, box, visible: seen / (32 * 24), tones };
     }
 
     // Яркость и разброс яркости картинки по миниатюре 32×24 (прозрачное — на чёрном): [средняя, разброс]
     // или null, если не прочиталась. Для отсева мусора среди CG (junkAlbums)
     async tonesOf(file, root) {
-        const data = decrypt(await fsp.readFile(file), await mediaKey(root));
-        return new Promise((resolve) => {
-            const proc = spawn('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-frames:v', '1', '-vf', 'format=rgba,premultiply=inplace=1,scale=32:24:flags=area,format=gray', '-f', 'rawvideo', 'pipe:1']);
-            try { os.setPriority(proc.pid, 10); } catch { /* нет прав или процесс уже вышел — не важно */ }
-            const out = [];
-            const timer = setTimeout(() => proc.kill('SIGKILL'), PROBE_TIMEOUT_MS);
-            proc.stdout.on('data', (d) => out.push(d));
-            proc.stdin.on('error', () => {});
-            proc.on('error', () => { clearTimeout(timer); resolve(null); });
-            proc.on('close', (code) => {
-                clearTimeout(timer);
-                const px = Buffer.concat(out);
-                if (code !== 0 || px.length < 32 * 24) return resolve(null);
-                let sum = 0;
-                for (let i = 0; i < 768; i++) sum += px[i];
-                const mean = sum / 768;
-                let dev = 0;
-                for (let i = 0; i < 768; i++) dev += (px[i] - mean) ** 2;
-                resolve([Math.round(mean), Math.round(Math.sqrt(dev / 768))]);
-            });
-            proc.stdin.end(data);
-        });
+        const { px } = await this.pixels(file, root, 'format=rgba,premultiply=inplace=1,scale=32:24:flags=area,format=gray', 32 * 24);
+        if (!px) return null;
+        let sum = 0;
+        for (let i = 0; i < 768; i++) sum += px[i];
+        const mean = sum / 768;
+        let dev = 0;
+        for (let i = 0; i < 768; i++) dev += (px[i] - mean) ** 2;
+        return [Math.round(mean), Math.round(Math.sqrt(dev / 768))];
     }
 
     // Альбомы CG, где все кадры — мусор (см. JUNK_*), уходят в «Прочее». Мерим первый кадр альбома, а если он мусорный, то и последний; склейки сцен
     // (@cg/…), альбомы-анимации и сцены с репликами не трогаем: у сцены чёрный кадр — её часть. Замеры — в gallery-tones.json
-    // по пути и размеру файла: следующая сборка не мерит заново
+    // по пути и размеру файла: следующая сборка не мерит заново.
+    // Там же — почти пустые «персонажи»: оружие, потёк туши, выражение лица на холсте куклы. Вид им дал размер холста, а рисунка на нём
+    // меньше FAINT_SEEN — это детали, им место в «Слоях». Решаем по готовым альбомам: набор лиц (#set) остаётся одним альбомом
     async junkAlbums(id, root, index, entries) {
         const todo = index.albums.filter((a) => a.kind === 'cg' && !a.anim && !a.panel && !a.script && !a.loose && a.files.length && a.files.length <= JUNK_FRAMES && a.files.every((f) => !f.startsWith(CG_PREFIX) && !VIDEO.test(f) && entries.get(f)));
-        if (!todo.length) return;
+        const thin = (f) => { const e = entries.get(f); return !!e && !!e.alpha && e.size < FAINT_BYTES * e.w * e.h; };
+        const faint = index.albums.filter((a) => a.kind === 'portrait' && !a.anim && !a.panel && !a.script && a.files.length && a.files.every(thin));
+        if (!todo.length && !faint.length) return;
         const tonesPath = path.join(path.dirname(this.indexPath(id)), 'gallery-tones.json');
         let known = {};
         try { known = JSON.parse(await fsp.readFile(tonesPath, 'utf8')) || {}; } catch { /* нет — меряем */ }
@@ -3483,18 +3699,68 @@ class GalleryService {
             return m;
         };
         const junk = junkTones;
-        const queue = [...todo];
+        // Сколько картинки видно; не прочиталась — считаем, что вся: альбом остаётся на месте
+        const seen = async (rel) => {
+            const size = entries.get(rel).size;
+            const k = known[`seen:${rel}`];
+            if (Array.isArray(k) && k[0] === size && k.length === 2) { fresh[`seen:${rel}`] = k; return k[1]; }
+            const m = await this.opaqueShare(path.join(root, realFile(rel)), root).catch(() => null);
+            if (!m || m.failed) return 1;
+            fresh[`seen:${rel}`] = [size, m.visible];
+            return m.visible;
+        };
+        const queue = [...todo], pale = [...faint];
         await Promise.all(Array.from({ length: Math.max(2, Math.min(4, os.cpus().length - 1)) }, async () => {
+            for (let a; (a = pale.shift());) {
+                const picks = [...new Set([0, a.files.length >> 1, a.files.length - 1])].map((k) => a.files[k]);
+                let all = true;
+                for (const rel of picks) if ((await seen(rel)) >= FAINT_SEEN) { all = false; break; }
+                if (all) a.kind = 'layer';
+            }
             for (let a; (a = queue.shift());) {
                 // Первый кадр; мусорный — меряем ещё и последний (затемнение с текстом в конце — уже картинка)
                 const picks = [...new Set([a.files[0], a.files[a.files.length - 1]])];
-                let all = true;
-                for (const rel of picks) if (!junk(await measure(rel))) { all = false; break; }
-                if (all) a.kind = 'other';
+                let dark = 0;
+                while (dark < picks.length && junk(await measure(picks[dark]))) dark++;
+                if (dark === picks.length) a.kind = 'other';
+                // Чёрный только первый — он не обложка
+                else if (dark && a.cover === picks[0]) a.cover = picks[dark];
             }
         }));
         if (Object.keys(fresh).length) await fsp.mkdir(path.dirname(tonesPath), { recursive: true }).then(() => writeAtomic(tonesPath, JSON.stringify(fresh))).catch(() => {});
         else await fsp.rm(tonesPath, { force: true });
+    }
+
+    // Враги и крупные лица (isExtra) — альбомами по именам, как остальные «Персонажи»; extra — вкладка ставит их отдельной группой в
+    // конце. Одна и та же картинка в enemies и sv_enemies (вид сбоку) — один раз. stamp(rel, stat) — про каждую взятую: для версии файлов
+    async extraAlbums(root, key, stamp = () => {}) {
+        const albums = new Map();
+        const seen = new Set();
+        const list = (dir) => trouble.readAgain(dir, () => fsp.readdir(path.join(root, dir), { withFileTypes: true })).catch(() => []);
+        const dirs = (await list('img')).map((e) => e.name).filter((d) => EXTRA_DIRS.includes(d.toLowerCase()))
+            .sort((a, b) => EXTRA_DIRS.indexOf(a.toLowerCase()) - EXTRA_DIRS.indexOf(b.toLowerCase()));
+        for (const d of dirs) {
+            // Папка с именем картинки — не сбой чтения: иначе новая галерея ждала бы повторов зря
+            const names = (await list(`img/${d}`)).filter((e) => !e.isDirectory() && IMAGE.test(e.name)).map((e) => e.name).sort(new Intl.Collator('en', { numeric: true }).compare);
+            const found = new Map();
+            await pool(names, 16, async (n) => {
+                const file = path.join(root, 'img', d, n);
+                const [dims, st] = await trouble.readAgain(`img/${d}/${n}`, () => Promise.all([readHead(file).then((head) => imageSize(file, head, key)), fsp.stat(file)])).catch(() => []);
+                if (dims && isExtra(d.toLowerCase(), n.replace(IMAGE, ''), { ...dims, size: st.size })) found.set(n, { ...dims, st });
+            });
+            for (const n of names) {
+                const dims = found.get(n);
+                const twin = dims && `${n.replace(IMAGE, '').toLowerCase()}:${dims.w}x${dims.h}`;
+                if (!dims || seen.has(twin)) continue;
+                seen.add(twin);
+                const rel = `img/${d}/${n}`;
+                stamp(rel, dims.st);
+                const at = albumKey(rel);
+                if (!albums.has(at)) albums.set(at, { key: at, kind: 'portrait', extra: true, w: dims.w, h: dims.h, files: [], cover: rel });
+                albums.get(at).files.push(rel);
+            }
+        }
+        return [...albums.values()];
     }
 
     // Папка с img/ и data/: корень игры или её www
@@ -3518,30 +3784,70 @@ class GalleryService {
     indexNext(id, tag) { return `${this.indexPath(id)}.${tag}.next`; }
     // Карта «склейка → имя миниатюры» (thumbMap): встаёт на место вместе с gallery-scenes.json
     thumbsPath(id) { return path.join(this.mediaDir, id, 'gallery-thumbs.json'); }
+    nearPath(id) { return path.join(this.mediaDir, id, 'gallery-near.json'); }
     thumbsNext(id, tag) { return `${this.thumbsPath(id)}.${tag}.next`; }
-    // Пометка набора файлов игры { at, print } (filesEpoch): с какого момента сервер видит эти файлы. Стирает её forget
+    // Пометка набора файлов игры { at, print, extra } (filesEpoch): с какого момента сервер видит эти файлы. Стирает её forget
     filesPath(id) { return path.join(this.mediaDir, id, 'gallery-files.json'); }
     movedPath(id) { return path.join(this.mediaDir, id, 'gallery-moved.json'); }
+    movedNext(id, tag) { return `${this.movedPath(id)}.${tag}.next`; }
+    // Сборка со сбоем (galleryHealth.judge): { n, next, rules } — какая попытка и когда снова. Файл, а не память: перезапуск (каждая
+    // выкладка) не начинает счёт заново, иначе у игры с битым файлом попытки не кончились бы никогда
+    retryPath(id) { return path.join(this.mediaDir, id, 'gallery-retry.json'); }
+    // Прежние оглавление, склейки и сценарии рядом с новыми, когда новое собрано по другим правилам, — до следующей удачной сборки
+    wasPath(id) { return path.join(this.mediaDir, id, 'was'); }
     // Новые адреса склеек прежней сборки (movedFrames) — до записи нового gallery-scenes.json, пока прежний на месте. files — файлы
     // нового оглавления. Обновление игры (forget) прежний стирает — тогда остаются только переезды, чья цель жива. Сбой сборку не держит.
     // Склеек в новом оглавлении нет совсем (разбор сцен сорвался) — файл не трогаем: со следующей сборкой цели вернутся, а без файла
     // сердечки с прежних адресов пропали бы насовсем
     // kindOf(rel) — раздел файла в этой сборке, inAlbums — файлы альбомов: склейка, с которой ушёл только интерфейс, переезжает на
     // свою основу, если та лежит в альбоме целым файлом
-    async writeMoved(id, frames, files, kindOf = null, inAlbums = null) {
+    // next — куда записать, если не сразу на место (сборка: новое встанет вместе с оглавлением, commitIndex); «переездов нет» — {}
+    // described — склейки, которые описаны, но в оглавлении их нет: переезд на них — только когда среди files места не нашлось
+    // Ответ: moved — переезды, left — прежние описания { хэш: слои } (FLOORS — их полы) кадров, которых в этой сборке нет вовсе и
+    // переезжать им некуда
+    // looks — склейки видов героини этой сборки (sceneLooks.js; их описания тоже в frames)
+    async writeMoved(id, frames, files, kindOf = null, inAlbums = null, next = '', described = [], looks = []) {
         try {
-            const shown = files.filter((f) => typeof f === 'string' && f.startsWith(CG_PREFIX)).map((f) => f.slice(CG_PREFIX.length));
-            if (!shown.length) return;
+            const hashes = (list) => list.filter((f) => typeof f === 'string' && f.startsWith(CG_PREFIX)).map((f) => f.slice(CG_PREFIX.length));
+            const shown = hashes(files), rest = hashes(described);
+            if (!shown.length && !rest.length) return { moved: {}, left: {} };
             const wholes = new Set([...(inAlbums || [])].filter((f) => typeof f === 'string' && !f.startsWith(CG_PREFIX)));
-            const moved = movedFrames(await this.readJson(this.scenesPath(id)), frames, shown, await this.readJson(this.movedPath(id)), wholes, kindOf);
-            if (!Object.keys(moved).length) {
-                await fsp.rm(this.movedPath(id), { force: true });
-                return;
+            const before = (await this.readJson(this.scenesPath(id))) || {};
+            const was = (await this.readJson(this.movedPath(id))) || {};
+            const moved = { ...(rest.length ? movedFrames(before, frames, [...shown, ...rest], was, wholes, kindOf) : {}), ...movedFrames(before, frames, shown, was, wholes, kindOf) };
+            // Описанный кадр сам переехал в альбом — с прежнего адреса туда же
+            for (const [from, to] of Object.entries(moved)) if (moved[to]) moved[from] = moved[to];
+            // Кадры видов прежней сборки, которых больше нет: сердечко с них — на похожий кадр вида, а нет его — на двойника в основном виде.
+            // Своими описаниями (left) их не держим: это тысячи склеек на игру, и все ушли бы в распознавание
+            const alive = new Set(looks);
+            const worn = await this.wornFrames(id, before, frames);
+            if (worn.size) {
+                const near = movedFrames(Object.fromEntries([...worn.keys()].map((h) => [h, before[h]])), frames, [...looks, ...shown], {}, wholes, kindOf);
+                for (const [h, twin] of worn) { const to = near[h] || moved[h] || moved[twin] || twin; if (to) moved[h] = to; }
             }
-            await writeAtomic(this.movedPath(id), JSON.stringify(moved));
+            const left = Object.fromEntries(Object.entries(before).filter(([h, x]) => h === FLOORS || (Array.isArray(x) && x.length && !frames[h] && !moved[h] && !worn.has(h))));
+            // Прежний переезд вёл к такому кадру — цель жива; вёл к кадру вида, что сам переехал, — туда же
+            for (const [from, to] of Object.entries(was)) if (!(from in moved)) { if (left[to] || alive.has(to)) moved[from] = to; else if (worn.has(to) && moved[to]) moved[from] = moved[to]; }
+            // Живой кадр вида никуда не переезжает: иначе, сняв сердечко с альбомного кадра, человек снял бы и своё с кадра вида (movedFrom)
+            for (const h of alive) delete moved[h];
+            if (!next && !Object.keys(moved).length) await fsp.rm(this.movedPath(id), { force: true });
+            else await writeAtomic(next || this.movedPath(id), JSON.stringify(moved));
+            return { moved, left };
         } catch (e) {
+            trouble.note('новые адреса склеек', e);
             console.warn(`[Галерея] ${id}: новые адреса склеек не записались: ${e.message}`);
+            return { moved: {}, left: {} };
         }
+    }
+    // Склейки видов героини прежней сборки (sceneLooks.js), которых в новой (frames) нет: хэш → двойник в основном виде (хэш или путь
+    // файла; '' — неизвестен). Прежнее оглавление ещё на месте. Видов у игры не было — пусто
+    async wornFrames(id, before, frames) {
+        const prev = await this.readJson(this.indexPath(id));
+        if (!prev?.looks || !Array.isArray(prev.albums)) return new Map();
+        const own = new Set([...prev.albums.flatMap((a) => a.files), ...(prev.parts || [])]);
+        const at = new Map(prev.looks.files.map((f, i) => [f, i]));
+        const twinOf = (f) => { const twin = prev.looks.files[prev.looks.of[at.get(f)]] || ''; return twin.startsWith(CG_PREFIX) ? twin.slice(CG_PREFIX.length) : twin; };
+        return new Map(Object.keys(before).filter((h) => Array.isArray(before[h]) && !frames[h] && !own.has(CG_PREFIX + h)).map((h) => [h, twinOf(CG_PREFIX + h)]));
     }
     // Переезды склеек этой сборки; память — до новой сборки (builtAt): файл пишется раньше оглавления
     async moves(id) {
@@ -3562,24 +3868,49 @@ class GalleryService {
         const file = to && (to.includes('/') ? to : CG_PREFIX + to);
         return file && (await this.knows(id, file)) ? file : null;
     }
-    // Обратно: прежние адреса, что ведут к этой склейке или файлу (сердечко сняли с нового адреса — снимаем и запись с прежним)
+    // Обратно: прежние адреса, что ведут к этой склейке или файлу (сердечко сняли с нового адреса — снимаем и запись с прежним).
+    // Прежний адрес, который открывается и сейчас (кадр сцены вне альбомов — index.parts), в «Избранном» стоит сам по себе, moved() его
+    // не касается: такое сердечко человек поставил отдельно, и вместе с похожим кадром оно не снимается
     async movedFrom(id, rel) {
         if (typeof rel !== 'string') return [];
         const h = rel.startsWith(CG_PREFIX) ? rel.slice(CG_PREFIX.length) : rel;
-        return Object.entries(await this.moves(id)).filter(([, to]) => to === h).map(([from]) => CG_PREFIX + from);
+        const from = Object.entries(await this.moves(id)).filter(([, to]) => to === h).map(([x]) => CG_PREFIX + x);
+        const alive = await Promise.all(from.map((x) => this.knows(id, x)));
+        return from.filter((_, i) => !alive[i]);
     }
     // Сценарии сцен: по файлу на альбом (в каждой игре их сотни, а плееру нужна одна)
     // Сценарии сцен — в папке своей сборки (index.scripts, «scripts-<время>»): сборка, оборванная перезапуском, не оставит
     // оглавлению полупустую папку — оно смотрит в свою, целую, пока новое оглавление её не сменит
-    scriptPath(id, dir, key) { return path.join(this.mediaDir, id, dir, `${crypto.createHash('sha1').update(key).digest('hex').slice(0, 20)}.json`); }
-    async dropScripts(id, keep = '') {
+    // part — файл длинной ветки этой сцены (writeScripts), с 1; 0 — сам сценарий
+    scriptPath(id, dir, key, part = 0) { return path.join(this.mediaDir, id, dir, `${crypto.createHash('sha1').update(key).digest('hex').slice(0, 20)}${part ? `-${part}` : ''}.json`); }
+    // Сценарий вместе с длинными ветками — кому нужны все реплики сцены (поиск, языки). Плееру — только сам сценарий, ветки он берёт
+    // по одной (scene). Файла ветки нет — на её месте «big»
+    async readScript(id, dir, key) {
+        const data = await this.readJson(this.scriptPath(id, dir, key));
+        if (!Array.isArray(data?.parts) || !Array.isArray(data.steps)) return data;
+        scenes.putParts(data.steps, await this.readTails(id, dir, key, data.parts.length));
+        return data;
+    }
+    // Файлы длинных веток сцены по порядку: { steps, ops? } (ops — отличия видов героини, sceneLooks.js). Файла нет — пустая ветка
+    async readTails(id, dir, key, count) {
+        const tails = [];
+        for (let p = 1; p <= count; p++) { const x = await this.readJson(this.scriptPath(id, dir, key, p)); tails.push(Array.isArray(x?.steps) ? x : {}); }
+        return tails;
+    }
+    // aside — папка, куда прежние сценарии не удаляются, а переезжают (wasPath)
+    async dropScripts(id, keep = '', aside = '') {
         const names = await fsp.readdir(path.join(this.mediaDir, id)).catch(() => []);
-        for (const n of names) if (/^scripts(?:-\d+)?$/.test(n) && n !== keep) await fsp.rm(path.join(this.mediaDir, id, n), { recursive: true, force: true });
+        for (const n of names) {
+            if (!/^scripts(?:-\d+)?$/.test(n) || n === keep) continue;
+            const dir = path.join(this.mediaDir, id, n);
+            if (aside && await fsp.rename(dir, path.join(aside, n)).then(() => true, () => false)) continue;
+            await fsp.rm(dir, { recursive: true, force: true });
+        }
     }
 
     // Читаем JSON игры (с BOM и без)
     async readJson(file) {
-        try { return JSON.parse((await fsp.readFile(file, 'utf8')).replace(/^\uFEFF/, '')); } catch { return null; }
+        try { return JSON.parse((await trouble.readAgain(path.basename(file), () => fsp.readFile(file, 'utf8'))).replace(/^\uFEFF/, '')); } catch { return null; }
     }
 
     // Общие события, страницы событий на картах и в боях (отряды врагов: сцены поражения), где показывают картинки —
@@ -3640,24 +3971,27 @@ class GalleryService {
         ces.forEach((c) => { if (c && Array.isArray(c.list)) world.ces.set(c.id, { trigger: c.trigger, sw: c.switchId, scan: scan(c.list) }); });
         ces.forEach((c) => {
             if (!c || !Array.isArray(c.list)) return;
-            if (shows(c.list, false)) sources.push({ id: `ce${c.id}`, name: c.name, list: c.list, where: '' }); else if (vshows(c.list)) sources.push({ id: `ce${c.id}`, name: c.name, list: c.list, where: '', vonly: true });
+            // cond — с какими условиями событие вообще идёт: их выполнение — часть начального состояния «другого хода сцены» (scenes.FRESH)
+            const cond = c.trigger && c.switchId ? { cond: { switch1Valid: true, switch1Id: c.switchId } } : {};
+            if (shows(c.list, false)) sources.push({ id: `ce${c.id}`, name: c.name, list: c.list, where: '', ...cond }); else if (vshows(c.list)) sources.push({ id: `ce${c.id}`, name: c.name, list: c.list, where: '', vonly: true });
             if (withSpine) spineAll.push({ id: `ce${c.id}`, ce: c.id, name: c.name, list: c.list, where: '' });
-            if (c.trigger === 2 && c.switchId && shows(c.list, false)) pars.ce.push({ id: c.id, sw: c.switchId, list: c.list });
+            if (c.trigger === 2 && c.switchId && (shows(c.list, false) || scenes.movedOnly(c.list, ces).moves.size >= 2)) pars.ce.push({ id: c.id, sw: c.switchId, list: c.list });
             const k = new Set();
             refs(c.list, k);
             calls.set(c.id, k);
             if (c.trigger === 1 || c.trigger === 2) mapRef.add(c.id);
         });
         // Музыка и фон карты, которые игра включает сама, без команды в событии (autoplayBgm/Bgs): сцене на карте — в начало (lead).
-        // Общему событию — только если его зовёт одна карта (ceMaps — какие карты зовут его прямо)
-        const leads = new Map();
+        // Общему событию — только если его зовёт одна карта (ceMaps — какие карты зовут его прямо). Перенос на карту внутри сцены включает её
+        // звук так же (pars.leads); пустое имя — игра звук остановит
+        const leads = pars.leads = new Map();
         const ceMaps = new Map();
         for (const m of infos) {
             if (!m) continue;
             const map = await readData(path.join(data, `Map${String(m.id).padStart(3, '0')}.json`));
             const lead = {
-                ...(map && map.autoplayBgm && map.bgm && map.bgm.name ? { bgm: map.bgm } : {}),
-                ...(map && map.autoplayBgs && map.bgs && map.bgs.name ? { bgs: map.bgs } : {}),
+                ...(map && map.autoplayBgm && map.bgm ? { bgm: map.bgm } : {}),
+                ...(map && map.autoplayBgs && map.bgs ? { bgs: map.bgs } : {}),
             };
             if (lead.bgm || lead.bgs) leads.set(m.id, lead);
             // Карта для мест: размер, события с клетками и выжимками страниц, клетки нижних слоёв (сравнить копии одной комнаты)
@@ -3673,11 +4007,11 @@ class GalleryService {
                     events.set(ev.id, { x: ev.x | 0, y: ev.y | 0, pages: ev.pages.map((pg) => ({ trigger: pg ? pg.trigger | 0 : 0, cond: pg ? pg.conditions || {} : {},
                         image: !!(pg && pg.image && (pg.image.characterName || pg.image.tileId > 0)), scan: scan(pg && pg.list, ev.id) })) });
                 }
-                world.maps.set(m.id, { name: m.name || '', w, h, cells, events });
+                world.maps.set(m.id, { name: m.name || '', up: m.parentId || 0, order: m.order || 0, w, h, cells, events });
             }
             for (const ev of asArray(map && map.events)) {
                 const pages = asArray(ev && ev.pages).map((pg) => ({ c: pg ? pg.conditions : null,
-                    ...(pg && Array.isArray(pg.list) && pg.trigger === 4 && withCond(pg.conditions) && shows(pg.list, false) ? { list: pg.list } : {}) }));
+                    ...(pg && Array.isArray(pg.list) && pg.trigger === 4 && withCond(pg.conditions) && (shows(pg.list, false) || scenes.movedOnly(pg.list, ces).moves.size >= 2) ? { list: pg.list } : {}) }));
                 if (pages.some((pg) => pg.list)) {
                     const ids = new Set();
                     for (const { c } of pages) if (c) { if (c.switch1Valid) ids.add(`s${c.switch1Id}`); if (c.switch2Valid) ids.add(`s${c.switch2Id}`); if (c.variableValid) ids.add(`v${c.variableId}`); if (c.selfSwitchValid) ids.add('self'); }
@@ -3692,7 +4026,7 @@ class GalleryService {
                     for (const ce of called) (ceMaps.get(ce) || ceMaps.set(ce, new Set()).get(ce)).add(m.id);
                     advRefs.push(...advScenes.refs(pg.list, m.name || '', true, `m${m.id}e${ev.id}p${i}`));
                     const lead = leads.get(m.id);
-                    if (shows(pg.list, true)) sources.push({ id: `m${m.id}e${ev.id}p${i}`, map: m.id, ev: ev.id, name: ev.name, list: pg.list, where: m.name || '', ...(lead ? { lead } : {}) });
+                    if (shows(pg.list, true)) sources.push({ id: `m${m.id}e${ev.id}p${i}`, map: m.id, ev: ev.id, name: ev.name, list: pg.list, where: m.name || '', ...(pg.conditions ? { cond: pg.conditions } : {}), ...(lead ? { lead } : {}) });
                     else if (vshows(pg.list)) sources.push({ id: `m${m.id}e${ev.id}p${i}`, map: m.id, ev: ev.id, name: ev.name, list: pg.list, where: m.name || '', vonly: true, ...(lead ? { lead } : {}) });
                     if (withSpine) spineAll.push({ id: `m${m.id}e${ev.id}p${i}`, map: m.id, name: ev.name, list: pg.list, where: m.name || '' });
                 }
@@ -3703,7 +4037,7 @@ class GalleryService {
                 if (pg && Array.isArray(pg.list)) world.troops.push(scan(pg.list));
                 if (pg && Array.isArray(pg.list)) { advRefs.push(...advScenes.refs(pg.list, '', false, `t${t.id}p${i}`)); refs(pg.list, battleRef); }
                 // Название — по первой реплике: имя отряда («Гоблин×2») — не название сцены
-                if (pg && Array.isArray(pg.list) && shows(pg.list, true)) sources.push({ id: `t${t.id}p${i}`, name: '', list: pg.list, where: t.name || '' });
+                if (pg && Array.isArray(pg.list) && shows(pg.list, true)) sources.push({ id: `t${t.id}p${i}`, name: '', list: pg.list, where: t.name || '', ...(pg.conditions?.switchValid ? { cond: { switch1Valid: true, switch1Id: pg.conditions.switchId } } : {}) });
                 if (withSpine && pg && Array.isArray(pg.list)) spineAll.push({ id: `t${t.id}p${i}`, name: '', list: pg.list, where: t.name || '' });
             }
         }
@@ -3722,6 +4056,8 @@ class GalleryService {
             const ce = /^ce(\d+)$/.exec(s.id);
             const by = ce ? ceMaps.get(Number(ce[1])) : null;
             if (by && by.size === 1 && leads.has([...by][0])) s.lead = leads.get([...by][0]);
+            // Карты, что зовут общее событие: оно идёт на них, вместе с их параллельными страницами
+            if (by) s.maps = [...by];
         }
         const spread = (set) => { const todo = [...set]; while (todo.length) for (const k of calls.get(todo.pop()) || []) if (!set.has(k)) { set.add(k); todo.push(k); } };
         spread(mapRef);
@@ -3749,9 +4085,12 @@ class GalleryService {
                 const callers = new Set(spineAll.filter((x) => x.ce !== undefined && callsSpine(x.list)).map((x) => x.ce));
                 for (let k = 0; k < 3; k++) for (const x of spineAll) if (x.ce !== undefined && !callers.has(x.ce) && x.list.some((c) => c && c.code === 117 && callers.has(c.parameters?.[0]))) callers.add(x.ce);
                 for (const x of spineAll) if (!have.has(x.id) && (x.ce !== undefined ? callers.has(x.ce) : callsSpine(x.list))) spineSources.push(x);
+                if (spineSources.length > SPINE_SOURCES_MAX) trouble.limit('события Spine и Live2D', spineSources.length - SPINE_SOURCES_MAX);
                 spineSources.length = Math.min(spineSources.length, SPINE_SOURCES_MAX);
             } catch { spineSources.length = 0; }
         }
+        // Места посчитаны: клетки карт больше не нужны, а world остаётся до конца сборки — по нему порядок сцен (sceneOrder.js)
+        for (const m of world.maps.values()) m.cells = null;
         const dialog = await this.dialogTables(root, [...sources.map((s) => s.list), ...ces.map((c) => c && c.list)]).catch(() => null);
         // ExternMessage: реплики из CSV разворачиваем последним — всё выше (кто показывает картинки, таблицы реплик) считано
         // по исходным спискам и от этого не меняется. Исходный список source остаётся в raw: по нему название сцены
@@ -3763,9 +4102,9 @@ class GalleryService {
             const ces2 = ces.map((c) => (c && Array.isArray(c.list) ? { ...c, list: expand(c.list) } : c));
             const sources2 = sources.map((s) => { const list = expand(s.list); return list === s.list ? s : { ...s, list, raw: s.list }; });
             // Почти все ключи неизвестны — не тот файл, столбец или кодировка: лучше исходные списки, чем номера вместо текста
-            if (!(stats.top && stats.miss / stats.top > extern.MISS_MAX)) return { ces: ces2, sources: sources2, texts: dialog ? { dialog } : null, advRefs, pars, spineSources, ...(codeCg ? { codeCg } : {}) };
+            if (!(stats.top && stats.miss / stats.top > extern.MISS_MAX)) return { ces: ces2, sources: sources2, texts: dialog ? { dialog } : null, advRefs, pars, spineSources, world, ...(codeCg ? { codeCg } : {}) };
         }
-        return { ces, sources, texts: dialog ? { dialog } : null, advRefs, pars, spineSources, ...(codeCg ? { codeCg } : {}), ...(noFloor ? { noFloor } : {}) };
+        return { ces, sources, texts: dialog ? { dialog } : null, advRefs, pars, spineSources, world, ...(codeCg ? { codeCg } : {}), ...(noFloor ? { noFloor } : {}) };
     }
 
     // Реплики DialogFromCSVwithPic: читаем только CSV, которые зовут события. Игру делали под Windows: «R1-…» в событии
@@ -3829,7 +4168,7 @@ class GalleryService {
         // Ролики — по имени внутри movies/ без расширения (так их называют плагины)
         const movieRels = new Map();
         for (const rel of kindOf.keys()) if (rel.startsWith('movies/') && VIDEO.test(rel)) movieRels.set(bareName(rel.slice('movies/'.length)).toLowerCase(), rel);
-        // Вспышка, затемнение: имя «white», «black_out02», «fade», «Transition20» (смена сцены) и почти пустой файл на весь экран (одноцветный PNG —
+        // Вспышка, затемнение: имя «white», «black_out02», «fade», «Transition_a» (смена сцены) и почти пустой файл на весь экран (одноцветный PNG —
         // несколько КБ: у The Lantern Road «white» 1280×720 — 8 КБ)
         const flat = (name) => {
             const rel = pics.get(String(name).toLowerCase());
@@ -3919,6 +4258,14 @@ class GalleryService {
             const m = rel && entries.get(rel) && figRec(rel);
             return m ? covers(m) : null;
         };
+        // Кадр без основы (galleryScenes, looseAt): тёмная фигура и окно-врезка пола под собой не держат («panel»), но это рисунок сцены.
+        // Пелена и экран, который распознавание признало не сценой, — по-прежнему нет
+        figure.drawn = (name) => {
+            const v = figure(name);
+            if (v !== 'panel' || notScene(name)) return v;
+            const m = figRec(pics.get(String(name).toLowerCase()));
+            return m.visible - m.share > FIGURE_VEIL ? v : 'ok';
+        };
         // Врезка в рамке (insetBox) — по замеру; нет замера — нет врезки (замер просит composeFrames через figure.box)
         figure.inset = (name) => {
             const rel = pics.get(String(name).toLowerCase());
@@ -3937,6 +4284,15 @@ class GalleryService {
             const m = rel && entries.get(rel) && figRec(rel);
             return !!m && m.box[0] <= 0.03 && m.box[1] <= 0.03 && m.box[2] >= 0.97 && m.box[3] >= 0.97 && m.visible >= 0.9 && m.tones[0] < FIGURE_DARK * m.visible;
         };
+        // Одноцветный непрозрачный лист во весь холст (затемнение, о котором имя не говорит, — см. flat выше): true, false или
+        // null — замера нет. Просим замер только у почти пустого файла: у настоящей картинки байт на точку больше
+        figure.plain = (name) => {
+            const rel = pics.get(String(name).toLowerCase());
+            const e = rel && entries.get(rel);
+            if (!e || !e.w || !e.h || e.size >= FLAT_BYTES * e.w * e.h) return false;
+            const m = figRec(rel);
+            return m ? m.share >= 0.99 && m.tones[1] <= 1 : null;
+        };
         const cache = {};
         const floorOf = await this.floorMaker(root, screen, base, sources, ces, noFloor).catch((e) => { console.warn(`[Галерея] пол из карты: ${e.message}`); return null; });
         // Drill_up: кадры последовательностей и картинки диалога лежат вне img/pictures — в сценах они «../Папка/имя» (так их нашёл
@@ -3949,11 +4305,12 @@ class GalleryService {
         // solid — картинка точно без прозрачных мест (нет альфы или замер ≥ 90 %): только такая CG прячет анимацию под собой
         const solidPic = (name) => { const e = entries.get(pics.get(String(name).toLowerCase())); return !!e && (!e.alpha || e.opaque >= OPAQUE_BASE); };
         // Звук сцен из данных игры: таблицы звуков по ID (PlayBGMId) и список голосов BasicMapVoice_MZ; неузнанные звуковые команды — счётом
-        const { soundIds, mapVoice } = await soundTables(root).catch(() => ({}));
+        const { soundIds, mapVoice, bgs, gains = [] } = await soundTables(root).catch(() => ({}));
+        const soundGain = new Map(audioOf ? gains.map(([kind, name, k]) => [audioOf(kind, name)?.rel, k]) : []);
         const soundMiss = new Map();
         const shake = await shakeAngle(root).catch(() => 0);
         const analyzeOpts = { texts, pars, paFirst: await paFirstCell(root), ...(shake ? { shake } : {}), ...(paRule !== paDefault ? { paCells: paRule } : {}), solid: solidPic, video, choices, screen, sizeOf, boxOf, framed: (name) => !!entries.get(pics.get(String(name).toLowerCase()))?.framed, inset: insetPic, ...(spine ? { spine } : {}), ...(codeCg ? { codeCg } : {}), figure, cache, ...(floorOf ? { floorOf } : {}),
-            ...(soundIds ? { soundIds } : {}), ...(mapVoice ? { mapVoice } : {}), soundMiss };
+            ...(soundIds ? { soundIds } : {}), ...(mapVoice ? { mapVoice } : {}), ...(bgs ? { bgs } : {}), ...(soundGain.size ? { soundGain } : {}), soundMiss };
         if (drill) analyzeOpts.drill = { ...drill, screen: { w: screen.w, h: screen.h }, sizeOf };
         const runAnalyze = () => scenes.analyze(adv.length ? [...sources, ...adv] : sources, ces, picKind, (name) => partial.has(pics.get(String(name).toLowerCase())),
             [...pics.keys()], [...movieRels.keys()], flat, audioOf, analyzeOpts);
@@ -3975,9 +4332,14 @@ class GalleryService {
             });
             analyzed = runAnalyze();
         }
-        const { clips, groups, shown, stills, uses, loops, vscenes, ascenes, spineScenes, l2dScenes } = analyzed;
+        const { clips, groups, shown, stills, uses, loops, vscenes, ascenes, orphans, unsaid, spineScenes, l2dScenes } = analyzed;
         if (spine && spine.error) console.warn(`[Галерея] Spine и Live2D в сценах: ${spine.error}`);
+        if (choices.cut) trouble.limit('прогоны веток выбора');
+        if (choices.left) trouble.limit('выборы без веток', choices.left);
+        if (choices.big) trouble.limit('ветки длиннее и своего запаса', choices.big);
+        if (asked.length > FIGURE_MEASURE) trouble.limit('замеры фигур', asked.length - FIGURE_MEASURE);
         if (choices.cut) console.log(`[Галерея] Ветки выбора: ${choices.runs} прогонов веток за ${Math.round(choices.ms / 1000)} с — предел игры, дальше выборы — без веток`);
+        if (choices.far) console.log(`[Галерея] Длинные ветки выбора: ${choices.far} прогонов за ${Math.round(choices.farMs / 1000)} с${choices.big ? `; не хватило и большого запаса — веток нет у вариантов: ${choices.big}` : ''}${choices.farMs && choices.slow ? ' (сработал потолок времени)' : ''}`);
         // slow — сработал потолок времени, а не счёт прогонов: набор веток этой сборки зависит от скорости машины
         if (choices.left) console.log(`[Галерея] Ветки выбора: ${choices.left} выбор(ов) без веток — ${choices.slow ? 'вышел потолок времени сцены или игры' : 'вышел предел прогонов игры'}`);
         if (soundMiss.size) console.log(`[Галерея] Звук сцен: команды плагинов, которых сборка не понимает: ${[...soundMiss].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${k} ×${n}`).join(', ')}`);
@@ -4001,6 +4363,7 @@ class GalleryService {
                 had.finished.push(...clip.finished); had.waits.push(clip.wait); had.parts.push(part);
                 had.pages.add(clip.id);
                 if (clip.swap) had.swaps.add(clip.id);
+                if (clip.twins) had.twins = [...(had.twins || []), ...clip.twins];
                 if (!had.script && clip.script) Object.assign(had, { script: clip.script, scriptId: clip.id });
             } else byEvent.set(key, { ...clip, finished: [...clip.finished], waits: [clip.wait], parts: [part], pages: new Set([clip.id]), swaps: new Set(clip.swap ? [clip.id] : []), ...(clip.script ? { scriptId: clip.id } : {}) });
         }
@@ -4008,6 +4371,7 @@ class GalleryService {
         // (analyze: clip.script) — их получит альбом анимации, если сцене не достанется другого (раздача сцен ниже)
         const clipAlbums = new Map();
         const clipScenes = [];
+        const clipTwins = [];       // сцены, чья анимация — повтор этой (analyze: clip.twins): { key — её альбом, id, script? }
         for (const clip of byEvent.values()) {
             const files = [];
             const mine = new Set();
@@ -4049,6 +4413,7 @@ class GalleryService {
             if (!clip.par) {
                 if (!clipAlbums.has(clip.id.replace(/p\d+$/, ''))) clipAlbums.set(clip.id.replace(/p\d+$/, ''), { key, pages: clip.pages, swaps: clip.swaps });
                 if (clip.script) clipScenes.push({ key, id: clip.scriptId || clip.id, script: clip.script });
+                for (const t of clip.twins || []) clipTwins.push({ key, ...t });
             }
         }
         // Ролики, которые событие крутит по кругу, — анимации его сцены: свой альбом рядом с кадрами (ролик в нём
@@ -4068,7 +4433,7 @@ class GalleryService {
             } else albums.push({ key: `${key}#loop`, kind: 'animation', w: 0, h: 0, files, cover: files[0] });
         }
         const relsOf = (names) => new Set([...names].map((n) => pics.get(String(n).toLowerCase())).filter(Boolean));
-        return { albums, frames, groups, pics, used, shownRels: relsOf(shown), stillRels: relsOf(stills || []), uses, looped, vscenes: vscenes || [], ascenes: ascenes || [], wholeIds: new Set(adv.filter((s) => s.linear).map((s) => s.id)), spineScenes: spineScenes || [], l2dScenes: l2dScenes || [], floors, clipAlbums, clipScenes };
+        return { albums, frames, groups, pics, used, shownRels: relsOf(shown), stillRels: relsOf(stills || []), uses, looped, vscenes: vscenes || [], ascenes: ascenes || [], orphans: orphans || [], unsaid: unsaid || new Set(), wholeIds: new Set(adv.filter((s) => s.linear).map((s) => s.id)), spineScenes: spineScenes || [], l2dScenes: l2dScenes || [], floors, clipAlbums, clipScenes, clipTwins, dress: analyzed.dress, faces: analyzed.faces, branch: analyzed.branch };
     }
 
     // Пол из карты для кадров сцен (galleryScenes: info.floorOf): камера кадра → { key, map } или null. Игра и карты открываются
@@ -4123,7 +4488,7 @@ class GalleryService {
     }
 
     // Списки кадров, которые игра называет в параметрах включённых плагинов (GIF-анимации Drill_up: «资源-动作元» —
-    // ["Boat-000","Boat-Flip-001",…] и «帧间隔»). Список — массив строк-имён (2…LISTED_MAX), все они — картинки одной
+    // ["Raft-000","Raft-Turn-001",…] и «帧间隔»). Список — массив строк-имён (2…LISTED_MAX), все они — картинки одной
     // папки; параметры бывают JSON внутри JSON. Ответ: [Set(пути кадров)]. Так отличаем короткую покадровую анимацию
     // от страниц сцены и вариантов позы: те ни в каком списке плагина вместе не стоят
     async listedFrames(root, entries) {
@@ -4171,7 +4536,7 @@ class GalleryService {
         return drillFrames.plan(root, plugins, rels);
     }
 
-    // Бюсты, которые кладёт плагин стоячих картинок (LL_StandingPicture: «imageName»: «良平/高橋良平 通常»): имена картинок
+    // Бюсты, которые кладёт плагин стоячих картинок (LL_StandingPicture: «imageName»: «拓郎/早川拓郎 通常»): имена картинок
     // (путь внутри img/pictures без расширения, нижний регистр) из параметров включённых плагинов портретов. Плагины галереи
     // и воспоминаний перечисляют как раз CG — их не берём. Параметры бывают JSON внутри JSON
     async standingPics(root) {
@@ -4219,14 +4584,28 @@ class GalleryService {
             // «screenHeight» раньше «screenWidth»). Не разобрался файл — прежний поиск текстом
             const text = await fsp.readFile(path.join(root, 'js', 'plugins.js'), 'utf8');
             const list = pluginEntries(text);
-            const SIDE_W = /^(?:screenWidth|ScreenWidth|screen_width|Screen Width|画面の幅|画面幅)$/, SIDE_H = /^(?:screenHeight|ScreenHeight|screen_height|Screen Height|画面の高さ|画面高さ)$/;
+            const SIDE_W = /^(?:screenWidth|ScreenWidth|screen_width|Screen Width|画面の幅|画面幅|屏幕宽度|螢幕寬度)$/, SIDE_H = /^(?:screenHeight|ScreenHeight|screen_height|Screen Height|画面の高さ|画面高さ|屏幕高度|螢幕高度)$/;
             const side = (params, re) => { const k = Object.keys(params).find((x) => re.test(x)); return k && /^\d{3,4}$/.test(String(params[k]).trim()) ? Number(params[k]) : null; };
+            // Размер бывает и вложенным параметром — структурой или JSON в строке, которую можно выключить отдельно от плагина
+            // (DKTools: «Screen Resolution»: {"Enabled":"true","Width":"1280","Height":"720"}). В списки не заходим: там размеры на выбор.
+            // Просто «Size» — размер чего угодно (окна, миниатюры), его не берём
+            const nested = (params) => {
+                for (const [k, v] of Object.entries(params)) {
+                    if (!/^(?:(?:screen|game)[ _]?(?:resolution|size)|resolution|画面サイズ|解像度|分辨率)$/i.test(k)) continue;
+                    let x = v;
+                    if (typeof x === 'string' && /^\s*\{/.test(x)) { try { x = JSON.parse(x); } catch { continue; } }
+                    if (!x || typeof x !== 'object' || Array.isArray(x) || /^false$/i.test(String(x.Enabled ?? x.enabled ?? 'true'))) continue;
+                    const w = side(x, /^width$/i), h = side(x, /^height$/i);
+                    if (w && h) return [null, w, h];
+                }
+                return null;
+            };
             let m = null;
             if (list) {
                 for (const p of list) {
                     if (p.status !== true || !p.parameters || typeof p.parameters !== 'object') continue;
                     const w = side(p.parameters, SIDE_W), h = side(p.parameters, SIDE_H);
-                    if (w && h) m = [null, w, h];
+                    m = (w && h ? [null, w, h] : nested(p.parameters)) || m;
                 }
             } else {
                 const t = text.split(/\{\s*"name"\s*:/).filter((part) => /"status"\s*:\s*true/.test(part)).join('\n');
@@ -4264,6 +4643,21 @@ class GalleryService {
         const zoom = [...(zooms.size ? zooms : zoomsAll)].sort((a, b) => b[1] - a[1])[0];
         if (top && top[1] >= Math.max(10, big * 0.3) && (!zoom || zoom[0] === 100)) {
             const [w, h] = top[0].split('x').map(Number);
+            // Картинка больше записанного экрана на пару точек (817×624 при 816×624, 1160×870 при 1152×864) — запас художника, а не
+            // другой экран: с ним не совпало бы место слоёв и пропала бы комната под фигурой
+            if (w <= SCREEN_NEAR * base.w && h <= SCREEN_NEAR * base.h) return base;
+            // Запас побольше (1000×750 при 816×624): игра ставит такие картинки со сдвигом влево-вверх, и записанный экран они
+            // закрывают целиком. На экране размером с картинку такой сдвиг оставил бы пустую полосу — верим записанному
+            if (explicit) {
+                let over = 0, flush = 0;
+                for (const src of sources) for (const c of src.list || []) {
+                    const p = c && c.code === 231 ? c.parameters || [] : null;
+                    if (!p || p[3] || (Number(p[6]) || 100) !== 100 || sizeByName.get(String(p[1] ?? '').replace(/\\/g, '/').toLowerCase()) !== top[0]) continue;
+                    const x = (Number(p[4]) || 0) - (p[2] === 1 ? w / 2 : 0), y = (Number(p[5]) || 0) - (p[2] === 1 ? h / 2 : 0);
+                    if ((x < 0 || y < 0) && x <= 0 && y <= 0 && x + w >= base.w && y + h >= base.h) over++; else flush++;
+                }
+                if (over > flush) return base;
+            }
             // Той же формы — экран растянут; другой формы — только если размер нигде явно не записан (Ashen Crown:
             // в настройках MV стоит 816×624 по умолчанию, а все CG 1440×900 и показываются в 100 %)
             if (w > base.w && h >= base.h && (!explicit || Math.abs(w / h - base.w / base.h) < 0.04 * (base.w / base.h))) return { w, h };
@@ -4279,29 +4673,11 @@ class GalleryService {
             // один раз. Без таких анимаций границ нет, пересобирать нечего (спрайты карты «…#sprite» — одна анимация на альбом, и с ними тоже)
             if (index.clipCuts !== CLIP_CUTS && (index.albums || []).some((a) => a.anim && String(a.key).startsWith('scenes/') && !/#(?:loop|sprite\d*)$/.test(String(a.key)))) return true;
             if (this.buildHost && index.scripts && index.scenesBuild !== SCENES_BUILD) return true;
-            // Без сцен — только игра с плагином кадров листа, собранная до альбомов спрайтов на его листах: у остальных пересобирать нечего
-            if (this.buildHost && !index.scripts && !((Number(index.scenesBuild) || 0) >= SHEETS_BUILD) && await this.framePlugin(id)) return true;
+            if (this.buildHost && index.rulesBuild !== RULES_BUILD) return true;
             if (index.packed) return false;
             const root = await this.contentRoot(id);
             return !!root && !!(await packedData(root));
         } catch { return false; }
-    }
-
-    // Включён ли у игры плагин кадров листа (gallerySprites.frameRules: MoreCharacterFrames, GALV_CharacterFrames, StepSpeed).
-    // Ответ помним по времени и размеру plugins.js: игра без такого плагина отметку сборки не получает, и иначе её plugins.js
-    // читался бы и разбирался заново при каждом чтении оглавления
-    async framePlugin(id) {
-        const root = await this.contentRoot(id);
-        if (!root) return false;
-        const file = path.join(root, 'js', 'plugins.js');
-        const st = await fsp.stat(file).catch(() => null);
-        if (!st) return false;
-        const hit = this.frameMemo.get(id);
-        if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit.value;
-        let value = false;
-        try { value = !!gallerySprites.frameRules(pluginEntries(await readGameText(root, file))); } catch { /* не читается — нет */ }
-        this.frameMemo.set(id, { mtimeMs: st.mtimeMs, size: st.size, value });
-        return value;
     }
 
     async indexHead(id) {
@@ -4359,8 +4735,12 @@ class GalleryService {
         // Собранное, когда ffprobe не ответил, — через час; игры особого вида — без смены INDEX_VERSION (она перестроила бы все галереи):
         // данные под другим расширением, а оглавление собрано до того, как их читали (нет index.packed); система CG из кода другой
         // версии. Память и замеры остаются (forget их бы стёр). У остальных игр отметок нет и проверка ничего не находит
-        const stale = !!(index.retryAt && Date.now() > index.retryAt) || await this.kindStale(id, index);
-        // Сверка с облаком — по этой же сборке оглавления: после пересборки альбомы могли стать другими
+        // Последняя сборка вышла со сбоем (galleryHealth.js) — в свой срок, а до него и другие отметки не торопят: собралось бы то же
+        const again = await this.readJson(this.retryPath(id));
+        const stale = again ? again.rules !== RULES || !galleryHealth.waits(again)
+            : !!(index.retryAt && Date.now() > index.retryAt) || await this.kindStale(id, index);
+        if (again && !stale) this.retryLater(id, again.next);
+        // Подсказка со стороны — по этой же сборке оглавления: после пересборки альбомы могли стать другими
         try {
             const cloud = JSON.parse(await fsp.readFile(this.cloudPath(id), 'utf8'));
             const promote = new Set(cloud.built === index.builtAt && Array.isArray(cloud.promote) ? cloud.promote : []);
@@ -4394,14 +4774,31 @@ class GalleryService {
             }
             if (merged.size) index.albums = index.albums.filter((x) => !merged.has(x));
         } catch { /* сверки нет — как есть */ }
-        // parts — файлы слоёв склеек, которых нет в альбомах (основа под слоями, кадр листа анимации): их читает склейка
         const spine = new Set(Array.isArray(index.spineFiles) ? index.spineFiles : []);
         // Файлы моделей Live2D: путь как на диске → он же, и по нижнему регистру (игра ссылается на текстуру с другим регистром)
         const live2d = { exact: new Set(), lower: new Map() };
         for (const f of Array.isArray(index.live2dFiles) ? index.live2dFiles : []) { live2d.exact.add(f); if (!live2d.lower.has(f.toLowerCase())) live2d.lower.set(f.toLowerCase(), f); }
-        this.memo.set(id, { index, bytes: text.length, stale, spine, live2d, files: new Set([...index.albums.flatMap((a) => a.files), ...(Array.isArray(index.parts) ? index.parts : []), ...spine, ...live2d.exact]) });
+        this.memo.set(id, { index, bytes: text.length, stale, spine, live2d, files: new Set(indexFiles(index)) });
         if (stale) this.refresh(id);
         return index;
+    }
+
+    // Кадр другого вида героини (sceneLooks.js) → кадр основного вида на том же месте сцены: сам он в альбомах не лежит и разметчик его не
+    // видел, а место в сцене и теги у них общие. Не кадр вида — он сам
+    async plainFrame(id, file) {
+        const looks = (await this.cached(id))?.looks;
+        if (!looks) return file;
+        const memo = this.memo.get(id);
+        if (memo && !memo.plain) memo.plain = new Map(looks.files.flatMap((f, i) => (looks.of[i] >= 0 && looks.of[i] !== i ? [[f, looks.files[looks.of[i]]]] : [])));
+        return memo?.plain.get(file) || file;
+    }
+
+    // Срок повтора неудачной сборки: оглавление перечитается, окажется устаревшим и встанет в общую очередь пересборки (refresh — по
+    // одной игре, когда людей нет). После перезапуска срок ставит cached: подготовка читает оглавления всех игр
+    retryLater(id, at) {
+        clearTimeout(this.retryTimers.get(id));
+        const wake = () => { this.retryTimers.delete(id); this.memo.delete(id); this.cached(id).catch(() => {}); };
+        this.retryTimers.set(id, setTimeout(wake, Math.max(0, at - Date.now()) + 1000).unref());
     }
 
     // Обложки плиток Spine и Live2D (PUT/GET /api/gallery/:id/rig-cover): кадр присылает браузер, снявший его при первом
@@ -4448,6 +4845,8 @@ class GalleryService {
         // Сборка в своём процессе считает про старые файлы игры: убрать её, и пауза после сбоя тоже про старое
         this.buildHost?.cancel(id);
         this.buildFails.delete(id);
+        clearTimeout(this.retryTimers.get(id));
+        this.retryTimers.delete(id);
         this.work.cancelGame(id);
         this.onForget?.(id);
         // Файлы игры сменились: браузеры должны взять их заново (новая версия файлов, filesEpoch). Первым делом: сборка, начатая
@@ -4456,7 +4855,6 @@ class GalleryService {
         const root = await this.contentRoot(id).catch(() => null);
         if (root) forgetGame(root);
         this.memo.delete(id);
-        this.frameMemo.delete(id);
         this.soundMemo.delete(id);
         this.langMemo.delete(id);
         this.castMemo.delete(id);
@@ -4469,6 +4867,8 @@ class GalleryService {
         await fsp.rm(this.indexPath(id), { force: true });
         await fsp.rm(this.scenesPath(id), { force: true });
         await fsp.rm(this.thumbsPath(id), { force: true });
+        await fsp.rm(this.retryPath(id), { force: true });
+        await fsp.rm(this.wasPath(id), { recursive: true, force: true });
         await fsp.rm(path.join(this.mediaDir, id, 'gallery'), { recursive: true, force: true });
         await fsp.rm(path.join(this.mediaDir, id, 'scenes'), { recursive: true, force: true });
         await fsp.rm(path.join(this.mediaDir, id, 'view'), { recursive: true, force: true });
@@ -4488,10 +4888,11 @@ class GalleryService {
         await fsp.rm(path.join(this.mediaDir, id, 'gallery-print.json'), { force: true });
         await fsp.rm(this.cloudPath(id), { force: true });
         await fsp.rm(path.join(this.mediaDir, id, 'gallery-pairs.json'), { force: true });
+        await fsp.rm(this.nearPath(id), { force: true });
     }
 
-    // Отпечатки картинок игры для сверки с облаком (services/galleryCloud.js): { путь: отпечаток }. Только размером от
-    // 40 % экрана (мелочь интерфейса облако не собирает), без роликов, движка и склеек — их слои и так здесь. Ответы
+    // Отпечатки картинок игры, чтобы сверить их с чужим набором: { путь: отпечаток }. Только размером от
+    // 40 % экрана (мелочь интерфейса в наборы не входит), без роликов, движка и склеек — их слои и так здесь. Ответы
     // прошлой сверки — по пути и размеру файла: у Ironhold Keep 17 тысяч слоёв, это минуты
     async prints(id) {
         const index = await this.cached(id);
@@ -4538,7 +4939,7 @@ class GalleryService {
             // crypt — ключ картинок (тот же, что получает decrypt): в режиме «на устройстве» браузер расшифровывает файлы /raw сам.
             // Не в оглавлении: его меняет только обновление игры, а новое поле в оглавлении пересобрало бы все галереи
             // wv — версия для хранилища браузера (workVersion); builtAt остаётся версией для вкладок со старым фронтом
-            return { state: 'ready', ...(await this.withRigCovers(id, index)), wv: this.workVersion(index), crypt: await this.cryptOf(id) };
+            return { state: 'ready', ...(await this.withRigCovers(id, index)), near: await this.nearOf(id, index), wv: this.workVersion(index), crypt: await this.cryptOf(id) };
         }
         // Сборка этой игры в своём процессе не удалась (память, время): окно спрашивает состояние раз в секунду, и без паузы каждый
         // опрос запускал бы новый процесс на гигабайт. Человек видит ошибку с «Повторить»
@@ -4647,13 +5048,18 @@ class GalleryService {
 
     // Включить сборку в своём процессе (server.js, только в настоящем запуске; в тестах и при GALLERY_BUILD_CHILD=0 — прежний путь)
     useBuildProcess(opts = {}) {
-        this.buildHost = new BuildProcess({ dirs: () => ({ gamesDir: this.gamesDir, mediaDir: this.mediaDir }), ...opts });
+        const dirs = () => ({ gamesDir: this.gamesDir, mediaDir: this.mediaDir });
+        this.buildHost = new BuildProcess({ dirs, ...opts });
+        // Подсчёт ничьих картинок (galleryStale.js) — тем же кодом в таком же процессе: описания склеек большой игры — до 14 МБ JSON. Никто его не
+        // ждёт: приоритет ниже, срок короче
+        this.staleHost = new BuildProcess({ dirs, ...opts, op: 'stale', nice: 19, heapMb: 1024, maxMs: 10 * 60e3 });
         // Любой выход API, в том числе страховочный через 5 с в shutdown: процесс сборки не должен остаться сиротой
-        if (!this.exitHook) { this.exitHook = () => this.buildHost?.stop(); process.once('exit', this.exitHook); }
+        if (!this.exitHook) { this.exitHook = () => { this.buildHost?.stop(); this.staleHost?.stop(); }; process.once('exit', this.exitHook); }
     }
 
     stopBuilds() {
         this.buildHost?.stop();
+        this.staleHost?.stop();
         if (this.exitHook) { process.removeListener('exit', this.exitHook); this.exitHook = null; }
     }
 
@@ -4671,7 +5077,7 @@ class GalleryService {
         // Имена файлов — из pid, который знает хозяин, а не из сообщения процесса
         return this.commitIndex(id, gen, {
             scenes: m.scenes, floorKeys: m.floorKeys, visionPending: m.visionPending, tag: m.pid, files: filesOf(m.files),
-            info: { builtAt: m.builtAt, counts: m.counts || {}, albums: m.albums, scripts: m.scripts || '' },
+            info: { builtAt: m.builtAt, counts: m.counts || {}, albums: m.albums, scripts: m.scripts || '' }, verdict: m.verdict,
             note: ` (отдельный процесс, память ${m.peakMb || 0} МБ)`,
         });
     }
@@ -4750,7 +5156,12 @@ class GalleryService {
                 // Сборку вытеснил человек — игра встанет в конец очереди, это не неудача
                 if (this.refreshAgain.delete(id)) { this.refreshQueue.push(id); this.refreshCurrent = null; continue; }
                 // Не вышла (нет папки, ошибка сборки): игра остаётся устаревшей до выпадения из памяти или перезапуска — оставим след
-                if (await this.isStale(id).catch(() => false)) console.warn(`[Галерея] ${id}: пересборка не обновила оглавление`);
+                if (await this.isStale(id).catch(() => false)) {
+                    console.warn(`[Галерея] ${id}: пересборка не обновила оглавление`);
+                    // Процесс сборки не справился (диск полон, упал) — ещё раз после его паузы, пока пауз не прошло столько же
+                    const wait = this.failWait(id);
+                    if (wait > 0 && Number.isFinite(wait) && this.buildFails.get(id).n <= this.failBackoff.length) this.retryLater(id, Date.now() + wait);
+                }
                 this.refreshCurrent = null;
                 if (this.refreshQueue.length) await new Promise((resolve) => setTimeout(resolve, this.refreshPauseMs).unref());
             }
@@ -4761,21 +5172,57 @@ class GalleryService {
     // устаревшей. Вычисление и запись разделены (2c): сборка в своём процессе (2d) вычисляет там, а пишет API
     async runBuild(id, job) {
         const gen = this.forgotten.get(id) || 0;
-        const built = await this.computeIndex(id, job, { tag: process.pid });
-        return this.commitIndex(id, gen, { ...built, tag: process.pid });
+        try {
+            const built = await this.computeIndex(id, job, { tag: process.pid });
+            return await this.commitIndex(id, gen, { ...built, tag: process.pid });
+        } catch (e) {
+            // Диск полон и прочее: недописанное — прочь, прежняя галерея цела (в своём процессе то же делает galleryBuildProc.sweep)
+            await this.dropStaged(id, process.pid).catch(() => {});
+            throw e;
+        }
     }
 
     // Только файлы: в процессе сборки нет базы, Redis и памяти API (опираться можно на диск игры, _media и свои модули).
     // Ничего из видимого людям не меняет: склейки лежат рядом как `.next`, полы и памяти ждут commitIndex.
-    // Возвращает { index, scenes: 'new'|'none'|'keep', floorKeys, visionPending }
+    // Возвращает { index, scenes: 'new'|'none'|'keep', floorKeys, visionPending, verdict }: verdict — заменять ли прежнее оглавление
+    // (galleryHealth.judge). Решает тот, кто считал: оба оглавления у него в памяти, а API разбирал бы мегабайты в своём потоке
     async computeIndex(id, job, { tag }) {
+        const health = new galleryHealth.Health();
+        const built = await trouble.watch(health, () => this.computeParts(id, job, { tag }, health));
+        const { index } = built;
+        const prev = await this.readJson(this.indexPath(id));
+        const had = prev && prev.v === INDEX_VERSION && Array.isArray(prev.albums) ? prev : null;
+        // Ни одной картинки, а галерея была: папка игры отвалилась — не «игра без картинок». Такое не принимаем и с десятой попытки:
+        // сроков (LADDER) тут не заводим, иначе вернувшаяся через два дня папка застала бы пустую галерею, и навсегда
+        if (had?.albums.length && !index.albums.length) throw new Error('папка игры пропала или пуста — остаётся прежняя галерея');
+        const state = await this.readJson(this.retryPath(id));
+        const verdict = galleryHealth.judge({ prev: had, index, sameData: !!had && await this.dataChanged(id) <= had.builtAt, fails: [...health.fails], state: state?.rules === RULES ? state : null, rules: RULES, rulesOf });
+        const passport = { ...health.passport(), ...(verdict.less ? { less: verdict.less } : {}), ...(verdict.tries ? { tries: verdict.tries } : {}) };
+        if (Object.keys(passport).length) index.health = passport;
+        if (verdict.take && verdict.state) index.retryAt = verdict.state.next;
+        return { ...built, verdict };
+    }
+
+    // Когда последний раз меняли данные игры (события, карты, список плагинов): в отпечатке набора файлов (filesEpoch) только картинки
+    // и ролики, а сцен законно меньше и от правки событий. ctime — его не вернуть назад ни распаковкой, ни cp -p; сама папка — файл убрали
+    async dataChanged(id) {
+        const root = await this.contentRoot(id);
+        if (!root) return 0;
+        const dir = path.join(root, 'data');
+        const files = [dir, path.join(root, 'js', 'plugins.js'), ...(await fsp.readdir(dir).catch(() => [])).map((n) => path.join(dir, n))];
+        return (await Promise.all(files.map((f) => fsp.stat(f).then((st) => st.ctimeMs, () => 0)))).reduce((a, b) => Math.max(a, b), 0);
+    }
+
+    async computeParts(id, job, { tag }, health) {
         // Склейки: 'keep' — корня игры нет, прежний файл не трогаем; floorKeys — null, полы не чистим
         let sceneFile = 'keep';
         let floorKeys = null;
-        // Набор файлов игры { print, at } (filesEpoch): пометку пишет commitIndex. Корня нет — null, пометка прежняя
+        // Набор файлов игры { print, extra, at } (filesEpoch): пометку пишет commitIndex. Корня нет — null, пометка прежняя
         let filesOut = null;
+        // Начался следующий долгий этап: процесс сборки скажет, что жив (galleryBuildChild.js), — и таймеру на это нужен ход цикла событий
+        const beat = () => { job.step = (job.step || 0) + 1; return new Promise((done) => { setTimeout(done, 0); }); };
         const root = await this.contentRoot(id);
-        const index = { v: INDEX_VERSION, builtAt: Date.now(), clipCuts: CLIP_CUTS, scenesBuild: SCENES_BUILD, screen: { w: 816, h: 624 }, counts: {}, albums: [] };
+        const index = { v: INDEX_VERSION, builtAt: Date.now(), clipCuts: CLIP_CUTS, scenesBuild: SCENES_BUILD, rulesBuild: RULES_BUILD, screen: { w: 816, h: 624 }, counts: {}, albums: [] };
         if (root) {
             index.screen = screenOf(await this.system(root));
             // Данные игры под другим расширением (Cobalt Reach, .lzpack): отметка, что оглавление собрано с их чтением.
@@ -4786,7 +5233,7 @@ class GalleryService {
             // Папки моделей Spine и Live2D: их картинки — текстуры (руки, глаза, волосы вперемешку на одном листе), не CG
             const rigs = new Set();
             const walk = async (rel) => {
-                for (const e of await fsp.readdir(path.join(root, rel), { withFileTypes: true }).catch(() => [])) {
+                for (const e of await trouble.readAgain(rel, () => fsp.readdir(path.join(root, rel), { withFileTypes: true })).catch(() => [])) {
                     const r = `${rel}/${e.name}`;
                     if (e.isDirectory()) {
                         if (rel === 'img' && ENGINE_DIRS.has(e.name.toLowerCase())) continue;
@@ -4822,7 +5269,7 @@ class GalleryService {
             const spineFiles = new Set(spines.flatMap((x) => [x.atlas, x.skeleton, ...x.pages]));
             if (spineFiles.size) files.splice(0, files.length, ...files.filter((rel) => !spineFiles.has(rel)));
             // Модели Live2D — тоже отдельными альбомами-анимациями, листы их текстур (img/live2d лежит среди «Системных») — не картинки
-            const live2d = await findLive2D(root).catch(() => []);
+            const live2d = await findLive2D(root).catch((e) => { trouble.note('модели Live2D', e); return []; });
             const live2dFiles = new Set(live2d.flatMap((x) => x.files));
             if (live2dFiles.size) files.splice(0, files.length, ...files.filter((rel) => !live2dFiles.has(rel)));
             job.total = files.length;
@@ -4841,23 +5288,22 @@ class GalleryService {
             // changed — самый поздний ctime: его не вернуть назад ни распаковкой, ни cp -p (filesEpoch без пометки)
             const stamps = new Map();
             let changed = 0;
+            const stamp = (map, rel, st) => { map.set(rel, `${st.size}:${Math.floor(st.mtimeMs)}`); changed = Math.max(changed, st.ctimeMs); };
             const read = async (rel) => {
                 const file = path.join(root, realFile(rel));
                 try {
                     if (VIDEO.test(rel)) {
-                        const st = await fsp.stat(file);
-                        stamps.set(rel, `${st.size}:${Math.floor(st.mtimeMs)}`);
-                        changed = Math.max(changed, st.ctimeMs);
+                        const st = await trouble.readAgain(rel, () => fsp.stat(file));
+                        stamp(stamps, rel, st);
                         const k = probed[rel];
                         // Записи прошлых сборок из трёх полей — без размера кадра: пробуем заново (одна секунда на ролик)
-                        const info = Array.isArray(k) && k.length === 5 && k[0] === st.size ? { duration: k[1], audio: k[2], w: k[3], h: k[4] } : await this.probe(file);
-                        if (!info) probeFailed++;
+                        const info = Array.isArray(k) && k.length === 5 && k[0] === st.size ? { duration: k[1], audio: k[2], w: k[3], h: k[4] } : await this.probe(file).catch(() => null);
+                        if (!info) { probeFailed++; trouble.note(`ролик ${rel}`); }
                         else probedNow[rel] = [st.size, info.duration, info.audio, info.w || 0, info.h || 0];
                         entries.set(rel, { w: 0, h: 0, vw: info?.w || 0, vh: info?.h || 0, size: st.size, video: true, loop: isLoop(info), audio: !!info?.audio });
                     } else {
-                        const [head, st] = await Promise.all([readHead(file), fsp.stat(file)]);
-                        stamps.set(rel, `${st.size}:${Math.floor(st.mtimeMs)}`);
-                        changed = Math.max(changed, st.ctimeMs);
+                        const [head, st] = await trouble.readAgain(rel, () => Promise.all([readHead(file), fsp.stat(file)]));
+                        stamp(stamps, rel, st);
                         // Не PNG по началу — может быть JPEG: под .rpgmvp (подпись сложена с ключом) или с Exif длиннее начала
                         const dims = await imageSize(file, head, imageKey);
                         entries.set(rel, { ...(dims || { w: 0, h: 0 }), ...(dims?.jpeg ? { noAlpha: true } : {}), size: st.size, animated: isAnimated(head) });
@@ -4871,8 +5317,12 @@ class GalleryService {
             await pool(files.filter((rel) => !VIDEO.test(rel)), 16, read);
             await pool(files.filter((rel) => VIDEO.test(rel)), 3, read);
             // Ключ шифра — тоже в отпечатке: с другим ключом те же байты расшифруются в другое. Порядок — по пути, а не чтения
-            const print = crypto.createHash('sha1').update(`${imageKey}\n${[...stamps].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([r, x]) => `${r}\t${x}`).join('\n')}`).digest('hex').slice(0, 16);
-            filesOut = { print, at: await this.filesEpoch(id, print, index.builtAt, changed) };
+            const printOf = (map) => crypto.createHash('sha1').update(`${imageKey}\n${[...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([r, x]) => `${r}\t${x}`).join('\n')}`).digest('hex').slice(0, 16);
+            // Враги и лица — отдельным отпечатком: в общем они сменили бы его у каждой игры, где они есть, и браузеры скачали бы её всю заново
+            const extraStamps = new Map();
+            const extras = await this.extraAlbums(root, imageKey, (rel, st) => stamp(extraStamps, rel, st)).catch((e) => { trouble.note('враги и лица', e); return []; });
+            const prints = { print: printOf(stamps), extra: printOf(extraStamps) };
+            filesOut = { ...prints, at: await this.filesEpoch(id, prints, index.builtAt, changed) };
             // Зашифрованная картинка рядом с рабочим .png того же имени — лишний двойник (так складывают переводные сборки,
             // бывают сотни пар): ключ у .rpgmvp бывает чужой, и он не расшифровывается — пустой кадр в альбоме. Берём .png
             const plainStem = new Set();
@@ -4883,12 +5333,20 @@ class GalleryService {
                 for (const rel of gone) entries.delete(rel);
                 files.splice(0, files.length, ...files.filter((rel) => !gone.has(rel)));
             }
+            // Папка роликов не прочиталась — ответы про них ещё пригодятся (так же с замерами прозрачности ниже)
+            if (health.fails.size) for (const k of Object.keys(probed)) if (!(k in probedNow)) probedNow[k] = probed[k];
             if (Object.keys(probedNow).length) {
                 await fsp.mkdir(path.dirname(probePath), { recursive: true });
                 await writeAtomic(probePath, JSON.stringify(probedNow)).catch(() => {});
             } else await fsp.rm(probePath, { force: true });
             // События читаем один раз: и для размера экрана (масштаб картинок), и для сцен с альбомами
-            const loaded = await this.readSources(root, spines.length > 0 || live2d.length > 0).catch(() => ({ ces: [], sources: [], advRefs: [] }));
+            // Список плагинов читает десяток модулей, и каждый без него молча обходится: не прочитался — узнаём здесь, один раз
+            await readGameText(root, path.join(root, 'js', 'plugins.js')).catch(() => '');
+            const loaded = await this.readSources(root, spines.length > 0 || live2d.length > 0).catch((e) => {
+                trouble.note('события', e);
+                console.warn(`[Галерея] ${id}: события не прочитались: ${e.message}`);
+                return { ces: [], sources: [], advRefs: [] };
+            });
             if (loaded.codeCg) index.codeCg = galleryCodeCg.CODE_CG_VERSION;
             const note = {};
             index.screen = await this.screenFor(root, entries, loaded.sources, note).catch(async () => screenOf(await this.system(root)));
@@ -4904,6 +5362,48 @@ class GalleryService {
             // Текстура модели — в её папке или во вложенной («model.4096/texture_00.png» у Live2D)
             const rigged = (rel) => { for (let d = path.posix.dirname(rel), k = 0; k < 3 && d.includes('/'); k++, d = path.posix.dirname(d)) if (rigs.has(d)) return true; return false; };
             const side = (e) => (e.opaque < OPAQUE_LAYER && e.cols < NARROW ? 0 : e.opaque < OPAQUE_BASE ? 1 : 2);
+            // CG выше, чем шире, и CG не во весь экран по размеру — «персонаж», и в сцены такая картинка не попадала. Решение — на весь
+            // альбом: серия не делится между «CG» и «Персонажами». Сразу видно по двум признакам: «CG» в имени и холст, который в той же
+            // серии бывает и лежачим (620×876 и 876×620) — у персонажа холст один. Остальных рассудит замер (sceneAlbums, ниже): серию рядом
+            // с такими сценами и на том же холсте — всегда, прочие — если под картинкой говорят, показывают её одно-три места и в папке нет набора портретов
+            // одного размера (PORTRAIT_SET, его ниже собирает «#set»)
+            const picUse = pictureUse(loaded.sources);
+            const usedAt = (rel) => (rel.startsWith('img/pictures/') ? picUse.get(rel.slice('img/pictures/'.length).replace(IMAGE, '').toLowerCase()) : undefined);
+            const sceneAlbums = [];
+            {
+                const sizeOf = (e) => `${e.w}x${e.h}`;
+                const canvasAt = (rel, e) => `${path.posix.dirname(rel)}|${sizeOf(e)}`;
+                const sizes = new Map();       // альбом → размеры всех его картинок, и полноэкранных
+                const tall = new Map();
+                const sets = new Map();        // папка и размер холста → альбомы портретов: три и больше — набор одного персонажа
+                for (const [rel, e] of entries) {
+                    if (!rel.startsWith('img/pictures/') || rigged(rel) || !e.w) continue;
+                    const key = albumKey(rel);
+                    if (!sizes.has(key)) sizes.set(key, new Set());
+                    sizes.get(key).add(sizeOf(e));
+                    if (classify(e, screen, rel) !== 'portrait') continue;
+                    if (!tall.has(key)) tall.set(key, []);
+                    tall.get(key).push([rel, e, usedAt(rel)]);
+                    const at = canvasAt(rel, e);
+                    (sets.get(at) || sets.set(at, new Set()).get(at)).add(key);
+                }
+                const cast = new Set([...sets].filter(([, keys]) => keys.size >= PORTRAIT_SET).map(([at]) => at.slice(0, at.lastIndexOf('|'))));
+                const sceneSize = new Set();
+                for (const [key, list] of tall) {
+                    const names = list.map(([rel]) => rel.slice('img/pictures/'.length).replace(IMAGE, ''));
+                    if (!list.some(([, , u]) => u) || names.some((n) => scenes.NOT_CG.test(n))) { tall.delete(key); continue; }
+                    if (!names.every((n) => SCENE_NAME.test(n)) && !list.some(([, e]) => e.w !== e.h && sizes.get(key).has(`${e.h}x${e.w}`))) continue;
+                    for (const [rel, e] of list) { e.scene = true; sceneSize.add(canvasAt(rel, e)); }
+                    tall.delete(key);
+                }
+                for (const list of tall.values()) {
+                    const same = list.some(([rel, e]) => sceneSize.has(canvasAt(rel, e)));
+                    if (!same && (cast.has(path.posix.dirname(list[0][0])) || list.some(([, , u]) => u?.from.size > SCENE_PLACES) || !list.some(([, , u]) => u?.says))) continue;
+                    for (const [, e] of list) e.scene = true;
+                    // Одиночная фигура — чаще персонаж одной сцены: её берём, только если картинка сплошная
+                    sceneAlbums.push({ list, one: !same && list.length < 2 });
+                }
+            }
             const byAlbum = new Map();
             for (const [rel, e] of entries) {
                 // Фон по имени тоже меряем: прозрачный — не фон (героиня в рост «battle_…», дымка «Effect_…»)
@@ -4930,6 +5430,7 @@ class GalleryService {
                 e.cols = m.cols;
                 if (m.box) e.box = m.box;
                 e.cut = solidCutIn(m.share, m.box);
+                if (m.failed) e.failed = true;
                 // Сбой ffmpeg (таймаут под нагрузкой) не запоминаем: в следующую сборку — замерим ещё раз
                 if (!m.failed) measured[rel] = [e.size, e.opaque, e.cols, ...(m.box || (fresh ? [] : [0, 0, 1, 1]))];
             };
@@ -4938,7 +5439,7 @@ class GalleryService {
             // Замеры — фоном и с низким приоритетом: по одному на свободное ядро, но не меньше двух и не больше четырёх
             const workers = Math.max(2, Math.min(4, os.cpus().length - 1));
             // Края, а в большом альбоме ещё шесть точек между ними (в одном имени бывают и CG, и прозрачные
-            // эффекты, и фигуры в рост — у The Last Lighthouse 525 картинок «ac_01»)
+            // эффекты, и фигуры в рост — у The Last Lighthouse 525 картинок «hr_01»)
             const edges = (n) => [...new Set([0, n - 1, ...(n > 8 ? [1, 2, 3, 4, 5, 6].map((k) => Math.round((k * (n - 1)) / 7)) : [])])];
             await Promise.all(Array.from({ length: workers }, async () => {
                 for (let list; (list = queue.shift());) {
@@ -4949,7 +5450,7 @@ class GalleryService {
                     // Все одного вида — остальным осторожная смесь замеров: меньшая доля, большая ширина (вид от этого не
                     // меняется: все замеры по одну сторону порогов)
                     // Только тем, что по размеру файла среди замеренных: в одном имени бывают и плотные фоны, и мелкие детали
-                    // на пустом холсте («B6_I3_01_back» и «B6_I3_10_B3_ehe03» у Dragon Post Office) — деталь меряем сама
+                    // на пустом холсте («C4_K2_01_back» и «C4_K2_10_C1_aha02» у Dragon Post Office) — деталь меряем сама
                     if (es.every((e) => side(e) === side(es[0]))) {
                         const mix = { opaque: Math.min(...es.map((e) => e.opaque)), cols: Math.max(...es.map((e) => e.cols)), cut: es.every((e) => e.cut) };
                         const lo = 0.8 * Math.min(...es.map((e) => e.size)), hi = 1.25 * Math.max(...es.map((e) => e.size));
@@ -4970,7 +5471,7 @@ class GalleryService {
             // И только те, что показывает событие: «Показать картинку» или showPicture в скрипте с именем строкой. Рамку меню
             // (img/Menu__layer у Ashgrove), дым ловушки и подложку врезки, которые кладёт плагин или код игры (Pinemoor:
             // «$picture.show($no, …)»), замер от плоской CG не отличит — они остаются слоями, как раньше. Папка меню целиком
-            // интерфейсом не годится: у Ashen Crown в img/Menu__layer — тела H-статуса и CG главного меню
+            // интерфейсом не годится: у Ashen Crown в img/Menu__layer лежат и фигура с экрана статуса, и CG главного меню
             const shownByEvents = new Set();
             for (const list of [...loaded.sources.map((s) => s.list), ...(loaded.ces || []).map((c) => c?.list)]) {
                 for (const c of Array.isArray(list) ? list : []) {
@@ -4993,6 +5494,29 @@ class GalleryService {
             for (const [rel, e] of entries) if (e.opaque >= OPAQUE_BASE) fullAlbums.add(albumKey(rel));
             for (const [rel, e] of entries) {
                 if (e.cut && e.opaque < OPAQUE_LAYER && eventShows(rel) && !fullAlbums.has(albumKey(rel)) && classify(e, screen, rel) === 'layer') e.framed = true;
+            }
+            // Узкая фигура на прозрачном холсте во весь экран — тоже картинка сцены, если в имени «CG» или это серия (две картинки и больше),
+            // а показывают её одно-три места: говорящий персонаж стоит в десятках разговоров. Серию, которую событие крутит подряд,
+            // считаем по самим событиям: анимацию вызывают отовсюду. Как и врезка, она основа кадра, только когда других картинок сцены нет (framed)
+            {
+                const series = new Map();
+                for (const [rel, e] of entries) {
+                    if (!rel.startsWith('img/pictures/')) continue;
+                    const u = usedAt(rel), key = albumKey(rel);
+                    if (u) (series.get(key) || series.set(key, []).get(key)).push([rel, e, u]);
+                }
+                for (const list of series.values()) {
+                    const names = list.map(([rel]) => rel.slice('img/pictures/'.length).replace(IMAGE, ''));
+                    const named = names.every((n) => SCENE_NAME.test(n));
+                    if ((list.length < 2 && !named) || names.some((n) => scenes.NOT_CG.test(n) || CUTIN_NAME.test(n))) continue;
+                    // Полная картинка того же альбома в том же событии — узкая фигура кладётся на неё, а не кадр сама по себе
+                    const under = new Set(list.filter(([, e]) => e.opaque >= OPAQUE_BASE).flatMap(([, , u]) => [...u.by]));
+                    const inRun = new Map();
+                    for (const [, , u] of list) for (const id of u.runs) inRun.set(id, (inRun.get(id) || 0) + 1);
+                    const run = [...inRun.values()].some((n) => n >= SCENE_SERIES);
+                    if (!named && list.some(([, , u]) => (run ? u.by : u.from).size > SCENE_PLACES)) continue;
+                    for (const [rel, e, u] of list) if (![...u.by].some((id) => under.has(id)) && e.opaque < OPAQUE_LAYER && e.cols >= NARROW_MIN && e.cols < NARROW && classify(e, screen, rel) === 'layer') e.framed = true;
+                }
             }
             const byFlat = new Map();
             for (const [rel, e] of entries) {
@@ -5029,6 +5553,16 @@ class GalleryService {
                     job.done++;
                 }
             }));
+            // Картинки сцены без «CG» в имени — по замеру: своя сплошная картинка с фоном или тело почти во всю ширину холста. Остальные
+            // альбомы — снова персонажи, и замер им не оставляем: он меняет судьбу картинки и в других правилах. Замер сорвался — тоже:
+            // за сплошную картинку его здесь не считаем, следующая сборка измерит заново
+            for (const { list, one } of sceneAlbums) {
+                const seen = list.filter(([, e]) => e.opaque !== undefined || !e.alpha);
+                const cg = list.every(([rel, e]) => !e.failed && classify(e, screen, rel) === 'cg');
+                if (cg && seen.length && seen.every(([, e]) => !e.alpha || e.opaque >= OPAQUE_BASE)) continue;
+                if (cg && !one && seen.every(([, e]) => e.opaque >= SCENE_SHARE && e.cols >= SCENE_COLS)) continue;
+                for (const [, e] of list) { delete e.scene; delete e.opaque; delete e.cols; delete e.box; delete e.cut; delete e.visible; }
+            }
             const albums = new Map();
             const kindOf = new Map();
             const sizeOfFile = new Map();
@@ -5055,7 +5589,7 @@ class GalleryService {
             });
             for (const [rel, entry] of entries) {
                 let kind = rigged(rel) && !entry.video ? 'engine' : classify(entry, screen, rel);
-                // Бюст — узкая фигура: широкий рисунок из параметров того же плагина (поза «Lorena_Down» лёжа, CG «kyouko/gyu»,
+                // Бюст — узкая фигура: широкий рисунок из параметров того же плагина (поза «Lorena_Down» лёжа, CG «lorena/rest»,
                 // которые плагин кладёт вместо стоячей картинки) — сцена, а не портрет
                 if ((kind === 'cg' || kind === 'layer') && bust(rel) && !(entry.cols > BUST_COLS) && bustFig.get(rel) !== false) kind = 'portrait';
                 kindOf.set(rel, kind);
@@ -5127,8 +5661,8 @@ class GalleryService {
                     for (const f of files) albumOf.set(f, part);
                 }
             }
-            // Огромный альбом по имени (больше BIG картинок: «ac_01» у The Last Lighthouse — 525, «actor01» у Hollow Spire —
-            // 1876) — это не сцена, а целый набор: делим по следующей части имени («ac_01_bats53», «actor01_cutin»), пока
+            // Огромный альбом по имени (больше BIG картинок: «hr_01» у The Last Lighthouse — 525, «hero01» у Hollow Spire —
+            // 1876) — это не сцена, а целый набор: делим по следующей части имени («hr_01_owls53», «hero01_cutin»), пока
             // он большой и в частях выходит хотя бы по три картинки
             for (let round = 0; round < 2; round++) {
                 for (const [key, a] of [...albums]) {
@@ -5156,7 +5690,7 @@ class GalleryService {
                     }
                 }
             }
-            // Огромный альбом, который по именам не поделился («Renamed_files_42…507» у Agent Vega — 411 разных CG): делим
+            // Огромный альбом, который по именам не поделился («Batch_files_42…507» у Agent Vega — 411 разных CG): делим
             // по рисунку. Файлы переименовывали по порядку, так что кадры одной сцены стоят рядом: режем ряд там, где
             // соседние картинки перестают быть похожими (отпечатки dHash, запоминаются в gallery-hash.json)
             const hashPath = path.join(path.dirname(this.indexPath(id)), 'gallery-hash.json');
@@ -5236,7 +5770,7 @@ class GalleryService {
             }
             // Drill_up: списки кадров из параметров плагинов (drillFrames.js) — альбомы-анимации со своим темпом и порядком. Кадры-окна
             // сцены — CG и для сцен (picKind), и для альбома. Последовательности и картинки диалога — сценам (loaded.drill)
-            const drill = await this.drillPlan(root, entries).catch((e) => { console.warn(`[Галерея] ${id}: Drill не разобрался: ${e.message}`); return null; });
+            const drill = await this.drillPlan(root, entries).catch((e) => { trouble.note('анимации Drill', e); console.warn(`[Галерея] ${id}: Drill не разобрался: ${e.message}`); return null; });
             if (drill) {
                 for (const l of drill.lists) {
                     l.look = drillLook([...new Set(l.rels)], entries, kindOf, index.screen);
@@ -5245,13 +5779,16 @@ class GalleryService {
                 loaded.drill = drill;
             }
             // События: сцены из слоёв и группы картинок, которые показывает одно событие
+            await beat();
             let built = { albums: [], frames: {}, groups: [], pics: new Map(), used: new Set(), shownRels: new Set(), stillRels: new Set(), vscenes: [], ascenes: [], wholeIds: new Set(), spineScenes: [], l2dScenes: [] };
             try {
                 const partial = new Set([...entries].filter(([, e]) => e.opaque < OPAQUE_BASE).map(([rel]) => rel));
                 built = await this.buildSceneAlbums(root, index.screen, kindOf, loaded, partial, entries, await this.audioOf(id), spines.map((x) => x.skeleton), live2d.map((x) => ({ model: x.model, name: x.name, via: x.via, tags: x.tags, def: x.def, motions: x.motions.map((m) => ({ name: m.name, group: m.group, i: m.i, base: m.base, mname: m.mname })), exps: x.exps.map((e) => e.name) })), { known, measured, vision: await this.visionRead(id).catch(() => ({})) }, note.base);
             } catch (e) {
+                trouble.note('сцены из событий', e);
                 console.warn(`[Галерея] ${id}: сцены из событий не собрались: ${e.message}`);
             }
+            await beat();
             built.floors = built.floors || {};
             // Папки поз: из деталей по коду игры — «стоячая» заготовка в альбоме CG «папка#pose» (galleryPose.js).
             // Сами детали остаются в «Слоях». Нет объявлений в коде и слоёв по имени — заготовок нет, всё как было
@@ -5267,11 +5804,12 @@ class GalleryService {
                         built.albums.push({ key, kind: 'cg', w: index.screen.w, h: index.screen.h, files, cover: files[0], ordered: true });
                     }
                 } catch (e) {
+                    trouble.note('заготовки поз', e);
                     console.warn(`[Галерея] ${id}: заготовки поз не собрались: ${e.message}`);
                 }
             }
             // Альбом события — сцена так, как её видит игрок: готовые картинки по порядку показа. Кадр из слоёв (основа,
-            // лицо, одежда, эффекты — так собирают CG 97 игр из 99) — склейкой «@cg/…»; целая картинка — файлом, если по
+            // лицо, одежда, эффекты — так собирают CG почти все игры) — склейкой «@cg/…»; целая картинка — файлом, если по
             // имени она ни с чем не сложилась («01», «02», … у Clockwork Vale 2). Общий фон или портрет, который показывают
             // многие события, остаётся в своём разделе. Одна и та же картинка — у одного события (см. «кому что достаётся»)
             const lower = (n) => String(n).toLowerCase();
@@ -5324,11 +5862,11 @@ class GalleryService {
                 return { bands, y0: Math.max(0, y0), y1: Math.min(index.screen.h, y1) };
             };
             // Портрет разговора — фигура в рост у нижнего края экрана и узкая (до TALK_W ширины): стоит рядом с окном
-            // сообщения («NewTamsinL0Base» + слои, «Edwin-Right-Base», «LH6» у Clockwork Vale 2); двое в разговоре — две такие
+            // сообщения («NewTamsinL0Base» + слои, «Edwin-Right-Base», «KD6» у Clockwork Vale 2); двое в разговоре — две такие
             // фигуры порознь. Сцена-панель шире: тело и то, что с ним делают. И основа кадра — в TALK_EVENTS событиях и
-            // больше: разговаривающий персонаж есть в десятках событий, а узкая сцена («SH-Back-L0-Man») — в паре. Сначала
+            // больше: разговаривающий персонаж есть в десятках событий, а узкая сцена («PX-Rear-L0-Man») — в паре. Сначала
             // меряем основы, и только у узких — детали на весь холст. Фигура целиком в кадре, с запасом сверху: CG, что
-            // занимает экран от края до края («evcg/16/Male_0» у Seven Keys, 440×720), — не портрет
+            // занимает экран от края до края («evcg/24/Miller_0» у Seven Keys, 440×720), — не портрет
             const panelPics = built.groups.filter((g) => g.panel).flatMap((g) => (g.finished || []).map((item) => item.layers
                 && item.layers.map((l) => ({ ...l, rel: built.pics.get(lower(l.name)) || '' })).filter((l) => l.rel)).filter((layers) => layers && layers.length >= 2));
             await pool([...new Set(panelPics.map((layers) => layers[0].rel))].filter(needsBox), 3, measureBox);
@@ -5385,6 +5923,21 @@ class GalleryService {
                     for (const rel of ls) { const k = famOf(rel); if (!k) continue; if (!fam.has(k)) fam.set(k, new Set()); fam.get(k).add(g); }
                 }
             }
+            // Одноцветная подложка под кадром-панелью — полосы «кино», затемнение: основой она не бывает, и о кадре судим по тому, что лежит
+            // на ней. Иначе полоса с говорящим персонажем поверх проходила как сцена: ни имя персонажа, ни его фигуру никто не смотрел.
+            // Ищем среди самых лёгких картинок (FLAT_BYTES) на четверть экрана и больше, остальные одноцветными не бывают
+            const veils = new Set();
+            await pool([...new Set(panelPics.map((layers) => layers[0].rel))].filter((rel) => {
+                const e = entries.get(rel);
+                return e && e.alpha && e.size < FLAT_BYTES * e.w * e.h && e.w * e.h >= 0.25 * index.screen.w * index.screen.h;
+            }), 3, async (rel) => {
+                const e = entries.get(rel);
+                const k = known[`veil:${rel}`];
+                const m = Array.isArray(k) && k.length === 3 && k[0] === e.size ? { tones: k.slice(1) } : await this.opaqueShare(path.join(root, rel), root).catch(() => null);
+                if (!Array.isArray(m?.tones)) return;
+                measured[`veil:${rel}`] = [e.size, ...m.tones];
+                if (junkTones(m.tones)) veils.add(rel);
+            });
             // Портрет по фигурам кадра (рост, ширина, место — см. talkFigures) или по прежнему правилу. Ошибка в новой части — не
             // портрет: сборка из-за неё не падает
             const talkMemo = new Map();
@@ -5392,9 +5945,12 @@ class GalleryService {
                 const h = cgHash(layers);
                 if (talkMemo.has(h)) return talkMemo.get(h);
                 let r = oldTalking(layers);
+                const seen = veils.has(layers[0].rel) ? layers.slice(1) : layers;
+                // Каждый слой: врезка сцены рядом с персонажем — уже сцена
+                if (!r && seen !== layers) r = seen.every((l) => STANDING.test(l.rel));
                 if (!r) {
                     try {
-                        const figs = talkFigures(layers, talkEntries, index.screen);
+                        const figs = talkFigures(seen, talkEntries, index.screen);
                         r = !!figs && figs.length >= 1 && figs.every((f) => talkFigure(f, index.screen) && (fam.get(famOf(f.base))?.size || 0) >= TALK_EVENTS);
                     } catch { r = false; }
                 }
@@ -5423,7 +5979,7 @@ class GalleryService {
                 talkOf.set(g, all.filter((layers) => talking(layers) && !oldTalking(layers)).map(cgHash));
                 // Все кадры — портреты разговора: не сцена, что бы ни ответило распознавание
                 if (!frames.length) { if (all.length) talkBranch.add(g); return false; }
-                // Стоячий портрет с выражениями («托莉娜立绘+表情»: кукла 405×600 без лица) — не сцена, что бы ни ответило
+                // Стоячий портрет с выражениями («诺薇拉立绘+表情»: кукла 405×600 без лица) — не сцена, что бы ни ответило
                 // распознавание: имя события или основы называет его портретом. Основы смотрим и у новых портретов (кадры без
                 // прежних портретов, как и было): «tachie» в имени основы закрывает группу, хоть портрет и новый
                 // Исключение: поверх куклы лежит вставка сцены из другой папки («cutin/…» на «tachie/…») того же размера холста или
@@ -5458,8 +6014,9 @@ class GalleryService {
                 // группа остаётся, пока распознавание не ответит про оставшиеся (нечем отвечать — остаётся)
                 const vouched = all.some((layers) => !frames.includes(layers) && !oldTalking(layers) && scoreOf(layers) >= VISION_PROMOTE)
                     && frames.some((layers) => scoreOf(layers) === undefined);
-                // Распознавать нечем — и пробовать нечего
-                if (!this.vision.available) return vouched;
+                // Ответа ещё нет (или распознавать нечем) — группу не выбрасываем: до ответа она остаётся диалогом. Раньше прежние ответы
+                // без модели не спрашивались вовсе, и сборка при недоступном распознавании теряла разговоры
+                const wait = () => { if (!vouched) talkBranch.add(g); return vouched; };
                 const picks = [...new Set([0, Math.floor(frames.length / 2), frames.length - 1])].map((k) => frames[k]).filter(Boolean);
                 if (!picks.length) return notScene();
                 if (picks.every((layers) => scoreOf(layers) !== undefined)) {
@@ -5467,18 +6024,22 @@ class GalleryService {
                     // оставшиеся кадры, которых не судили, проверяем тоже, и группа решается по всем. Ответили все — группа не сцена
                     const rest = frames.filter((layers) => !picks.includes(layers) && scoreOf(layers) === undefined).slice(0, PROBE_REST);
                     if (!rest.length) return notScene();
-                    if (probes.flat().length >= PROBE_MAX * 3) return false;
+                    if (!this.vision.available) return wait();
+                    if (probes.flat().length >= PROBE_MAX * 3) { trouble.limit('пробы распознавания'); return wait(); }
                     for (const layers of rest) built.frames[cgHash(layers)] = layers;
                     probes.push(rest.map((layers) => `${CG_PREFIX}${cgHash(layers)}`));
-                    return vouched;
+                    return wait();
                 }
+                if (!this.vision.available) return wait();
                 // Проб на игру — не больше PROBE_MAX: каждая — склейка и распознавание, а портретов разговора бывают сотни. Все —
                 // за один проход и одну пересборку (по 40 за раз пересборки шли десятками подряд); остальные — в следующую
-                if (probes.flat().length >= PROBE_MAX * 3) return vouched;
+                if (probes.flat().length >= PROBE_MAX * 3) { trouble.limit('пробы распознавания'); return wait(); }
                 for (const layers of picks) built.frames[cgHash(layers)] = layers;
                 probes.push(picks.map((layers) => `${CG_PREFIX}${cgHash(layers)}`));
-                return vouched;
+                return wait();
             });
+            // Сцена-панель признана: в альбом — и её кадры, где стопки деталей нет (одна CG, фон с телом и лицом: analyze, whole)
+            for (const g of built.groups) if (g.whole) { const kept = new Set(g.finished); g.finished = g.whole.filter((x) => x.loose || kept.has(x)); }
             const survivors = new Set(built.groups);
             const talkDropped = groupsBefore.filter((g) => !survivors.has(g) && g.script && (talkBranch.has(g) || (talkOf.get(g) || []).length));
             const leftTalk = new Set(built.groups.flatMap((g) => talkOf.get(g) || []));
@@ -5509,7 +6070,8 @@ class GalleryService {
                 return { key: rel, file: rel, album: a, alt: item.alt };
             };
             // at — номер кадра в g.finished: по нему снимки со страницей (g.shots) находят свой файл в альбоме
-            const items = built.groups.map((g) => (g.finished || []).map((it, at) => { const e = entryOf(it); return e && { ...e, at }; }).filter(Boolean));
+            // sheet — кадр под шторкой (galleryScenes, markSheets): что положить в альбом вместо него, решаем при раздаче файлов
+            const items = built.groups.map((g) => (g.finished || []).map((it, at) => { const e = entryOf(it); return e && { ...e, at, ...(it.sheet >= 0 ? { sheet: it.sheet, twin: it.twin } : {}) }; }).filter(Boolean));
             // Снимки с параллельной страницей: какой файл альбома события чем заменить — в самом конце сборки
             const shotPlan = new Map();      // ключ альбома → Map(файл → { files, plain })
             // Картинка шага сценария — тот же файл, что у этого кадра в альбоме. Кадра, которого в альбоме нет (кадры
@@ -5525,7 +6087,9 @@ class GalleryService {
             let talkMode = false;
             const branchFrames = new Set();
             const talkFrames = new Set();
-            const branchNew = (h) => { if (branchMode) (talkMode ? talkFrames : branchFrames).add(h); };
+            // looksMade — идёт сборка видов героини (sceneLooks.js): их новые склейки — отдельно ото всех
+            let looksMade = null;
+            const branchNew = (h) => { if (looksMade) looksMade.add(h); else if (branchMode) (talkMode ? talkFrames : branchFrames).add(h); };
             // Бледная картинка шага сценария (затемнение, переход между CG: composeFrames, faint) — склейкой с тем, что под ней,
             // иначе плеер показал бы её во всю яркость. Только когда она ложится на экран (±2 %): сдвинутую и увеличенную
             // оставляем целым файлом, чтобы затемнение не прыгало между рамками. Альбом событий её файл не меняет
@@ -5566,16 +6130,19 @@ class GalleryService {
                 const rel = x.at && !x.item.layers && !x.item.faint ? built.pics.get(lower(x.item.name)) : null;
                 if (rel && !fits(rel, x.at)) return { k: 'pic', f: stepFile({ layers: [{ name: x.item.name, ...x.at }] }, true, true) };
                 // geo — место целой картинки на экране игры, только в сценариях со Spine: из него после обрезок выйдет box
-                return { k: 'pic', f: stepFile(x.item, x.decor), ...(x.item.geo ? { g: x.item.geo } : {}) };
+                return { k: 'pic', f: stepFile(x.item, x.decor), ...(x.item.geo ? { g: x.item.geo } : {}), ...(x.again ? { again: true } : {}), ...(x.mv ? { mv: x.mv } : {}) };
             };
             // Маршруты веток выбора (choice.routes) — пока пустыми: их шаги переведёт finishRoutes
             const laterRoutes = [];
-            const stepsOf = (script) => script.map((x) => (x.k === 'pic' ? picOf(x)
+            // rawOf — из чего вышли шаги: по нему сцену собираем в другом виде героини («Внешность» ниже)
+            const rawOf = new Map();
+            const stepsOf = (script) => { const steps = filesOf(script); rawOf.set(steps, script); return steps; };
+            const filesOf = (script) => script.map((x) => (x.k === 'pic' ? picOf(x)
                 : x.k === 'anim' ? { k: 'anim', f: x.items.map((it) => stepFile(it, true)), d: x.d, loop: x.loop, ...(x.r ? { r: x.r } : {}), ...(x.x ? { x: x.x } : {}), ...(x.s ? { s: x.s } : {}) }
                 : x.k === 'vid' ? { k: 'vid', v: x.v.map(({ own, ...v }) => v) }
                 : x.k === 'choice' && Array.isArray(x.routes) ? { ...x, routes: x.routes.map((r) => { const o = { n: r.n, script: null }; laterRoutes.push({ o, raw: r.script, talk: talkMode }); return o; }) } : x));
             // Целая картинка — в альбом события, если по имени она ни с чем не сложилась, или если альбом по имени
-            // слишком широк: его картинки показывают разные события («hm0111…hm2811» у Juniper Hollow — все сцены героини
+            // слишком широк: его картинки показывают разные события («kr0203…kr1903» у Juniper Hollow — все сцены героини
             // одним именем). Тогда сцены — по событиям, а не по имени
             const shownBy = new Map();
             items.forEach((list, gi) => { for (const e of list) if (e.album && !e.alt) { if (!shownBy.has(e.album)) shownBy.set(e.album, new Set()); shownBy.get(e.album).add(gi); } });
@@ -5650,7 +6217,9 @@ class GalleryService {
                     if (g.script && g.vscene) homeless.push({ gi, id: g.id, title: g.title, script: g.script, ...g.vscene });
                     // Группа, у которой новое правило признало портретами часть кадров, а своего альбома после этого не осталось, —
                     // тоже разговор (стоячие спрайты «19バック»); сцены из роликов остаются гостями, а не диалогами
-                    else if (g.script && (talkOf.get(g) || []).length) talkDropped.push(g);
+                    // Но не сцена, чьи остальные кадры — в альбоме другого события: она его гость (late ниже), а разговор перед сценой
+                    // разговором её не делает
+                    else if (g.script && (talkOf.get(g) || []).length && !(built.groups[lateOwner(gi)]?.script && scenes.readable(g.script) >= scenes.LATE_LINES)) talkDropped.push(g);
                     // Сцена с анимацией или позднее событие (все его картинки уже в альбоме более раннего): тоже гость — альбома
                     // анимации, где крутятся её кадры, или альбома раннего события (проход i07-B ниже)
                     else if (g.script) {
@@ -5661,7 +6230,20 @@ class GalleryService {
                     return;
                 }
                 const files = [];
-                for (const e of mineOf(gi)) {
+                const mine = mineOf(gi);
+                const lit = mine.some((e) => e.sheet !== 0 && !e.twin);
+                for (const e of mine) {
+                    // Кадр под шторкой — без неё (склейка и из одного слоя); нечего показать или картинка уже есть — не кладём. Сцена из
+                    // одних шторок остаётся как была: пустой альбом потерял бы реплики. Рецепт прежнего кадра — в описании склеек: на нём
+                    // может стоять сердечко
+                    if (e.sheet >= 0 && e.layers && !built.frames[e.hash || e.key]) { built.frames[e.hash || e.key] = e.layers; decorFrames.add(e.hash || e.key); }
+                    if (lit && (e.sheet === 0 || e.twin)) continue;
+                    if (e.sheet > 0 && e.layers && e.layers.length > e.sheet) {
+                        for (const l of e.layers.slice(1)) parts.add(l.rel);
+                        e.layers = e.layers.slice(0, e.sheet);
+                        e.hash = cgHash(e.layers);
+                        e.file = `${CG_PREFIX}${e.hash}`;
+                    }
                     if (e.layers) {
                         built.frames[e.hash || e.key] = e.layers;
                         if (e.floor) built.floors[e.hash] = e.floor;
@@ -5702,7 +6284,7 @@ class GalleryService {
                 if (!g.script || !(dead.has(gi) || thin(gi))) return;
                 for (const e of keptByName[gi]) if (!nameScenes.has(e.album)) nameScenes.set(e.album, gi);
             });
-            // Картинку, которую сцена по имени показывает целой, в детали не отдаём: общее событие («耐久チャレンジ失敗») показывает целые кадры,
+            // Картинку, которую сцена по имени показывает целой, в детали не отдаём: общее событие («持久走チャレンジ失敗») показывает целые кадры,
             // а склейки с фоном достались другому событию — без картинок у сцены пропали бы название и реплики
             const shownWhole = new Set();
             for (const [album, gi] of nameScenes) for (const e of keptByName[gi]) if (e.album === album) shownWhole.add(e.file);
@@ -5754,7 +6336,7 @@ class GalleryService {
             // Ролики-петли сцен — уже в «Анимациях» своей сцены
             for (const rel of built.looped || []) { kindOf.set(rel, 'animation'); const a = albumOf.get(rel); if (a) a.files = a.files.filter((f) => f !== rel); }
             for (const [key, a] of [...albums]) if (!a.files.length) albums.delete(key);
-            // Обложка до того, как основы склеек уйдут в альбом события: как на проде (первый файл раздела). Основа в склейках — всё равно
+            // Обложка до того, как основы склеек уйдут в альбом события: первый файл раздела. Основа в склейках — всё равно
             // плотная картинка, и сцена, чьей обложкой она была, не должна получить вместо неё кусок тела на прозрачном.
             // Только основы склеек: файл, что ушёл по другой причине (копия языка, фон), обложкой не возвращаем
             const headCover = new Map();
@@ -5774,13 +6356,13 @@ class GalleryService {
                 if (!a.files.length) albums.delete(key);
             }
             // Детали, которые ушли в склейки, — не CG: альбом из одних деталей — «Слои», смешанный — делим. Прозрачные
-            // детали в альбоме CG по имени — тоже (у Dragon Post Office в «B6_I3» плотный фон и лица на пустом холсте: в CG они
+            // детали в альбоме CG по имени — тоже (у Dragon Post Office в «C4_K2» плотный фон и лица на пустом холсте: в CG они
             // были белыми карточками с крошкой посередине); кроме раскадровки — её кадры остаются вместе
             const floorCut = floorCutOf(built.frames, entries);
             for (const a of [...albums.values()]) {
                 if (a.taken || a.kind === 'engine' || a.kind === 'video') continue;
                 // Тела и лица портретов разговора (их кадры ушли из CG) — тоже детали: раскадровку считаем без них, иначе набор
-                // «MM0…MM17» стал бы альбомом CG из одних тел
+                // «MT0…MT12» стал бы альбомом CG из одних тел
                 const talkOwn = a.kind === 'cg' ? a.files.filter((f) => talkParts.has(f)) : [];
                 const loose = a.kind === 'cg' && !isFrameSequence(a.files.filter((f) => !talkOwn.includes(f)), (f) => sizeOfFile.get(f));
                 // Вырезки без фона (floorCut): покадровая анимация среди них — не детали (её кадры идут подряд по номерам), а сцена по
@@ -5848,7 +6430,7 @@ class GalleryService {
                         const h = await hashOf(rel, true).catch(() => rel);
                         const keeper = first.get(h);
                         if (!keeper) first.set(h, rel);
-                        // Имена различаются только номером («Eve_49_0001» и «Eve_49_0013») — это кадр, повторённый в
+                        // Имена различаются только номером («Ann_27_0001» и «Ann_27_0013») — это кадр, повторённый в
                         // своей анимации (игра держит его дольше): не повтор
                         else if (frameStem(rel) !== frameStem(keeper)) {
                             sameAs.set(rel, keeper);
@@ -5857,7 +6439,8 @@ class GalleryService {
                     }
                 }
             }
-            // Папка-копия (img/F_pictures у Tidecaller — та же img/pictures байт в байт): альбом, каждая картинка которого —
+            if (budget < 0) trouble.limit('сверка одинаковых картинок');
+            // Папка-копия (img/K_pictures у Tidecaller — та же img/pictures байт в байт): альбом, каждая картинка которого —
             // единственная копия одноимённой картинки одного другого альбома, и тот альбом показывают сцены, а этот — нет.
             // Тогда весь альбом-копия уходит, а картинки того альбома остаются целиком (и те, что сцены не показывают):
             // иначе часть копий осталась бы по имени, и сцена была бы и в альбоме сцены, и в альбоме-копии
@@ -5893,7 +6476,7 @@ class GalleryService {
                 a.files = a.files.filter((f) => !dropped.has(f));
                 if (!a.files.length) albums.delete(key);
             }
-            // Копии одной картинки на разных языках («card-ja-JP», «card-zh-CN», «card-en-US»; «1406» и «1406_zh-CN» — Clockwork Vale 2:
+            // Копии одной картинки на разных языках («card-ja-JP», «card-zh-CN», «card-en-US»; «2207» и «2207_zh-CN» — Clockwork Vale 2:
             // шесть карточек в трёх языках): одна картинка, по именам они разных альбомов. Иначе распознавание судит каждую
             // отдельно (0.76, 0.65, 0.08 у одной карточки): одни копии остаются в CG, другие уходят в «Прочее». Остаётся
             // английская, нет её — без языка в имени, иначе первая по имени. В альбоме события копия заменяется оставленной
@@ -5965,7 +6548,7 @@ class GalleryService {
                     if (!a.files.length) albums.delete(key);
                 }
             }
-            // Копия по байтам в альбоме события («1406» и «1406_zh-CN» у Clockwork Vale 2 — одна карточка) уходит, если оставленная
+            // Копия по байтам в альбоме события («2207» и «2207_zh-CN» у Clockwork Vale 2 — одна карточка) уходит, если оставленная
             // стоит в том же альбоме: событие показывает обе, и в плитке они были бы дважды
             for (const ev of byEvent) {
                 const have = new Set(ev.files);
@@ -5996,7 +6579,7 @@ class GalleryService {
                 ev.files.splice(at < 0 ? ev.files.length : at + 1, 0, f);
                 a.taken = true;
             }
-            // 2) Папка сцены («14 踊り子ダンス/…», «服装店/第一次用/…»): одиночки папки — к её единственному альбому, иначе вместе.
+            // 2) Папка сцены («21 旅芸人ダンス/…», «钟表店/第一天用/…»): одиночки папки — к её единственному альбому, иначе вместе.
             // Не верхняя папка (img/pictures, img/CG — там все сцены)
             const gatheredAlbums = new Set();     // ключи альбомов, собранных из одиночек: у них обложка выбирается строже
             const merge = (groups, host) => {
@@ -6014,7 +6597,7 @@ class GalleryService {
             };
             const own = (a) => !a.taken && !a.anim && a.kind === 'cg' && a.files.length > 1;
             const dirOf = (a) => path.posix.dirname(a.files[0]);
-            // Регистр в именах не важен («_cena_2», «_Cena_X»): имя альбома — по первой картинке
+            // Регистр в именах не важен («_beach_2», «_Beach_X»): имя альбома — по первой картинке
             const groupBy = (keyOf) => {
                 const out = new Map();
                 for (const a of albums.values()) {
@@ -6054,7 +6637,7 @@ class GalleryService {
             // Порядок — как в игре: по имени первой картинки альбома (авторы нумеруют CG по сюжету: «01», «02», …
             // «ev012»), у склейки — по её основе. Сначала img/pictures (там CG), потом свои папки плагинов, заставки
             // — в конце, ролики movies/ — следом
-            // У альбома события — по первой картинке, которая не общий фон: фон («back/Ivent_Bedroom») лежит под сценами
+            // У альбома события — по первой картинке, которая не общий фон: фон («back/Ivent_Garden») лежит под сценами
             // из разных мест сюжета, и по нему они перемешались бы с фонами по алфавиту
             const baseIn = new Map();
             for (const ev of byEvent) for (const f of new Set(ev.files.map(fileOf))) baseIn.set(f, (baseIn.get(f) || 0) + 1);
@@ -6068,15 +6651,20 @@ class GalleryService {
             const group = (rel) => (rel.startsWith('img/pictures/') ? 0 : /^img\/titles/i.test(rel) ? 2 : rel.startsWith('movies/') ? 3 : 1);
             const framesListed = await this.listedFrames(root, entries);
             // Drill_up: альбом на список кадров и на цепочку узла — сразу анимация в порядке и темпе плагина; их кадры уходят из
-            // альбомов по имени (имя «Dancer01_02Sit1» склеивало девять состояний в одну кучу)
+            // альбомов по имени (имя «Juggler01_02Sit1» склеивало девять состояний в одну кучу)
             if (drill) built.albums.push(...drillAlbums(drill.lists, albums, entries, kindOf));
             const lateCover = new Map();
-            index.albums = [...byEvent, ...[...albums.values()].filter((a) => !a.taken), ...built.albums]
+            const listing = [...byEvent, ...[...albums.values()].filter((a) => !a.taken), ...built.albums];
+            for (const [was, now] of uniqueKeys(listing)) {
+                if (headCover.has(was)) headCover.set(now, headCover.get(was));
+                if (gatheredAlbums.has(was)) gatheredAlbums.add(now);
+            }
+            index.albums = listing
                 .map(({ taken, ordered, ...a }) => {
                     // Альбом события и анимация — в порядке показа в игре; остальные — по имени
                     const sorted = ordered || a.anim ? a.files : a.files.sort(collator.compare);
                     // Кадры подряд по именам — анимация, если события не показывают большую часть этих картинок под
-                    // репликами: иначе судим по событию (варианты одежды «LH0…LH11» и страницы сцены — не анимация; боевые
+                    // репликами: иначе судим по событию (варианты одежды «KD0…KD11» и страницы сцены — не анимация; боевые
                     // врезки, которые бой крутит без реплик, и петля, у которой под репликой стоит первый кадр, — анимация)
                     const listed = framesListed.some((set) => sorted.every((f) => set.has(f)));
                     // Альбом, от которого отделили «#loop», — не раскадровка, если кадры не перечислил плагин
@@ -6125,21 +6713,37 @@ class GalleryService {
             // в итоговом порядке альбома
             let visionMissing = probes.length;
             if (probes.length) index.visionProbe = probes;
-            for (const a of index.albums) {
+            // Кадр с полом из карты — новый адрес (frameHash), ответа по нему ещё нет: берём ответ по тому же кадру без пола (его
+            // прежний адрес: целый файл у кадра из одной картинки, иначе склейка cgHash). Иначе альбом интерфейса, где кадр получил
+            // комнату, до распознавания стал бы CG
+            const scoreOf = (rel) => {
+                const layers = rel.startsWith(CG_PREFIX) ? built.frames[rel.slice(CG_PREFIX.length)] : null;
+                const own = visionKnown[this.visionKey(rel, layers ? 0 : entries.get(rel)?.size || 0, layers)];
+                if (own !== undefined || !layers || !built.floors[rel.slice(CG_PREFIX.length)]) return own;
+                const one = layers.length === 1 && !layers[0].cell ? visionKnown[this.visionKey(layers[0].rel, entries.get(layers[0].rel)?.size || 0, null)] : undefined;
+                return one !== undefined ? one : visionKnown[this.visionKey(`${CG_PREFIX}${cgHash(layers)}`, 0, layers)];
+            };
+            for (const a of [...index.albums]) {
                 if (a.kind !== 'cg' || a.anim || a.panel) continue;
-                // Кадр с полом из карты — новый адрес (frameHash), ответа по нему ещё нет: берём ответ по тому же кадру без пола (его
-                // прежний адрес: целый файл у кадра из одной картинки, иначе склейка cgHash). Иначе альбом интерфейса, где кадр получил
-                // комнату, до распознавания стал бы CG
-                const scores = this.visionSamples(a).map((rel) => {
-                    const layers = rel.startsWith(CG_PREFIX) ? built.frames[rel.slice(CG_PREFIX.length)] : null;
-                    const own = visionKnown[this.visionKey(rel, layers ? 0 : entries.get(rel)?.size || 0, layers)];
-                    if (own !== undefined || !layers || !built.floors[rel.slice(CG_PREFIX.length)]) return own;
-                    const one = layers.length === 1 && !layers[0].cell ? visionKnown[this.visionKey(layers[0].rel, entries.get(layers[0].rel)?.size || 0, null)] : undefined;
-                    return one !== undefined ? one : visionKnown[this.visionKey(`${CG_PREFIX}${cgHash(layers)}`, 0, layers)];
+                // Не похожи на сцену: хоть один кадр похож (или его не прочитать) — сцена; иначе нужны ответы по всем кадрам
+                // Картинку из «Без сцены», под которой в одном-трёх местах говорят, не выбрасываем и с низкой оценкой: это кадр сцены
+                const low = this.visionGroups(a).filter((group) => {
+                    const u = a.loose && usedAt(group[0]);
+                    if (u && u.says && u.from.size <= SCENE_PLACES) return false;
+                    const scores = group.map(scoreOf);
+                    if (scores.some((x) => x !== undefined && (x >= VISION_SCENE || x === VISION_FAILED))) return false;
+                    if (scores.some((x) => x === undefined)) { visionMissing++; return false; }
+                    return true;
                 });
-                // Хоть один кадр похож на сцену (или его не прочитать) — сцена; иначе нужны ответы по всем кадрам
-                if (scores.some((x) => x !== undefined && (x >= VISION_SCENE || x === VISION_FAILED))) continue;
-                if (scores.some((x) => x === undefined)) { visionMissing++; continue; }
+                if (!low.length) continue;
+                // «Без сцены»: в «Прочее» уходят только такие картинки, остальные — по-прежнему CG
+                const out = new Set(low.flat());
+                if (a.loose && a.files.some((f) => !out.has(f))) {
+                    const files = a.files.filter((f) => out.has(f));
+                    index.albums.push({ ...a, key: `${a.key}#other`, kind: 'other', screen: true, files });
+                    a.files = a.files.filter((f) => !out.has(f));
+                    continue;
+                }
                 a.kind = 'other';
                 a.screen = true;
             }
@@ -6157,6 +6761,7 @@ class GalleryService {
             // Раздача сцен альбомам после распознавания: каждый проход в своём try/catch, общий реестр hosted (номер сцены →
             // ключ альбома, куда её отдали). Порядок проходов: сначала i12 (альбомы по имени), следующие — после него.
             const hosted = new Map();
+            const sourceOf = new Map();       // альбом не события → событие, чью сцену он играет (порядок сцен)
             const framesBefore = new Set(Object.keys(built.frames));
             // Сценарий сцены — её альбому по имени (nameScenes). Альбомы не меняются: только флаг script и файл сценария.
             // Ошибка здесь — без этих сценариев, остальная сборка как была
@@ -6225,11 +6830,13 @@ class GalleryService {
                     }
                     for (const [key, gi, steps, a, title] of given) {
                         scripts.set(key, steps);
+                        sourceOf.set(key, built.groups[gi].id);
                         if (!hosted.has(gi)) hosted.set(gi, key);
-                        // Альбом по имени файла («CG/hm0111») зовётся по файлу — вкладке «Сцены» нужно название сцены из игры
+                        // Альбом по имени файла («CG/kr0203») зовётся по файлу — вкладке «Сцены» нужно название сцены из игры
                         if (title) a.title = title;
                     }
                 } catch (e) {
+                    trouble.note('сценарии альбомов по имени', e);
                     console.warn(`[Галерея] ${id}: сценарии альбомов по имени: ${e.message}`);
                 }
             }
@@ -6241,16 +6848,38 @@ class GalleryService {
             // второй раз: группу, чей сценарий уже получил альбом по имени (проход выше), здесь пропускаем. Следующий проход
             // (Spine) — после этого. Ошибка здесь гостей отменяет целиком, альбомы остаются как были
             const guests = new Map();
+            // Гости, чьи шаги переводим в самом конце, после веток выбора (finishRoutes): их склейки не должны встать раньше прежних и сменить им обрезку
+            const lateGuests = [];
+            // Сцены, которым в альбоме не хватило места (SCENES_MAX): альбом → сколько. Список без них выглядит полным — пишем в журнал и в отметки сборки
+            const crowded = new Map();
+            const crowd = (key) => crowded.set(key, (crowded.get(key) || 0) + 1);
+            // Плитка гостя — первый кадр из f: ставим вперёд тот, что сцена и правда показывает. Её экраны сложились иначе (под анимацией другая
+            // комната) — кадр, где больше всего её же картинок, а не любой кадр альбома
+            const layersIn = (f) => (f.startsWith(CG_PREFIX) ? (built.frames[f.slice(CG_PREFIX.length)] || []).map((l) => l.rel) : [f]);
+            const leadFirst = (a, f, script) => {
+                if (f.length < 2) return f;
+                const items = script.flatMap((x) => (x.k === 'pic' ? [x.item] : x.k === 'anim' ? x.items || [] : [])).filter(Boolean);
+                const files = new Set(items.map((it) => stepFile(it, true, false, true)));
+                const pics = new Set(items.flatMap((it) => it.layers || [it]).map((l) => built.pics.get(lower(l.name || ''))));
+                const near = (i) => (files.has(a.files[i]) ? Infinity : layersIn(a.files[i]).filter((rel) => pics.has(rel)).length);
+                const k = f.reduce((best, i) => (near(i) > near(best) ? i : best), f[0]);
+                return [k, ...f.filter((i) => i !== k)];
+            };
             try {
                 const lines = (steps) => steps.filter((x) => x.k === 'say').map((x) => JSON.stringify(x.l));
                 const inside = (x, y) => { if (!x.length || x.length > y.length) return false; for (let i = 0; i + x.length <= y.length; i++) { let k = 0; while (k < x.length && x[k] === y[i + k]) k++; if (k === x.length) return true; } return false; };
                 const vidsOf = (steps) => new Set(steps.flatMap((x) => (x.k === 'vid' ? x.v.map((v) => v.f) : [])));
                 // Кадры анимаций сценария — файлы альбома или склейки; без записи склеек (сцена может никому не достаться)
-                const framesOf = (script) => [...new Set(script.flatMap((x) => (x.k === 'anim' && !x.par && Array.isArray(x.items) ? x.items.map((it) => stepFile(it, true, false, true)) : [])).filter(Boolean))];
+                const framesOf = (script) => [...new Set(script.flatMap((x) => (x.k === 'anim' && (!x.par || x.sole) && Array.isArray(x.items) ? x.items.map((it) => stepFile(it, true, false, true)) : [])).filter(Boolean))];
                 // Сцену уже играет альбом (события или по имени): её реплики — подряд внутри его сценария, это не меньше
                 // половины его реплик, и её ролики там есть (событие зовёт её и добавляет пару реплик)
                 const played = [...scripts.values()].map((x) => ({ seq: lines(x), vids: vidsOf(x) })).filter((x) => x.seq.length);
                 for (const x of played) x.set = new Set(x.seq);
+                // Не копия: событие говорит своё, а потом зовёт сцену, у которой уже есть альбом. Показанная сцена вся внутри, и сверх неё —
+                // от LATE_LINES реплик, которых нет ни в одном альбоме: выбросить её — потерять вступление. Такие — в конце очереди (wide):
+                // они только добавляют, а копию, которая входит и без них, не вытесняют
+                const shown = new Set(played.flatMap((x) => x.seq));
+                const wider = (c, x) => x.seq.every((l) => c.set.has(l)) && [...c.set].filter((l) => !shown.has(l)).length >= scenes.LATE_LINES;
                 const hosts = index.albums.filter((a) => !a.key.startsWith('events/') && !a.spine && !a.live2d && (a.kind === 'animation' || a.kind === 'video') && !scripts.has(a.key));
                 const holder = new Map();
                 hosts.forEach((a, k) => { for (const f of a.files) if (VIDEO.test(f) && !holder.has(f)) holder.set(f, []); for (const f of a.files) if (holder.has(f)) holder.get(f).push(k); });
@@ -6268,7 +6897,13 @@ class GalleryService {
                 const framed = (c) => c.anim || c.late !== undefined;
                 const alike = (x, y) => { const a = x instanceof Set ? x : new Set(x), b = y instanceof Set ? y : new Set(y); let n = 0; for (const l of a) if (b.has(l)) n++; return n >= 2 && n * 5 >= Math.max(a.size, b.size) * 4; };
                 const same = (x, y) => { const [m, n] = x.core.length <= y.core.length ? [x, y] : [y, x]; return framed(m) || framed(n) ? alike(m.set || m.core, n.set || n.core) : m.core.length * 2 >= n.core.length && inside(m.core, n.core) && sub(m.own, n.own); };
-                const reps = [];
+                const reps = [], wide = [];
+                const add = (c, from = 0) => {
+                    // Из копий — с названием из имени события (не «Посмотреть сцену?..»), потом — где меньше реплик вокруг сцены
+                    const rank = [c.named ? 0 : 1, lines(c.script).length - c.core.length];
+                    const k = reps.findIndex((r) => same(r.c, c));
+                    if (k < 0) reps.push({ c, rank }); else if (k >= from && (rank[0] < reps[k].rank[0] || (rank[0] === reps[k].rank[0] && rank[1] < reps[k].rank[1]))) reps[k] = { c, rank };
+                };
                 let already = 0;
                 const anims = (built.ascenes || []).map((c) => ({ ...c, anim: true }));
                 for (const c of [...(built.vscenes || []), ...anims, ...homeless].sort((x, y) => (x.at ?? 0) - (y.at ?? 0))) {
@@ -6277,12 +6912,11 @@ class GalleryService {
                     if (!c.own) c.own = c.anim ? framesOf(c.script) : [];
                     if (framed(c)) c.set = new Set(c.core);
                     // Сцену с анимацией и позднее событие узнаём по репликам: кадры в сценарии могли сложиться иначе
-                    if (played.some((x) => (framed(c) ? alike(c.set, x.set) : c.core.length * 2 >= x.seq.length && inside(c.core, x.seq) && c.own.every((f) => x.vids.has(f))))) continue;
-                    // Из копий — с названием из имени события (не «Посмотреть сцену?..»), потом — где меньше реплик вокруг сцены
-                    const rank = [c.named ? 0 : 1, lines(c.script).length - c.core.length];
-                    const k = reps.findIndex((r) => same(r.c, c));
-                    if (k < 0) reps.push({ c, rank }); else if (rank[0] < reps[k].rank[0] || (rank[0] === reps[k].rank[0] && rank[1] < reps[k].rank[1])) reps[k] = { c, rank };
+                    const had = played.filter((x) => (framed(c) ? alike(c.set, x.set) : c.core.length * 2 >= x.seq.length && inside(c.core, x.seq) && c.own.every((f) => x.vids.has(f))));
+                    if (!had.length) add(c); else if (framed(c) && had.every((x) => wider(c, x))) wide.push(c);
                 }
+                const first = reps.length;
+                for (const c of wide) add(c, first);
                 const given = new Map();
                 for (const { c } of reps) {
                     // Хозяин — альбом, где больше всего её собственных роликов (кадров анимации — не меньше двух); поровну — тот,
@@ -6305,16 +6939,17 @@ class GalleryService {
                     }
                     if (!a) continue;
                     const list = given.get(a.key) || [];
-                    if (list.length >= SCENES_MAX) continue;
+                    if (list.length >= SCENES_MAX) { crowd(a.key); continue; }
                     // Одинаковые названия различаем номером: «Сцена (2)»
                     const twins = list.filter((x) => x.base === c.title).length;
-                    list.push({ base: c.title, t: twins ? `${c.title} (${twins + 1})` : c.title, f: own.map((f) => a.files.indexOf(f)).filter((i) => i >= 0), steps: stepsOf(c.script), id: c.id });
+                    list.push({ base: c.title, t: twins ? `${c.title} (${twins + 1})` : c.title, f: leadFirst(a, own.map((f) => a.files.indexOf(f)).filter((i) => i >= 0), c.script), steps: stepsOf(built.branch(c.id, c.script)), id: c.id });
                     given.set(a.key, list);
                 }
                 for (const [key, list] of given) { guests.set(key, list); for (const x of list) hosted.set(x.id, key); }
                 if (already) console.log(`Сцены-гости ${id}: уже отданы альбомам по имени: ${already}`);
             } catch (e) {
                 guests.clear();
+                trouble.note('сцены-гости', e);
                 console.warn(`[Галерея] ${id}: сцены-гости не собрались: ${e.message}`);
             }
             // Сцена, чьи картинки целиком ушли в её же анимацию (поршень на всю сцену: своего альбома у неё нет, а гостем её не взяли —
@@ -6326,16 +6961,21 @@ class GalleryService {
                 const once = new Map();
                 for (const a of index.albums) once.set(a.key, once.has(a.key) ? null : a);
                 const said = (steps) => new Set(steps.filter((x) => x.k === 'say').map((x) => JSON.stringify(x.l)));
-                const have = [...scripts.values(), ...[...guests.values()].flat().map((x) => x.steps || [])].map(said).filter((x) => x.size);
+                // Сценарий альбома, которого уже нет (placed ниже), не в счёт: сцена была бы копией самой себя
+                const have = [...[...scripts].filter(([k]) => once.has(k)).map(([, x]) => x), ...[...guests.values()].flat().map((x) => x.steps || [])].map(said).filter((x) => x.size);
                 const copy = (set) => have.some((x) => { let n = 0; for (const l of set) if (x.has(l)) n++; return n >= 2 && n * 5 >= Math.max(set.size, x.size) * 4; });
-                const give = (key, sid, script, gi) => {
+                // Сцены, чья анимация — в альбоме, где уже играет другая: гости этого альбома (ниже, когда все альбомы розданы)
+                const more = [];
+                const give = (key, sid, script, gi, title) => {
                     const a = once.get(key);
+                    if (!a || !a.anim || hosted.has(sid) || (gi !== undefined && hosted.has(gi))) return;
                     // Альбом, которому уже достались сцены-гости, — их хозяин: своя сцена встала бы первой и повторила бы гостя
-                    if (!a || !a.anim || scripts.has(key) || guests.has(key) || hosted.has(sid) || (gi !== undefined && hosted.has(gi))) return;
+                    if (scripts.has(key) || guests.has(key)) { more.push({ a, sid, script, gi, title }); return; }
                     // Реплики — по сырому сценарию: stepsOf пишет склейки кадров, а сцена-копия их не получает
                     const set = said(script);
                     if (copy(set)) return;
                     scripts.set(key, stepsOf(script));
+                    sourceOf.set(key, sid);
                     if (set.size) have.push(set);
                     hosted.set(sid, key);
                     if (gi !== undefined) hosted.set(gi, key);
@@ -6345,12 +6985,105 @@ class GalleryService {
                 // Группа без своего альбома (её картинки забрала анимация): смена двух картинок — любая, клип — сцена с репликами.
                 // Только страница, чей клип в альбоме: молитва со страницы 0 под альбомом анимации со страниц 2–3 того же события
                 // открывала бы чужой разговор, где нет ни одного кадра альбома
+                // Альбом события был, но его единственную склейку (остальные картинки — в анимации) забрал большой альбом с той же основой:
+                // альбома уже нет, и сцена — тоже без альбома
+                const placed = (gi) => eventKey.has(gi) && once.has(eventKey.get(gi));
                 built.groups.forEach((g, gi) => {
-                    if (!g.script || eventKey.has(gi) || talkDropped.includes(g)) return;
+                    if (!g.script || placed(gi) || talkDropped.includes(g)) return;
                     const c = clipAlbums.get(String(g.id).replace(/p\d+$/, ''));
-                    if (c && c.pages.has(g.id) && (c.swaps.has(g.id) || scenes.readable(g.script) >= scenes.ASCENE_LINES)) give(c.key, g.id, g.script, gi);
+                    if (c && c.pages.has(g.id) && (c.swaps.has(g.id) || scenes.readable(g.script) >= scenes.ASCENE_LINES)) give(c.key, g.id, g.script, gi, g.title);
                 });
+                // Анимация сцены — повтор чужой, своего альбома у неё нет: после всех своих, в альбом той же петли, если он ещё без сценария
+                for (const c of built.clipTwins || []) {
+                    const gi = built.groups.findIndex((g) => g.id === c.id);
+                    const script = c.script || (gi >= 0 && !placed(gi) && !talkDropped.includes(built.groups[gi]) ? built.groups[gi].script : null);
+                    if (script && scenes.readable(script) >= scenes.ASCENE_LINES) give(c.key, c.id, script, gi >= 0 ? gi : undefined, gi >= 0 ? built.groups[gi].title : c.title);
+                }
+                // Сцена без альбома, чью CG делят её же копии (analyze: art — сплошные CG, под которыми идёт её разговор), — гость альбома, где этих CG
+                // больше всего: сами картинки или склейки на них. Кучка разных картинок (loose) и панель хозяином не бывают
+                const holders = new Map();
+                const drawn = new Set();       // картинки сцен: файлы альбомов CG и анимаций, основы их склеек
+                for (const a of once.values()) {
+                    if (!a || !['cg', 'animation'].includes(a.kind) || a.loose || a.spine || a.live2d) continue;
+                    const rels = new Set(a.files.map((f) => layersIn(f)[0]));
+                    for (const rel of rels) drawn.add(rel);
+                    if (a.panel) continue;
+                    // Альбом, названный по событию, без своей сцены: гость стал бы его единственной «сценой» под чужим названием (как у поздних
+                    // событий выше)
+                    if (/^(?:events|scenes)\//.test(a.key) && !scripts.has(a.key) && !guests.has(a.key)) continue;
+                    for (const rel of rels) (holders.get(rel) || holders.set(rel, []).get(rel)).push(a);
+                }
+                const byPlace = (x, y) => (x.at ?? Infinity) - (y.at ?? Infinity);
+                const homes = built.groups.map((g, gi) => ({ ...g, gi, at: g.srcAt, named: g.srcNamed })).filter((g) => g.script && !placed(g.gi) && !talkDropped.includes(built.groups[g.gi]));
+                const arts = [...homes, ...(built.ascenes || []), ...(built.orphans || [])].filter((c) => c.art).sort((x, y) => (y.named ? 1 : 0) - (x.named ? 1 : 0) || byPlace(x, y));
+                for (const c of arts) {
+                    const score = new Map();
+                    for (const n of c.art) for (const a of holders.get(built.pics.get(lower(n))) || []) score.set(a, (score.get(a) || 0) + 1);
+                    const a = [...score].sort((x, y) => y[1] - x[1])[0]?.[0];
+                    if (a) more.push({ a, sid: c.id, script: c.script, gi: c.gi, title: c.title });
+                }
+                // Гость — сцена со своим разговором: от LATE_LINES реплик под картинкой, которых нет ни в одной другой сцене, и в ветках её выбора
+                // тоже (меньше — та же сцена ещё раз или реплика у двери). Сравниваем по буквам: та же реплика с другим знаком в конце или
+                // другим портретом в тексте — не своя, а под лицом говорящего или фоном — разговор, не сцена. Альбом и его первая сцена
+                // прежние: гости встают в конец списка
+                const letters = (x) => x.l.join('').replace(/\\[a-z_]+\s*(?:\[[^\]]*\]|<[^>]*>)?/gi, '').replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
+                const told = new Set();
+                const tell = (script) => { for (const x of script || []) { if (x.k === 'say') told.add(letters(x)); for (const r of x.routes || []) tell(r.script); } };
+                for (const x of [...[...scripts].filter(([k]) => once.has(k)).map(([, x]) => x), ...[...guests.values()].flat().map((x) => x.steps)]) tell(rawOf.get(x) || x);
+                const own = (script) => {
+                    const face = built.faces.get(script);
+                    const out = new Set();
+                    let on = false;
+                    for (const x of script) {
+                        if (x.k === 'pic') on = !!x.item && (x.item.layers || [x.item]).some((l) => drawn.has(built.pics.get(lower(l.name))));
+                        else if (x.k === 'anim' || x.k === 'back') on = true;
+                        else if (x.k === 'gone') on = false;
+                        else if (on && x.k === 'say' && scenes.readable([x]) && !face?.has(JSON.stringify(x.l)) && !told.has(letters(x))) out.add(letters(x));
+                    }
+                    return out.size;
+                };
+                const fits = (script) => !copy(said(script)) && own(script) >= scenes.LATE_LINES;
+                const join = ({ a, sid, script, title, fresh = false }) => {
+                    const list = guests.get(a.key) || [];
+                    if (!fits(script)) return false;
+                    if (list.length >= SCENES_MAX) { crowd(a.key); return false; }
+                    const base = scenes.guestTitle(title, script);
+                    const twins = list.filter((x) => x.base === base).length + (scripts.has(a.key) && (a.title || keyName(a.key)) === base ? 1 : 0);
+                    // Какие кадры альбома показывает сцена; сложились иначе (под анимацией другая комната) — весь альбом: картинки те же
+                    const seen = new Set(script.flatMap((x) => (x.k === 'pic' ? [x.item] : x.k === 'anim' ? x.items : [])).filter(Boolean).map((it) => stepFile(it, true, false, true)));
+                    const all = a.files.map((_, i) => i);
+                    const f = all.filter((i) => seen.has(a.files[i]));
+                    const guest = { base, t: twins ? `${base} (${twins + 1})` : base, f: f.length ? f : leadFirst(a, all, script), steps: null, id: sid, late: true, fresh };
+                    list.push(guest);
+                    // Другой ход пришёл уже со своими ветками: branch достраивает по главному ходу и подменил бы им этот
+                    lateGuests.push({ guest, raw: fresh ? script : built.branch(sid, script) });
+                    guests.set(a.key, list);
+                    have.push(said(script));
+                    tell(script);
+                    return true;
+                };
+                for (const c of more) {
+                    if (hosted.has(c.sid) || (c.gi !== undefined && hosted.has(c.gi)) || !join(c)) continue;
+                    hosted.set(c.sid, c.a.key);
+                    if (c.gi !== undefined) hosted.set(c.gi, c.a.key);
+                    await beat();    // ветки выбора гостя (join → branch) — до SCENE_ROUTES_MS
+                }
+                // Другой ход сцены: событие, где большой кусок разговора лежит в «иначе» («Если героиня уже бывала здесь»), прокручиваем ещё раз с
+                // состоянием начала игры. Своих реплик набралось — гость того же альбома, с тем же названием и номером. Сначала — без веток выбора:
+                // подходит ли сцена, видно по главному пути, а ветки стоят дороже его в десятки раз, и у сцены без «Если» второй ход — тот же
+                const played = new Map([...hosted].filter(([sid]) => typeof sid === 'string').map(([sid, key]) => [sid, { key }]));
+                built.groups.forEach((g, gi) => { const key = placed(gi) ? eventKey.get(gi) : hosted.get(gi); if (g.script && key) played.set(g.id, { key, title: g.title, script: g.script, panel: !!g.panel }); });
+                for (const c of [...(built.clipScenes || []), ...(built.clipTwins || []), ...(built.ascenes || []), ...(built.orphans || [])]) if (c.script && played.has(c.id) && !played.get(c.id).script) Object.assign(played.get(c.id), { title: c.title, script: c.script });
+                for (const [sid, { key, title, script: base, panel }] of played) {
+                    const a = once.get(key);
+                    if (!base || !built.unsaid.has(sid) || !a || !['cg', 'animation'].includes(a.kind) || a.spine || a.live2d) continue;
+                    await beat();
+                    let script = built.dress(sid, base.map(({ routes, e, ...x }) => x), scenes.FRESH, panel);
+                    if (script && fits(script) && (guests.get(key) || []).length < SCENES_MAX && base.some((x) => x.routes || x.e)) script = built.dress(sid, base, scenes.FRESH, panel);
+                    if (script) join({ a, sid, script, title: title || a.title || keyName(a.key), fresh: true });
+                }
             } catch (e) {
+                trouble.note('сцены анимаций', e);
                 console.warn(`[Галерея] ${id}: сцены анимаций не собрались: ${e.message}`);
             }
             // Сцены альбомов Spine (i11d): событие без картинок, где идёт скелет набора и реплики под ним, — сценарий альбома этого
@@ -6360,9 +7093,11 @@ class GalleryService {
                     const a = index.albums.find((x) => x.spine && x.spine.skeleton === sc.set);
                     if (!a || scripts.has(a.key) || hosted.has(sc.id)) continue;
                     scripts.set(a.key, stepsOf(sc.script));
+                    sourceOf.set(a.key, sc.id);
                     hosted.set(sc.id, a.key);
                 }
             } catch (e) {
+                trouble.note('сцены Spine', e);
                 console.warn(`[Галерея] ${id}: сцены альбомов Spine не собрались: ${e.message}`);
             }
             // Сцены альбомов Live2D: событие, где на экране модель (картинки — только фон) и под ней идут реплики, — гость альбома
@@ -6385,7 +7120,7 @@ class GalleryService {
                     }
                     const mine = guests.get(key) || [];
                     for (const c of reps.sort((x, y) => x.at - y.at)) {
-                        if (mine.length >= SCENES_MAX) break;
+                        if (mine.length >= SCENES_MAX) { crowd(key); continue; }
                         const twins = mine.filter((x) => x.base === c.title).length;
                         const used = new Set(c.script.filter((x) => x.k === 'l2d' && !x.off && x.s === c.set).flatMap((x) => x.a));
                         mine.push({ base: c.title, t: twins ? `${c.title} (${twins + 1})` : c.title, f: [...used].map((n) => a.files.indexOf(`${c.set}#${n}`)).filter((i) => i >= 0), steps: stepsOf(c.script), id: c.id });
@@ -6394,7 +7129,12 @@ class GalleryService {
                     if (mine.length) guests.set(key, mine);
                 }
             } catch (e) {
+                trouble.note('сцены Live2D', e);
                 console.warn(`[Галерея] ${id}: сцены альбомов Live2D не собрались: ${e.message}`);
+            }
+            for (const [key, n] of crowded) {
+                trouble.limit('сцены альбома', n);
+                console.log(`[Галерея] ${id}: в альбоме «${key}» уже ${SCENES_MAX} сцен-гостей, не вошло: ${n}`);
             }
             // Склейки, которые добавили сценарии блока выше, и склейки только от движения в сценариях (кадры анимаций, экраны
             // у затемнений): рамку им меряем и обрезку считаем после остальных (см. ниже)
@@ -6527,6 +7267,7 @@ class GalleryService {
                 }
             } catch (e) {
                 dialogues.clear();
+                trouble.note('диалоги', e);
                 console.warn(`[Галерея] ${id}: диалоги не собрались: ${e.message}`);
             }
             // finishRoutes: шаги веток выбора — теперь, когда склейки и обрезки главных путей решены. Новые склейки веток меряем
@@ -6535,11 +7276,32 @@ class GalleryService {
             const routeLists = [];
             try {
                 branchMode = true;
-                for (let q = 0; q < laterRoutes.length; q++) {
-                    const { o, raw, talk } = laterRoutes[q];
-                    talkMode = talk;
-                    o.script = stepsOf(Array.isArray(raw) ? raw : []);
-                    routeLists.push(o.script);
+                let q = 0;
+                const translate = () => {
+                    for (; q < laterRoutes.length; q++) {
+                        const { o, raw, talk } = laterRoutes[q];
+                        talkMode = talk;
+                        o.script = stepsOf(Array.isArray(raw) ? raw : []);
+                        routeLists.push(o.script);
+                    }
+                    talkMode = false;
+                };
+                translate();
+                // Поздние гости — по одному: сбой в одном не забирает ни остальных, ни ветки у прежних сцен
+                for (const x of lateGuests) {
+                    const [from, lists] = [laterRoutes.length, routeLists.length];
+                    try {
+                        x.guest.steps = stepsOf(x.raw);
+                        routeLists.push(x.guest.steps);
+                        translate();
+                    } catch (e) {
+                        x.guest.steps = null;
+                        q = laterRoutes.length = from;
+                        routeLists.length = lists;
+                        talkMode = false;
+                        trouble.note('поздняя сцена', e);
+                        console.warn(`[Галерея] ${id}: сцена «${x.guest.t}» не разобралась: ${e.message}`);
+                    }
                 }
                 branchMode = false;
                 talkMode = false;
@@ -6548,12 +7310,17 @@ class GalleryService {
                 for (const h of talkFrames) panelCrop(h);
             } catch (e) {
                 for (const { o } of laterRoutes) o.script = null;
+                for (const x of lateGuests) x.guest.steps = null;
                 routeLists.length = 0;
+                trouble.note('ветки выбора', e);
                 console.warn(`[Галерея] ${id}: ветки выбора в сценариях: ${e.message}`);
             } finally {
                 branchMode = false;
                 talkMode = false;
             }
+            for (const [key, list] of [...guests]) if (list.some((x) => !x.steps)) { const ready = list.filter((x) => x.steps); if (ready.length) guests.set(key, ready); else guests.delete(key); }
+            // Сборка со сбоем спросила не всё (события не прочитались — картинок сцен нет): прежние замеры не выбрасываем, повтору пригодятся
+            if (health.fails.size) for (const k of Object.keys(known)) if (!(k in measured)) measured[k] = known[k];
             if (Object.keys(measured).length) {
                 await fsp.mkdir(path.dirname(opaquePath), { recursive: true });
                 await writeAtomic(opaquePath, JSON.stringify(measured)).catch(() => {});
@@ -6573,6 +7340,88 @@ class GalleryService {
             }
             // Анимация с сырой основой под склейками-окнами — без неё (dropBaseFrame): по готовым обрезкам, до списка файлов в альбомах
             dropBaseFrame(index.albums, built.frames);
+            // «Внешность» героини (sceneLooks.js): сцены, что её читают, — ещё и в каждом виде. Всё основное уже решено и от видов не меняется:
+            // ни альбомы, ни ключи кадров, ни обрезки. Склейки видов только описаны (built.frames ниже — вместе с ними, в альбомах и parts их
+            // нет) и рисуются, когда их попросят. looks — шаги сценария → { sets, by, list: [шаги каждого вида] }. Сбой — без видов
+            const looks = new Map();
+            const lookFrames = {};
+            const lookFloors = {};
+            const lookLists = [];
+            let lookSets = [];
+            try {
+                const told = new Map();       // сырой сценарий → { id, panel }: какое событие его дало
+                for (const c of [...(built.clipScenes || []), ...(built.clipTwins || []), ...(built.vscenes || []), ...(built.ascenes || []), ...(built.orphans || [])]) if (c.script) told.set(c.script, { id: String(c.id), panel: false });
+                for (const g of groupsBefore) if (g.script) told.set(g.script, { id: String(g.id), panel: !!g.panel });
+                // Поздние гости — последними: времени на виды одно на игру, прежним сценам его должно хватить, как раньше
+                const last = new Set(lateGuests.map((x) => x.guest.steps));
+                const shown = [...scripts.values(), ...[...guests.values()].flat().map((x) => x.steps).filter((x) => !last.has(x)), ...[...dialogues.values()].map((d) => d.steps), ...last].filter((x) => told.has(rawOf.get(x)));
+                const events = new Set(index.albums.filter((a) => a.ev && (scripts.has(a.key) || guests.has(a.key))).map((a) => a.ev));
+                await beat();
+                const settings = built.dress ? await sceneLooks.find(root, loaded, events, new Set(shown.map((x) => told.get(rawOf.get(x)).id))) : [];
+                if (settings.length) {
+                    looksMade = new Set();
+                    branchMode = true;
+                    const doubles = new Map();     // новая склейка → кадр основного вида на том же месте сцены
+                    const until = Date.now() + this.looksMs;
+                    let late = 0;
+                    for (const steps of shown) {
+                        if (looks.has(steps)) continue;
+                        if (Date.now() > until) { late++; continue; }
+                        await beat();
+                        const raw = rawOf.get(steps);
+                        const { id: ev, panel } = told.get(raw);
+                        const every = sceneLooks.everyLook(ev, raw, settings, (values) => { const left = until - Date.now(); return left > 0 ? built.dress(ev, raw, values, panel, left) : null; });
+                        if (!every) continue;
+                        const spots = sceneLooks.spotsOf(steps);
+                        const list = every.list.map((script) => {
+                            const from = laterRoutes.length;
+                            const made = stepsOf(script);
+                            lookLists.push(made);
+                            for (let q = from; q < laterRoutes.length; q++) lookLists.push(laterRoutes[q].o.script = stepsOf(laterRoutes[q].raw));
+                            laterRoutes.length = from;
+                            for (const [k, { i }] of sceneLooks.spotsOf(made)) {
+                                const h = i.startsWith(CG_PREFIX) ? i.slice(CG_PREFIX.length) : '';
+                                if (looksMade.has(h) && !doubles.has(h)) doubles.set(h, spots.get(k)?.i || '');
+                            }
+                            return made;
+                        });
+                        looks.set(steps, { sets: every.sets, by: every.by, list });
+                    }
+                    if (late) { trouble.limit('виды героини', late); console.log(`[Галерея] ${id}: внешность героини: вышло время, без видов сцен: ${late}`); }
+                    // Окно врезки — то же, что у кадра основного вида на этом месте: вид сменили, а картинка не прыгнула. Кадра на этом месте
+                    // нет или основа у него другая — окно по своим рамкам
+                    const sizeOf = (l) => { const e = l && entries.get(l.rel); return e ? JSON.stringify([e.w, e.h, l.x || 0, l.y || 0, l.zx ?? 100, l.zy ?? 100, l.o || 0]) : ''; };
+                    const twinHash = (h) => (doubles.get(h) || '').slice(CG_PREFIX.length);
+                    const alone = [...looksMade].filter((h) => {
+                        const [first] = built.frames[h];
+                        const base = built.frames[twinHash(h)]?.[0];
+                        if (!base || base.cell || first.cell || sizeOf(base) !== sizeOf(first)) return true;
+                        if (base.crop) first.crop = [...base.crop];
+                        return false;
+                    });
+                    await pool([...new Set(alone.flatMap((h) => built.frames[h].map((l) => l.rel)))].filter(needsBox), 3, measureBox);
+                    for (const h of alone) {
+                        cropWindow(h, built.frames[h]);
+                        if (panelSet.has(twinHash(h)) || talkFrames.has(twinHash(h))) panelCrop(h);
+                    }
+                    lookSets = settings;
+                }
+            } catch (e) {
+                looks.clear();
+                lookSets = [];
+                trouble.note('внешность героини', e);
+                console.warn(`[Галерея] ${id}: внешность героини: ${e.message}`);
+            } finally {
+                branchMode = false;
+                // Склейки видов — в стороне: ниже по built.frames собирают то, что лежит в альбомах и parts
+                for (const h of looksMade || []) {
+                    if (built.floors[h] && !built.frames[h][0].crop && looks.size) lookFloors[h] = built.floors[h];
+                    if (looks.size) lookFrames[h] = built.frames[h];
+                    delete built.frames[h];
+                    delete built.floors[h];
+                }
+                looksMade = null;
+            }
             // Врезка Spine кладётся по месту показанной картинки на экране игры: box = [x, y, w, h] в пикселях игры — окно
             // обрезанной склейки, весь экран у необрезанной, место × масштаб × размер файла у целой картинки (место — g из
             // сценария). Только в сценариях со Spine: остальные байт в байт прежние. Считаем после всех обрезок; сбой — без box
@@ -6580,14 +7429,14 @@ class GalleryService {
             try {
                 const boxOf = (f, g) => {
                     if (typeof f !== 'string') return null;
-                    if (f.startsWith(CG_PREFIX)) return built.frames[f.slice(CG_PREFIX.length)]?.[0]?.crop || [0, 0, index.screen.w, index.screen.h];
+                    if (f.startsWith(CG_PREFIX)) return (built.frames[f.slice(CG_PREFIX.length)] || lookFrames[f.slice(CG_PREFIX.length)])?.[0]?.crop || [0, 0, index.screen.w, index.screen.h];
                     const e = entries.get(f);
                     if (!g || !e || !e.w || !e.h) return null;
                     const [x, y, o, zx, zy] = g;
                     const box = [x - o * e.w * Math.abs(zx) / 200, y - o * e.h * Math.abs(zy) / 200, e.w * Math.abs(zx) / 100, e.h * Math.abs(zy) / 100].map(Math.round);
                     return box.every(Number.isFinite) && box[2] > 0 && box[3] > 0 ? box : null;
                 };
-                for (const steps of [...scripts.values(), ...routeLists]) {
+                for (const steps of [...scripts.values(), ...routeLists, ...lookLists]) {
                     const spiny = steps.some((x) => x.k === 'spine' || x.k === 'l2d');
                     for (const x of steps) {
                         if (x.k === 'pic' && x.f) {
@@ -6601,6 +7450,7 @@ class GalleryService {
                     }
                 }
             } catch (e) {
+                trouble.note('место врезок Spine', e);
                 console.warn(`[Галерея] ${id}: место врезок Spine: ${e.message}`);
             }
             // Пиксельные сцены на карте (gallerySprites.js): анимация спрайта события, которую крутит сцена, — альбом-анимация из
@@ -6615,21 +7465,50 @@ class GalleryService {
                     index.albums.push({ key: s.key, kind: 'animation', anim: true, pixel: true, w: s.w, h: s.h, files, cover: files[0], fps: s.fps, seq: s.seq, delays: s.delays, ...(s.clips ? { clips: s.clips } : {}) });
                 }
             } catch (e) {
+                trouble.note('спрайты сцен', e);
                 console.warn(`[Галерея] ${id}: спрайты сцен: ${e.message}`);
+            }
+            const keysNow = new Set(index.albums.map((a) => a.key));
+            index.albums.push(...extras.filter((a) => !keysNow.has(a.key)));
+            for (const a of index.albums) {
+                if (a.spine || a.live2d || !a.files.length) continue;
+                // Обложка — только из своих файлов: её картинка могла уйти в склейку (тогда берём склейку на ней) или в другой альбом
+                if (!a.files.includes(a.cover)) {
+                    a.cover = a.files.find((f) => f.startsWith(CG_PREFIX) && built.frames[f.slice(CG_PREFIX.length)]?.[0]?.rel === a.cover)
+                        || coverPicker({ sorted: a.files, kind: a.kind, frames: built.frames, entries, kindOf, screen: index.screen, floors: built.floors })();
+                }
+                // Размер ролика — из ffprobe: заголовок у него не читаем, и альбом роликов стоял с нулями
+                const e = !a.w && entries.get(a.files[0]);
+                if (e && (e.vw || e.w)) { a.w = e.vw || e.w; a.h = e.vh || e.h; }
             }
             // Файлы, которых нет в альбомах, но читать их можно: слои склеек (основа под слоями, кадр листа анимации)
             const listed = new Set(index.albums.flatMap((a) => a.files));
             // Убранные повторы — тоже: на копию могли поставить сердечко раньше, в «Избранном» она открывается
             // и пробные кадры сцен-панелей (их смотрит распознавание)
             const unlisted = new Set([...Object.values(built.frames).flatMap((layers) => layers.map((l) => l.rel)), ...dropped, ...localeDup, ...twins, ...probes.flat()].filter((rel) => rel && !listed.has(rel)));
-            if (unlisted.size) index.parts = [...unlisted];
+            // Склейки, что описаны, а в альбом не попали: кадр сценария, кадр под шторкой. На них могли поставить сердечко раньше
+            const described = Object.keys(built.frames).map((h) => CG_PREFIX + h).filter((f) => !listed.has(f) && !unlisted.has(f) && !twinFiles.has(f));
             await fsp.mkdir(path.dirname(this.indexPath(id)), { recursive: true });
             // Новые адреса склеек прежней сборки (writeMoved) — пока прежний gallery-scenes.json на месте
             // Раздел файла для переезда закладки — по альбому, где он лежит (окно сайта распознавание увело в «Прочее», хоть по замеру
             // это слой), иначе по замеру
             const albumKind = new Map();
             for (const a of index.albums) for (const f of a.files) if (!albumKind.has(f)) albumKind.set(f, a.kind);
-            await this.writeMoved(id, built.frames, [...listed, ...unlisted], (rel) => albumKind.get(rel) || kindOf.get(rel), listed);
+            const { moved, left } = await this.writeMoved(id, { ...built.frames, ...lookFrames }, [...listed, ...unlisted], (rel) => albumKind.get(rel) || kindOf.get(rel), listed, this.movedNext(id, tag), described, Object.keys(lookFrames));
+            // Не нашлось места в альбоме — описанный кадр открывается сам
+            for (const f of described) if (!moved[f.slice(CG_PREFIX.length)]) unlisted.add(f);
+            // Прежний кадр, которого разбор больше не складывает и похожего на него нет, остаётся со своим описанием, пока целы его файлы:
+            // сердечко на нём открывается. Таких единицы
+            for (const [h, layers] of Object.entries(left)) {
+                if (h === FLOORS || !layers.every((l) => entries.has(l.rel))) continue;
+                built.frames[h] = layers;
+                if (left[FLOORS]?.[h]) built.floors[h] = left[FLOORS][h];
+                for (const f of [CG_PREFIX + h, ...layers.map((l) => l.rel)]) if (!listed.has(f)) unlisted.add(f);
+            }
+            if (unlisted.size) index.parts = [...unlisted];
+            // Дальше склейки видов — наравне с остальными: их рисуют по тому же описанию
+            Object.assign(built.frames, lookFrames);
+            Object.assign(built.floors, lookFloors);
             // Склейка в разрешении CG (HIRES): слой во весь экран, файл которого на экране уменьшен, — во сколько раз крупнее рисовать
             const hires = {};
             for (const [h, layers] of Object.entries(built.frames)) { const k = hiresOf(layers, entries, index.screen); if (k > 1) hires[h] = k; }
@@ -6643,7 +7522,7 @@ class GalleryService {
                 await fsp.writeFile(this.scenesNext(id, tag), text);
                 // Вторая часть версии для браузера (workVersion): склейки те же — его склеенные кадры остаются. Экран — в отпечатке:
                 // рецепт кадра от него зависит
-                index.scenesPrint = crypto.createHash('sha1').update(`${text}\n${index.screen.w}x${index.screen.h}`).digest('hex').slice(0, 12);
+                index.scenesPrint = stale.printOf(text, index.screen);
                 // Карта миниатюр (thumbMap) — тут же, с отметкой только что записанного файла: rename её не меняет. Не записалась —
                 // её построит первый вопрос, как у старых сборок
                 await fsp.stat(this.scenesNext(id, tag))
@@ -6657,13 +7536,49 @@ class GalleryService {
             // Альбомы диалогов — в конец: ключи и порядок остальных альбомов прежние. Те, из которых плеер ничего не соберёт
             // (флага script нет) или нечего читать, после записи уходят
             for (const [key, d] of dialogues) index.albums.push({ key, kind: 'dialogue', w: index.screen.w, h: index.screen.h, files: [], cover: d.cover });
-            await this.writeScripts(id, root, index, new Map([...scripts, ...[...dialogues].map(([key, d]) => [key, d.steps])]), { cropOf, hosted: guests }).catch((e) => {
-                for (const a of index.albums) { delete a.script; delete a.scenes; delete a.sum; }
+            // Самопроверка (galleryHealth.js) — до сценариев: они пишутся по ключу альбома и по номерам его файлов
+            const steps = new Map([...scripts, ...[...dialogues].map(([key, d]) => [key, d.steps])]);
+            health.fixed.covers = galleryHealth.ownCovers(index.albums, (a) => coverPicker({ sorted: a.files, kind: a.kind, frames: built.frames, entries, kindOf, screen: index.screen, head: headCover.get(a.key), gathered: gatheredAlbums.has(a.key), floors: built.floors })());
+            health.fixed.frames = galleryHealth.uniqueFrames(index.albums, guests);
+            health.fixed.keys = galleryHealth.uniqueKeys(index.albums, [steps, guests]);
+            Object.assign(health.odd, galleryHealth.oddities(index.albums, built.frames, entries));
+            await beat();
+            await this.writeScripts(id, root, index, steps, { cropOf, hosted: guests, looks }).catch((e) => {
+                for (const a of index.albums) { delete a.script; delete a.scenes; delete a.sum; delete a.looks; }
+                looks.clear();
+                delete index.looks;
                 delete index.scripts;
+                trouble.note('сценарии сцен', e);
                 console.warn(`[Галерея] ${id}: сценарии сцен не записались: ${e.message}`);
             });
             // Разговор без единой реплики и выбора (портреты и звук) — не диалог: смотреть там нечего
             index.albums = index.albums.filter((a) => a.kind !== 'dialogue' || (a.script && (a.sum?.l || a.sum?.c)));
+            if (index.looks) {
+                // Настройка, которой не досталось ни одной сцены (у видов оказались разные слова), в список не идёт
+                index.looks.sets = await Promise.all(lookSets.filter((s) => [...looks.values()].some((x) => x.sets.includes(s.key))).map(async (s) => {
+                    const pics = await this.lookSamples(s, looks, lookSets, built.frames, entries, root, index.screen).catch(() => null);
+                    return { id: s.key, name: s.name, start: String(s.start), options: s.options.map((o, i) => ({ id: String(o.value), name: o.name, file: pics?.[i] || '' })) };
+                }));
+                const have = new Set(index.looks.files);
+                for (const s of index.looks.sets) for (const o of s.options) if (o.file && !have.has(o.file) && have.add(o.file)) index.looks.files.push(o.file);
+            }
+            // Порядок и названия сцен — из самой игры (sceneOrder.js). Сбой — порядок по именам картинок, как раньше
+            try {
+                const read = (rel) => readGameText(root, path.join(root, rel)).catch(() => '');
+                const plugin = await sceneOrder.pluginList(pluginEntries(await read('js/plugins.js')) || [], read);
+                const rows = sceneOrder.arrange(index, { plugin, world: loaded.world,
+                    idOf: (a, n) => a.scenes?.[n]?.id || (n ? '' : a.ev || sourceOf.get(a.key) || ''),
+                    fileOf: (a, n) => { const f = a.files[a.scenes?.[n]?.f?.[0]] || a.cover || a.files[0] || ''; return f.startsWith(CG_PREFIX) ? built.frames[f.slice(CG_PREFIX.length)]?.[0]?.rel || '' : f; } });
+                sceneOrder.nameAlbums(index, { rows, sources: loaded.sources,
+                    usesOf: (f) => usedAt(f.startsWith(CG_PREFIX) ? built.frames[f.slice(CG_PREFIX.length)]?.[0]?.rel || '' : f),
+                    titleOf: (s) => { const t = scenes.sceneTitle({ name: s.name, where: s.where, list: [] }, 0); return t.startsWith('#') ? '' : t; } });
+            } catch (e) {
+                trouble.note('порядок сцен', e);
+                console.warn(`[Галерея] ${id}: порядок сцен: ${e.message}`);
+            }
+            // ev — событие сцены-гостя, со страницей: по нему «Без спойлеров» узнаёт, встретил ли её человек, а «Как открыть» — где она. Другому
+            // ходу сцены (fresh) не пишем: «Путь» помнит событие, а не ход, и невиденный разговор открылся бы вместе с виденным
+            for (const a of index.albums) for (const g of a.scenes || []) { if (!g.fresh && /^(?:m\d+e\d+p\d+|ce\d+)$/.test(g.id)) g.ev = g.id; delete g.id; delete g.late; delete g.fresh; }
             // Обложка без обрезки — файл, которого в альбомах нет: читать его можно только из parts
             // (только у оставшихся диалогов: у отфильтрованных склейка никому не нужна)
             const twinKept = index.albums.filter((a) => a.kind === 'dialogue' && twinFiles.has(a.cover)).map((a) => a.cover);
@@ -6689,10 +7604,8 @@ class GalleryService {
                 const n = a.anim ? a.files.filter((f) => !animSeen.has(f) && animSeen.add(f)).length : a.files.length;
                 if (n || !a.anim) index.counts[k] = (index.counts[k] || 0) + n;
             }
-            if (probeFailed) {
-                index.retryAt = Date.now() + PROBE_RETRY_MS;
-                console.warn(`[Галерея] ${id}: ffprobe не ответил про ${probeFailed} роликов — они пока «Видео», соберу заново через час`);
-            }
+            // Срок новой попытки — у galleryHealth.judge, как у любого сбоя
+            if (probeFailed) console.warn(`[Галерея] ${id}: ffprobe не ответил про ${probeFailed} роликов — без ответа они «Видео»`);
         }
         const visionPending = !!index.visionMissing;
         delete index.visionMissing;
@@ -6706,10 +7619,11 @@ class GalleryService {
     // делает файлы у браузеров «новыми». Но только если ни один файл не менялся после той сборки (changed — самый поздний ctime
     // файлов): сравнить отпечаток не с чем, а файл, заменённый руками без forget, браузер держал бы по прежнему адресу /raw год.
     // Нет ничего (новая игра, после forget) — эта сборка. Только файлы: зовёт и процесс сборки
-    async filesEpoch(id, print, builtAt, changed = Infinity) {
+    // extra — отпечаток врагов и лиц. В пометке его ещё нет — прежняя галерея их не показывала, и у браузеров этих файлов нет
+    async filesEpoch(id, { print, extra }, builtAt, changed = Infinity) {
         let mark = null;
         try { mark = JSON.parse(await fsp.readFile(this.filesPath(id), 'utf8')); } catch { /* пометки нет */ }
-        if (mark && typeof mark.print === 'string') return mark.print === print && mark.at > 0 ? mark.at : builtAt;
+        if (mark && typeof mark.print === 'string') return mark.print === print && (mark.extra === undefined || mark.extra === extra) && mark.at > 0 ? mark.at : builtAt;
         const prev = await this.builtAtOf(id).catch(() => null);
         return prev && changed <= prev.builtAt ? (prev.filesAt || prev.builtAt) : builtAt;
     }
@@ -6717,33 +7631,88 @@ class GalleryService {
     // Оглавление на диск рядом с настоящим: встанет на место в commitIndex. Процесс сборки пишет его сам (galleryBuildChild.js)
     async stageIndex(id, index, tag) {
         await fsp.mkdir(path.dirname(this.indexPath(id)), { recursive: true });
-        await fsp.writeFile(this.indexNext(id, tag), JSON.stringify(index));
+        try { await fsp.writeFile(this.indexNext(id, tag), JSON.stringify(index)); } catch (e) {
+            // Диск полон: сценарии этой сборки уже никто не прочитает, а место нужно
+            if (index.scripts) await fsp.rm(path.join(this.mediaDir, id, index.scripts), { recursive: true, force: true }).catch(() => {});
+            throw e;
+        }
     }
 
     async dropStaged(id, tag) {
-        await Promise.all([this.indexNext(id, tag), this.scenesNext(id, tag), this.thumbsNext(id, tag)].map((f) => fsp.rm(f, { force: true })));
+        await Promise.all([this.indexNext(id, tag), this.scenesNext(id, tag), this.thumbsNext(id, tag), this.movedNext(id, tag)].map((f) => fsp.rm(f, { force: true })));
+    }
+
+    // Прежние оглавление и склейки — в was/ (wasPath) вторым именем тех же файлов: места не занимают, пока их не сменят новые.
+    // Сценарии переезжают туда же после записи нового (dropScripts). Все прежние — сотни МБ на библиотеку, поэтому на почти полном
+    // диске копий не держим. Ответ — папка или '' (не вышло: сборку это не держит)
+    async setAside(id) {
+        const dir = this.wasPath(id);
+        try {
+            await fsp.rm(dir, { recursive: true, force: true });
+            const st = await fsp.statfs(path.join(this.mediaDir, id));
+            if (st.bavail * st.bsize < this.viewMinFree) return '';
+            await fsp.mkdir(dir, { recursive: true });
+            for (const f of [this.indexPath(id), this.scenesPath(id), this.movedPath(id)]) {
+                const to = path.join(dir, path.basename(f));
+                await fsp.link(f, to).catch((e) => (e.code === 'ENOENT' ? null : fsp.copyFile(f, to)));
+            }
+            return dir;
+        } catch {
+            await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+            return '';
+        }
     }
 
     // Новый gallery-scenes.json и оглавление встают на место вместе; прежние лежат до последнего. Только в API.
     // Оглавление пришло в памяти (index: сборка в процессе API) или уже лежит `.next` (info: сборка в своём процессе, его в памяти нет)
+    // verdict (galleryHealth.judge) — заменять ли прежнее: сборка со сбоем убирается целиком, как не было, ответ — null
     async commitIndex(id, gen, b) {
         const { index, tag } = b;
         const info = index || b.info;
         const next = this.indexNext(id, tag);
         const scenesNext = this.scenesNext(id, tag);
         const thumbsNext = this.thumbsNext(id, tag);
-        const drop = () => Promise.all([next, scenesNext, thumbsNext].map((f) => fsp.rm(f, { force: true })));
+        const drop = async () => {
+            await this.dropStaged(id, tag);
+            if (Number.isSafeInteger(info.builtAt)) await fsp.rm(path.join(this.mediaDir, id, `scripts-${info.builtAt}`), { recursive: true, force: true });
+        };
         // Игру обновили, пока шла сборка: это оглавление уже про старые файлы, его не пишем
         if ((this.forgotten.get(id) || 0) !== gen) { await drop(); return null; }
+        const { take: better = true, state = null, was = 'drop', say = '' } = b.verdict || {};
+        if (say) console.warn(`[Галерея] ${id}: ${say}`);
+        // Срок повтора — на диск; не записался (диск полон) — таймер всё равно ждёт его, пока сервер жив
+        const again = async () => {
+            clearTimeout(this.retryTimers.get(id));
+            this.retryTimers.delete(id);
+            if (!state) return fsp.rm(this.retryPath(id), { force: true });
+            await writeAtomic(this.retryPath(id), JSON.stringify(state)).catch(() => {});
+            // Пока писали, игру обновили (forget): срок — про старые файлы
+            if ((this.forgotten.get(id) || 0) !== gen) return fsp.rm(this.retryPath(id), { force: true });
+            this.retryLater(id, state.next);
+        };
+        if (!better) {
+            await drop();
+            await again();
+            this.memo.delete(id);
+            return null;
+        }
         if (index) await this.stageIndex(id, index, tag);
+        const aside = was === 'new' ? await this.setAside(id) : '';
+        if (was === 'new' && !aside) console.warn(`[Галерея] ${id}: копии прежнего оглавления в was/ нет — мало места`);
         if (b.scenes === 'new') {
             await fsp.rename(scenesNext, this.scenesPath(id));
             // Карты нет (не записалась) — прежнюю прочь: по отметке она и так не подошла бы, но лишний файл ни к чему
             await fsp.rename(thumbsNext, this.thumbsPath(id)).catch(() => fsp.rm(this.thumbsPath(id), { force: true }));
         } else if (b.scenes === 'none') await Promise.all([this.scenesPath(id), this.thumbsPath(id)].map((f) => fsp.rm(f, { force: true })));
+        // Новые адреса склеек (writeMoved): файла нет — сборке сказать нечего, прежние остаются; пустой ({}) — переездов больше нет
+        const moved = await fsp.stat(this.movedNext(id, tag)).catch(() => null);
+        if (moved?.size > 2) await fsp.rename(this.movedNext(id, tag), this.movedPath(id));
+        else if (moved) await Promise.all([this.movedNext(id, tag), this.movedPath(id)].map((f) => fsp.rm(f, { force: true })));
         // Пометка набора файлов — до оглавления: следующая сборка сверит с ней отпечаток. Не записалась — следующая возьмёт filesAt
         // из этого оглавления (filesEpoch), браузеры ничего не потеряют
-        if (b.files) await writeAtomic(this.filesPath(id), JSON.stringify({ at: b.files.at, print: b.files.print })).catch(() => {});
+        if (b.files) await writeAtomic(this.filesPath(id), JSON.stringify({ at: b.files.at, print: b.files.print, extra: b.files.extra })).catch(() => {});
+        // Срок — до оглавления: сразу за ним память сбрасывается, и прежнее оглавление никому больше не отдаётся
+        await again();
         await fsp.rename(next, this.indexPath(id));
         this.memo.delete(id);
         this.sceneMemo?.delete(id);
@@ -6751,6 +7720,7 @@ class GalleryService {
         // forget() успел между проверкой и переименованием и стёр файлы игры: записанное — про старые файлы, а rename вернул его
         if ((this.forgotten.get(id) || 0) !== gen) {
             await Promise.all([this.indexPath(id), this.scenesPath(id), this.thumbsPath(id), this.filesPath(id)].map((f) => fsp.rm(f, { force: true })));
+            await fsp.rm(this.wasPath(id), { recursive: true, force: true });
             this.memo.delete(id);
             this.sceneMemo?.delete(id);
             this.thumbMemo?.delete(id);
@@ -6763,7 +7733,8 @@ class GalleryService {
         // экрана). Прогрев делается раз за запуск сервера, поэтому игру, которую уже открывали, греем снова — фоном, сборку не держит
         if (this.warmed && this.warmed.delete(id)) setImmediate(async () => { const ix = index || await this.cached(id); if (ix) this.prewarm(id, ix); });
         // Сценарии прежних сборок — уже не нужны: новое оглавление смотрит в свою папку
-        await this.dropScripts(id, info.scripts || '').catch(() => {});
+        await this.dropScripts(id, info.scripts || '', aside).catch(() => {});
+        if (was === 'drop') await fsp.rm(this.wasPath(id), { recursive: true, force: true }).catch(() => {});
         // Альбомы CG без ответа распознавания — распознать фоном (оглавление уже записано и открывается)
         if (b.visionPending) setImmediate(() => this.visionPass(id));
         const c = info.counts;
@@ -6783,7 +7754,6 @@ class GalleryService {
 
     // Есть ли файл в оглавлении: true/false; оглавления пока нет (строится) — null
     async knows(id, rel) {
-        if (typeof rel === 'string' && rel.startsWith('@web/')) return this.webPics ? this.webPics.knows(id, rel) : false;
         if (!(await this.cached(id))) return null;
         return !!this.memo.get(id)?.files.has(rel);
     }
@@ -6877,17 +7847,19 @@ class GalleryService {
         const thumbs = new Map();
         const thumbOf = (f) => thumbs.get(f);
         thumbs.set(rel, await this.cgThumb(id, rel, all));
-        const read = () => Promise.all([fsp.readFile(out), fsp.stat(out)]).then(([data, st]) => ({ data, type: 'image/webp', tag: statTag(st) }), () => null);
+        const read = () => Promise.all([fsp.readFile(out), fsp.stat(out)]).then(([data, st]) => (isWebp(data, data.length) ? { data, type: 'image/webp', tag: statTag(st) } : null), () => null);
         const cached = await read();
         if (cached) return cached;
         // Один и тот же кадр, запрошенный дважды сразу (картинка и миниатюра), делается один раз
         this.frameJobs = this.frameJobs || new Map();
-        if (!this.frameJobs.has(out)) {
+        // Пачкой — только кадры одного листа анимации: огромный лист (25 кадров в ширину) декодируется один раз. Обычные
+        // склейки быстрее по одной на ядро
+        const sheets = new Set(layers.filter((l) => l.cell).map((l) => l.rel));
+        const album = ahead && sheets.size && index ? index.albums.find((a) => a.files.includes(rel)) : null;
+        const claim = async () => {
+            // Пока ждали очереди сбора, кадр могли взять в соседнюю пачку — и даже уже склеить
+            if (this.frameJobs.has(out) || (album && await wholeWebp(out))) return;
             const batch = [{ out, layers: draw.layers, thumb: thumbOf(rel) }];
-            // Пачкой — только кадры одного листа анимации: огромный лист (25 кадров в ширину) декодируется один раз. Обычные
-            // склейки быстрее по одной на ядро
-            const sheets = new Set(layers.filter((l) => l.cell).map((l) => l.rel));
-            const album = ahead && sheets.size && index ? index.albums.find((a) => a.files.includes(rel)) : null;
             for (const f of album ? album.files.slice(album.files.indexOf(rel) + 1) : []) {
                 if (batch.length >= FRAME_BATCH * FRAME_BATCHES) break;
                 const k = /^@cg\/([0-9a-f]{20})$/.exec(f);
@@ -6902,23 +7874,34 @@ class GalleryService {
                 thumbs.set(f, await this.cgThumb(id, f, all));
                 batch.push({ out: o, layers: d.layers, thumb: thumbOf(f) });
             }
-            // Заявки на все кадры пачки — сразу, до первого ожидания: плеер просит 24 кадра разом, и запрос соседа не
-            // заведёт второй ffmpeg на тот же кадр. Соседей, склеенных раньше, не делаем заново; пачки по FRAME_BATCH
-            // кадров — каждая своим ffmpeg, на своём ядре
+            // Заявки на все кадры пачки — сразу, без ожиданий: плеер просит 24 кадра разом, и запрос соседа не заведёт второй
+            // ffmpeg на тот же кадр. Кадр, который за время сбора взял запрос без пачки (миниатюра), — его, чужую заявку не трогаем.
+            // Соседей, склеенных раньше, не делаем заново; пачки по FRAME_BATCH кадров — каждая своим ffmpeg, на своём ядре
+            const mineOnly = batch.filter((b) => !this.frameJobs.has(b.out));
             const plan = (async () => {
-                const todo = [batch[0]];
-                for (const b of batch.slice(1)) if (!(await fsp.access(b.out).then(() => true, () => false))) todo.push(b);
+                const todo = mineOnly.filter((b) => b === batch[0]);
+                for (const b of mineOnly) if (b !== batch[0] && !(await wholeWebp(b.out))) todo.push(b);
                 const parts = [];
                 for (let i = 0; i < todo.length; i += FRAME_BATCH) parts.push(todo.slice(i, i + FRAME_BATCH));
                 return { parts, jobs: parts.map((part) => this.renderFrames(id, part, screen)) };
             })();
-            for (const b of batch) {
+            for (const b of mineOnly) {
                 const mine = plan.then(({ parts, jobs }) => { const k = parts.findIndex((part) => part.includes(b)); return k < 0 ? null : jobs[k]; })
                     .finally(() => { if (this.frameJobs.get(b.out) === mine) this.frameJobs.delete(b.out); });
                 // Соседа не склеили — не беда: попросят ещё раз
                 if (b !== batch[0]) mine.catch(() => {});
                 this.frameJobs.set(b.out, mine);
             }
+        };
+        // Сбор пачки ждёт диска (слои и миниатюры соседей), поэтому у игры он по одному: кадры, которые просят разом, иначе собрали
+        // бы каждый свою пачку из одних и тех же соседей. Обычной склейке очередь не нужна — от проверки до заявки она не ждёт
+        if (!album) await claim();
+        else {
+            this.claimTurns = this.claimTurns || new Map();
+            const turn = (this.claimTurns.get(id) || Promise.resolve()).then(claim);
+            const tail = turn.catch(() => {}).then(() => { if (this.claimTurns.get(id) === tail) this.claimTurns.delete(id); });
+            this.claimTurns.set(id, tail);
+            await turn;
         }
         if (!background.getStore()) boost(this.sceneLane);
         await this.frameJobs.get(out);
@@ -6938,6 +7921,7 @@ class GalleryService {
             // Картинки слоёв — по одному входу на файл; кадр листа анимации — готовым файлом кадра (лист режем один раз)
             const inputs = [];
             const inputOf = new Map();
+            const sizeOf = new Map();     // ключ источника → его размер { iw, ih }: по нему graph вырезает видимую часть огромного слоя
             const broken = new Set();     // кадры листов, которые не удалось нарезать
             const { cellOf, srcKey } = compose;
             for (const b of batch) {
@@ -6946,8 +7930,8 @@ class GalleryService {
                     if (!key || inputOf.has(key)) continue;
                     const c = cellOf(p);
                     if (c) {
-                        const cells = await this.sheetCells(id, p.rel, c.n, c.dir).catch(() => null);
-                        const file = cells && cells[Math.max(0, Math.min(c.n - 1, Number(c.i) || 0))];
+                        const i = Math.max(0, Math.min(c.n - 1, Number(c.i) || 0));
+                        const file = (await this.sheetCells(id, p.rel, c.n, c.dir, i).catch(() => null))?.[i];
                         if (!file) { inputOf.set(key, null); broken.add(key); continue; }
                         inputOf.set(key, inputs.length / 2);
                         inputs.push('-i', file);
@@ -6967,6 +7951,7 @@ class GalleryService {
                     const tmp = path.join(this.mediaDir, id, 'scenes', `${process.pid}-${crypto.randomBytes(4).toString('hex')}.src`);
                     await fsp.writeFile(tmp, img.data);
                     tmps.push(tmp);
+                    sizeOf.set(key, sourceSize(img.data));
                     inputOf.set(key, inputs.length / 2);
                     inputs.push('-i', tmp);
                 }
@@ -6975,7 +7960,8 @@ class GalleryService {
             // просили его — ошибка (попросят снова — попробуем снова); сосед — просто без него
             const jobs = batch.filter((b) => b.layers.some((p) => p.rel && inputOf.get(srcKey(p)) != null) && !b.layers.some((p) => p.rel && broken.has(srcKey(p))));
             if (!jobs.includes(batch[0])) throw new Error('нет слоёв');
-            await this.renderInto(jobs, screen, { inputs, inputOf, place: true });
+            const sized = jobs.map((b) => ({ ...b, layers: b.layers.map((p) => ({ ...p, ...sizeOf.get(srcKey(p)) })) }));
+            await this.renderInto(sized, screen, { inputs, inputOf, place: true });
         } finally {
             for (const t of tmps) await fsp.rm(t, { force: true });
             this.sceneRelease(bg);
@@ -6999,11 +7985,12 @@ class GalleryService {
                 const proc = spawn('ffmpeg', compose.argv(inputs, g, files));
                 let err = '';
                 proc.stderr.on('data', (d) => { err += d; });
-                const timer = setTimeout(() => proc.kill('SIGKILL'), THUMB_TIMEOUT_MS * Math.max(1, Math.ceil(jobs.length / 4)));
+                const waits = Math.max(1, Math.ceil(jobs.length / 4), Math.min(FRAME_WAITS, Math.ceil(compose.pointsOf(jobs, screen) / FRAME_POINTS)));
+                const timer = setTimeout(() => proc.kill('SIGKILL'), THUMB_TIMEOUT_MS * waits);
                 proc.on('error', (e) => { clearTimeout(timer); reject(e); });
                 proc.on('close', (code) => { clearTimeout(timer); if (code === 0) resolve(); else reject(new Error(`ffmpeg: ${code} ${err.slice(-200)}`)); });
             });
-            if (place) for (const [tmp, out] of outs) await fsp.rename(tmp, out);
+            if (place) for (const [tmp, out] of outs) await settleFile(tmp, out);
         } catch (e) {
             // Не вышло: недописанное не оставляем (при place: false это сами файлы результата)
             for (const [tmp] of outs) await fsp.rm(tmp, { force: true });
@@ -7015,8 +8002,9 @@ class GalleryService {
 
     // --- Склейка кадров на помощнике (pictureWork.js): рецепт, источники, запись и сверка ---
 
-    // Старые временные файлы склейки: недоделанные .src и .tmp кадров игры и загрузки помощника в _media/.helper-up/ — раньше
-    // их не убирал никто (на dev 37 .src и 3 .tmp). Раз за запуск сервера для папки загрузок и раз для каждой игры; старше TIDY_MS
+    // Старые временные файлы картинок: недоделанные .src и .tmp кадров, миниатюр, копий и клеток игры и загрузки помощника в
+    // _media/.helper-up/. Раз за запуск сервера для папки загрузок и раз для каждой игры, старше TIDY_MS: перед первой склейкой игры, а
+    // у остальных — проходом prepPass, иначе остатки игры, которую не открывают, лежали бы вечно (у одной — 210 пустых .src)
     async tidy(id) {
         const old = async (dir, test) => {
             for (const name of await fsp.readdir(dir).catch(() => [])) {
@@ -7029,8 +8017,7 @@ class GalleryService {
         if (!this.tidied.has('')) { this.tidied.add(''); await old(path.join(this.mediaDir, '.helper-up'), () => true); }
         if (this.tidied.has(id)) return;
         this.tidied.add(id);
-        await old(path.join(this.mediaDir, id, 'scenes'), (n) => n.endsWith('.src') || n.endsWith('.tmp'));
-        await old(path.join(this.mediaDir, id, 'gallery'), (n) => n.endsWith('.tmp'));
+        for (const dir of ['scenes', 'gallery', 'view', 'cells']) await old(path.join(this.mediaDir, id, dir), (n) => n.endsWith('.src') || n.endsWith('.tmp'));
         await old(this.floorDir(id), (n) => n.endsWith('.tmp'));
         // Недописанные кэши замеров и склейки сборки (writeAtomic, computeIndex) лежат в самой папке игры в _media
         await old(path.join(this.mediaDir, id), (n) => /^gallery[\w-]*\.json\.\d+\.(?:next|tmp)$/.test(n));
@@ -7046,11 +8033,10 @@ class GalleryService {
     // она осталась бы без комнаты навсегда. all — gallery-scenes.json игры. Ответ: { layers, screen, missed } для renderFrames,
     // frameOut и помощника
     async drawOf(id, hash, layers, all, screen, root) {
-        const k = Math.min(HIRES_MAX, Math.max(1, Number(all?.[HIRES]?.[hash]) || 1));
         const floor = all?.[FLOORS]?.[hash] || null;
-        const big = (v) => Math.round((Number(v) || 0) * k * 1000) / 1000;
-        let out = k > 1 ? layers.map((l) => ({ ...l, x: big(l.x), y: big(l.y), zx: big(l.zx ?? 100), zy: big(l.zy ?? 100), ...(Array.isArray(l.crop) ? { crop: l.crop.map((v) => Math.round((Number(v) || 0) * k)) } : {}) })) : layers;
-        const size = k > 1 ? { w: Math.round(screen.w * k), h: Math.round(screen.h * k) } : screen;
+        const big = enlarged(hash, layers, all, screen);
+        const { k, size } = big;
+        let out = big.layers;
         if (floor && floor.map && !Array.isArray(layers[0]?.crop) && root) {
             try {
                 const game = await mapFloor.openGame(root);
@@ -7058,7 +8044,7 @@ class GalleryService {
                 const r = game ? await mapFloor.renderFloor(game, floor.map, screen, this.floorDir(id), { scale }) : null;
                 // Карты или игры нет (обновили, убрали) — как сбой: кадр без пола, миниатюра не на место настоящей
                 if (!r) throw new Error(game ? `карты ${floor.map.id} нет` : 'игра не открылась');
-                out = [{ rel: `${FLOOR_REL}${path.basename(r.file)}`, x: 0, y: 0, zx: Math.round(100 * k / scale * 1000) / 1000, zy: Math.round(100 * k / scale * 1000) / 1000, op: 255 }, ...out];
+                out = [floorLayer(r.file, k), ...out];
                 this.floorMissed.delete(`${id}\n${hash}`);
             } catch (e) {
                 // В лог — один раз на кадр, пока не починится: плеер просит кадры десятками
@@ -7108,6 +8094,37 @@ class GalleryService {
             t[h] = key ? [name(key), name(null)] : name(null);
         }
         return t;
+    }
+
+    // Имена всех файлов scenes/ и gallery/, которые могут понадобиться по этому оглавлению: всё, что отдают по адресу, сначала проходит через
+    // resolve, а значит лежит в indexFiles — и сердечки, и подборки, и люди, и обложки. all — описания склеек, floors — файлы полов игры (floorDir).
+    // Для уборки ничьих (galleryStale.js), поэтому с запасом: и кадр без пола (в тот раз не нарисовался, drawOf), и ролик с прозрачностью и без
+    liveNames(id, index, all, floors = []) {
+        const scenes = new Set(), gallery = new Set(Object.values(this.thumbNames(id, all)).flat().map((n) => `${n}.webp`));
+        const keys = new Set(Object.values(all[FLOORS] || {}).map((f) => f?.key));
+        // Пол, ключа которого в описаниях нет (данные игры правили без пересборки), — чей угодно
+        const strange = floors.filter((f) => !keys.has(mapFloor.keyOfFile(f)));
+        for (const [h, layers] of Object.entries(all)) {
+            if (!Array.isArray(layers)) continue;
+            const { k, layers: big, size } = enlarged(h, layers, all, index.screen);
+            const key = all[FLOORS]?.[h]?.key;
+            const under = key ? [mapFloor.floorFile('', key, Math.ceil(k)), ...strange].map((f) => [floorLayer(f, k)]) : [];
+            for (const floor of [[], ...under]) scenes.add(path.basename(this.frameOut(id, [...floor, ...big], size)));
+        }
+        for (const rel of indexFiles(index)) for (const r of VIDEO.test(rel) ? [rel, alphaRel(rel)] : [rel]) gallery.add(path.basename(this.thumbPath(id, r)));
+        return { scenes, gallery };
+    }
+
+    // Собрано ли оглавление нынешними правилами (по другим имена файлов могли быть другими)
+    current(index) { return rulesOf(index).startsWith(`${RULES} `) && (!index.codeCg || index.codeCg === galleryCodeCg.CODE_CG_VERSION); }
+
+    // Ничьи картинки одной игры (galleryStale.js, find) — в своём процессе, если он есть
+    staleOf(id) { return this.staleHost ? this.staleHost.build(id) : stale.find(this, id); }
+
+    // Проход уборки ничьих картинок (server.js, раз в сутки); второй вызов подряд получает идущий
+    sweepStale(ids, opts) {
+        if (!this.staleRun) this.staleRun = stale.pass(this, ids, opts).finally(() => { this.staleRun = null; });
+        return this.staleRun;
     }
 
     // Карта миниатюр склеек игры { h: имя | [с полом, без пола] }; null — файла склеек нет. Лента и сетка спрашивают миниатюры
@@ -7177,7 +8194,7 @@ class GalleryService {
         };
     }
 
-    // Картинки слоёв кадра для помощника: { layers: [{ s (sha256), x, y, zx, zy, op, o }], sources: [{ sha256, size, read }], cost } или
+    // Картинки слоёв кадра для помощника: { layers: [{ s (sha256), x, y, zx, zy, op, o, b, iw, ih }], sources: [{ sha256, size, read }], cost } или
     // null — слоёв не прочитать, лист не нарезался или источники в сумме больше FRAME_SOURCE_MAX: тогда кадр склеивает сервер. Слой,
     // который не читается, пропускается, как в renderFrames. cost — оценка памяти ffmpeg: 8 байт на точку каждого источника и
     // 4 на точку экрана на слой и два запасных. Хеш источника — из srcMemo, пока файл не менялся (путь, размер, mtime)
@@ -7199,8 +8216,8 @@ class GalleryService {
                 if (!(await fsp.access(file).then(() => true, () => false))) continue;
             } else if (c) {
                 // Нарезка листа — в «Тихо» внутри хода кадров: рецепты не должны занять второе ядро
-                const cells = await inBackground(() => this.sheetCells(id, p.rel, c.n, c.dir, (fn) => this.pictureTurn(fn))).catch(() => null);
-                file = cells && cells[Math.max(0, Math.min(c.n - 1, Number(c.i) || 0))];
+                const i = Math.max(0, Math.min(c.n - 1, Number(c.i) || 0));
+                file = (await inBackground(() => this.sheetCells(id, p.rel, c.n, c.dir, i, (fn) => this.pictureTurn(fn))).catch(() => null))?.[i];
                 if (!file) return null;
             } else {
                 file = (await this.resolve(id, p.rel))?.file;
@@ -7215,7 +8232,7 @@ class GalleryService {
                 if (!data) continue;
                 // У JPEG маркер размера бывает дальше начала (Exif) — его ищем во всём файле
                 const dims = pngSize(imageHead.isJpeg(data) ? data : data.subarray(0, 512));
-                m = { game: id, sha256: crypto.createHash('sha256').update(data).digest('hex'), size: data.length, px: dims?.w && dims?.h ? dims.w * dims.h : 0 };
+                m = { game: id, sha256: crypto.createHash('sha256').update(data).digest('hex'), size: data.length, px: dims?.w && dims?.h ? dims.w * dims.h : 0, dims: sourceSize(data) };
                 this.srcMemo.set(mk, m);
                 if (this.srcMemo.size > SRC_MEMO) this.srcMemo.delete(this.srcMemo.keys().next().value);
             }
@@ -7226,7 +8243,8 @@ class GalleryService {
                 points += m.px || screen.w * screen.h;
                 if (bytes > FRAME_SOURCE_MAX) return null;
             }
-            layers.push({ s: m.sha256, ...compose.wireLayer(p) });
+            // Размер источника — как у своей склейки (renderFrames): клетке листа и полу он не нужен
+            layers.push({ s: m.sha256, ...compose.wireLayer(p), ...(c || floor ? {} : m.dims) });
         }
         if (!layers.length) return null;
         return { layers, sources, cost: 8 * points + 4 * screen.w * screen.h * (layers.length + 2) };
@@ -7251,8 +8269,8 @@ class GalleryService {
             await fsp.mkdir(path.join(this.mediaDir, id, 'gallery'), { recursive: true });
             const res = {};
             for (const [name, dst] of [['frame', plan.out], ['thumb', plan.thumb]]) {
-                if (await fsp.access(dst).then(() => true, () => false)) { res[name] = 'exists'; continue; }
-                await fsp.rename(tmps[name], dst);
+                if (await wholeWebp(dst)) { res[name] = 'exists'; continue; }
+                await settleFile(tmps[name], dst);
                 res[name] = 'written';
                 written.push(dst);
             }
@@ -7290,7 +8308,7 @@ class GalleryService {
                 inputOf.set(s.sha256, inputs.length / 2);
                 inputs.push('-i', file);
             }
-            const layers = src.layers.map((l) => ({ rel: l.s, x: l.x, y: l.y, zx: l.zx, zy: l.zy, op: l.op, o: l.o }));
+            const layers = src.layers.map(compose.unwire);
             if (plan.crop) layers[0].crop = plan.crop;
             await this.renderInto([{ out: frameFile, thumb: thumbFile, layers }], plan.screen, { inputs, inputOf, place: false });
             return { frame: await fsp.readFile(frameFile), thumb: await fsp.readFile(thumbFile), frameFile, thumbFile };
@@ -7311,8 +8329,8 @@ class GalleryService {
     // пересобрали — своих файлов на месте нет. → true, если встали
     async replaceFrame(id, plan, own) {
         if ((this.forgotten.get(id) || 0) !== plan.gen) { await this.removeOwn(own); return false; }
-        await fsp.rename(own.frameFile, plan.out);
-        await fsp.rename(own.thumbFile, plan.thumb);
+        await settleFile(own.frameFile, plan.out);
+        await settleFile(own.thumbFile, plan.thumb);
         if ((this.forgotten.get(id) || 0) !== plan.gen) {
             await fsp.rm(plan.out, { force: true });
             await fsp.rm(plan.thumb, { force: true });
@@ -7332,7 +8350,7 @@ class GalleryService {
         for (const rel of rels) {
             const plan = rel.startsWith(CG_PREFIX) ? await this.framePlan(id, rel).catch(() => null) : null;
             if (!plan) { left.push(rel); continue; }
-            if (await fsp.access(type === 'thumb' ? plan.thumb : plan.out).then(() => true, () => false)) continue;
+            if (await wholeWebp(type === 'thumb' ? plan.thumb : plan.out)) continue;
             asked.push({ rel, handle: this.work.submit({ game: id, kind: 'compose', rel, key: plan.vkey, layers: plan.layers, type, first }) });
         }
         for (const { rel, handle } of asked) {
@@ -7350,7 +8368,7 @@ class GalleryService {
         if (!index) return;
         const all = await this.scenesOf(id);
         const { scores, embeds } = await this.visionLoad(id);
-        const lists = [...index.albums.filter((a) => a.kind === 'cg' && !a.anim && !a.panel).map((a) => this.visionSamples(a)), ...(index.visionProbe || [])];
+        const lists = [...index.albums.filter((a) => a.kind === 'cg' && !a.anim && !a.panel).flatMap((a) => this.visionGroups(a)), ...(index.visionProbe || [])];
         const mine = new Map();
         for (const rel of lists.flat()) {
             const layers = rel.startsWith(CG_PREFIX) ? all[rel.slice(CG_PREFIX.length)] : null;
@@ -7358,7 +8376,7 @@ class GalleryService {
             const key = this.visionKey(rel, 0, layers);
             if (scores[key] !== undefined && (embeds[key] || scores[key] === VISION_FAILED)) continue;
             const plan = await this.framePlan(id, rel).catch(() => null);
-            if (!plan || (await fsp.access(plan.thumb).then(() => true, () => false))) continue;
+            if (!plan || (await wholeWebp(plan.thumb))) continue;
             mine.set(rel, this.work.submit({ game: id, kind: 'compose', rel, key: plan.vkey, layers: plan.layers, type: 'thumb', first: true }));
         }
         if (mine.size) this.sampleWork.set(id, mine);
@@ -7372,17 +8390,21 @@ class GalleryService {
     }
 
     // Лист кадров анимации — отдельными файлами кадров (в _media/<игра>/cells/), режем один раз: склейке кадра не нужно
-    // каждый раз читать лист в 25 экранов шириной. Ответ — пути кадров по порядку
+    // каждый раз читать лист в 25 экранов шириной. Ответ — пути кадров по порядку. need — номер нужного кадра: готов ли лист, судим
+    // по нему, а не по всем клеткам: их бывает 60, а спрашивают лист на каждый кадр склейки
     // turn — как пустить нарезку (pictureTurn в «Тихо»: помощнику рецепты готовятся рядом с моделями, но второго ядра им не даём)
-    async sheetCells(id, rel, n, dir, turn = null) {
+    async sheetCells(id, rel, n, dir, need, turn = null) {
         const found = await this.resolve(id, rel);
         if (!found) return null;
         const st = await fsp.stat(found.file);
         const dirOut = path.join(this.mediaDir, id, 'cells');
         const stem = crypto.createHash('sha1').update(`${rel}\n${st.size}\n${st.mtimeMs}\n${n}${dir}`).digest('hex').slice(0, 20);
         const files = Array.from({ length: n }, (_, i) => path.join(dirOut, `${stem}_${String(i).padStart(3, '0')}.webp`));
-        if (await fsp.access(files[n - 1]).then(() => true, () => false)) return files;
+        if (await wholeWebp(files[need])) return files;
         this.cellJobs = this.cellJobs || new Map();
+        // Сначала ход, потом заявка: в cellJobs — только нарезка, что уже идёт. Заявку, что сама ждёт хода, ждала бы и склейка, которая этот
+        // ход держит (renderFrames внутри pictureTurn), — и оба навсегда
+        if (turn && !this.cellJobs.has(stem)) return turn(() => this.sheetCells(id, rel, n, dir, need));
         if (!this.cellJobs.has(stem)) {
             const cut = async () => {
                 await fsp.mkdir(dirOut, { recursive: true });
@@ -7403,15 +8425,15 @@ class GalleryService {
                         proc.on('error', (e) => { clearTimeout(timer); reject(e); });
                         proc.on('close', (code) => { clearTimeout(timer); if (code === 0) resolve(); else reject(new Error(`ffmpeg: ${code} ${err.slice(-200)}`)); });
                     });
-                    // Готовые кадры — под своими именами; последний переименовываем последним: по нему видно, что лист разрезан
-                    for (let i = 0; i < n; i++) await fsp.rename(path.join(dirOut, `${tag}_${String(i).padStart(3, '0')}.webp`), files[i]);
+                    // Готовые кадры — под своими именами
+                    for (let i = 0; i < n; i++) await settleFile(path.join(dirOut, `${tag}_${String(i).padStart(3, '0')}.webp`), files[i]);
                 } finally {
                     await fsp.rm(src, { force: true });
                     for (let i = 0; i < n; i++) await fsp.rm(path.join(dirOut, `${tag}_${String(i).padStart(3, '0')}.webp`), { force: true });
                 }
                 return files;
             };
-            this.cellJobs.set(stem, (turn ? turn(cut) : cut()).finally(() => this.cellJobs.delete(stem)));
+            this.cellJobs.set(stem, cut().finally(() => this.cellJobs.delete(stem)));
         }
         return this.cellJobs.get(stem);
     }
@@ -7508,7 +8530,12 @@ class GalleryService {
     // wait, fx (тон, вспышка, тряска; fade — затемнение: o 1 гасит, 0 возвращает, c — цвет), anim (кадры f — номера в files,
     // d — кадров игры на каждый; loop — по кругу с кадра r, иначе один раз и встаёт на последнем; x — плавная смена кадров;
     // s — звуки [когда, номер в sounds, громкость, высота, панорама]; перед ней всегда pic с её первым кадром), rep (o 1 и 0 —
-    // границы повторов цикла: нажатие их пропускает), spine (врезка Spine: s — номер в spines файла сценария, id — слой, a — анимации
+    // границы повторов цикла: нажатие их пропускает), gone (игра картинку убрала, а разговор идёт: прежняя картинка или кадр анимации
+    // остаётся приглушённой до следующего pic или anim, d — за сколько кадров игры темнеет; у pic, который вернул её же, — again; прежний
+    // интерфейс шаг не знает и пропускает), mv у pic (как эта картинка приходит: d — кадров игры, e — плавность MZ; без at прежний кадр
+    // растворяется в ней; at и to — откуда и куда едет, [x, y, ширина, высота] в долях готового кадра, to нет — на место; o — с какой
+    // прозрачности; u — под ней прежний кадр. Прежний интерфейс поле не читает и ставит готовый кадр сразу),
+    // spine (врезка Spine: s — номер в spines файла сценария, id — слой, a — анимации
     // по порядку, loop, t — счётчик команд: новая пара (s, t) начинает список заново; at — место и масштаб в пикселях игры; off —
     // слой убрали; у pic и anim — box, прямоугольник экрана игры, который занимает картинка, только в сценариях со Spine и Live2D),
     // l2d (врезка Live2D: s — номер в l2ds файла сценария, id — слой, a — имена движений альбома модели по порядку, loop, t, q, ats, at,
@@ -7517,8 +8544,12 @@ class GalleryService {
     // кадры анимации с разной обрезкой плеер совместить не может, такая анимация — картинкой
     // hosted — сцены-гости (i07-B): ключ альбома → [{ t, f, steps }]; первая сцена — в файле ключа, n-я — в файле «ключ\nn»,
     // альбому они дают scenes [{ t, f }] (f — номера его файлов, где играют ролики сцены)
-    async writeScripts(id, root, index, pending, { cropOf = null, hosted = new Map() } = {}) {
+    // Длинная ветка выбора — своим файлом { steps } рядом (scriptPath, part): плеер загружает её, когда до неё дошли. У выбора тогда
+    // far — { вариант: номер файла }, а b[вариант] — «big»; номера картинок и звуков — из самого сценария; parts у сценария — по списку на
+    // файл: номера картинок, которые видны только в этой ветке (по ним находят файл, когда сцену открывают на картинке)
+    async writeScripts(id, root, index, pending, { cropOf = null, hosted = new Map(), looks = new Map() } = {}) {
         delete index.scripts;
+        delete index.looks;
         if (!pending.size && !hosted.size) return;
         const dir = `scripts-${index.builtAt}`;
         await fsp.rm(path.join(this.mediaDir, id, dir), { recursive: true, force: true });
@@ -7529,12 +8560,15 @@ class GalleryService {
         const modelOf = new Map(index.albums.filter((a) => a.live2d).map((a) => [a.live2d.model, a.live2d]));
         const extra = new Set();
         const done = [];
+        const far = new WeakMap();      // ответ build → шаги его длинных веток по порядку номеров файлов
+        const farOps = new WeakMap();   // он же → отличия видов героини в каждой из них (sceneLooks.pack, tails)
         let actors = null;
         // Прозрачные ролики (a): плеер не кладёт их на CG там, где браузер прозрачности WebM не умеет
         const alpha = new Map();
         const alphaOf = async (rel) => { if (!alpha.has(rel)) alpha.set(rel, await videoAlpha(path.join(root, realFile(rel))).catch(() => false)); return alpha.get(rel); };
-        // Сценарий альбома: { files, steps, sounds, videos? } или null, если смотреть нечего
-        const build = async (a, raw) => {
+        // Сценарий альбома: { files, steps, sounds, videos? } или null, если смотреть нечего. like — готовый основной сценарий той же сцены:
+        // raw — она же в другом виде героини, и в свои файлы уходят ровно те же ветки, что у него (номер файла у видов один)
+        const build = async (a, raw, like = null) => {
             const files = [...a.files];
             const at = new Map(files.map((f, i) => [f, i]));
             const sounds = [];
@@ -7566,11 +8600,13 @@ class GalleryService {
                 let vis = null;     // что сейчас на экране: картинка («p<i>») или играющая анимация
                 // Последний шаг без меток веток (opt, join): главный путь с ними тот же, что без них
                 const lastOf = () => { for (let j = made.length - 1; j >= 0; j--) if (made[j].k !== 'opt' && made[j].k !== 'join') return made[j]; return undefined; };
-                const still = (f, box) => {
+                const still = (f, box, again, mv) => {
                     if (!f) return;
                     const i = fileAt(f);
                     const last = lastOf();
-                    if (!(last?.k === 'pic' && last.i === i && JSON.stringify(last.box) === JSON.stringify(box))) made.push({ k: 'pic', i, ...(box ? { box } : {}) });
+                    if (!(last?.k === 'pic' && last.i === i && JSON.stringify(last.box) === JSON.stringify(box))) made.push({ k: 'pic', i, ...(box ? { box } : {}), ...(again ? { again } : {}), ...(mv ? { mv } : {}) });
+                    // Та же картинка тут же поехала — это её движение, а не новый шаг
+                    else if (mv) last.mv = mv;
                     vis = `p${i}`;
                 };
                 for (const x of list) {
@@ -7578,7 +8614,11 @@ class GalleryService {
                     if (x.k === 'pic' && x.none) {
                         if (!(lastOf()?.k === 'pic' && lastOf().i === -1)) made.push({ k: 'pic', i: -1 });
                         vis = 'p-1';
-                    } else if (x.k === 'pic') still(x.f, x.box);
+                    // Игра картинку убрала, а разговор идёт: прежняя остаётся приглушённой. Нечего приглушать — шага нет. Та же картинка или
+                    // та же петля после него — снова шагом (vis другой)
+                    } else if (x.k === 'gone') {
+                        if (vis && vis !== 'p-1' && vis !== 'gone') { made.push(x); vis = 'gone'; }
+                    } else if (x.k === 'pic') still(x.f, x.box, x.again, x.mv);
                     else if (x.k === 'spine') {
                         const sp = x.off ? null : setOf.get(x.s);
                         if (x.off ? lost.has(x.id) : !sp) { lost.add(x.id); continue; }
@@ -7646,21 +8686,55 @@ class GalleryService {
                     b[r.n] = to > from ? all.slice(from + 1, to) : 'big';
                 }
                 node.b = b;
+                if (x.far) node.far = x.far;
             }
-            let steps = choiceTidy(main);
-            // Предел файла: сверх него самые длинные ветки — «big» (выбор без веток становится прежним)
-            const bytes = () => JSON.stringify(steps).length + JSON.stringify(files).length;
-            for (let size = bytes(); size > SCRIPT_BYTES; size = bytes()) {
+            const steps = choiceTidy(main);
+            // Длинные ветки (far у выбора: их пометила сборка веток, galleryScenes routesOf) — своими файлами. Файл сценария всё равно велик —
+            // туда же самые длинные из остальных. Мерка — без тех, что уже уходят
+            const away = (y, k) => !!y.far && y.far.includes(k);
+            const lean = function (name, v) { return name === 'b' && this.far ? v.map((z, k) => (away(this, k) ? 'big' : z)) : v; };
+            const bytes = () => JSON.stringify(steps, lean).length + JSON.stringify(files).length;
+            // Ветки выборов, что остаются в файле, вместе с вложенными: fn(выбор, вариант, шаги)
+            const stay = (list, fn) => { for (const y of list) if (y.k === 'choice' && Array.isArray(y.b)) y.b.forEach((v, k) => { if (Array.isArray(v) && !away(y, k)) { fn(y, k, v); stay(v, fn); } }); };
+            while (!like && bytes() > this.scriptBytes) {
                 let top = null;
-                scenes.eachStep(steps, (y) => { if (y.k === 'choice' && Array.isArray(y.b)) y.b.forEach((v, k) => { if (Array.isArray(v) && v.length) { const n = JSON.stringify(v).length; if (!top || n > top.n) top = { y, k, n }; } }); });
+                stay(steps, (y, k, v) => { if (v.length) { const n = JSON.stringify(v).length; if (!top || n > top.n) top = { y, k, n }; } });
                 if (!top) break;
-                top.y.b[top.k] = 'big';
-                steps = choiceTidy(steps);
+                top.y.far = [...(top.y.far || []), top.k];
             }
+            const tails = [];
+            const forks = (list) => list.filter((y) => y.k === 'choice' && Array.isArray(y.b));
+            const part = (list, same) => {
+                const twins = same && forks(same);
+                forks(list).forEach((y, j) => {
+                    const mine = {};
+                    y.b.forEach((v, k) => {
+                        const to = twins?.[j]?.far?.[k];
+                        if (same ? to === undefined : !away(y, k)) { if (Array.isArray(v)) part(v, same && [].concat(twins[j]?.b[k] || [])); return; }
+                        // Пустая (вариант сразу ведёт к продолжению) остаётся на месте, файла ей не надо, как и копии другой сцены. Номер 0
+                        // говорит плееру, что прежняя сборка её выбрасывала: отпечаток шагов (sceneRoute.shapeOf) — прежний, место в сцене
+                        // не теряется
+                        if (same ? !to : v === 'copy' || (Array.isArray(v) && !v.length)) { mine[k] = 0; return; }
+                        if (!Array.isArray(v)) return;
+                        scenes.eachStep(v, (z) => { delete z.far; });    // вложенные длинные — внутри её файла
+                        mine[k] = tails.push(v);
+                        y.b[k] = 'big';
+                    });
+                    delete y.far;
+                    if (Object.keys(mine).length) y.far = mine;
+                });
+            };
+            part(steps, like && like.steps);
             // Альбом Spine смотрят и без картинок: скелет на чёрном и реплики под ним. Альбомам событий картинка по-прежнему нужна
             if (!steps.some((x) => (x.k === 'pic' && x.i >= 0) || (x.k === 'vid' && x.v.length) || (a.spine && x.k === 'spine' && !x.off) || (a.live2d && x.k === 'l2d' && !x.off)) || !steps.some((x) => x.k === 'say' || x.k === 'snd')) return null;
             for (const f of [...files.slice(a.files.length), ...videos]) if (!readable.has(f)) extra.add(f);
-            return { files, steps, sounds, ...(videos.length ? { videos } : {}), ...(spines.length ? { spines } : {}), ...(l2ds.length ? { l2ds } : {}) };
+            // Картинки, которых в самом сценарии нет: за каждой — в файл той ветки, где она видна первой
+            const picsOf = (list) => { const out = new Set(); scenes.eachStep(list, (y) => { if (y.k === 'pic' && y.i >= 0) out.add(y.i); }); return out; };
+            const seen = picsOf(steps);
+            const parts = tails.map((v) => [...picsOf(v)].filter((i) => !seen.has(i) && seen.add(i)));
+            const out = { files, steps, sounds, ...(videos.length ? { videos } : {}), ...(spines.length ? { spines } : {}), ...(l2ds.length ? { l2ds } : {}), ...(parts.length ? { parts } : {}) };
+            far.set(out, tails);
+            return out;
         };
         // Сводка сцены для вкладки «Сцены»: сколько реплик (с текстом) и картинок, есть ли голос, выбор, ролик, анимация, кто
         // говорит больше всех и первая реплика (f: плитка диалога показывает её поверх портрета). Считаем по готовым шагам, второго прохода по файлам игры нет. Старое оглавление её не имеет
@@ -7691,19 +8765,56 @@ class GalleryService {
             scenes.eachStep(out.steps, (x) => { if (x.k === 'choice' && Array.isArray(x.b)) b++; });
             return { l, p: pics.size, ...(f ? { f } : {}), ...(top.length ? { w: top } : {}), ...(v ? { v } : {}), ...(c ? { c } : {}), ...(m ? { m } : {}), ...(a ? { a } : {}), ...(b ? { b } : {}) };
         };
+        // Виды героини (sceneLooks.js): в файле сценария — отличиями от основного (looks: { sets, by, ops, files?, sounds?, videos?, parts? }; у
+        // длинной ветки её отличия — в её файле, ops), в оглавлении —
+        // кадры, которые можно читать (index.looks.files), каждому — номер его двойника в основном виде (of), а у сцены (looks) — обложка
+        // и кадры живой плитки каждого вида номерами в files. frames — её кадры в альбоме. Старый код поля не замечает
+        const lookFiles = new Map();      // кадр → номер
+        const lookOf = [];
+        const lookAt = (f) => { if (!lookFiles.has(f)) { lookFiles.set(f, lookFiles.size); lookOf.push(-1); } return lookFiles.get(f); };
+        const dressed = async (a, steps, out, cover, frames) => {
+            const mine = looks.get(steps);
+            if (!mine) return null;
+            // Файлы, что есть только у видов, — не в parts: там их разбирало бы распознавание
+            const had = new Set(extra);
+            const made = [];
+            for (const x of mine.list) made.push(await build(a, x, out));
+            const own = [...extra].filter((f) => !had.has(f));
+            for (const f of own) extra.delete(f);
+            const packed = sceneLooks.pack(out, made, (x) => far.get(x) || []);
+            if (!packed) { looks.delete(steps); return null; }
+            const { tails, ...diffs } = packed;
+            if (tails) farOps.set(out, tails);
+            const spots = (x) => new Map([...sceneLooks.spotsOf(sceneLooks.filled(x.steps, far.get(x) || []))].map(([k, y]) => [k, { i: x.files[y.i] }]));
+            const base = spots(out);
+            const all = made.map(spots);
+            const pics = all.map((one) => {
+                const to = sceneLooks.twinOf([base, ...all], one);
+                const list = [...new Set(frames.map((f) => to(f) || f))];
+                const n = Math.min(LOOK_PEEK, list.length);
+                return [to(cover) || cover, ...(list.length < 2 ? [] : Array.from({ length: n }, (_, k) => list[Math.floor((k * list.length) / n)]))].map(lookAt);
+            });
+            for (const one of all) for (const [k, { i }] of one) { const n = lookAt(i); const twin = sceneLooks.atSpot(base, k); if (lookOf[n] < 0 && twin) lookOf[n] = lookAt(twin); }
+            for (const f of own) lookAt(f);
+            out.looks = { sets: mine.sets, by: mine.by, ...diffs };
+            return { sets: mine.sets, by: mine.by, pics };
+        };
         const write = async (key, out) => {
-            // Имена героев для «\N[1]» в репликах — из Actors.json, только если сцена их зовёт
-            if (/\\\\[NnPp]\[/.test(JSON.stringify(out.steps))) {
+            const tails = far.get(out) || [];
+            // Имена героев для «\N[1]» в репликах — из Actors.json, только если сцена их зовёт (или её длинная ветка)
+            if ([out.steps, ...tails].some((list) => /\\\\[NnPp]\[/.test(JSON.stringify(list)))) {
                 actors = actors || ((await readGameJson(root, path.join(root, 'data', 'Actors.json')).catch(() => null)) || []).map((x) => x?.name || '');
                 out.actors = actors;
             }
             const file = this.scriptPath(id, dir, key);
             await fsp.mkdir(path.dirname(file), { recursive: true });
+            for (const [i, steps] of tails.entries()) { const ops = farOps.get(out)?.[i]; await fsp.writeFile(this.scriptPath(id, dir, key, i + 1), JSON.stringify({ steps, ...(ops?.some((x) => x.length) ? { ops } : {}) })); }
             await fsp.writeFile(file, JSON.stringify(out));
             return summarize(out);
         };
         const lists = new Map();
         const sums = new Map();
+        const worn = new Map();
         // Альбом CG, все кадры которого — кадры одной покадровой анимации (у Dusk River — окошко поцелуя, общее событие, которое
         // в игре идёт только поверх сцен): без реплик, выбора, роликов, голоса, Spine и Live2D его сценарий — та же петля один раз
         // под звук, а не сцена. Сценария ему не даём: строки в «Сценах» нет, в CG он — эта анимация (frontend animStill.js). Голос
@@ -7725,14 +8836,17 @@ class GalleryService {
                 // Сцены, из которых ничего не вышло (нет картинки или ролика, реплик), выпадают: номера идут подряд
                 const ok = [];
                 // У альбома своя сцена (позднее событие стало гостем альбома раннего): она первая, на любом файле, под названием
-                // альбома — как его зовёт список сцен
+                // альбома — как его зовёт список сцен. Плитка — первый кадр из f: впереди обложка альбома, иначе с приходом гостя у прежней
+                // сцены сменилась бы картинка
                 const first = pending.get(a.key);
-                const all = first ? [{ t: a.title || keyName(a.key), f: a.files.map((_, i) => i), steps: first }, ...guests] : guests;
+                const lead = Math.max(0, a.files.indexOf(a.cover));
+                const all = first ? [{ t: a.title || keyName(a.key), f: [lead, ...a.files.keys()].filter((i, k) => !k || i !== lead), steps: first }, ...guests] : guests;
                 for (const x of all) {
                     const out = await build(a, x.steps);
                     if (!out) continue;
+                    const look = await dressed(a, x.steps, out, a.files[x.f?.[0]] || a.cover || a.files[0] || '', (x.f || []).map((i) => a.files[i]).filter(Boolean));
                     const sum = await write(ok.length ? `${a.key}\n${ok.length}` : a.key, out);
-                    ok.push({ t: x.t, f: x.f, sum });
+                    ok.push({ t: x.t, f: x.f, sum, ...(x.id ? { id: x.id } : {}), ...(x.late ? { late: true } : {}), ...(x.fresh ? { fresh: true } : {}), ...(look ? { looks: look } : {}) });
                 }
                 if (ok.length) { lists.set(a, ok); done.push(a); }
                 continue;
@@ -7741,14 +8855,75 @@ class GalleryService {
             if (!raw) continue;
             const out = await build(a, raw);
             if (!out || (loopStill(a) && wordless(out))) continue;
+            const look = await dressed(a, raw, out, a.cover || a.files[0] || '', a.files);
+            if (look) worn.set(a, look);
             sums.set(a, await write(a.key, out));
             done.push(a);
         }
         // Флаги — когда записаны все: сорвалась запись посередине — оглавление их не получит
         for (const a of done) { a.script = true; if (sums.has(a)) a.sum = sums.get(a); }
         for (const [a, list] of lists) a.scenes = list;
+        for (const [a, look] of worn) a.looks = look;
+        if (lookFiles.size) index.looks = { sets: [], files: [...lookFiles.keys()], of: lookOf };
         if (extra.size) index.parts = [...(index.parts || []), ...extra];
         if (done.length) index.scripts = dir;
+    }
+
+    // Образцы настройки внешности (sceneLooks.js) — по кадру на значение: одно место одной сцены, где виды отличаются сильнее всего. Мерим
+    // только слои, которых нет у остальных видов: маленькая копия (32×24) на сетке экрана, и берём место, где наименее похожи два самых похожих
+    // вида. looks, sets — из сборки (computeParts), frames — описания склеек. → [файл, …] по порядку значений
+    async lookSamples(set, looks, sets, frames, entries, root, screen) {
+        const spots = new Map();       // одинаковые наборы кадров меряем раз
+        for (const x of looks.values()) {
+            if (!x.sets.includes(set.key)) continue;
+            const seen = set.options.map((o) => x.list[x.by[x.sets.map((k) => (k === set.key ? o.value : sets.find((y) => y.key === k).start)).join(',')]]);
+            if (seen.some((steps) => !steps)) continue;
+            const maps = seen.map((steps) => sceneLooks.spotsOf(steps));
+            for (const k of maps[0].keys()) {
+                const files = maps.map((m) => m.get(k)?.i);
+                if (files.every(Boolean)) spots.set(files.join('\n'), { files, kinds: new Set(files).size });
+            }
+        }
+        const top = Math.max(0, ...[...spots.values()].map((x) => x.kinds));
+        if (top < 2) return null;
+        const best = [...spots.values()].filter((x) => x.kinds === top);
+        const few = best.filter((_, i) => i % Math.ceil(best.length / LOOK_TRIES) === 0);
+        const small = new Map();
+        const pic = async (rel) => {
+            if (!small.has(rel)) small.set(rel, (await this.pixels(path.join(root, realFile(rel)), root, 'scale=32:24:flags=area,format=rgba', 32 * 24 * 4).catch(() => null))?.px || null);
+            return small.get(rel);
+        };
+        const paint = async (layers) => {
+            const out = new Float32Array(32 * 18 * 4);
+            for (const l of layers) {
+                const e = entries.get(l.rel);
+                const px = e && e.w && e.h && await pic(l.rel);
+                if (!px) continue;
+                const w = l.cell ? screen.w : e.w * Math.abs(Number(l.zx ?? 100)) / 100, h = l.cell ? screen.h : e.h * Math.abs(Number(l.zy ?? 100)) / 100;
+                const x0 = l.cell ? 0 : (Number(l.x) || 0) - (l.o ? w / 2 : 0), y0 = l.cell ? 0 : (Number(l.y) || 0) - (l.o ? h / 2 : 0);
+                for (let y = 0; y < 18; y++) for (let x = 0; x < 32; x++) {
+                    const u = Math.floor((((x + 0.5) * screen.w / 32 - x0) / w) * 32), v = Math.floor((((y + 0.5) * screen.h / 18 - y0) / h) * 24);
+                    if (u < 0 || v < 0 || u > 31 || v > 23) continue;
+                    const from = (v * 32 + u) * 4, to = (y * 32 + x) * 4, a = px[from + 3] / 255;
+                    for (let c = 0; c < 3; c++) out[to + c] = out[to + c] * (1 - a) + px[from + c] * a;
+                    out[to + 3] = out[to + 3] * (1 - a) + 255 * a;
+                }
+            }
+            return out;
+        };
+        let win = null;
+        for (const { files } of few) {
+            const stacks = files.map((f) => (f.startsWith(CG_PREFIX) ? frames[f.slice(CG_PREFIX.length)] || [] : [{ rel: f }]));
+            const texts = stacks.map((x) => x.map(({ crop, ...l }) => JSON.stringify(l)));
+            const seen = await Promise.all(stacks.map((x, i) => paint(x.filter((_, j) => !texts.every((t) => t.includes(texts[i][j]))))));
+            let near = Infinity;
+            for (let i = 0; i < seen.length; i++) for (let j = i + 1; j < seen.length; j++) {
+                if (files[i] === files[j]) continue;
+                near = Math.min(near, seen[i].reduce((sum, v, k) => sum + Math.abs(v - seen[j][k]), 0));
+            }
+            if (!win || near > win.near) win = { near, files };
+        }
+        return win && win.files;
     }
 
     // Языки сцен игры (services/sceneLangs.js): таблица переводов, которые игра везёт с собой, только для строк, что
@@ -7789,7 +8964,7 @@ class GalleryService {
             if (!a.script) continue;
             // Сцены-гости альбома — в файлах «ключ\nn»
             for (let n = 0; n < (Array.isArray(a.scenes) ? a.scenes.length : 1); n++) {
-                const data = await this.readJson(this.scriptPath(id, index.scripts, n ? `${a.key}\n${n}` : a.key));
+                const data = await this.readScript(id, index.scripts, n ? `${a.key}\n${n}` : a.key);
                 // Реплики веток выбора — тоже: их переводят так же
                 scenes.eachStep(Array.isArray(data?.steps) ? data.steps : [], (x) => {
                     if (x.k === 'say') { wanted.msgs.set(x.l.join('\n'), x.l); if (x.n) wanted.names.add(sceneLangs.stripTags(x.n)); }
@@ -7894,14 +9069,47 @@ class GalleryService {
     // opts (want, ui, known, mt, client — server.js) включает выбор языка: переводы из игры и Mimikin, язык по цепочке
     // «выбранный, Mimikin, язык интерфейса, знакомые, английский»; ответ дополняют lang и langs, если вариантов два и
     // больше. Без opts — как раньше: только перевод Mimikin. Сбой нового пути не мешает открыть сцену
+    // Длинные ветки (writeScripts) в ответе не едут: parts и build говорят плееру, что они есть. opts.part — номер такой ветки, opts.build —
+    // сборка, из которой её просят: ответ { steps } тем же путём (язык, перевод, замки). Галерею с тех пор пересобрали — null:
+    // номера картинок и веток у новой сборки другие
     async scene(id, key, translate = null, opts = null) {
         const index = await this.cached(id);
         const album = index && index.scripts && typeof key === 'string' ? index.albums.find((a) => a.key === key && a.script) : null;
         // n — номер сцены-гостя (opts.n): у альбома без гостей только 0; чужой номер — сцены нет
         const n = opts?.n ?? 0;
         if (!album || !Number.isInteger(n) || n < 0 || n >= (Array.isArray(album.scenes) ? album.scenes.length : 1)) return null;
-        const data = await this.readJson(this.scriptPath(id, index.scripts, n ? `${key}\n${n}` : key));
+        const name = n ? `${key}\n${n}` : key;
+        let data = await this.readJson(this.scriptPath(id, index.scripts, name));
         if (!data || !Array.isArray(data.steps)) return null;
+        const count = Array.isArray(data.parts) ? data.parts.length : 0;
+        const part = opts?.part ?? 0;
+        let tail = null;
+        if (part) {
+            if (!Number.isInteger(part) || part < 1 || part > count || opts.build !== index.scripts) return null;
+            tail = await this.readJson(this.scriptPath(id, index.scripts, name, part));
+            if (!Array.isArray(tail?.steps)) return null;
+        }
+        // Вид героини (sceneLooks.js): opts.look — «v6:3,s5:1», какой показать. Реплики у видов одни, меняются только шаги с картинками (в
+        // длинных ветках — тоже). В ответе look — настройки, от которых зависит эта сцена, sig — отпечаток для «продолжить с места», общий у
+        // всех видов, frame — кадр этого вида на месте кадра opts.frame (сердечко могли поставить при другом виде), at — остановка, где это место
+        let looked = {};
+        let plain = null;
+        let place = null;
+        if (data.looks) {
+            const picked = sceneLooks.parse(opts?.look, index.looks?.sets);
+            if (typeof opts?.look === 'string' && !part) {
+                // Не дожидаемся: оба ответа ждут одну и ту же таблицу языков (langWait), и друг за другом они ждали бы её вдвое дольше
+                plain = this.scene(id, key, null, { ...opts, look: null, frame: null, line: null, mt: null }).catch(() => null);
+                place = opts.frame ? sceneLooks.whereIs(data, picked, opts.frame, await this.readTails(id, index.scripts, name, count)) : null;
+                looked = { look: Object.fromEntries([...picked].filter(([k]) => data.looks.sets.includes(k))), ...(place?.frame ? { frame: place.frame } : {}) };
+            }
+            data = sceneLooks.dress(data, picked, tail);
+        } else if (tail) data.steps = tail.steps;
+        const reply = async (full) => {
+            if (part) return { steps: full.steps };
+            const main = await plain;
+            return { ...full, ...(count ? { parts: data.parts, build: index.scripts } : {}), ...(main ? { sig: sceneLooks.sigOf(main.steps) } : {}) };
+        };
         // Строки для перевода и превращения шагов — и в ветках выбора (b): реплики веток переводятся так же
         const strings = new Set();
         scenes.eachStep(data.steps, (x) => {
@@ -7917,8 +9125,18 @@ class GalleryService {
         // «Открыть сцену» у строки «Кто есть кто» (opts.line — сырые строки реплики): номер её остановки — at, по нему плеер и встаёт.
         // Номер, что окно посчитало само (near), — лишь запас: реплики без букв («……») и выборы оно не считает
         // «Без спойлеров»: строка в закрытой ветке выбора — встаём на самом выборе (shutStopOf), номер строки ветки окну не отдаём
-        const found = typeof opts?.line === 'string' && opts.line ? scenes.stopOfLine(data.steps, opts.line, Number(opts.near) || 0, data.actors) : -1;
-        const shut = found >= 0 ? scenes.shutStopOf(data.steps, found, data.actors) : -1;
+        // Ищем и в длинных ветках: номер её остановки скажет плееру, какой файл загрузить
+        const line = typeof opts?.line === 'string' && opts.line && !part ? opts.line : '';
+        let all = data.steps;
+        if ((line || place) && count) {
+            all = (await this.readScript(id, index.scripts, name).catch(() => null))?.steps || data.steps;
+            if (opts.asked) all = sceneLangs.lockChoices(all, opts.asked);
+        }
+        const lined = line ? scenes.stopOfLine(all, line, Number(opts.near) || 0, data.actors) : -1;
+        // Место кадра другого вида (place) — под тем же замком; реплик без текста плеер не получает, в счёт они не идут, как у stopOfLine
+        const told = (x) => x.k !== 'say' || !!speech(x.l || [], x.n || '', x.v, x.a ? Object.assign([...(data.actors || [])], x.a) : data.actors).text;
+        const found = lined >= 0 || !place ? lined : scenes.stopAt(all, place.stop, told);
+        const shut = found >= 0 ? scenes.shutStopOf(all, found, data.actors) : -1;
         const at = shut >= 0 ? shut : found;
         const atOf = at >= 0 ? { at } : {};
         // Звуки анимаций: [когда, номер, громкость, высота, панорама] → с файлом; без файла не отдаём
@@ -7931,7 +9149,7 @@ class GalleryService {
                 const T = await Promise.race([this.sceneLangs(id, index).catch(() => null), new Promise((done) => { timer = setTimeout(() => done(null), this.langWait); })]);
                 clearTimeout(timer);
                 const tr = opts.mt && translate && strings.size ? await translate([...strings]).catch(() => new Map()) : null;
-                return { files, screen: index.screen, ...(data.spines?.length ? { spines: data.spines } : {}), ...(data.l2ds?.length ? { l2ds: data.l2ds } : {}), ...(await this.sceneFaces(id, files)), ...sceneLangs.serve(data, T, { ...opts, tr }, speech), ...atOf };
+                return await reply({ files, screen: index.screen, ...(data.spines?.length ? { spines: data.spines } : {}), ...(data.l2ds?.length ? { l2ds: data.l2ds } : {}), ...(await this.sceneFaces(id, files)), ...sceneLangs.serve(data, T, { ...opts, tr }, speech), ...atOf, ...looked });
             } catch (e) {
                 console.warn(`[Галерея] ${id}: языки сцены: ${e.message}`);
             }
@@ -7952,13 +9170,13 @@ class GalleryService {
                     steps.push(sceneLangs.choiceStep({ ...x, o: x.o.map((o) => (sceneLangs.choiceLabel(o).hidden ? 'if(false)' : sceneLangs.choiceLabel(tx(o)).text)) },
                         (v) => scenes.speech([v], '', {}, cast(x)).text || scenes.cleanLine(v), conv));
                 }
-                else if (x.k === 'snd') { const f = data.sounds?.[x.f]; if (f) steps.push({ k: 'snd', kind: x.kind, f, vol: x.vol, pitch: x.pitch, pan: x.pan }); }
+                else if (x.k === 'snd') { const f = data.sounds?.[x.f]; if (f) steps.push({ ...x, f }); }
                 else steps.push(x);
             }
             return steps;
         };
         const steps = conv(data.steps);
-        return { files, steps, screen: index.screen, ...(data.spines?.length ? { spines: data.spines } : {}), ...(data.l2ds?.length ? { l2ds: data.l2ds } : {}), ...(await this.sceneFaces(id, files)), ...atOf };
+        return reply({ files, steps, screen: index.screen, ...(data.spines?.length ? { spines: data.spines } : {}), ...(data.l2ds?.length ? { l2ds: data.l2ds } : {}), ...(await this.sceneFaces(id, files)), ...atOf, ...looked });
     }
 
     // Лица на кадрах сцены (facePass, gallery-faces.json) — плееру для «Заполнить»: увеличенный кадр встаёт лицом посередине.
@@ -7969,7 +9187,8 @@ class GalleryService {
         const byRel = new Map();
         for (const [k, v] of Object.entries(items)) if (Array.isArray(v) && v.length) byRel.set(k.slice(0, k.lastIndexOf('\n')), v);
         const faces = {};
-        files.forEach((f, i) => { const v = byRel.get(f); if (v) faces[i] = v.slice(0, 3).map((b) => b.slice(0, 4)); });
+        // Кадр другого вида героини сам не разобран: лицо — у двойника, окно у них одно
+        for (const [i, f] of files.entries()) { const v = byRel.size && (byRel.get(f) || byRel.get(await this.plainFrame(id, f))); if (v) faces[i] = v.slice(0, 3).map((b) => b.slice(0, 4)); }
         return Object.keys(faces).length ? { faces } : {};
     }
 
@@ -8064,8 +9283,6 @@ class GalleryService {
     // Миниатюра шириной 360 — WebP в _media/<игра>/gallery/. Делаем не больше трёх сразу
     // Одна и та же миниатюра, запрошенная дважды сразу, делается один раз
     thumb(id, rel) {
-        // Картинка сайта (@web/…): миниатюра из разбора картинок сайтов (webPictures.js); проверку вердикта делает тот, кто её отдаёт
-        if (typeof rel === 'string' && rel.startsWith('@web/')) return this.webPics ? this.webPics.thumbFile(id, rel) : Promise.resolve(null);
         const key = `${id}\n${rel}`;
         this.thumbsInFlight = this.thumbsInFlight || new Map();
         if (!this.thumbsInFlight.has(key)) {
@@ -8079,8 +9296,8 @@ class GalleryService {
     // оглавления. У склейки — сначала настоящая (с полом), потом без пола, если в прошлый раз он не нарисовался (как makeThumb)
     async readyThumb(id, rel) {
         if (!(await this.resolve(id, rel))) return null;
-        const outs = rel.startsWith(CG_PREFIX) ? [await this.cgThumb(id, rel, null, true), await this.cgThumb(id, rel)] : [this.thumbPath(id, rel)];
-        for (const out of outs) if (await fsp.access(out).then(() => true, () => false)) return out;
+        const outs = [await this.thumbOf(id, rel), ...(rel.startsWith(CG_PREFIX) ? [await this.cgThumb(id, rel)] : [])];
+        for (const out of outs) if (await wholeWebp(out)) return out;
         inBackground(() => this.thumb(id, rel)).catch(() => {});
         return '';
     }
@@ -8092,9 +9309,17 @@ class GalleryService {
         return path.join(this.mediaDir, id, 'gallery', `${crypto.createHash('sha1').update(key).digest('hex').slice(0, 20)}.webp`);
     }
 
+    // Где лежит настоящая миниатюра: склейки — по слоям и полу, файла — по пути. У прозрачного ролика имя своё: обложки, снятые
+    // прежним декодером, остались бы с серым вместо прозрачного навсегда
+    async thumbOf(id, rel) {
+        if (rel.startsWith(CG_PREFIX)) return this.cgThumb(id, rel, null, true);
+        const file = VIDEO.test(rel) && (await this.resolve(id, rel))?.file;
+        return this.thumbPath(id, file && (await alphaDecoder(file)).length ? alphaRel(rel) : rel);
+    }
+
     // Есть ли у кадра готовая миниатюра. Ничего не делает: «Очередь разбора» не должна заставлять сервер собирать их ради показа
     async hasThumb(id, rel) {
-        return fsp.access(rel.startsWith(CG_PREFIX) ? await this.cgThumb(id, rel, null, true) : this.thumbPath(id, rel)).then(() => true, () => false);
+        return wholeWebp(await this.thumbOf(id, rel));
     }
 
     // Очередь разбора для «Настроек» (pictureQueue.js): сырые данные, скрытое и имена добавляет маршрут
@@ -8104,18 +9329,18 @@ class GalleryService {
         const found = await this.resolve(id, rel);
         if (!found) return null;
         // Сначала — настоящая (с полом, если он у кадра есть): миниатюра без пола от прошлого сбоя её не заменяет, кадр склеится заново
-        let out = rel.startsWith(CG_PREFIX) ? await this.cgThumb(id, rel, null, true) : this.thumbPath(id, rel);
-        if (await fsp.access(out).then(() => true, () => false)) return out;
+        let out = await this.thumbOf(id, rel);
+        if (await wholeWebp(out)) return out;
         // Склейку делает ffmpeg вместе с миниатюрой; кадр уже был (склеен раньше, без неё) — миниатюра по-обычному, ниже. Путь —
         // заново: пол кадра мог в этот раз не нарисоваться, и миниатюра тогда — на пути без пола
         if (rel.startsWith(CG_PREFIX)) {
             await this.image(id, rel).catch(() => null);
             out = await this.cgThumb(id, rel);
-            if (await fsp.access(out).then(() => true, () => false)) return out;
+            if (await wholeWebp(out)) return out;
         }
         const bg = await this.slot();
         try {
-            if (await fsp.access(out).then(() => true, () => false)) return out;
+            if (await wholeWebp(out)) return out;
             await fsp.mkdir(path.dirname(out), { recursive: true });
             // Миниатюру ffmpeg пишет в файл: в поток он не может вписать размер в заголовок WebP, и браузер
             // такую картинку мог не показать. Читает тоже из файла: анимированный PNG из потока он не
@@ -8124,18 +9349,27 @@ class GalleryService {
             // секунды — первый кадр. Битый или огромный ролик не держит очередь миниатюр: 30 секунд — и хватит
             const tmp = `${out}.${process.pid}.tmp`;
             const src = `${out}.${process.pid}.src`;
-            const encode = (input, seek = []) => new Promise((resolve, reject) => {
-                const proc = spawn('ffmpeg', ['-v', 'error', '-y', ...FFMPEG_ONE, ...seek, '-i', input, '-frames:v', '1', '-vf', `scale='min(${THUMB_WIDTH},iw)':-2`, '-c:v', 'libwebp', '-quality', '70', '-f', 'webp', tmp]);
+            const encode = (input, opts = []) => new Promise((resolve, reject) => {
+                const proc = spawn('ffmpeg', ['-v', 'error', '-y', ...FFMPEG_ONE, ...opts, '-i', input, '-frames:v', '1', '-vf', `scale='min(${THUMB_WIDTH},iw)':-2`, '-c:v', 'libwebp', '-quality', '70', '-f', 'webp', tmp]);
                 const timer = setTimeout(() => proc.kill('SIGKILL'), THUMB_TIMEOUT_MS);
                 proc.on('error', (e) => { clearTimeout(timer); reject(e); });
-                proc.on('close', (code) => { clearTimeout(timer); if (code === 0) resolve(); else reject(new Error(`ffmpeg: ${code}`)); });
+                proc.on('close', (code, signal) => { clearTimeout(timer); if (code === 0) resolve(); else reject(Object.assign(new Error(`ffmpeg: ${code ?? signal}`), { late: signal === 'SIGKILL' })); });
             });
-            const made = () => fsp.stat(tmp).then((s) => s.size > 20, () => false);
+            const made = async () => (await wholeWebp(tmp)) && (await fsp.stat(tmp)).size > 20;
             try {
                 if (VIDEO.test(rel)) {
-                    // Кадра на первой секунде нет — ffmpeg, не ругаясь, пишет пустой WebP в 8 байт: не годится
-                    await encode(found.file, ['-ss', '1']).catch(() => {});
-                    if (!(await made())) await encode(found.file);
+                    // Кадра на первой секунде нет — ffmpeg, не ругаясь, пишет пустой WebP в 8 байт: не годится. Своего декодера у
+                    // прозрачного ролика в этом ffmpeg может не быть — последней пробуем обложку без прозрачности
+                    const dec = await alphaDecoder(found.file);
+                    // Но не когда декодер есть и его сняли по времени (сервер занят): имя у обложки то же, и серое вместо прозрачного
+                    // осталось бы навсегда. Ошибка лучше — спросят ещё раз, сделаем снова
+                    const tries = [['-ss', '1', ...dec], dec, ...(dec.length ? [[]] : [])];
+                    let late = null;
+                    for (const [i, opts] of tries.entries()) {
+                        if (late && i === 2) throw late;
+                        await encode(found.file, opts).catch((e) => { if (e.late) late = e; if (i === tries.length - 1) throw e; });
+                        if (await made()) break;
+                    }
                 } else {
                     const img = await this.image(id, rel);
                     if (!img) throw new Error('нет картинки');
@@ -8150,7 +9384,7 @@ class GalleryService {
                     }
                 }
                 if (!(await made())) throw new Error('ffmpeg: пустая миниатюра');
-                await fsp.rename(tmp, out);
+                await settleFile(tmp, out);
             } finally {
                 await fsp.rm(tmp, { force: true });
                 await fsp.rm(src, { force: true });
@@ -8175,7 +9409,7 @@ class GalleryService {
         // Просмотр большой картинки — готовим соседние; для маленьких, JPEG и склеек обход альбома не нужен
         if (!ahead && near) this.viewAhead(id, rel);
         const out = this.viewPath(id, rel, st);
-        const have = await fsp.stat(out).catch(() => null);
+        const have = await this.viewReady(out);
         if (have) return have.size > 0 ? out : null;
         this.viewFail = this.viewFail || new Map();
         if (Date.now() - (this.viewFail.get(out) || 0) < VIEW_RETRY_MS) return null;
@@ -8217,7 +9451,13 @@ class GalleryService {
         if (!file || !file.startsWith(path.resolve(root) + path.sep)) return true;
         const st = await fsp.stat(file).catch(() => null);
         if (!st || st.size < VIEW_MIN) return true;
-        return !!(await fsp.stat(this.viewPath(id, rel, st)).catch(() => null));
+        return !!(await this.viewReady(this.viewPath(id, rel, st)));
+    }
+
+    // Готовая копия — её stat (пустая — маркер «копия не нужна», makeView), нет её или она битая — null: делаем заново
+    async viewReady(out) {
+        const st = await fsp.stat(out).catch(() => null);
+        return st && (!st.size || await wholeWebp(out)) ? st : null;
     }
 
     // Кадры, которые лента только что отдала (server.js, /api/pictures/feed): копии — фоном, по одной, пока человек до них листает
@@ -8249,7 +9489,7 @@ class GalleryService {
     // Копии заранее (server.js, раз в 6 ч): обложки альбомов CG — это и первые кадры ленты, и первый кадр открытого альбома, а без
     // копии телефон тянет PNG целиком (первый экран ленты был 3,4 МБ). Только когда людей нет (та же тишина, что у фоновых сборок)
     // и машина не занята; по одной; все копии библиотеки — не больше viewPrepMax; проход — не дольше viewPrepPassMs, остаток —
-    // следующему. Первые кадры альбомов дальше обложки не берём: это ~16 тысяч копий на почти полном диске.
+    // следующему. Первые кадры альбомов дальше обложки не берём: это тысячи копий на диске.
     // Ответ — сколько копий сделано (тестам)
     prepViews(ids) {
         if (!this.viewPrep) this.viewPrep = this.prepPass(ids).finally(() => { this.viewPrep = null; });
@@ -8259,23 +9499,25 @@ class GalleryService {
     // Идёт копия заранее (очередь ленты или проход, а не его ожидание тишины) — для журнала остановок (server.js, watchStalls)
     viewsBusy() { return !!this.viewQueueRun || !!this.viewPrepWorking; }
 
+    async quietTurn(until) {
+        const cores = os.cpus().length || 1;
+        for (;;) {
+            if (Date.now() >= until) return false;
+            await this.untilQuiet(until - Date.now());
+            if (Date.now() - this.lastHumanAt < this.humanQuietMs) continue;
+            if (os.loadavg()[0] < VIEW_PREP_LOAD * cores) return true;
+            await new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.min(this.viewPrepPauseMs, until - Date.now()))).unref());
+        }
+    }
+
     async prepPass(ids) {
         const until = Date.now() + this.viewPrepPassMs;
-        const cores = os.cpus().length || 1;
         // Место — по viewUsed: папки обходим раз за проход, дальше makeView прибавляет сам
-        for (const id of ids) await this.viewUsed(id);
+        for (const id of ids) { await this.tidy(id).catch(() => {}); await this.viewUsed(id); }
         const used = () => ids.reduce((n, id) => n + (this.viewBytes.get(id) || 0), 0);
         // Перед чтением оглавления и перед каждой копией: людей нет 25 с и машина не занята (загрузку контейнер видит хостовую —
         // проход уступает CI и сборкам). false — время прохода вышло
-        const turn = async () => {
-            for (;;) {
-                if (Date.now() >= until) return false;
-                await this.untilQuiet(until - Date.now());
-                if (Date.now() - this.lastHumanAt < this.humanQuietMs) continue;
-                if (os.loadavg()[0] < VIEW_PREP_LOAD * cores) return true;
-                await new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.min(this.viewPrepPauseMs, until - Date.now()))).unref());
-            }
-        };
+        const turn = () => this.quietTurn(until);
         let made = 0;
         for (const id of ids) {
             if (used() >= this.viewPrepMax || Date.now() >= until) break;
@@ -8301,7 +9543,7 @@ class GalleryService {
 
     // Обложки альбомов CG игры (prepPass) — из файла оглавления мимо памяти оглавлений (cached): игра, у которой копии уже есть, не
     // вытесняет из неё игры, которые смотрят люди, и не будит пересборку устаревшего оглавления (их поднимет только сама копия,
-    // через resolve). Признанное облаком CG — тоже, как в cached
+    // через resolve)
     async prepCovers(id) {
         const index = await fsp.readFile(this.indexPath(id), 'utf8').then(JSON.parse).catch(() => null);
         if (!index || index.v !== INDEX_VERSION || !Array.isArray(index.albums)) return [];
@@ -8316,7 +9558,7 @@ class GalleryService {
     async makeView(id, rel, out, low = false) {
         const bg = await this.slot();
         try {
-            const have = await fsp.stat(out).catch(() => null);
+            const have = await this.viewReady(out);
             if (have) return have.size > 0;
             const dir = path.dirname(out);
             await fsp.mkdir(dir, { recursive: true });
@@ -8356,7 +9598,7 @@ class GalleryService {
                     const made = await fsp.stat(tmp).catch(() => null);
                     if (made && made.size > 20 && made.size <= img.data.length * VIEW_RATIO) {
                         if (anim) await fsp.writeFile(tmp, setLastFrameDelay(await fsp.readFile(tmp), anim.delay));
-                        await fsp.rename(tmp, out);
+                        await settleFile(tmp, out);
                         this.viewBytes?.set(id, (this.viewBytes.get(id) || 0) + made.size);
                         ok = true;
                     }
@@ -8405,19 +9647,127 @@ class GalleryService {
     // сервера. Начала анимаций и лёгкие копии заранее не делаем: после перезапуска это были минуты работы на большую игру (до
     // тысячи склеек), а кадры и картинки целиком теперь обычно собирает браузер (режим «на устройстве»); в режиме «сервер» они
     // делаются по запросу. Ответ — сам фоновый проход (его ждёт тест)
+    // Сцены игры с настройкой внешности показывают обложку в нынешнем виде героини (lookPick.js), а не обложку альбома: её — тоже (lookCovers),
+    // но только нынешнего вида, остальные — когда их выберут
     prewarm(id, index, { first = false } = {}) {
         this.warmed = this.warmed || new Set();
         if (this.warmed.has(id)) return null;
         this.warmed.add(id);
         const tab = (a) => (a.anim ? 'animation' : a.kind);
         const covers = (kind, n) => index.albums.filter((a) => tab(a) === kind).slice(0, n).map((a) => a.cover || a.files[0]);
-        return inBackground(async () => {
+        const run = inBackground(async () => {
             // Помощник со склейкой на связи — кадры уходят ему (composeAhead), серверу остаётся то, что тот не сделал
             // Сетка «Анимаций» показывает по плитке на круг (clips): первый кадр каждого круга греем так же, как обложки
-            const covs = [...new Set([...covers('cg', Infinity), ...covers('animation', Infinity), ...index.albums.flatMap((a) => (a.anim ? clipFirsts(a) : []))])];
+            const worn = await Promise.resolve(this.lookCovers?.(id, index)).catch(() => null) || [];
+            const covs = [...new Set([...covers('cg', Infinity), ...worn, ...covers('animation', Infinity), ...index.albums.flatMap((a) => (a.anim ? clipFirsts(a) : []))])];
             for (const rel of await this.composeAhead(id, covs, 'thumb', { first }).catch(() => covs)) await this.thumb(id, rel).catch(() => {});
             for (const rel of ['video', 'portrait', 'backdrop', 'dialogue'].flatMap((kind) => covers(kind, 24))) await this.thumb(id, rel).catch(() => {});
         });
+        // Миниатюры есть — теперь можно сравнивать соседние плитки (стопки похожих)
+        const done = run.catch(() => {}).then(() => { if (this.warming.get(id) === done) this.warming.delete(id); });
+        this.warming.set(id, done);
+        done.then(() => this.nearSoon(id, { first }));
+        return run;
+    }
+
+    // Стопки похожих плиток (galleryNear.js) для открытой галереи: [[ключ альбома, …]] — из готового файла, ничего не считая: стена не
+    // должна меняться после показа, поэтому посчитанное позже ждёт следующего открытия. Файл пишется отдельно от оглавления и может
+    // быть от прежней сборки: стопку отдаём, только если у каждой её плитки те же обложка и кадры, — чужое она не склеит
+    async nearOf(id, index) {
+        const saved = await this.readJson(this.nearPath(id));
+        const ok = saved?.v === similar.NEAR_REV && Array.isArray(saved.groups);
+        // Пересчитать: ответов нет, они от другой сборки, CG стало больше или у части плиток не было миниатюр. После прогрева
+        // (prewarm) это сделает он сам
+        const old = !ok || saved.built !== index.builtAt || saved.n !== similar.nearCount(index) || (saved.miss > 0 && Date.now() - saved.at > NEAR_AGAIN_MS);
+        if (old && !this.warming.has(id)) this.nearSoon(id, { first: true });
+        if (!ok || !saved.groups.length) return [];
+        const byKey = new Map(index.albums.map((a) => [a.key, a]));
+        const out = [];
+        for (const g of saved.groups) {
+            if (!Array.isArray(g) || g.length < similar.NEAR_MIN) continue;
+            const mine = await Promise.all(g.map(async (x) => { const a = byKey.get(x?.k); return !!a && similar.KINDS.includes(a.kind) && !a.anim && (await this.nearTile(id, a)).s === x.s; }));
+            if (mine.every(Boolean)) out.push(g.map((x) => x.k));
+        }
+        return out;
+    }
+
+    // Плитка для сравнения: имена миниатюр обложки и кадров — те же, под которыми их делает thumb (имя склейки меняется вместе со слоями)
+    async nearTile(id, a) {
+        const name = async (rel) => path.basename(rel.startsWith(CG_PREFIX) ? await this.cgThumb(id, rel, null, true) : this.thumbPath(id, rel), '.webp');
+        const cover = await name(a.cover || a.files[0]);
+        const names = [];
+        for (const rel of a.files) names.push(await name(rel));
+        return { key: a.key, extra: !!a.extra, cover, names: [...new Set(names)], s: similar.signOf(cover, names) };
+    }
+
+    // Поставить игру в очередь на стопки. first — открытая или только что собранная: впереди остальных
+    nearSoon(id, { first = false } = {}) {
+        const at = this.nearQueue.indexOf(id);
+        if (at >= 0) { if (!first) return this.nearRun; this.nearQueue.splice(at, 1); }
+        if (first) this.nearQueue.unshift(id); else this.nearQueue.push(id);
+        if (!this.nearRun) {
+            this.nearRun = (async () => {
+                while (this.nearQueue.length) {
+                    // Человека рядом нет — или ждали достаточно: счёт на секунды, а галерею он откроет снова
+                    await this.untilQuiet();
+                    const next = this.nearQueue.shift();
+                    if (next) await this.cached(next).then((ix) => this.nearMake(next, ix)).catch((e) => console.warn(`[Галерея] ${next}: стопки похожих: ${e.message}`));
+                }
+            })().finally(() => { this.nearRun = null; });
+        }
+        return this.nearRun;
+    }
+
+    // Проход по библиотеке (server.js, вместе с копиями заранее): игры, у которых стопок ещё нет или они от прежней сборки. Только когда
+    // людей нет и машина не занята; по готовым миниатюрам — новых ради этого не делаем. Ответ — сколько игр посчитано
+    async nearPass(ids) {
+        const until = Date.now() + this.viewPrepPassMs;
+        let n = 0;
+        for (const id of ids) {
+            const built = (await this.builtAtOf(id).catch(() => null))?.builtAt;
+            const saved = built && await this.readJson(this.nearPath(id));
+            if (!built || (saved?.v === similar.NEAR_REV && saved.built === built)) continue;
+            // Карты миниатюр склеек нет — её построит открытие галереи: разбор всех склеек (до 0,5 с) ради стопок здесь не начинаем
+            const [scenesAt, thumbsAt] = await Promise.all([this.scenesPath(id), this.thumbsPath(id)].map((f) => fsp.stat(f).then(() => true, () => false)));
+            if (scenesAt && !thumbsAt) continue;
+            if (!(await this.quietTurn(until))) break;
+            if (await this.cached(id).then((ix) => this.nearMake(id, ix)).catch(() => null)) n++;
+        }
+        return n;
+    }
+
+    // Посчитать стопки игры и записать. Одна игра за раз: открытая и проход по библиотеке могут прийти сюда вместе
+    nearMake(id, index) {
+        // Счёт обновлений — сразу: пока ждали очереди, игру могли обновить, а имена миниатюр у новых файлов бывают те же
+        const gen = this.forgotten.get(id) || 0;
+        const run = this.nearLast.then(() => this.nearCalc(id, index, () => (this.forgotten.get(id) || 0) === gen));
+        this.nearLast = run.catch(() => {});
+        return run;
+    }
+
+    // Ответы прошлого раза годятся по отпечаткам плиток: после пересборки считается только новое
+    async nearCalc(id, index, alive) {
+        if (!index || !alive()) return null;
+        const saved = await this.readJson(this.nearPath(id));
+        const ours = saved?.v === similar.NEAR_REV && Array.isArray(saved.groups);
+        if (ours && saved.built === index.builtAt && saved.n === similar.nearCount(index) && saved.miss === 0) return saved;
+        const known = ours && saved.pairs && typeof saved.pairs === 'object' ? saved.pairs : {};
+        const tick = slicer();
+        const lists = [];
+        for (const kind of similar.KINDS) {
+            const list = [];
+            for (const a of similar.nearTiles(index, kind)) { list.push(await this.nearTile(id, a)); await tick(); }
+            lists.push(list);
+        }
+        const got = await inBackground(() => similar.nearGroups({
+            lists, known, alive, fileOf: (name) => path.join(this.mediaDir, id, 'gallery', `${name}.webp`),
+            lane: async (fn) => { const bg = await this.slot(); try { return await fn(); } finally { this.release(bg); } },
+        }));
+        if (!got || !alive()) return null;
+        await writeAtomic(this.nearPath(id), JSON.stringify({ v: similar.NEAR_REV, built: index.builtAt, at: Date.now(), n: similar.nearCount(index), ...got }));
+        // Игру обновили, пока писали: записанное — про старые файлы
+        if (!alive()) { await fsp.rm(this.nearPath(id), { force: true }); return null; }
+        return got;
     }
 
     slot() { return take(this.thumbLane); }
@@ -8439,9 +9789,10 @@ class GalleryService {
 
 module.exports = new GalleryService();
 // Список запретов владельца сменился: лента, поиск и индекс тегов считались по прежнему — пусть посчитаются заново
-onOwnerChange(() => { const g = module.exports; g.feedMemo?.clear(); g.feedCountsMemo?.clear(); g.searchMemo?.clear(); g.tagIndexMemo?.clear(); g.tagMemo?.clear(); });
+onOwnerChange(() => { const g = module.exports; g.feedMemo?.clear(); g.searchMemo?.clear(); g.tagIndexMemo?.clear(); g.tagMemo?.clear(); });
 module.exports.GalleryService = GalleryService;
 module.exports.shakeAngle = shakeAngle;
+module.exports.soundTables = soundTables;
 module.exports.dropBaseFrame = dropBaseFrame;
 module.exports.classify = classify;
 module.exports.altScreens = altScreens;
@@ -8457,6 +9808,7 @@ module.exports.talkFigures = talkFigures;
 module.exports.talkFigure = talkFigure;
 module.exports.cropShots = cropShots;
 module.exports.coverPicker = coverPicker;
+module.exports.uniqueKeys = uniqueKeys;
 module.exports.pngSize = pngSize;
 module.exports.isAnimated = isAnimated;
 module.exports.imageSize = imageSize;
@@ -8473,7 +9825,7 @@ module.exports.videoType = videoType;
 module.exports.decrypt = decrypt;
 module.exports.inBackground = inBackground;
 module.exports.SEARCH_GAMES = SEARCH_GAMES;
-// Вложения кадров (разметка и размер) нужны и за пределами галереи: «Дальше похожие» (show), картинки сайтов (sites)
+// Вложения кадров (разметка и размер) нужны и за пределами галереи: «Дальше похожие» (show)
 module.exports.EMBED_SCALE = EMBED_SCALE;
 module.exports.EMBED_SIZE = EMBED_SIZE;
 module.exports.packEmbed = packEmbed;

@@ -223,7 +223,7 @@ function toCommands(text, screen, size, exists = (n) => !!size(n)) {
 }
 
 // Источники сцен для analyze: файл, который зовут события, — одна сцена { id: 'adv:<файл>', name, where, list, adv, linear }.
-// id кончается расширением (.sl, .txt): «adv:rp07» сборка анимаций приняла бы за страницу 7 события «adv:r»
+// id кончается расширением (.sl, .txt): «adv:kp08» сборка анимаций приняла бы за страницу 8 события «adv:k»
 async function sources(root, all, screen, size, exists, testMap) {
     const cfg = all.length ? await config(root) : null;
     if (!cfg) return [];

@@ -6,7 +6,7 @@
 // написание «デバッグ»
 const DEBUG = 'debug|デバッ[グク]|调试|(?<![a-z])test(?![a-z])|テスト|测试|dummy|ダミー';
 // Комната воспоминаний одним словом «Flashback» — только как комната или пометка копии: «Flashback Room», «flashback scene», «For
-// Flashback», «Residential Area (Flashback)», «Station Front – Flashback» (копия карты для повтора), «★ Flashback». Сюжетная карта-
+// Flashback», «Harbour Lane (Flashback)», «Bridge Street – Flashback» (копия карты для повтора), «★ Flashback». Сюжетная карта-
 // воспоминание («Ilka Flashback», «Corvan Flashback 5», «Bernard 1 Flashback») — настоящее место: там говорят, там ставят условия
 const FLASHBACK = [
     'flashbacks?[\\s_-]*(?:room|hall|scenes?|list)',

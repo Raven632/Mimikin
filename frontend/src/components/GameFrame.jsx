@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { historyLevel, useLayer } from '../layers';
+import { dropTop, historyLevel, pushOver, useLayer } from '../layers';
 import MimicLoader from './MimicLoader';
 import GameCrash from './GameCrash';
 import { useDelayedShow } from '../useDelayedShow';
@@ -14,8 +14,10 @@ import ExitNote from './ExitNote';
 import { currentMe } from '../me';
 import TogetherPanel from './TogetherPanel';
 import InvitePlate from './InvitePlate';
+import { IconClose } from './icons';
 import { answerInvite, useInvites } from '../invites';
 import { useTogetherHost } from '../together';
+import { useTogetherDock } from '../togetherDock';
 import { ghostsDevice, useGhosts } from '../ghosts';
 import { touch } from '../privacy';
 import { useCoversHidden } from '../coversHidden';
@@ -28,6 +30,8 @@ const GameGallery = lazy(() => import('./GameGallery'));
 
 // Сколько ждать, пока игра отправит сейвы перед закрытием рамки (rpg-fixes ждёт до 5 секунд)
 const LEAVE_WAIT_MS = 6000;
+// Рамка молчит столько — под мимиком строка «Игра ещё загружается» и «В библиотеку»; быстрый запуск текстом не мигает
+const SLOW_MS = 8000;
 // Сколько ждать, пока галерея над игрой снимет свои записи истории перед уходом (запасной срок layers.js — тот же)
 const LAYERS_WAIT_MS = 1500;
 
@@ -45,12 +49,19 @@ const LAYERS_WAIT_MS = 1500;
 // отвечаем ready: там игра запускается с того же места. onHandedOff — App показывает «Игра продолжена на телефоне».
 // «Ранее в игре» (recap.js): вернулись после перерыва — над загружающейся игрой плашка с тем, что уже было (RecapPlate)
 // «Играть вместе» (together.js, TogetherPanel): together — открыть панель сразу («Играть вместе» в окне игры); в игре её открывает
-// пункт меню ⚙ (rpg:tg-open). Комната живёт, пока открыта рамка. Своя панель игры в месте П (полоса справа или шторка, rpg:panel)
-// её сворачивает в значок, и значок встаёт в угол того, что осталось игре; плашки стука ждут числом на значке
+// пункт меню ⚙ (rpg:tg-open). Комната живёт, пока открыта рамка. На телефоне панель стоит в месте П игры, как её собственные: шторкой
+// снизу или полосой справа (togetherDock.js); панель игры и она закрывают друг друга. На компьютере она лежит окном под ⚙: там своя
+// панель игры в месте П (rpg:panel) сворачивает её в значок, а закрылась — она снова открыта. Значок встаёт в угол того, что осталось
+// игре; плашки стука ждут числом на значке
+// Всё, что рамка кладёт над игрой («Вместе», приглашение, «Вышла новая версия»), — один слой (.frame-layer): пока игра скрыта
+// (rpg:quiet), показана без текста (rpg:clean) или открыто её меню ⚙ (rpg:menu), перемотка (rpg:rewind), шторка во весь экран
+// (rpg:panel, full) или «Ранее в игре», он не виден, но живёт:
+// комната и набранное на месте. «Назад» и Escape снимают в панели «Вместе» шаг (настройки комнаты, вопрос «Закончить?»), потом
+// сворачивают её, а не уводят из игры; Escape из игры приходит сообщением rpg:tg-close (all — место отдано другой панели, свернуть сразу)
 // «Её сцены» (rpg:gallery-open из карточки «Кто есть кто» в игре; без человека — пункт «Галерея» в меню ⚙, вся галерея игры): галерея библиотеки поверх игры, игра на паузе (rpg:hold). Пока она
 // открыта, клавиши и жесты — её: H и два пальца размывают её (App), а не скрывают игру; Escape и «назад» закрывают её, рамка остаётся
 // «Назад» — просьба уйти с причиной (why: back): игра с открытой панелью или меню закрывает их и отвечает rpg:stay — тогда остаёмся.
-// Передачу на другое устройство (why: handoff) rpg:stay не держит: игра уходит, как раньше
+// Передачу на другое устройство (why: handoff) и уход с экрана остановки (why: crash) rpg:stay не держит: игра уходит, как раньше
 // «Заметка на следующий раз» (ExitNote): ушли из игры сами после EXIT_NOTE_MS игры — рамка закрывается не сразу, а после одного
 // необязательного поля (сейвы уже долетели). Саму игру при этом выгружаем: человек вышел — музыка, голоса и «Авто» под полем не идут.
 // У поля своя запись в истории: «Назад» убирает его и закрывает рамку, а не уводит дальше по истории библиотеки. Не при передаче на
@@ -59,26 +70,52 @@ const LAYERS_WAIT_MS = 1500;
 
 // Где встаёт «Играть вместе» (точки экрана игры). Полоса справа заняла угол ⚙ — в угол того, что осталось игре; шторка снизу ⚙ не
 // трогает — на обычном месте под ней. Видна плашка после P — ниже неё. Столбик сообщений игры (col, rpg:col: карточка записки на
-// карте, сообщения) задевает этот угол — тоже ниже него: на телефоне стоя столбик стоит как раз под ⚙. null — обычное место из together.css
+// карте, сообщения) задевает этот угол — тоже ниже него: на телефоне стоя столбик стоит как раз под ⚙. Телефон лёжа, картинка во весь
+// экран: под ⚙ стоят кнопки пульта (row, rpg:pad-row — сколько точек от правого края они заняли) — на той же высоте, левее них. Плашка
+// после P тогда стоит слева от этих кнопок, а не под ⚙ (toastSide, столько же с ней): левее и её. Окно обмена лёжа (side.right — 1, а не
+// ширина полосы) стоит посередине и накрывает кнопки угла: левее них круг лёг бы на само окно, поэтому он у края — под их рядом, а нет
+// ряда — под плашкой после P: та стоит тогда в этом же столбце. null — обычное место из together.css
 const TG_GAP = 12;
 const TG_UNDER_GEAR = 64;
+const TG_UNDER_ROW = 116;
 const TG_WIDTH = 320;
-function tgPlace(side, toastAt, col) {
-  const right = side?.right ? side.right + TG_GAP : TG_GAP;
+function tgPlace(side, toastAt, toastSide, col, row) {
+  if (side?.right === 1) return { right: TG_GAP, top: row ? TG_UNDER_ROW : toastAt ? toastAt + 8 : TG_UNDER_GEAR };
+  const taken = Math.max(row, toastSide);
+  const right = side?.right ? side.right + TG_GAP : taken ? taken + 8 : TG_GAP;
   const dockLeft = window.innerWidth - right - Math.min(TG_WIDTH, window.innerWidth - 24);
   const colAt = col && col.right > dockLeft - 8 ? col.bottom : 0;
-  const under = Math.max(toastAt, colAt);
-  if (!side && !under) return null;
+  const under = Math.max(toastSide ? 0 : toastAt, colAt);
+  if (!side && !under && !taken) return null;
   const top = Math.max(side?.right ? TG_GAP : TG_UNDER_GEAR, under ? under + 8 : 0);
   return { right, top };
 }
+
+// Запись игры в истории: «назад» закрывает игру, а не уводит со страницы, а «?play=» в адресе открывает её снова после перезагрузки
+const playUrl = (id) => {
+  const params = new URLSearchParams(window.location.search);
+  params.set('play', id);
+  return `${window.location.pathname}?${params}`;
+};
+const pushPlay = (id) => pushOver({ rpgPlay: id }, playUrl(id));
 
 const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoader = false, together = false, invite = '', locked = false }) => {
   const frameRef = useRef(null);
   // Скрыта ли игра сейчас (её «Скрыть», rpg:quiet): замку нужно знать, дошла ли до неё просьба скрыться
   const quietRef = useRef(false);
-  // То же для отрисовки: плашка приглашения не лежит на скрытой игре
+  // То же для отрисовки: слой рамки не лежит на скрытой игре. Не виден он и под «Картинкой без текста» (rpg:clean), и под меню ⚙
+  // (rpg:menu) и перемоткой (rpg:rewind): значок «Вместе» и стук ложились бы на его плитки и её вкладки, и палец попадал бы в них
   const [quiet, setQuiet] = useState(false);
+  const [clean, setClean] = useState(false);
+  const [menuOn, setMenuOn] = useState(false);
+  const [rewindOn, setRewindOn] = useState(false);
+  // Шторка игры во весь экран или с клавиатурой (rpg:panel, full): значок встал бы на её крестик
+  const [sheetFull, setSheetFull] = useState(false);
+  // Плашка «Ранее в игре»: { away, text, engine }; пока она на экране, игра под ней грузится, но клавиш не получает. Слой рамки под ней
+  // спрятан: панель комнаты, открытая вместе с игрой, закрывала бы на телефоне её «Играть»
+  const [recap, setRecap] = useState(null);
+  const recapOpen = !!recap && !recap.closed;
+  const covered = quiet || clean || menuOn || rewindOn || sheetFull || recapOpen || locked;
   // Заперто (и миг после): «назад» в истории — не просьба выйти из игры, см. эффект замка ниже
   const lockedRef = useRef(false);
   const goneRef = useRef(false);
@@ -94,6 +131,11 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
   // Пока игра не прислала onLoad — на чёрном мимик 64 (через 250 мс, не меньше 400 мс). Исчезает сразу, без затухания
   const [loaded, setLoaded] = useState(false);
   const { busy: waiting } = useDelayedShow(!loaded);
+  const { show: slow } = useDelayedShow(!loaded, SLOW_MS);
+  // Есть ли в рамке кому ответить на просьбу уйти: страница игры загрузилась или уже прислала хоть что-то. Обработчик «назад» создан
+  // один раз на игру, поэтому ref, а не loaded
+  const aliveRef = useRef(false);
+  useEffect(() => { if (loaded) aliveRef.current = true; }, [loaded]);
   // Остановка игры: { message, plugin, line, engine, scene }. src — адрес рамки (после перезапуска другой), run — номер запуска:
   // с новым номером рамка создаётся заново, даже если адрес тот же
   const [crash, setCrash] = useState(null);
@@ -131,18 +173,14 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
   // Приглашение поверх игры: «После игры» прячет плашку, и приглашение ждёт полосой в библиотеке
   const { in: invitesIn } = useInvites();
   const [later, setLater] = useState(() => new Set());
-  const shownInvite = !quiet && !locked && !crash ? invitesIn.find((i) => !later.has(i.id)) : null;
+  const shownInvite = !locked && !crash ? invitesIn.find((i) => !later.has(i.id)) : null;
   const plate = shownInvite && (
-    <InvitePlate key={shownInvite.id} invite={shownInvite} t={t} sameGame={shownInvite.game === game.id && ghostsDevice()}
+    <InvitePlate key={shownInvite.id} invite={shownInvite} t={t} hidden={covered} sameGame={shownInvite.game === game.id && ghostsDevice()}
       onAfter={(i) => setLater((set) => new Set(set).add(i.id))} onOkay={(i) => answerInvite(i.id, true)} onNotNow={(i) => answerInvite(i.id, false)} />
   );
   const tgStart = tg.start;
   useEffect(() => { if (together) tgStart(); }, [together, tgStart]);
   const openTogetherRef = useRef(() => {});
-  useEffect(() => { openTogetherRef.current = () => { setTgOpen(true); tgStart(); }; });
-  // Плашка «Ранее в игре»: { away, text, engine }; пока она на экране, игра под ней грузится, но клавиш не получает
-  const [recap, setRecap] = useState(null);
-  const recapOpen = !!recap && !recap.closed;
   useEffect(() => {
     if (!lang || recapSeen(game.id)) return undefined;
     let alive = true;
@@ -157,6 +195,18 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
     return () => { alive = false; };
   }, [game.id, lang]);
   const closeRecap = () => setRecap((r) => (r ? { ...r, closed: true } : r));
+  // «Назад» над листом закрывает лист: слушатель заводится один раз на игру, поэтому через ref
+  const recapBack = useRef(null);
+  useEffect(() => { recapBack.current = recapOpen ? closeRecap : null; });
+  // Лист глухой: карта или бой под ним ждут, пока его не уберут (rpg:hold, when: 'play' — встать игра решает сама: загрузку и титул не
+  // держим). Лист убрала остановка игры — отпускаем тоже
+  const recapHeld = useRef(false);
+  useEffect(() => {
+    const on = loaded && recapOpen && !crash;
+    if (on === recapHeld.current) return;
+    recapHeld.current = on;
+    frameRef.current?.contentWindow?.postMessage({ type: 'rpg:hold', on, when: 'play' }, origin);
+  }, [loaded, recapOpen, crash, origin]);
   // «Её сцены»: { pid, cast, name, line } — чья галерея (ключ и подписи) и на чём стоит игра (тусклая строка «Игра на паузе»); null — закрыта
   const [gallery, setGallery] = useState(null);
   const galleryOn = !!gallery && !crash && !locked;
@@ -212,8 +262,31 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
   // плашки после P (rpg:toast), пока она видна, иначе 0. tgPeek — значок «Играть вместе» нажали при открытой П: панель комнаты открыта
   const [side, setSide] = useState(null);
   const [toastAt, setToastAt] = useState(0);
+  const [toastSide, setToastSide] = useState(0);
   const [col, setCol] = useState(null);
+  const [row, setRow] = useState(0);
   const [tgPeek, setTgPeek] = useState(false);
+  // Новая страница игры (перезапуск в той же рамке): прежних панели, столбика сообщений, меню, перемотки и плашки «Момент сохранён» нет,
+  // пока она сама о них не скажет. Знак — её первое слово (rpg:place), а не onLoad: тяжёлая страница догружается секунды, меню ⚙ в ней уже
+  // открывают, и сброс по onLoad клал круг «Вместе» на его плитки. Старая страница rpg:place не шлёт — тогда по onLoad (freshRef)
+  const freshRef = useRef(false);
+  const forgetPage = () => { setSide(null); setCol(null); setClean(false); setMenuOn(false); setRewindOn(false); setSheetFull(false); setToastAt(0); setToastSide(0); };
+  // Шаг внутри панели: '' — первый экран, 'more' — «Настройки комнаты», 'end' — вопрос «Закончить?». Свернули — снова первый
+  const [tgStep, setTgStep] = useState('');
+  // Панель «Играть вместе» на виду. «Назад» и Escape тогда — ей: слушатели заводятся один раз на игру, поэтому через ref. Игре говорим
+  // то же (rpg:tg-panel): нажатия в ней сюда не доходят, и Escape она пришлёт сама
+  const tgUp = tgOpen && (!side || tgPeek) && !crash;
+  const tgShown = tgUp && !covered;
+  const collapseTg = () => { setTgOpen(false); setTgPeek(false); setTgStep(''); frameRef.current?.focus(); };
+  const tgBack = () => { if (tgStep) setTgStep(''); else collapseTg(); };
+  // Попросили из меню игры — открываем и поверх её панели (tgPeek), а не кругом рядом с ней
+  useEffect(() => { openTogetherRef.current = () => { setTgOpen(true); setTgPeek(true); tgStart(); }; });
+  const tgRef = useRef({ shown: false, back: () => {}, collapse: () => {} });
+  useEffect(() => { tgRef.current = { shown: tgShown, back: tgBack, collapse: collapseTg }; });
+  const tgPanelRef = useRef(null);
+  // «Картинка без текста» — вся картинка на своём месте: шторка его на это время отдаёт. Под «Ранее в игре» — тоже: иначе «назад» закрывал
+  // бы сперва её, невидимую
+  const { dock, tall } = useTogetherDock({ frameRef, panelRef: tgPanelRef, origin, run, loaded, open: tgUp && !clean && !recapOpen, shown: tgShown });
   // «Ранее в игре» → лицо: карточку этого человека открывает игра (rpg:whois-card), когда загрузится
   const cardRef = useRef('');
   // Плашку убрали — клавиши снова игре. Фокус ставим после отрисовки, а не в closeRecap: там у рамки ещё inert,
@@ -221,11 +294,12 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
   const recapClosed = !!recap?.closed;
   useEffect(() => { if (recapClosed) frameRef.current?.focus(); }, [recapClosed]);
   // «Заметка на следующий раз»: спросить ли при этом выходе. closeRef — что сделать, когда поле убрали (закрыть рамку)
-  // Вышла новая версия, пока играют: страницу сами не перезагружаем (chunkReload.js), внизу — строка с кнопкой
+  // Вышла новая версия, пока играют: страницу сами не перезагружаем (chunkReload.js), под ⚙ — плашка с кнопкой. 'later' — человек её
+  // закрыл: chunkReload напоминает раз в три минуты, а плашка до следующего запуска игры не нужна
   const [stale, setStale] = useState(false);
   useEffect(() => {
     setPlaying(true);
-    const on = () => setStale(true);
+    const on = () => setStale((s) => s || true);
     window.addEventListener(STALE_EVENT, on);
     // Не ждём ошибки ленивого куска: к тому времени «Страница сломалась» уже снесла бы игру
     const stop = watchNewBuild();
@@ -260,10 +334,13 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
     let timer = null;
     // Игру попросило другое устройство: { to, device } — чей номер вкладки ждёт ответа и что это за устройство
     let handed = null;
-    // О чём попросили игру: 'back' — «назад» (игра может остаться, закрыв свою панель: rpg:stay), 'handoff' — отдать её
+    // О чём попросили игру: 'back' — «назад» (игра может остаться, закрыв свою панель: rpg:stay), 'handoff' — отдать её, 'crash' — уйти с
+    // экрана остановки
     let asked = '';
     const askLeave = (why) => {
       asked = why;
+      // Страница игры ещё не пришла: сохранять нечего и ответить некому — раньше «назад» на медленной сети срабатывал через 6 секунд
+      if (!aliveRef.current) { finish(); return; }
       frameRef.current?.contentWindow?.postMessage({ type: 'rpg:leave-request', why }, origin);
       clearTimeout(timer);
       timer = setTimeout(finish, LEAVE_WAIT_MS);
@@ -294,7 +371,7 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
         exitAskRef.current = true;
         // Ушли кнопкой в игре — запись игры («?play=») ещё в истории, «Назад» с неё и уберёт поле. Ушли «Назад» — её уже нет:
         // кладём свою, иначе второе «Назад» ушло бы со страницы библиотеки или закрыло окно игры под рамкой
-        if (window.history.state?.rpgPlay !== game.id) window.history.pushState({ rpgNote: game.id, rpgLayer: historyLevel() }, '');
+        if (window.history.state?.rpgPlay !== game.id) pushOver({ rpgNote: game.id });
         setUnloaded(true);
         setExitAsk(true);
         return;
@@ -303,7 +380,7 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
     };
     const close = () => {
       const entry = window.history.state;
-      if (entry?.rpgPlay === game.id || entry?.rpgNote === game.id) window.history.back();
+      if (entry?.rpgPlay === game.id || entry?.rpgNote === game.id) dropTop();
       // Сейвы долетели (или игра не ответила за LEAVE_WAIT_MS) — тому устройству можно запускать
       if (handed) {
         handoffPost('ready', { game: game.id, to: handed.to }).catch(() => {});
@@ -325,6 +402,7 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
     finishRef.current = finish;
     const onMessage = (e) => {
       if (e.origin !== origin || e.source !== frameRef.current?.contentWindow) return;
+      aliveRef.current = true;
       if (e.data?.type === 'rpg:crashed') {
         const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
         const info = {
@@ -354,14 +432,11 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
       if (e.data?.type === 'rpg:stay' && asked === 'back' && !done && !handed) {
         asked = '';
         clearTimeout(timer);
-        if (window.history.state?.rpgPlay !== game.id) {
-          const params = new URLSearchParams(window.location.search);
-          params.set('play', game.id);
-          playLevelRef.current = historyLevel();
-          window.history.pushState({ rpgPlay: game.id, rpgLayer: playLevelRef.current }, '', `${window.location.pathname}?${params}`);
-        }
+        if (window.history.state?.rpgPlay !== game.id) playLevelRef.current = pushPlay(game.id);
       }
+      if (e.data?.type === 'rpg:place') { freshRef.current = true; forgetPage(); }
       if (e.data?.type === 'rpg:tg-open') openTogetherRef.current();
+      if (e.data?.type === 'rpg:tg-close') tgRef.current[e.data.all ? 'collapse' : 'back']();
       // Карточка «Кто есть кто» в игре → «Её сцены»: ключ человека, реплика на экране и имя того, кто её говорит; cast — как игра пишет
       // его имя (подписи ряда «Кто в сцене»): по ним галерея выберет его, даже если сервер не успел сказать, чьи подписи (cast.who)
       if (e.data?.type === 'rpg:gallery-open' && typeof e.data.id === 'string' && /^[\w-]{0,64}$/.test(e.data.id)) {
@@ -369,12 +444,18 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
         const cast = Array.isArray(e.data.cast) ? e.data.cast.filter((x) => typeof x === 'string' && x && x.length <= 80).slice(0, 12) : [];
         openGalleryRef.current({ pid: e.data.id, cast, name: line(e.data.name, 60), line: line(e.data.line, 160) });
       }
-      // Панель игры в месте П и плашка после P: где они сейчас — по ним встаёт свёрнутое «Играть вместе»
+      // Панель игры в месте П и плашка после P: где они сейчас — по ним встаёт свёрнутое «Играть вместе». own — там сама «Вместе»
       const px = (v) => Math.max(0, Math.min(4000, Math.round(Number(v) || 0)));
-      if (e.data?.type === 'rpg:panel') { setSide(e.data.open ? { right: px(e.data.right), bottom: px(e.data.bottom) } : null); setTgPeek(false); }
-      if (e.data?.type === 'rpg:toast') setToastAt(e.data.on ? px(e.data.bottom) : 0);
+      if (e.data?.type === 'rpg:panel') { setSide(e.data.open && !e.data.own ? { right: px(e.data.right), bottom: px(e.data.bottom) } : null); setTgPeek(false); }
+      if (e.data?.type === 'rpg:toast') { setToastAt(e.data.on ? px(e.data.bottom) : 0); setToastSide(e.data.on ? px(e.data.right) : 0); }
       if (e.data?.type === 'rpg:col') setCol(e.data.on ? { left: px(e.data.left), right: px(e.data.right), bottom: px(e.data.bottom) } : null);
       if (e.data?.type === 'rpg:keys') rememberGameKeys(game.id, e.data.keys);
+      // Ряд пульта новая страница игры называет сама, как только запустилась (и 0 тоже), — часто раньше её onLoad, поэтому там его не сбрасываем
+      if (e.data?.type === 'rpg:pad-row') setRow(px(e.data.right));
+      if (e.data?.type === 'rpg:clean') setClean(!!e.data.on);
+      if (e.data?.type === 'rpg:menu') setMenuOn(!!e.data.on);
+      if (e.data?.type === 'rpg:rewind') setRewindOn(!!e.data.on);
+      if (e.data?.type === 'rpg:panel') setSheetFull(!!(e.data.open && e.data.full));
       if (e.data?.type === 'rpg:quiet') { quietRef.current = !!e.data.on; setQuiet(!!e.data.on); window.dispatchEvent(new CustomEvent('rpg-quiet', { detail: !!e.data.on })); }
       // Нажатия в игре до страницы не доходят: игра сама говорит, что человек здесь — замок не запрёт её посреди боя и «Сейчас здесь» (hereNow.js)
       if (e.data?.type === 'rpg:active') { touch(); window.dispatchEvent(new Event('rpg-active')); }
@@ -383,16 +464,21 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
     // занятую игрой C там не перехватят — freeKey)
     const RELAY = { KeyP: 'shot', Backspace: 'rewind', KeyC: 'cheats' };
     const onKey = (e) => {
+      // Нажали кнопку в самой панели «Вместе» — фокус уже не в игре. Escape, который взял слой повыше (вопрос, галерея), не трогаем
+      if (e.key === 'Escape' && tgRef.current.shown && !e.defaultPrevented) { e.preventDefault(); tgRef.current.back(); return; }
       if ((e.code !== 'KeyH' && !RELAY[e.code]) || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       // Над игрой галерея: H — её размытие (App), а снимок, перемотка и чит-меню игре на паузе не нужны
       if (galleryRef.current) return;
       if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       e.preventDefault();
-      if (RELAY[e.code]) frameRef.current?.contentWindow?.postMessage({ type: 'rpg:key', action: RELAY[e.code] }, origin);
+      // Перемотку и читы дальше ведут клавишами (стрелки, Escape) — фокус туда же
+      if (RELAY[e.code]) { frameRef.current?.contentWindow?.postMessage({ type: 'rpg:key', action: RELAY[e.code] }, origin); frameRef.current?.focus(); }
       else frameRef.current?.contentWindow?.postMessage({ type: 'rpg:quiet-toggle' }, origin);
     };
+    // Два пальца по панели или плашке рамки — тоже «Скрыть» (App.jsx): игра под ними этих касаний не видит
+    const onHide = () => frameRef.current?.contentWindow?.postMessage({ type: 'rpg:quiet-toggle' }, origin);
     // «Назад» в браузере: игра отправит сейвы и ответит rpg:leave; не ответила — закрываем сами
-    const onPop = () => {
+    const onPop = (e) => {
       // Галерея над игрой сняла свои записи перед уходом (finish) — теперь с записи игры уходим и сами
       if (afterGallery) {
         if (historyLevel() > playLevelRef.current) return;
@@ -402,28 +488,31 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
         go();
         return;
       }
-      // «Назад» под «Заметкой на следующий раз» — уйти, не потеряв написанного. Шаг истории от замка (окна под рамкой снимают свои
-      // записи) — не «Назад»
+      // «Назад» под «Заметкой на следующий раз» — уйти, не потеряв написанного. Свой шаг (окна под рамкой снимают свои записи) — не «Назад»
       if (done && exitAskRef.current) {
-        if (!lockedRef.current) (noteLeaveRef.current || (() => noteDoneRef.current()))();
+        if (!lockedRef.current && !e.ownStep) (noteLeaveRef.current || (() => noteDoneRef.current()))();
         return;
       }
       // Запись игры на месте или выше неё — «назад» снял слой над игрой (галерею «Её сцены», её просмотр), а не саму игру
       const st = window.history.state;
-      if (done || lockedRef.current || st?.rpgPlay === game.id || (st?.rpgLayer || 0) > playLevelRef.current) return;
+      if (done || st?.rpgPlay === game.id || (st?.rpgLayer || 0) > playLevelRef.current) return;
+      // Шаг не человека (layers.js): под игрой закрылось окно («Вместе», «Позвать», всё — при замке) и сняло со своей записью и нашу.
+      // Заперто — кладём без адреса игры: она стережёт «назад», иначе оно увело бы со страницы вместе с игрой
+      if (e.ownStep) { if (e.ownStep === 'last') playLevelRef.current = lockedRef.current ? pushOver({ rpgPlay: game.id }) : pushPlay(game.id); return; }
+      if (lockedRef.current) return;
+      // Экран «Игра остановилась» — выходим сразу: панель, что осталась открытой под ним, не видна, и закрывать её незачем
+      if (crashRef.current) { askLeave('crash'); return; }
+      if (recapBack.current) { recapBack.current(); playLevelRef.current = pushPlay(game.id); return; }
+      // Над игрой открыта «Играть вместе»: «назад» снимает её шаг или сворачивает её. Уйти значило бы закончить комнату и гостям
+      if (tgRef.current.shown) { tgRef.current.back(); playLevelRef.current = pushPlay(game.id); return; }
       askLeave('back');
     };
 
-    if (window.history.state?.rpgPlay !== game.id) {
-      const params = new URLSearchParams(window.location.search);
-      params.set('play', game.id);
-      // Уровень слоёв — тот же, что под рамкой: «назад» из игры не закрывает окно игры под ней
-      playLevelRef.current = historyLevel();
-      window.history.pushState({ rpgPlay: game.id, rpgLayer: playLevelRef.current }, '', `${window.location.pathname}?${params}`);
-    } else playLevelRef.current = historyLevel();
+    playLevelRef.current = window.history.state?.rpgPlay === game.id ? historyLevel() : pushPlay(game.id);
     window.addEventListener('message', onMessage);
     window.addEventListener('popstate', onPop);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('rpg-hide', onHide);
     socket.on('handoff-take', onTake);
     // Страница под игрой не прокручивается
     const overflow = document.body.style.overflow;
@@ -433,6 +522,7 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
       window.removeEventListener('message', onMessage);
       window.removeEventListener('popstate', onPop);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('rpg-hide', onHide);
       socket.off('handoff-take', onTake);
       // Игру закрыли скрытой — обложки так и остаются размытыми (App), но «как было до» забываем
       window.dispatchEvent(new CustomEvent('rpg-quiet', { detail: null }));
@@ -451,8 +541,7 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
     return () => clearInterval(timer);
   }, [locked, origin, run]);
   // И адрес страницы молчит: «?play=<игра>» на время замка убираем. Окна под игрой (окно игры) с замком исчезают и снимают
-  // свои записи истории шагом «назад» — он не должен закрыть игру (lockedRef), а запись игры после него теряется: открыли —
-  // возвращаем адрес или кладём запись заново, уже поверх вернувшихся окон
+  // свои записи истории. Открыли — запись игры убираем, пока окна возвращают свои, и кладём заново поверх них, уже с адресом
   useEffect(() => {
     if (!locked) return undefined;
     lockedRef.current = true;
@@ -461,20 +550,15 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
     }, 400);
     return () => {
       clearTimeout(bare);
+      if (!exitAskRef.current && window.history.state?.rpgPlay === game.id) dropTop();
       setTimeout(() => {
         // Всё ещё заперто (в разработке React снимает и ставит эффект дважды) — ждём настоящего открытия
         if (lockedProp.current) return;
         lockedRef.current = false;
         // Уже уходим (на экране «Заметка на следующий раз») — запись игры не возвращаем: рамка вот-вот закроется
         if (goneRef.current || exitAskRef.current) return;
-        const params = new URLSearchParams(window.location.search);
-        params.set('play', game.id);
-        const url = `${window.location.pathname}?${params}`;
-        if (window.history.state?.rpgPlay === game.id) window.history.replaceState(window.history.state, '', url);
-        else {
-          playLevelRef.current = historyLevel();
-          window.history.pushState({ rpgPlay: game.id, rpgLayer: playLevelRef.current }, '', url);
-        }
+        if (window.history.state?.rpgPlay === game.id) window.history.replaceState(window.history.state, '', playUrl(game.id));
+        else playLevelRef.current = pushPlay(game.id);
       }, 150);
     };
   }, [locked, game.id]);
@@ -498,6 +582,7 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
   const reopen = (target) => {
     setCrash(null);
     setLoaded(false);
+    aliveRef.current = false;
     // Новая страница игры ничего не держит: галерея, которую закрыла остановка игры, не встаёт снова
     setGallery(null);
     heldRef.current = false;
@@ -507,6 +592,34 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
     setQuiet(false);
     setRun((n) => n + 1);
   };
+
+  // Щёлкнули или коснулись в слое рамки («Пустить», код) — клавиши снова у игры: стрелки, Escape, ⚙. Нажали клавишей (detail 0) — человек
+  // идёт по панели Tab, фокус не трогаем. Не сразу: шаг панели ставит фокус на свою кнопку, а вопрос — на себя (он не в слое — остаётся ему)
+  const layerRef = useRef(null);
+  const keysToGame = (e) => {
+    if (!e.detail) return;
+    setTimeout(() => {
+      const at = document.activeElement;
+      if (at === document.body || layerRef.current?.contains(at)) frameRef.current?.focus();
+    });
+  };
+
+  const tgOn = tgOpen || !!tg.room || tg.knocks.length > 0;
+  // Плашка о новой версии — на том же месте, что приглашение, под ⚙: внизу она ложилась на пульт и реплику. Место занято — ждёт
+  const stalePlate = stale === true && !plate && !recapOpen && (
+    <div className="game-stale" role="status">
+      <span>{t.game_stale.text}</span>
+      <button type="button" className="meta-status-btn sm" onClick={async () => {
+        if (await confirmDialog({ title: t.game_stale.ask_title, text: t.game_stale.ask_text, confirmLabel: t.game_stale.btn })) window.location.reload();
+        else { setStale('later'); frameRef.current?.focus(); }
+      }}>{t.game_stale.btn}</button>
+      <button type="button" className="tg-x" onClick={() => { setStale('later'); frameRef.current?.focus(); }} aria-label={t.game_stale.later} data-tip={t.game_stale.later}><IconClose /></button>
+    </div>
+  );
+
+  // Столбик сообщений посередине мешает панели и плашкам, а одному кругу в углу — нет: лёжа он зря опускался на кнопки пульта
+  const alone = !tgUp && !plate && (!!side || !(tg.knocks.length + tg.asks.length + tg.joined.length));
+  const colNear = alone && col && col.right < window.innerWidth - (side?.right || Math.max(row, toastSide)) - 64 ? null : col;
 
   return (
     <div ref={boxCb} className={`game-frame${locked ? ' locked' : ''}${introduced ? ' intro' : ''}${introduced && holdLoader ? ' holding' : ''}${introduced && loaded && !holdLoader ? ' revealed' : ''}`}>
@@ -523,24 +636,35 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
         allow="fullscreen; autoplay; gamepad; screen-wake-lock"
         allowFullScreen
         onLoad={() => {
-          // Новая страница игры (перезапуск в той же рамке): прежнего столбика сообщений нет, пока она сама о нём не скажет
-          setCol(null);
+          if (!freshRef.current) forgetPage();
+          freshRef.current = false;
           setLoaded(true); tg.frameLoaded();
           post({ type: 'rpg:fs-state', on: !!(document.fullscreenElement || document.webkitFullscreenElement) });
           if (!recapOpen && !galleryRef.current) frameRef.current?.focus();
           if (cardRef.current) { post({ type: 'rpg:whois-card', id: cardRef.current }); cardRef.current = ''; }
         }}
       />}
-      {(tgOpen || tg.room || tg.knocks.length > 0) && !crash && (
-        <TogetherPanel t={t} tg={tg} open={tgOpen && (!side || tgPeek)} hush={!!side} place={tgPlace(side, toastAt, col)} extra={plate}
-          onOpen={() => { setTgOpen(true); if (side) setTgPeek(true); }}
-          onCollapse={() => { setTgOpen(false); setTgPeek(false); frameRef.current?.focus(); }} />
+      {/* Ушли из игры — под «Заметкой на следующий раз» слоя нет: панель комнаты закрывала её поле и кнопки */}
+      {!crash && !exitAsk && (
+        <div ref={layerRef} className={`frame-layer${covered ? ' off' : ''}`} onClick={keysToGame}>
+          {tgOn && (
+            <TogetherPanel t={t} tg={tg} open={tgUp} hush={!!side} place={tgPlace(side, toastAt, toastSide, colNear, row)} extra={plate}
+              dock={dock} tall={tall} panelRef={tgPanelRef} step={tgStep} onStep={setTgStep}
+              onOpen={() => { setTgOpen(true); setTgPeek(true); }} onCollapse={collapseTg} />
+          )}
+          {(plate || stalePlate) && !tgOn && (() => {
+            const at = tgPlace(side, toastAt, toastSide, col, row);
+            return <div className={`inv-dock${at ? ' placed' : ''}`} style={at ? { '--tg-right': `${at.right}px`, '--tg-top': `${at.top}px` } : undefined}>{plate || stalePlate}</div>;
+          })()}
+        </div>
       )}
-      {plate && !(tgOpen || tg.room || tg.knocks.length > 0) && (() => {
-        const at = tgPlace(side, toastAt, col);
-        return <div className={`inv-dock${at ? ' placed' : ''}`} style={at ? { '--tg-right': `${at.right}px`, '--tg-top': `${at.top}px` } : undefined}>{plate}</div>;
-      })()}
       {waiting && !holdLoader && !crash && !recapOpen && <div className="game-frame-wait"><MimicLoader size={64} /></div>}
+      {slow && !loaded && !crash && !recapOpen && (
+        <div className="game-frame-slow">
+          <p role="status">{t.game_slow}</p>
+          <button type="button" className="meta-status-btn" onClick={() => finishRef.current()}>{t.game_crash.leave}</button>
+        </div>
+      )}
       {recapOpen && !crash && (
         <RecapPlate game={game} t={t} lang={lang} recap={recap} onClose={closeRecap}
           onPerson={(pid) => {
@@ -555,14 +679,6 @@ const GameFrame = ({ game, url, origin, t, lang, onClose, onHandedOff, holdLoade
           <GameGallery key={gallery.pid} game={game} t={t} initialWho={gallery.pid ? { pid: gallery.pid, cast: gallery.cast } : null} container={box} overGame
             paused={gallery} onClose={() => closeGalleryRef.current()} />
         </Suspense>
-      )}
-      {stale && !crash && !locked && (
-        <div className="game-stale" role="status">
-          <span>{t.game_stale.text}</span>
-          <button type="button" className="meta-status-btn sm" onClick={async () => {
-            if (await confirmDialog({ title: t.game_stale.ask_title, text: t.game_stale.ask_text, confirmLabel: t.game_stale.btn })) window.location.reload();
-          }}>{t.game_stale.btn}</button>
-        </div>
       )}
       {exitAsk && <ExitNote game={game} t={t} lang={lang} onDone={noteDone} leaveRef={noteLeaveRef} hidden={locked} />}
       {crash && (

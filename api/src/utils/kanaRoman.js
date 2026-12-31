@@ -38,8 +38,8 @@ const VOWEL_RU = /[аиуэоюяёй]$/;
 // Катакана → хирагана (ー и ・ остаются)
 const hira = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 
-// → { text, ok }: ok — имя целиком кана (пробелы, «・», «ー»); иначе ''. long — «ー» повторяет прежнюю гласную («マリー» — Marii):
-// для сверки написаний (people.js, spellOf) «マリ» и «マリー» — разные имена; показу долгота не нужна
+// → { text, ok }: ok — имя целиком кана (пробелы, «・», «ー»); иначе ''. long — «ー» повторяет прежнюю гласную («ネリー» — Nerii):
+// для сверки написаний (people.js, spellOf) «ネリ» и «ネリー» — разные имена; показу долгота не нужна
 function convert(name, ru, long = false) {
     const src = hira(String(name || '').normalize('NFKC').replace(/[・･·]/g, ' ').trim());
     if (!src || !/^[ぁ-ゖー\s]+$/u.test(src) || !/[ぁ-ゖ]/u.test(src)) return '';

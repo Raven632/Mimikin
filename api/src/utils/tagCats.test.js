@@ -55,8 +55,7 @@ test('имя темы в интерфейсе не повторяется: у д
 });
 
 test('русское и японское написание той же темы склеивается с английским, а не живёт вторым тегом', () => {
-    const same = { 'эльфы': 'elf', 'близнецы': 'twins', 'зомби': 'zombie', 'цундере': 'tsundere', 'ロマンス': 'romance', '異世界転生': 'isekai', '執事': 'butler',
-        'elf / fairy': 'elf', 'time stopping': 'time stop', 'nekomimi (cat ears)': 'cat ears' };
+    const same = { 'эльфы': 'elf', 'близнецы': 'twins', 'зомби': 'zombie', 'цундере': 'tsundere', 'ロマンス': 'romance', '異世界転生': 'isekai', '執事': 'butler', 'onsen': 'hot spring' };
     for (const [raw, tag] of Object.entries(same)) assert.deepEqual(namesOf(raw), [tag], raw);
     // Одно написание — две темы
     assert.deepEqual(namesOf('bikini').sort(), ['bikini', 'swimwear']);

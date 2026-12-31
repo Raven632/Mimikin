@@ -41,7 +41,7 @@ const PictureSearch = ({ games, t, sel, setSel, q = '', like0 = null, image = nu
   const [retry, setRetry] = useState({ key: '', n: 0 });   // повтор запроса, пока модель готовится: без паузы на печать
   const [extra, setExtra] = useState({ key: '', rows: [], more: null, busy: false });   // страницы «Ещё картинки»
   const [open, setOpen] = useState(null);        // { game, file } — открытая галерея
-  const [scene, setScene] = useState(null);      // { game, file, key, n, title } — открытая сцена
+  const [scene, setScene] = useState(null);      // { game, file, key, ev, n, title } — открытая сцена
   const [pass, setPass] = useState(null);        // { embeds: { done, total }, tags: { done, total } } — разбор идёт
   const [speed] = useState(readSpeed);
   const [recent, setRecent] = useState(readRecent);
@@ -261,7 +261,7 @@ const PictureSearch = ({ games, t, sel, setSel, q = '', like0 = null, image = nu
       )}
       {scene && (
         <Suspense fallback={null}>
-          <SceneView key={`${scene.game}\n${scene.key}\n${scene.n}\n${scene.file}`} game={{ id: scene.game }} t={t} album={{ key: scene.key }} n={scene.n} title={scene.title}
+          <SceneView key={`${scene.game}\n${scene.key}\n${scene.n}\n${scene.file}`} game={{ id: scene.game }} t={t} album={{ key: scene.key, ev: scene.ev }} n={scene.n} title={scene.title}
             atFile={scene.file} speed={speed} hidden={hidden} onClose={() => setScene(null)} />
         </Suspense>
       )}

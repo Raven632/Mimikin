@@ -4,6 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const LZString = require('lz-string');
 const { headOf, decrypt, pngKey, artKey } = require('./rpgCrypt.js');
+const { note, readAgain } = require('./trouble.js');
 
 // Файлы игры, которые автор зашифровал поверх RPG Maker. Tin Lantern держит System.json и события в
 // AES (CryptoJS, формат OpenSSL «Salted__», в base64 — «U2FsdGVkX1…»), а пароль — в своём же коде:
@@ -57,9 +58,12 @@ function opensslDecrypt(b64, pass) {
     return Buffer.concat([decipher.update(buf.subarray(16)), decipher.final()]).toString('utf8');
 }
 
+// Путь внутри игры — для отметок «не прочиталось» (utils/trouble.js)
+const inGame = (root, file) => path.relative(root, file).replace(/\\/g, '/');
+
 // Текст файла игры: обычный — как есть, зашифрованный AES — расшифрованный (пароля не нашли — как есть)
 async function readGameText(root, file) {
-    const text = (await fsp.readFile(file, 'utf8')).replace(/^﻿/, '');
+    const text = (await readAgain(inGame(root, file), () => fsp.readFile(file, 'utf8'))).replace(/^﻿/, '');
     if (!text.startsWith(SALTED)) return text;
     // Паролей в коде бывает несколько: подходит тот, с которым текст расшифровывается без ошибки
     for (const pass of await aesPasses(root)) {
@@ -100,7 +104,7 @@ function fresh(map, dir, stamp, make) {
 }
 
 const packedOf = (dir) => byDir(packs, dir, async () => {
-    const names = await fsp.readdir(dir).catch(() => []);
+    const names = await readAgain('data', () => fsp.readdir(dir));
     const have = new Set(names.map((n) => n.toLowerCase()));
     const count = new Map();
     const files = new Map();
@@ -114,12 +118,12 @@ const packedOf = (dir) => byDir(packs, dir, async () => {
     let ext = '';
     for (const [e, c] of count) if (c >= 3 && (!ext || c > count.get(ext))) ext = e;
     return { ext, files };
-});
+}).catch(() => null);   // папка не прочиталась: ответ «базы нет» не запоминаем (byDir), спросят — прочитаем снова
 
 // Нет MapInfos.json: список карт — из файлов MapNNN.json (номер из трёх и больше цифр, как просит игра). Название —
 // displayName из начала файла (в RPG Maker он стоит в первых килобайтах), иначе ''. Массив по номеру, как у MapInfos
 const mapsOf = (dir) => byDir(mapLists, dir, async () => {
-    const found = (await fsp.readdir(dir).catch(() => [])).map((n) => [n, /^Map(\d{3,})\.json$/i.exec(n)]).filter(([, m]) => m).map(([n, m]) => [Number(m[1]), n]);
+    const found = (await readAgain('data', () => fsp.readdir(dir))).map((n) => [n, /^Map(\d{3,})\.json$/i.exec(n)]).filter(([, m]) => m).map(([n, m]) => [Number(m[1]), n]);
     const infos = [null];
     for (const [id, n] of found) {
         let name = '';
@@ -136,7 +140,7 @@ const mapsOf = (dir) => byDir(mapLists, dir, async () => {
         infos[id] = { id, name, parentId: 0, order: id, expanded: false, scrollX: 0, scrollY: 0 };
     }
     return { count: found.length, list: infos };
-});
+}).catch(() => null);
 
 // Упакованное расширение базы игры (без точки) или '' — по папке data/. Галерея берёт его как отметку пересборки
 async function packedData(root) {
@@ -150,18 +154,24 @@ async function dataFolder(root) {
     return (await fsp.stat(path.join(dir, 'System.json')).catch(() => null)) ? dir : null;
 }
 
-// Если .json нет вовсе (ENOENT): упакованный сосед, а для MapInfos — список карт с диска. Существующий, но битый .json — null
+// Если .json нет вовсе (ENOENT): упакованный сосед, а для MapInfos — список карт с диска. Существующий, но битый .json — null, и
+// сборке галереи про него сказано (trouble.note): файл есть, а сцен из него не будет
 async function readGameJson(root, file) {
+    const parsed = (t, f) => {
+        const v = parseData(t);
+        if (v === null && t.trim() !== 'null') note(`${inGame(root, f)} не разобран`);
+        return v;
+    };
     let text;
     try { text = await readGameText(root, file); } catch (e) { if (e.code !== 'ENOENT') return null; }
-    if (text !== undefined) return parseData(text);
+    if (text !== undefined) return parsed(text, file);
     const dir = path.dirname(file);
     const m = /^([A-Za-z]+)\.json$/i.exec(path.basename(file));
     if (!m || path.basename(dir).toLowerCase() !== 'data') return null;
     const pk = await packedOf(dir);
     const name = pk?.ext && pk.files.get(`${pk.ext}:${m[1].toLowerCase()}`);
     if (name) {
-        const v = await readGameText(root, path.join(dir, name)).then(parseData, () => null);
+        const v = await readGameText(root, path.join(dir, name)).then((t) => parsed(t, path.join(dir, name)), () => null);
         if (v) return v;
     }
     if (/^mapinfos$/i.test(m[1]) && !name) {

@@ -854,7 +854,7 @@ function inQueue(work) {
     });
 }
 
-// Пол в файл по spec из floorPlan. dir — папка кэша (_media/<игра>/maps). opts.scale — целое 1…4 (W2-hires: склейка в
+// Пол в файл по spec из floorPlan. dir — папка кэша (_media/<игра>/maps). opts.scale — целое 1…4 (склейка в
 // разрешении CG). Готовый файл с тем же ключом не рисуется заново. Ответ — { file, key, cached } или null (карты нет)
 async function renderFloor(game, spec, screen, dir, opts = {}) {
     if (!game || !spec) return null;

@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { httpError } from './apiError';
-import { forgetFindAnswers } from './findData';
 import { forgetPreviewFrames } from './coverPreview';
 import { forgetFeeds } from './feedMemory';
+import { early } from './early';
 
 // «Не показывать» (сервер: services/hidden.js, /api/hide-tags): список тегов человека и способ — убрать совсем (hide) или
 // оставить размытым с «Показать» (blur). Одно хранилище на всё окно: библиотека, полки Главной, «Найти», галерея и ленты
@@ -26,7 +26,7 @@ const take = (d) => {
 
 export async function loadHidden() {
   try {
-    const res = await fetch('/api/hide-tags');
+    const res = await early('/api/hide-tags');
     if (res.ok) take(await res.json());
   } catch { /* нет связи — как без списка: ничего не прячем */ }
 }
@@ -37,14 +37,12 @@ export async function changeHidden(body) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw httpError(res, data);
   take(data);
-  forgetFindAnswers();
   forgetPreviewFrames();
   forgetFeeds();   // лента из памяти (feedMemory.js) собрана со старым списком: прятала бы не то
   return snap;
 }
 
 export const useHidden = () => useSyncExternalStore((fn) => { subs.add(fn); return () => subs.delete(fn); }, () => snap);
-export const hiddenNow = () => snap;
 
 // Запись списка, из-за которой это скрыто, или ''. Теги — строки (библиотека, «Найти», теги картинок) и объекты { name }
 export function hiddenTagOf(tags, hid = snap) {

@@ -75,6 +75,50 @@ test.describe('окно игры: телефон', () => {
   });
 });
 
+test.describe('окно игры: «Моя игра» свёрнута', () => {
+  // Время стояло без условия и срезалось посреди буквы («5 ч 12 м»), а рядом в «Продолжить» то же число было целиком
+  test('наигранное видно целиком на 390 и 360 и стоит у названия; сейв в «Продолжить» уже назвал его — в строке не повторяется, у момента и у сейва без времени остаётся', async ({ page }) => {
+    let slots = [];
+    let marks = [];
+    await page.route(/\/api\/games(\?.*)?$/, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const res = await route.fetch();
+      return route.fulfill({ response: res, json: (await res.json()).map((g) => (g.id === 'Ember_and_Frost' ? { ...g, playtime: 18720, progress: { ...(g.progress || {}), stats: [{ id: 1, name: 'Affection', value: 60, first: 48 }] }, notes: 'застрял у моста' } : g)) });
+    });
+    await page.route(/\/api\/saves\/history\/Ember_and_Frost(\?.*)?$/, (route) => route.fulfill({ json: { slots } }));
+    await page.route(/\/api\/marks\/Ember_and_Frost$/, (route) => route.fulfill({ json: marks }));
+    const time = page.locator('.mine-quick .mine-fold-time', { hasText: '5 ч 12 мин' });
+    const reopen = async () => { await page.keyboard.press('Escape'); await openGame(page, 'Ember & Frost'); };
+    await openLibrary(page);
+    await openGame(page, 'Ember & Frost');
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 740 });
+      await expect(time).toBeVisible();
+      const cut = await time.evaluate((el) => [el, el.parentElement].map((x) => x.scrollWidth - x.clientWidth));
+      expect(Math.max(...cut), `срезано на ${width}`).toBeLessThanOrEqual(0);
+      // Числам героини места нет — пустота не встаёт между названием и временем, а название не липнет к звезде
+      const [star, title, clock] = await Promise.all(['.rating-star:last-child', '.mine-fold-title', '.mine-fold-time'].map((q) => page.locator(`.mine-quick ${q}`).boundingBox()));
+      expect(clock.x - (title.x + title.width), `дыра на ${width}`).toBeLessThanOrEqual(12);
+      expect(title.x - (star.x + star.width), `звезда вплотную на ${width}`).toBeGreaterThanOrEqual(6);
+    }
+    slots = [{ key: 'RPG File2', shot: false, versions: [], current: { at: 2000, summary: { map: 'Hall', playtime: 18720 } } }];
+    await reopen();
+    await expect(page.locator('.continue-line-sub')).toContainText('5 ч 12 мин');
+    await expect(page.locator('.mine-quick .mine-fold')).toBeVisible();
+    await expect(time).toHaveCount(0);
+    // Игра не пишет время в сейв — строке «Продолжить» назвать нечего
+    slots = [{ ...slots[0], current: { at: 2000, summary: { map: 'Hall' } } }];
+    await reopen();
+    await expect(page.locator('.continue-line-what')).toContainText('Hall');
+    await expect(time).toBeVisible();
+    slots = [];
+    marks = [{ id: 'm1', kind: 'own', label: 'Перед боссом', map: 'Hall', at: Date.now(), thumb: false }];
+    await reopen();
+    await expect(page.locator('.continue-line-what')).toContainText('Перед боссом');
+    await expect(time).toBeVisible();
+  });
+});
+
 test.describe('окно игры: 320 px', () => {
   test.use({ viewport: { width: 320, height: 640 } });
   test('ряд действий в одну строку, «Кадры» — значком; вбок не прокручивается', async ({ page }) => {

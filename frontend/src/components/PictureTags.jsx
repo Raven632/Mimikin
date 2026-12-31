@@ -49,10 +49,10 @@ export const TagStrip = ({ game, file, t }) => {
 // значок справа — «без этого тега». counts и total — готовые числа: галерея считает их сама, окно «Сцены» получает с сервера.
 // result — подпись числа на кнопке, none — что сказать, пока тегов нет. На телефоне — лист снизу. Esc, нажатие мимо, «назад»
 // и кнопка внизу закрывают. under — панель открыта от кнопки-поля в ряду списков: ровно под ней и той же ширины, как они.
-// onSearch — теги ищет сервер («Все игры»: тысячи имён, подсказки по-русски, по-японски и по-английски): панель отдаёт ему набранное, а
+// onSearch — теги ищет сервер (когда имён тысячи): панель отдаёт ему набранное, а
 // присланный список (counts, уже в порядке совпадения) не отбирает и не пересортировывает. names — как назвать тег на этом языке: tag → имя.
 // cats — { of(tag) → раздел, key }: теги по разделам («Сцены», «Одежда»…; TagGroups.jsx), выбранные — над ними; нет — плоский список
-// plain — у тегов нет чисел (словарь сайта «Прямо с сайта»): строки без числа, порядок только по названию, переключателя порядка нет
+// plain — у тегов нет чисел: строки без числа, порядок только по названию, переключателя порядка нет
 export const TagPanel = ({ t, anchor, counts, total, picked, not, onPick, onNot, onReset, result, none: noneText, under = false, wide = false, busy = false, plain = false, onClose, onSearch = null, names = null, ns = null, cats = null }) => {
   const rootRef = useRef(null);
   // Уходит коротко: списком под кнопкой или листом вниз (motion.css); на телефоне тянется за ручку (sheet.js)
@@ -79,7 +79,7 @@ export const TagPanel = ({ t, anchor, counts, total, picked, not, onPick, onNot,
       const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
       const gap = under ? 6 : 8;
       const top = a.bottom / zoom + gap;
-      const right = Math.max(12, document.documentElement.clientWidth - a.right / zoom);
+      const right = Math.max(12, (document.documentElement.clientWidth - a.right) / zoom);
       const left = a.left / zoom;
       const width = a.width / zoom;
       // То же правило места, что у списков (placement.js): не влезает вниз — над кнопкой; нигде — где больше, с потолком высоты.

@@ -29,6 +29,13 @@ const denied = (e) => (['EACCES', 'EPERM'].includes(e.code)
     ? '— нет прав на файл. Проверьте владельца и права, а на Fedora/RHEL — метку SELinux: копируйте во «Входящие», а не переносите, или chcon -t container_file_t <файл>'
     : '');
 
+// Имя в _inbox/_failed — «время-имя архива» (uploads.js, keepInbox). at 0 — времени в имени нет: 13 цифр бывают и своими (штрихкод), поэтому время —
+// только правдоподобное
+function failedName(file) {
+    const m = file.match(/^(\d{13})-(.+)$/s);
+    return m && Number(m[1]) > Date.UTC(2020, 0) && Number(m[1]) <= Date.now() ? { name: m[2], at: Number(m[1]) } : { name: file, at: 0 };
+}
+
 class InboxService {
     constructor() {
         this.dir = '';
@@ -125,9 +132,14 @@ class InboxService {
     // Архив (или все его тома, первый — первым) — в библиотеку
     async take(files, now = Date.now()) {
         for (const f of files) { this.seen.delete(f); this.whole.delete(f); } // новый файл с этим именем «уляжется» заново
-        const name = path.basename(files[0]);
-        const hit = this.targetOf ? await this.targetOf(name).catch(() => null) : null;
-        await this.uploads.importFile(files.length > 1 ? files : files[0], hit ? { target: hit.target || '', version: hit.version || '', passwords: hit.passwords || [], link: hit.link || '', ask: !hit.target && !hit.fresh } : {})
+        // Время в начале имени — архив вернули из _failed, и загрузку ищем по его прежнему имени. Но так же называют файлы и сайты: сначала
+        // спрашиваем про имя целиком, и нашлась загрузка — это имя и есть
+        const full = path.basename(files[0]);
+        const { name, at } = failedName(full);
+        const ask = async (n) => (this.targetOf ? this.targetOf(n).catch(() => null) : null);
+        const own = at ? await ask(full) : null;
+        const hit = own || await ask(name);
+        await this.uploads.importFile(files.length > 1 ? files : files[0], { ...(own ? { as: full } : {}), ...(hit ? { target: hit.target || '', version: hit.version || '', passwords: hit.passwords || [], link: hit.link || '', ask: !hit.target && !hit.fresh } : {}) })
             .catch((e) => {
                 // Остался во «Входящих» — через два прохода взяли бы снова. Пауза на файл, строка в журнал одна
                 const told = files.some((f) => this.cool.get(f)?.msg === e.message);
@@ -156,3 +168,4 @@ module.exports.InboxService = InboxService;
 module.exports.ARCHIVE = ARCHIVE;
 module.exports.VOLUME = VOLUME;
 module.exports.setOf = setOf;
+module.exports.failedName = failedName;

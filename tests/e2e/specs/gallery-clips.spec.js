@@ -37,10 +37,10 @@ function png(w, h, [r, g, b]) {
 const GREY = png(64, 48, [128, 128, 128]);
 
 // Подмена игры. mode — выбор «сервер» или «это устройство»; сердечки — в favs (тело каждого PUT)
-async function mock(page, mode) {
+async function mock(page, mode, index = INDEX) {
   await page.addInitScript((m) => { try { localStorage.setItem('rpg_gallery_work', m); } catch { /* без хранилища */ } }, mode);
   const favs = [];
-  await page.route(new RegExp(`/api/gallery/${ID}$`), (route) => route.fulfill({ json: INDEX }));
+  await page.route(new RegExp(`/api/gallery/${ID}$`), (route) => route.fulfill({ json: index }));
   await page.route(new RegExp(`/api/gallery/${ID}/(thumb|image)\\?`), (route) => route.fulfill({ body: GREY, contentType: 'image/png' }));
   await page.route(/\/api\/favorites(\?.*)?$/, (route) => {
     const req = route.request();
@@ -77,17 +77,17 @@ test.describe('галерея: анимация по кругам', () => {
     await openGame(page, 'Starfall Inn');
     await page.locator('.act-gallery').click();
     await expect(page.locator('.gallery-tile').first()).toBeVisible({ timeout: 20_000 });
-    // Альбом из двух кругов — две плитки (владелец 10.12: все анимации видно сразу); вкладка считает плитки
+    // Альбом из двух кругов — две плитки: все анимации видно сразу; вкладка считает плитки
     await expect(page.locator('.gallery-tile')).toHaveCount(2);
     await expect(page.locator('.tile-cap-n')).toHaveText(['анимация 1 из 2', 'анимация 2 из 2']);
     // Вторая плитка открывает свой круг, закрытие возвращает фокус на неё же
     await page.locator('.gallery-tile').nth(1).click();
-    await expect(counter(page)).toHaveText('Альбом 1 из 1, анимация 2 из 2');
+    await expect(counter(page)).toHaveText('Анимация 2 из 2');
     await page.keyboard.press('Escape');
     await expect(page.locator('.gallery-tile[data-clip="1"]')).toBeFocused();
     await page.locator('.gallery-tile').first().click();
 
-    await expect(counter(page)).toHaveText('Альбом 1 из 1, анимация 1 из 2');
+    await expect(counter(page)).toHaveText('Анимация 1 из 2');
     // Полоса — по кадрам круга, а не всего альбома
     await expect(page.locator('.gallery-view .vseek .seek-time').last()).toHaveText('3');
     expect((await framesSeen(page, 1200)).sort()).toEqual(['p1.png', 'p2.png', 'p3.png']);
@@ -100,7 +100,7 @@ test.describe('галерея: анимация по кругам', () => {
 
     // Вперёд — второй круг; игра показывает его один раз: встал на последнем кадре, кнопка «Проиграть»
     await page.keyboard.press('ArrowRight');
-    await expect(counter(page)).toHaveText('Альбом 1 из 1, анимация 2 из 2');
+    await expect(counter(page)).toHaveText('Анимация 2 из 2');
     await expect(img(page)).toHaveAttribute('src', /p6\.png/);
     await expect(play(page)).toContainText('Проиграть');
     await page.waitForTimeout(500);
@@ -112,7 +112,7 @@ test.describe('галерея: анимация по кругам', () => {
 
     // Назад — первый круг, играет сам и по кругу
     await page.keyboard.press('ArrowLeft');
-    await expect(counter(page)).toHaveText('Альбом 1 из 1, анимация 1 из 2');
+    await expect(counter(page)).toHaveText('Анимация 1 из 2');
     await expect(play(page)).toContainText('Пауза');
     expect((await framesSeen(page, 1200)).sort()).toEqual(['p1.png', 'p2.png', 'p3.png']);
   });
@@ -122,13 +122,47 @@ test.describe('галерея: анимация по кругам', () => {
     // Устройство берёт файлы игры сам: без /raw и рецептов оно уходит на путь сервера — этого хватает, чтобы проверить круги
     await mock(page, 'device');
     await openAlbum(page);
-    await expect(counter(page)).toHaveText('Альбом 1 из 1, анимация 1 из 2');
+    await expect(counter(page)).toHaveText('Анимация 1 из 2');
     await expect(page.locator('.gallery-view .vseek .seek-time').last()).toHaveText('3');
     await page.keyboard.press('ArrowRight');
-    await expect(counter(page)).toHaveText('Альбом 1 из 1, анимация 2 из 2');
+    await expect(counter(page)).toHaveText('Анимация 2 из 2');
     await expect(page.locator('.gallery-view .vseek .seek-time').last()).toHaveText('3');
     await page.keyboard.press('ArrowRight');
     // Дальше кругов нет, альбом один — остаёмся на последнем круге
-    await expect(counter(page)).toHaveText('Альбом 1 из 1, анимация 2 из 2');
+    await expect(counter(page)).toHaveText('Анимация 2 из 2');
+  });
+
+  // Одну анимацию показывают несколько сцен: выбор — все сцены круга на экране, в какой миг анимации ни нажми; сцены другого круга в нём нет
+  test('«Смотреть сцену» у анимации: сцены круга на экране, выбранная — с её номером', async ({ page }) => {
+    const scenes = [{ t: 'Первая', f: [0, 1, 2] }, { t: 'Вторая', f: [1] }, { t: 'Третья', f: [4, 5] }];
+    await mock(page, 'server', { ...INDEX, albums: [{ ...ALBUM, script: true, scenes }] });
+    const urls = [];
+    await page.route(new RegExp(`/api/gallery/${ID}/scene\\?`), (route) => {
+      urls.push(new URL(route.request().url()));
+      return route.fulfill({ json: { files: ['p1.png'], screen: { w: 64, h: 48 }, steps: [{ k: 'pic', i: 0 }, { k: 'say', who: '', text: 'Реплика' }] } });
+    });
+    await openLibrary(page);
+    await openGame(page, 'Starfall Inn');
+    await page.locator('.act-gallery').click();
+    // CG у игры нет — открылись «Сцены»; сама анимация — в «Картинках»
+    await page.locator('.gallery-source').first().click({ timeout: 20_000 });
+    await page.locator('.gallery-tile').first().click();
+    await expect(counter(page)).toHaveText('Анимация 1 из 2');
+    const watch = page.locator('.gallery-view .gallery-play', { hasText: 'Смотреть сцену' });
+    const rows = page.locator('.scene-pick-opt');
+    // Какой бы кадр анимации ни был на экране, обе сцены круга в списке: у второй из трёх кадров только один
+    await watch.click();
+    await expect(rows).toHaveText(['Первая', 'Вторая']);
+    await rows.nth(1).click();
+    await expect(page.locator('.scene')).toBeVisible();
+    await expect.poll(() => urls.at(-1)?.searchParams.get('n')).toBe('1');
+    expect(urls.at(-1).searchParams.get('key')).toBe(ALBUM.key);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.scene')).toHaveCount(0);
+    // Второй круг: его сцена одна — сразу она
+    await page.keyboard.press('ArrowRight');
+    await expect(counter(page)).toContainText('2 из 2');
+    await watch.click();
+    await expect.poll(() => urls.at(-1)?.searchParams.get('n')).toBe('2');
   });
 });

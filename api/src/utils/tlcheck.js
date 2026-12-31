@@ -202,10 +202,8 @@ function checkGame(files, dict, guard, layout, legacy = new Set(), was) {
             u.cmds.forEach((c) => inBody.add(c));
         }, (k) => translated(k) !== null, was);
         for (const list of commandLists(name, data)) {
-            let face = false;
             for (const cmd of list) {
                 const params = Array.isArray(cmd?.parameters) ? cmd.parameters : [];
-                if (cmd?.code === 101) face = !!params[0];
                 if (heads.has(cmd)) checkGlue(name, heads.get(cmd), translated(heads.get(cmd)), linesOf.get(heads.get(cmd)));
                 else if ((cmd?.code === 401 || cmd?.code === 405) && !inBody.has(cmd)) {
                     const t = translated(params[0]);
@@ -258,7 +256,7 @@ const isAbbr = (w) => ABBR.has(w.toUpperCase()) || (w.length <= 4 && w === w.toU
 // Слова латиницей, что служба оставила в переводе на язык со своей азбукой (OWN_SCRIPT): от трёх букв, не сокращение и не из
 // allowed (так записано нарочно — нижним регистром). Коды игры (\C[2], \N<…>) — не слова. Оригинал с латиницей (английская игра) —
 // только слова, которых в оригинале нет: имя и название оттуда остаются латиницей нарочно, а обрывок вроде «стvol» — ошибка (в
-// английских играх такое не ловилось вовсе, проверка 07.11). Для en и de — всегда пусто: латиница — их буквы. Тот же отбор у
+// английских играх такое не ловилось вовсе). Для en и de — всегда пусто: латиница — их буквы. Тот же отбор у
 // нейросети: такой ответ — повтор (services/llm.js, verdict)
 function strayLatin(src, t, lang, allowed = new Set()) {
     if (!OWN_SCRIPT[lang] || typeof t !== 'string') return [];
@@ -291,7 +289,7 @@ function checkTerms({ files = [], strings, dict, entries, lang, layout, guard = 
         return t !== undefined && t !== s ? t : null;
     };
     // Китайский оригинал: слова не отделены пробелами, и поиск слова игры — подстрокой: 教会 («Церковь») находится в 教会剑士
-    // («научить волшебницу»), 天气 — внутри фраз о погоде. Там term — шум (38 из 38 заметок CLOCKWORK VALLEY), его не даём. Говорящий-
+    // («научить волшебницу»), 天气 — внутри фраз о погоде. Там term — шум (все заметки CLOCKWORK VALLEY), его не даём. Говорящий-
     // роль (客人 «Гость», 勇者 «Герой») — не имя: род и падеж у него меняются по фразе («гостья»), spelling — тоже шум
     const zh = source === 'zh';
     const names = entries.filter((e) => KINDS_SPELL.has(e.kind) && e.text && !(zh && e.kind === 'speaker' && people && !people.has(bareName(e.src))));
@@ -383,7 +381,7 @@ function checkTerms({ files = [], strings, dict, entries, lang, layout, guard = 
             add('spelling', '', s, t, { word: '', expected: now[k] || '', found: was[k] || '', fix: right });
         }
         // latin: слово от трёх латинских букв в переводе, а в оригинале латиницы нет — служба оставила слово непереведённым
-        // («Luminous Core», «Simple Hiyoko»). Исправить — перевести строку заново: кнопка в «Проверке»
+        // («Luminous Core», «Simple Kakashi»). Исправить — перевести строку заново: кнопка в «Проверке»
         if (ownScript && !guard(s)) {
             const found = strayLatin(s, t, lang, allowed);
             if (found.length) add('latin', '', s, t, { found: found.join(', ') });

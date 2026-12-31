@@ -8,7 +8,7 @@ const { plain, matcher, gameHit, clean, NEAR_TAGS, MODES, MAX } = require('../ut
 // «Не показывать» у каждого человека своё: список тегов и способ — убрать совсем (hide) или оставить размытым (blur).
 // Владелец хранит список там же, где и раньше, — в settings (hidden_tags: его приносят старые копии, hidden_mode);
 // остальные — строкой в user_hidden. Сверку делает utils/hiddenTags.js; здесь — чьё читать и что из этого следует для
-// игр и картинок. Всё, что прячет что-либо по тегам, спрашивает отсюда: маршруты server.js, подбор, «Для вас», поиск
+// игр и картинок. Всё, что прячет что-либо по тегам, спрашивает отсюда: маршруты server.js, подбор, поиск
 // «Своими словами», ленты сцен у людей.
 const sql = () => dbService.get();
 const parse = (raw) => { try { const v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
@@ -51,7 +51,7 @@ async function forPerson(person) {
     return { tags, mode, match, hide: mode === 'hide' ? match.pictures : [], veil: mode === 'blur' ? match.pictures : [] };
 }
 
-// Имена тем, игры с которыми убираем совсем (подбор, «Для вас», «Своими словами»): при «размывать» — пусто, игра остаётся
+// Имена тем, игры с которыми убираем совсем (подбор, «Своими словами»): при «размывать» — пусто, игра остаётся
 // в ответе, а размывает её окно (frontend/src/hiddenTags.js)
 async function namesFor(person) {
     const { mode, match } = await forPerson(person);

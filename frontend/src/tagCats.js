@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { catsOf } from './pictureTagCats';
 
 // Разделы тегов для списков, у которых теги приходят из своих данных (жанры в библиотеке).
 // Один запрос на всё время работы страницы: карта «тег → раздел» маленькая и почти не меняется (api: GET /api/tag-cats)
@@ -27,6 +26,3 @@ export const catOfName = (map, name) => {
   const k = String(name).trim().toLowerCase();
   return map[k] || map[k.replace(/ /g, '_')] || 'other';
 };
-
-// Теги картинок по разделам (TagGroups.jsx): одна раскладка в Ленте, Поиске и «Сценах» Галереи
-export const PIC_CATS = { of: catsOf, key: 'pictures' };

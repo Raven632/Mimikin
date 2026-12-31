@@ -32,8 +32,9 @@ export function WordsGo({ words, t, query, className = '' }) {
 }
 
 // Строка над выдачей. Ход, ошибка и итог — вместо предложения; пока искали буквами и нашлось мало — предложение. Пустого поиска и
-// обычной выдачи в десятки игр она не касается. found — сколько игр видно сейчас, total — сколько их в библиотеке
-export function WordsLine({ words, t, query, found, total }) {
+// обычной выдачи в десятки игр она не касается. found — сколько игр нашлось (0 — и когда их спрятал чип), total — сколько их в
+// библиотеке; near — точно такой нет, показаны похожие: об этом говорим и без нейросети
+export function WordsLine({ words, t, query, found, near, total }) {
   const W = t.words;
   const res = words.res;
   const p = words.info;
@@ -52,9 +53,9 @@ export function WordsLine({ words, t, query, found, total }) {
     text = W.why[words.error] || W.why.failed;
     // Нельзя искать — WordsGo сказал бы ту же причину второй раз
     if (found > 0 && (!p || p.allowed)) action = <WordsGo words={words} t={t} query={query} />;
-  } else if (words.shown && query && found > 0 && found <= WORDS_FEW) {
-    text = W.found_few(found, total);
-    action = <WordsGo words={words} t={t} query={query} />;
+  } else if (query && found > 0 && (near || (words.shown && found <= WORDS_FEW))) {
+    text = near ? W.found_near(found) : W.found_few(found, total);
+    if (words.shown) action = <WordsGo words={words} t={t} query={query} />;
   }
   if (text == null) return null;
   return (

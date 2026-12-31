@@ -164,7 +164,7 @@ test('чит-меню: отмена режимов, боя и переноса; 
   assert.strictEqual(typeof c.history, 'object');
 });
 
-test('чит-меню: «Включено» — что не как в игре; «снять всё» возвращает «Как в игре» одной отменой', () => {
+test('чит-меню: «Включено» — что не как в игре; «снять всё» возвращает игру к обычной одной отменой', () => {
   const { c, a, hero, friend, player } = cheatsGame();
   const now = () => c.activeModes(a.mode, { godCount: a.mode.god.size, partySize: 2 }).map((x) => x.id);
   assert.deepStrictEqual(now(), [], 'ничего не включено — строки нет');
@@ -173,10 +173,10 @@ test('чит-меню: «Включено» — что не как в игре; 
   a.speed(5); a.lockSpeed(true); a.enemy(0.5); a.easeTroop(7);
   assert.deepStrictEqual(now(), ['god', 'noclip', 'enc', 'autoBattle', 'exp', 'gold', 'drop', 'speed', 'enemy', 'easy']);
   const list = c.activeModes(a.mode, { godCount: 2, partySize: 2 });
-  assert.strictEqual(list[0].full, 'Бессмертие — весь отряд');
-  assert.strictEqual(c.activeModes(a.mode, { godCount: 1, partySize: 2 })[0].full, 'Бессмертие — героев: 1');
-  assert.strictEqual(list.find((x) => x.id === 'enc').short, 'бои реже');
-  assert.strictEqual(list.find((x) => x.id === 'exp').short, 'Опыт ×2');
+  assert.strictEqual(list[0].text, 'Бессмертие — весь отряд');
+  assert.strictEqual(c.activeModes(a.mode, { godCount: 1, partySize: 2 })[0].text, 'Бессмертие — героев: 1');
+  assert.strictEqual(list.find((x) => x.id === 'enc').text, 'Случайные бои — реже');
+  assert.strictEqual(list.find((x) => x.id === 'exp').text, 'Опыт за бой ×2');
   // Снять всё
   const undo = c.applyPreset('game');
   assert.deepStrictEqual(now(), []);
@@ -329,6 +329,45 @@ test('чит-меню: «Последние изменения» — запис�
   assert.strictEqual(c.history[0].label, 'n29');
 });
 
+test('чит-меню: «+» пять раз подряд — одна запись, отмена ведёт к первому значению; другое число, другой сейв и позже — отдельные', () => {
+  const { c, a, g, hero } = cheatsGame();
+  const gold = () => c.change({ cid: 'gold', label: 'Деньги', read: () => g.gold, fn: () => a.gold(100) });
+  for (let i = 0; i < 5; i++) gold();
+  assert.deepStrictEqual(c.history.map((e) => [e.was, e.now]), [[1000, 1500]]);
+  // Между нажатиями число поменяла игра — это уже другая правка
+  g.gold = 1400;
+  gold();
+  assert.deepStrictEqual(c.history.map((e) => [e.was, e.now]), [[1400, 1500], [1000, 1500]]);
+  // Уровень возвращается снимками героя, самый старый — последним
+  const level = () => c.change({ cid: 'level:1', label: 'Уровень', read: () => hero._level, fn: () => a.level(hero, 1) });
+  level(); level(); level();
+  assert.deepStrictEqual([c.history.length, c.history[0].was, c.history[0].now], [3, 5, 8]);
+  c.undoEntry(c.history[0]);
+  assert.strictEqual(hero._level, 5);
+  // Отменённую не продолжаем; прошло шесть секунд или загрузили другой сейв — тоже новая запись
+  level();
+  assert.strictEqual(c.history.length, 4);
+  c.history[0].at -= 6001;
+  level();
+  c.history[0].sys = { sys: 2 };
+  level();
+  assert.deepStrictEqual(c.history.map((e) => e.was).slice(0, 3), [7, 6, 5]);
+});
+
+test('чит-меню: «Только сюжет» не снимает бессмертие, поставленное отдельно; снимает то, что поставила «Лёгкая игра»', () => {
+  const { c, a, hero } = cheatsGame();
+  a.setGod(hero, true);
+  c.applyPreset('story');
+  assert.deepStrictEqual([[...a.mode.god], c.presetNow()], [[1], 'story']);
+  c.applyPreset('easy');
+  assert.strictEqual(a.mode.god.size, 2);
+  c.applyPreset('story');
+  assert.deepStrictEqual([a.mode.god.size, c.presetNow()], [0, 'story']);
+  a.setGod(hero, true);
+  c.applyPreset('game');
+  assert.strictEqual(a.mode.god.size, 0);
+});
+
 test('чит-меню: вкладки — «Герои» вместо «Отряда», пустой отряд закрывает только их', () => {
   class Scene_Title {} class Scene_Boot {} class Scene_Map {}
   const SceneManager = { _scene: new Scene_Map() };
@@ -352,8 +391,8 @@ test('чит-меню: новые слова — на всех трёх язык
   const ru = keys(block('ru', 'en'));
   const en = keys(block('en', 'de'));
   const de = keys(block('de', null));
-  for (const key of ['tab_heroes', 'tab_things', 'tab_battle', 'tab_map', 'tab_tune', 'tab_tune_short', 'changes', 'changes_title', 'undo', 'presets', 'as_game', 'preset_story', 'preset_easy', 'on_now', 'clear_all',
-    'enemy_power', 'enemy_words', 'enc_words', 'rewards', 'speed_words', 'god_scope_hint', 'scope_all', 'scope_one', 'heal_all', 'max', 'step_all', 'num_exact', 'num_done', 'was', 'one_way', 'other_save', 'sheet_toggle']) {
+  for (const key of ['tab_heroes', 'tab_things', 'tab_battle', 'tab_map', 'tab_tune', 'tab_tune_short', 'changes', 'changes_title', 'undo', 'presets', 'preset_story', 'preset_easy', 'on_now', 'clear_all', 'off_one', 'level_short',
+    'enemy_power', 'enemy_words', 'enc_words', 'rewards', 'speed_words', 'scope_all', 'scope_one', 'heal_all', 'max', 'step', 'step_all', 'num_exact', 'num_done', 'was', 'one_way', 'other_save', 'sheet_toggle']) {
     for (const [name, set] of [['ru', ru], ['en', en], ['de', de]]) assert.ok(set.has(key), `${key} — нет в ${name}`);
   }
   // «Куда идти» — только в ⚙: строки в чит-меню больше нет
@@ -562,7 +601,7 @@ test('чит-меню: слова шага 2 — на всех трёх язык
   for (const lang of ['ru', 'en', 'de']) {
     const { c, a } = cheatsGame(new Map(), { lang });
     a.freezeVar(12, true);
-    const t = c.activeModes(a.mode, { nameOf: () => 'X' })[0].short;
+    const t = c.activeModes(a.mode, { nameOf: () => 'X' })[0].text;
     assert.ok(t.includes('X'), `${lang}: ${t}`);
   }
   // Сцены: «Открыто 3 из 13», без предупреждения-абзаца
@@ -678,7 +717,7 @@ test('чит-меню в месте П: шторка — когда высота
   assert.match(reserve, /lock\.size\('cheats', sheetFull \? 0 : root\.getBoundingClientRect\(\)\.height\)/);
   const open = CHEATS.slice(CHEATS.indexOf('    function open(opts = {}) {'), CHEATS.indexOf('    const toggleOpen'));
   assert.match(open, /lock\.open\(\{ owner: 'cheats', label: T\.title, slot, leave: shut \}, \{ step: !!opts\.step \}\)/);
-  assert.match(open, /Object\.assign\(state, \{ mapPick: 0, mapQuery: '', mapOpen: false, onOpen: false, query \}\);\s*qInput\.value = query;/);
+  assert.match(open, /Object\.assign\(state, \{ mapPick: 0, mapQuery: '', mapOpen: false, onOpen: false, stepOpen: false, query \}\);\s*qInput\.value = query;/);
   assert.match(open, /root\.classList\.toggle\('_find', !!query\);/);
   assert.match(open, /if \(lock && lock\.has && lock\.has\('cheats'\)\) lock\.close\(\);\s*else shut\(\);/, '× и C — закрыть всё');
   assert.match(open, /if \(lock && lock\.backOf && lock\.backOf\('cheats'\)\) lock\.back\(\);\s*else close\(\);/, '«‹» — к карточке');

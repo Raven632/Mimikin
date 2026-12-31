@@ -2,11 +2,13 @@
 # сервер библиотеки (api/src/services/pictures.js) присылает картинку — уже расшифрованный PNG, папок игр служба
 # не видит — и получает разметку подписей (pipeline.py). Одна картинка за раз: на сервере без видеокарты
 # параллельные запросы только мешали бы друг другу и игре.
-#   GET  /health   — жива ли, версия разбора
+#   GET  /health   — жива ли, версия разбора (моделей для ответа не нужно)
 #   POST /analyze  — тело: PNG → { w, h, latin, bilingual, labels: [...] }
 #   POST /boxes    — JSON { png: base64, boxes: [[x, y, w, h], …] } → подписи в рамках, обведённых рукой
 import base64
 import binascii
+import ctypes
+import gc
 import json
 import os
 import threading
@@ -21,6 +23,9 @@ import pipeline
 MODELS = os.environ.get('OCR_MODELS', '/models')
 THREADS = int(os.environ.get('OCR_THREADS', '2'))
 MAX_BODY = 40 * 1024 * 1024
+# Модели держат около 400 МБ, а картинки разбирают редко: простой дольше — выгружаются, следующая картинка загрузит их
+# снова (2–7 с). 0 — загружены со старта и не выгружаются
+IDLE_SECONDS = int(os.environ.get('OCR_IDLE_SECONDS', '600'))
 LOCK = threading.Lock()
 
 
@@ -55,7 +60,8 @@ class Engine:
             self._manga = MangaOcr(f'{models}/manga', threads)
 
     def detect(self, rgb):
-        r = self.ocr(np.ascontiguousarray(rgb[:, :, ::-1]))
+        # Всё явно: RapidOCR помнит параметры прошлого вызова, и после rec() поиск строк остался бы выключенным
+        r = self.ocr(np.ascontiguousarray(rgb[:, :, ::-1]), use_det=True, use_cls=False, use_rec=True)
         # Ничего не нашлось — RapidOCR отвечает другим видом ответа, без рамок
         if getattr(r, 'boxes', None) is None:
             return []
@@ -80,6 +86,45 @@ class Engine:
 
 
 ENGINE = None
+USED = 0.0                          # когда закончили последнюю картинку
+
+
+# Звать под LOCK: два запроса разом загрузили бы модели дважды
+def engine():
+    global ENGINE
+    if ENGINE is None:
+        ENGINE = Engine(MODELS, THREADS)
+    return ENGINE
+
+
+def work(fn, *args):
+    global USED
+    with LOCK:
+        try:
+            return fn(engine(), *args)
+        finally:
+            USED = time.monotonic()
+
+
+# Под тем же LOCK, что и разбор: у картинки в работе модели не отнять, а пришедшая в эту минуту подождёт и загрузит их снова
+def unload_idle():
+    global ENGINE
+    with LOCK:
+        if ENGINE is None or time.monotonic() - USED < IDLE_SECONDS:
+            return
+        ENGINE = None
+        gc.collect()
+        # glibc держит освобождённое у себя: без этого после выгрузки остаётся 368 МБ, с ним — 110
+        try:
+            ctypes.CDLL('libc.so.6').malloc_trim(0)
+        except (OSError, AttributeError):       # не glibc — обойдёмся
+            pass
+
+
+def watch_idle():
+    while True:
+        time.sleep(min(30, IDLE_SECONDS))
+        unload_idle()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -99,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == '/health':
-            return self.reply(200, {'ok': True, 'version': pipeline.VERSION, 'busy': LOCK.locked(), 'manga': ENGINE.has_manga, 'judge': ENGINE.has_judge})
+            return self.reply(200, {'ok': True, 'version': pipeline.VERSION, 'busy': LOCK.locked(), 'loaded': ENGINE is not None})
         self.reply(404, {'error': 'not found'})
 
     def do_POST(self):
@@ -116,8 +161,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(422, {'error': 'bad-request', 'message': f'{type(e).__name__}: {str(e)[:200]}'})
         started = time.time()
         try:
-            with LOCK:
-                out = pipeline.analyze(ENGINE, data) if self.path == '/analyze' else pipeline.read_boxes(ENGINE, data, boxes)
+            out = work(pipeline.analyze, data) if self.path == '/analyze' else work(pipeline.read_boxes, data, boxes)
         except pipeline.BadImage as e:
             # Не картинка, испорчена, слишком большая — 422: сервер запомнит «текста нет»
             return self.reply(422, {'error': 'bad-image', 'message': str(e)[:200]})
@@ -131,10 +175,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global ENGINE
-    ENGINE = Engine(MODELS, THREADS)
+    if IDLE_SECONDS > 0:
+        threading.Thread(target=watch_idle, daemon=True).start()
+    else:
+        engine()
     port = int(os.environ.get('OCR_PORT', '8000'))
-    print(f'[OCR] готова: порт {port}, потоков {THREADS}, manga-ocr {"есть" if ENGINE.has_manga else "нет"}', flush=True)
+    print(f'[OCR] готова: порт {port}, потоков {THREADS}, модели {"загрузит первая картинка" if ENGINE is None else "загружены"}', flush=True)
     ThreadingHTTPServer(('0.0.0.0', port), Handler).serve_forever()
 
 

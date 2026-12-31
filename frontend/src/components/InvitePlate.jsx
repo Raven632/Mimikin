@@ -5,21 +5,22 @@ import PersonMark from './PersonMark';
 // То же приглашение поверх идущей игры (GameFrame): страница рисует плашку в колонке «Играть вместе» под ⚙, в самой игре её нет.
 // Через FOLD_MS плашка сворачивается в маленький квадрат с буквой позвавшего, чтобы не лежать на CG; нажатие разворачивает.
 // «После игры» только прячет плашку: приглашение ждёт и покажется полосой в библиотеке (InviteBar). Ту же игру, да ещё «рядом»,
-// можно принять тут же — «Хорошо». Уйти из игры по приглашению плашка не предлагает: выход — решение самого игрока
+// можно принять тут же — «Хорошо». Уйти из игры по приглашению плашка не предлагает: выход — решение самого игрока.
+// hidden — слой рамки сейчас не виден (игра скрыта, без текста, меню ⚙): приглашение не показано, и 8 секунд не идут
 const FOLD_MS = 8000;
-const InvitePlate = ({ invite, t, sameGame, onAfter, onOkay, onNotNow }) => {
+const InvitePlate = ({ invite, t, sameGame, hidden = false, onAfter, onOkay, onNotNow }) => {
   const I = t.invite;
   const [folded, setFolded] = useState(false);
-  useEffect(() => { markSeen(invite.id); }, [invite.id]);
+  useEffect(() => { if (!hidden) markSeen(invite.id); }, [invite.id, hidden]);
   // Новое приглашение — плашка снова развёрнута; развёрнутая сворачивается сама
   useEffect(() => {
     setFolded(false); // eslint-disable-line react-hooks/set-state-in-effect -- новое приглашение встаёт развёрнутым
   }, [invite.id]);
   useEffect(() => {
-    if (folded) return undefined;
+    if (folded || hidden) return undefined;
     const timer = setTimeout(() => setFolded(true), FOLD_MS);
     return () => clearTimeout(timer);
-  }, [folded, invite.id]);
+  }, [folded, hidden, invite.id]);
   const name = invite.from.name;
   if (folded) {
     return (

@@ -55,6 +55,8 @@ const ROUTES = [
   ['GET', '/api/gallery/:id/titles/estimate', 'server'],
   ['GET', '/api/gallery/:id/unlock', 'server'],
   ['GET', '/api/gallery/:id/film', 'server'],
+  // «Внешность»: у демо-игр выбора вида нет, и кнопки тоже; строка — на случай, если его всё же пошлют
+  ['PUT', '/api/gallery/:id/look', 'server'],
   // Галерея «на этом устройстве» в демо выключена (galleryView.js readGalleryWork): строки — на случай, если её всё же спросят
   ['GET', '/api/gallery/:id/work', 'server'],
   ['GET', '/api/gallery/:id/raw', 'server'],

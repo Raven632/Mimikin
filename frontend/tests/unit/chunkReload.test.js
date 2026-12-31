@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isChunkError, reloadOnce, setPlaying, STALE_EVENT, buildOf } from '../../src/chunkReload.js';
+import { isChunkError, loadChunk, reloadOnce, setPlaying, STALE_EVENT, buildOf, wakeChunks } from '../../src/chunkReload.js';
 
 test('ошибка старого куска после выкладки узнаётся в Chrome, Firefox и Safari', () => {
   assert.ok(isChunkError(new TypeError('Failed to fetch dynamically imported module: https://x/assets/a.js')));
@@ -42,4 +42,28 @@ test('buildOf: главный скрипт сборки из страницы; �
   assert.equal(buildOf('<head><script type="module" crossorigin src="/assets/index-AbC123.js"></script></head>'), '/assets/index-AbC123.js');
   assert.equal(buildOf('<script type="module" src="/src/main.jsx"></script>'), '');
   assert.equal(buildOf(null), '');
+});
+
+test('окно догружается само (laterView): без сети ждём и просим снова, а не перезагружаем; сервер отвечает, а куска нет — ошибка тому, кто ждёт', async () => {
+  let online = false, asked = 0;
+  const waits = [];
+  const sleep = async (ms) => { waits.push(ms); if (waits.length === 3) online = true; };
+  const load = async () => { asked++; if (!online) throw new TypeError('Failed to fetch dynamically imported module: /assets/GameModal-1.js'); return 'окно'; };
+  assert.equal(await loadChunk(load, { answers: async () => online, sleep }), 'окно');
+  assert.equal(asked, 4);
+  assert.deepEqual(waits, [1000, 2000, 4000]);
+  // Новая версия: старого куска на сервере уже нет
+  const gone = async () => { throw new TypeError('Failed to fetch dynamically imported module: /assets/GameModal-1.js'); };
+  await assert.rejects(loadChunk(gone, { answers: async () => true, sleep }), isChunkError);
+});
+
+test('окно открыли, пока идёт пауза, — кусок просят сразу, а не досыпают её', async () => {
+  let asked = 0;
+  const got = loadChunk(async () => { if (!asked++) throw new TypeError('Failed to fetch dynamically imported module: /assets/GameModal-1.js'); return 'окно'; }, { answers: async () => false });
+  const from = performance.now();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(asked, 1);
+  wakeChunks();
+  assert.equal(await got, 'окно');
+  assert.ok(performance.now() - from < 500);
 });
