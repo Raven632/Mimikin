@@ -186,6 +186,27 @@ class Analyze(unittest.TestCase):
         with self.assertRaises(P.BadImage):
             P.decode(png(letters())[:200])          # обрезанный PNG
 
+    # Сервер присылает только PNG — остальные форматы Pillow закрыты. Целая картинка в другом формате для службы то же, что испорченная
+    def test_only_png_is_opened(self):
+        img = Image.fromarray(letters(bg=(40, 40, 90))).convert('RGB')
+        for fmt in ('TIFF', 'BMP', 'GIF', 'JPEG', 'JPEG2000', 'WEBP', 'PPM', 'TGA'):
+            with self.subTest(fmt):
+                buf = io.BytesIO()
+                img.save(buf, format=fmt)
+                with self.assertRaises(P.BadImage):
+                    P.decode(buf.getvalue())
+
+    def test_every_kind_of_png_is_opened(self):
+        img = Image.fromarray(letters(bg=(40, 40, 90)))
+        for mode in ('RGBA', 'RGB', 'LA', 'L', 'P', '1', 'I;16'):
+            with self.subTest(mode):
+                buf = io.BytesIO()
+                img.convert('RGB' if mode == 'P' else 'L' if mode == 'I;16' else mode).convert(mode).save(buf, format='PNG')
+                self.assertEqual(P.decode(buf.getvalue()).shape, (60, 220, 4))
+        buf = io.BytesIO()                          # анимированный PNG — первый кадр
+        img.save(buf, format='PNG', save_all=True, append_images=[img.rotate(180)])
+        np.testing.assert_array_equal(P.decode(buf.getvalue()), np.array(img))
+
     def test_vertical_columns_are_one_label(self):
         img = np.zeros((220, 200, 4), np.uint8)
         for x in (120, 70):                        # два столбца «букв»: правый читается первым

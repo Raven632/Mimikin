@@ -14,7 +14,7 @@ English | [Русский](README.ru.md) | [Deutsch](README.de.md)
 [![Release](https://img.shields.io/github/v/release/Raven632/Mimikin?style=flat-square&color=c9a84c)](https://github.com/Raven632/Mimikin/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/Raven632/Mimikin/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/Raven632/Mimikin/actions)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-c9a84c?style=flat-square)](LICENSE)
-![Tests](https://img.shields.io/badge/tests-2324_server%2C_1467_UI%2C_510_unit%2C_22_OCR-3fb950?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-2324_server%2C_1471_UI%2C_510_unit%2C_24_OCR-3fb950?style=flat-square)
 [![docker compose up](https://img.shields.io/badge/docker_compose-up-2496ED?style=flat-square&logo=docker&logoColor=white)](#quick-start)
 [![Demo](https://img.shields.io/badge/demo-in_the_browser-c9a84c?style=flat-square)](https://raven632.github.io/Mimikin/demo/)
 
@@ -241,7 +241,7 @@ The library and the games live on two ports. A game reaches its own files and sa
 
 ## How it ships
 
-Every push to `main` runs GitHub Actions: API tests (Node, Redis, ffmpeg, 7-Zip), a check of the deploy scripts, OCR tests, lint, unit tests and build of the interface, 1467 Playwright tests in Docker without network access, and a build and tour of the browser demo. When the tests and the build pass, CI moves the `deploy` branch. The server never asks the GitHub API anything. A systemd timer checks that branch every minute, rebuilds, and waits for the site to answer. If it doesn't answer within two minutes, the script puts the previous image and database back and sends a Telegram alert.
+Every push to `main` runs GitHub Actions: API tests (Node, Redis, ffmpeg, 7-Zip), a check of the deploy scripts, OCR tests, lint, unit tests and build of the interface, 1471 Playwright tests in Docker without network access, and a build and tour of the browser demo. When the tests and the build pass, CI moves the `deploy` branch. The server never asks the GitHub API anything. A systemd timer checks that branch every minute, rebuilds, and waits for the site to answer. If it doesn't answer within two minutes, the script puts the previous image and database back and sends a Telegram alert.
 
 ```mermaid
 flowchart LR
@@ -341,8 +341,8 @@ The API restarts on its own when `api/src` changes (`node --watch`). Vite serves
 ```bash
 (cd api && npm ci && npm test)                          # 2324 server and HTTP tests; needs ffmpeg, Redis for http.test.js, 7-Zip for the backup tests
 (cd frontend && npm ci && npm run lint && npm test)     # ESLint and 510 unit tests of the interface
-tests/e2e/run.sh                                        # 1467 Playwright tests in Docker, offline, desktop and phone widths
-(cd ocr && python -m unittest test_pipeline)            # 22 OCR tests; needs numpy, pillow, opencv-python-headless
+tests/e2e/run.sh                                        # 1471 Playwright tests in Docker, offline, desktop and phone widths
+(cd ocr && python -m unittest test_pipeline)            # 24 OCR tests; needs numpy, pillow, opencv-python-headless
 ```
 
 The server tests use Node's built-in runner and no network. External sources are faked; uploads and the game server run on real HTTP servers on free ports. Without `7zz` the 20 tests of backups and save archives are skipped. A separate check, `tests/compat`, opens every game of a library in headless Chromium and reports the scene it reached. `tests/demo` records and checks the browser demo. The screenshots above come from a demo library of made-up games (`api/scripts/demo-library.js`).
@@ -636,7 +636,7 @@ SQLite in WAL mode. Telegram alerts: everything but problems arrives without sou
 
 ## Status
 
-8.1.0 is the current release. Mimikin is a one-person project, and I run it on my own home server.
+8.1.1 is the current release. Mimikin is a one-person project, and I run it on my own home server.
 
 Known limits:
 

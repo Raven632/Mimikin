@@ -14,7 +14,7 @@
 [![Release](https://img.shields.io/github/v/release/Raven632/Mimikin?style=flat-square&color=c9a84c)](https://github.com/Raven632/Mimikin/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/Raven632/Mimikin/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/Raven632/Mimikin/actions)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-c9a84c?style=flat-square)](LICENSE)
-![Tests](https://img.shields.io/badge/tests-2324_server%2C_1467_UI%2C_510_unit%2C_22_OCR-3fb950?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-2324_server%2C_1471_UI%2C_510_unit%2C_24_OCR-3fb950?style=flat-square)
 [![docker compose up](https://img.shields.io/badge/docker_compose-up-2496ED?style=flat-square&logo=docker&logoColor=white)](#быстрый-старт)
 [![Demo](https://img.shields.io/badge/demo-in_the_browser-c9a84c?style=flat-square)](https://raven632.github.io/Mimikin/demo/?lang=ru)
 
@@ -241,7 +241,7 @@ flowchart LR
 
 ## Как это выезжает на сервер
 
-Каждый push в `main` запускает GitHub Actions: тесты API (Node, Redis, ffmpeg, 7-Zip), проверку скриптов деплоя, тесты OCR, линтер, юнит-тесты и сборку интерфейса, 1467 тестов Playwright в Docker без доступа к сети, а также сборку и обход демо в браузере. Когда тесты и сборка зелёные, CI двигает ветку `deploy`. Сервер не обращается к API GitHub. Таймер systemd каждую минуту смотрит на эту ветку, пересобирает образ и ждёт, пока сайт ответит. Если ответа нет две минуты, скрипт возвращает прежние образ и базу и шлёт оповещение в Telegram.
+Каждый push в `main` запускает GitHub Actions: тесты API (Node, Redis, ffmpeg, 7-Zip), проверку скриптов деплоя, тесты OCR, линтер, юнит-тесты и сборку интерфейса, 1471 тест Playwright в Docker без доступа к сети, а также сборку и обход демо в браузере. Когда тесты и сборка зелёные, CI двигает ветку `deploy`. Сервер не обращается к API GitHub. Таймер systemd каждую минуту смотрит на эту ветку, пересобирает образ и ждёт, пока сайт ответит. Если ответа нет две минуты, скрипт возвращает прежние образ и базу и шлёт оповещение в Telegram.
 
 ```mermaid
 flowchart LR
@@ -341,8 +341,8 @@ API перезапускается сам, когда меняется `api/src`
 ```bash
 (cd api && npm ci && npm test)                          # 2324 серверных и HTTP-теста; нужен ffmpeg, для http.test.js — Redis, для тестов копий — 7-Zip
 (cd frontend && npm ci && npm run lint && npm test)     # ESLint и 510 юнит-тестов интерфейса
-tests/e2e/run.sh                                        # 1467 тестов Playwright в Docker, без сети, ширина десктопа и телефона
-(cd ocr && python -m unittest test_pipeline)            # 22 теста OCR; нужны numpy, pillow, opencv-python-headless
+tests/e2e/run.sh                                        # 1471 тест Playwright в Docker, без сети, ширина десктопа и телефона
+(cd ocr && python -m unittest test_pipeline)            # 24 теста OCR; нужны numpy, pillow, opencv-python-headless
 ```
 
 Серверные тесты идут на встроенном test runner Node (`node:test`) и без сети. Внешние источники подменены; загрузки и сервер игр работают на настоящих HTTP-серверах на свободных портах. Без `7zz` пропускаются 20 тестов копий и архивов сейвов. Отдельная проверка `tests/compat` открывает каждую игру библиотеки в headless Chromium и сообщает, до какой сцены она дошла. `tests/demo` записывает и проверяет демо в браузере. Скриншоты выше сняты с демо-библиотеки вымышленных игр (`api/scripts/demo-library.js`).
@@ -636,7 +636,7 @@ SQLite в режиме WAL. Оповещения в Telegram: всё, кроме
 
 ## Состояние
 
-8.1.0 — текущий релиз. Mimikin делает один человек, и я сам запускаю его на домашнем сервере.
+8.1.1 — текущий релиз. Mimikin делает один человек, и я сам запускаю его на домашнем сервере.
 
 Известные ограничения:
 

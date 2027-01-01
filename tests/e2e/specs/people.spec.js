@@ -337,9 +337,19 @@ test.describe('люди', () => {
     await page.locator('.nav-tab', { hasText: 'Библиотека' }).click();
     await page.locator('input[type=search], .search-box input').first().fill('zzz-ничего');
     await expect(page.locator('.library > .game-card')).toHaveCount(0);
-    await page.locator('.header-menu-btn').click();
-    await page.locator('.menu-logout').click();
-    await page.locator('.confirm-ok').click();
+    const leave = async () => {
+      await page.locator('.header-menu-btn').click();
+      await page.locator('.menu-logout').click();
+      await page.locator('.confirm-ok').click();
+    };
+    // Выход не дошёл до сервера: человек во входе, поэтому страница не перезагружается и поиск его не стёрт
+    await page.route('**/api/logout', (route) => route.fulfill({ status: 502, body: 'Bad Gateway' }));
+    await page.evaluate(() => { window.__e2eSame = 1; });
+    await leave();
+    await expect(page.locator('.toast.error.show')).toContainText('Связь с сервером потеряна');
+    expect(await page.evaluate(() => [window.__e2eSame, sessionStorage.getItem('rpg_search')])).toEqual([1, 'zzz-ничего']);
+    await page.unroute('**/api/logout');
+    await leave();
     await expect(page.locator('#auth-title')).toHaveText('Вход в библиотеку');
     // Страница перезагружена: поиска нет, вид — главная (App записывает значения по умолчанию)
     expect(await page.evaluate(() => [sessionStorage.getItem('rpg_search'), sessionStorage.getItem('rpg_view')])).toEqual(['', 'home']);

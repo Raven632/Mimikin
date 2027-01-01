@@ -792,7 +792,7 @@ const ScanTab = ({ t, lang, showToast }) => (
 // «Мой профиль» — у каждого, и у главного администратора тоже: аватар, имя (оно же логин), смена пароля, выход.
 // Пароль: прежний — чтобы с чужого открытого устройства пароль не сменили. После смены другие устройства выходят,
 // это — остаётся со входом (сервер ставит новую куку)
-const AccountTab = ({ t, onLogout, showToast, me, onMe }) => {
+const AccountTab = ({ t, onLogout, leaving, showToast, me, onMe }) => {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [next2, setNext2] = useState('');
@@ -846,7 +846,7 @@ const AccountTab = ({ t, onLogout, showToast, me, onMe }) => {
       <section className="set-section">
         <h3 className="set-title">{t.logout}</h3>
         <p className="set-hint">{t.logout_text}</p>
-        <button type="button" className="meta-status-btn" onClick={onLogout}>{t.logout}</button>
+        <button type="button" className="meta-status-btn" aria-busy={leaving || undefined} onClick={onLogout}>{t.logout}</button>
       </section>
     </>
   );
@@ -2442,7 +2442,7 @@ const FindResults = ({ t, found, query, where, onPick }) => (
 // «‹ Настройки» наверху: раньше оглавление в две колонки стояло над разделом, и раздел оказывался под нижним краем. Лёжа — список
 // и раздел рядом.
 // tab — с какого раздела открыть; 'list' — из меню, без раздела: на телефоне — список, на компьютере — «Вид и игра»
-const SettingsModal = ({ tab: initialTab = 'look', t, lang, onLangChange, socket, showToast, onLogout, onRestoreTrash, onLibraryChanged, onShowKeys, onOpenAudit, tags, me, onMe, onClose, above = false }) => {
+const SettingsModal = ({ tab: initialTab = 'look', t, lang, onLangChange, socket, showToast, onLogout, leaving, onRestoreTrash, onLibraryChanged, onShowKeys, onOpenAudit, tags, me, onMe, onClose, above = false }) => {
   // Владелец видит все разделы; остальные люди — свои (OWN_TABS)
   const owner = isOwner();
   const oth = useOthers();
@@ -2752,7 +2752,7 @@ const SettingsModal = ({ tab: initialTab = 'look', t, lang, onLangChange, socket
   const panel = (
     <div ref={panelRef} className="settings-panel" role={desk ? 'tabpanel' : undefined} data-tab={tab} aria-labelledby={desk ? `set-tab-${tab}` : undefined}>
       {tab === 'look' && <LookTab t={t} lang={lang} onLangChange={onLangChange} onShowKeys={onShowKeys} me={me} owner={owner} showToast={showToast} />}
-      {tab === 'account' && <AccountTab t={t} lang={lang} socket={socket} onLogout={onLogout} showToast={showToast} me={me} onMe={onMe} />}
+      {tab === 'account' && <AccountTab t={t} lang={lang} socket={socket} onLogout={onLogout} leaving={leaving} showToast={showToast} me={me} onMe={onMe} />}
       {tab === 'others' && <OthersSettings t={t} showToast={showToast} me={me} />}
       {tab === 'lock' && <LockTab t={t} showToast={showToast} me={me} onMe={onMe} />}
       {/* Разделы с частями: часть — бывший раздел под своим заголовком (PartHead), в конце раздела-хозяина */}

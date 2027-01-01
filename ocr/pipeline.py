@@ -41,15 +41,18 @@ def core(s):
 
 
 MAX_PIXELS = 25_000_000           # больше — не разбираем: в памяти картинка занимает в разы больше файла
+# Сервер присылает только PNG: зашифрованные картинки расшифровывает сам, а другие форматы в очередь не ставит (pngInfo в
+# utils/picturetext.js). Без списка Pillow пробует все свои форматы, а дыры у него чаще всего в редких (TIFF, JPEG 2000, PSD)
+FORMATS = ('PNG',)
 
 
 class BadImage(Exception):
-    """Не картинка, испорчена или слишком большая — разбирать нечего (а не сбой самой службы)."""
+    """Не PNG, испорчена или слишком большая — разбирать нечего (а не сбой самой службы)."""
 
 
 def decode(data):
     try:
-        im = Image.open(io.BytesIO(data))
+        im = Image.open(io.BytesIO(data), formats=FORMATS)
         if im.size[0] * im.size[1] > MAX_PIXELS:
             raise BadImage('picture too large')
         im.load()

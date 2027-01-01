@@ -150,6 +150,29 @@ test.describe('замок и маскировка', () => {
     await expect(page.locator('.shelf-card').first()).toBeVisible();
   });
 
+  // Сервер рвёт веб-сокет раньше, чем отвечает: выход удался, и забытый PIN должен стереться, даже если ответ отстал
+  test('замок: «Забыли PIN?», ответ на выход пришёл позже разрыва веб-сокета — после входа паролем PIN стёрт', async ({ page }) => {
+    await setPin(page);
+    await seed(page, { rpg_lock_on: '1', rpg_locked: '1' });
+    const live = page.waitForEvent('websocket');
+    await page.goto('/');
+    await expect(page.locator('.lock-screen')).toBeVisible();
+    await live;
+    await page.route('**/api/logout', async (route) => {
+      const response = await route.fetch();
+      await new Promise((done) => { setTimeout(done, 60); });
+      await route.fulfill({ response });
+    });
+    await page.getByRole('button', { name: 'Забыли PIN?' }).click();
+    await page.getByRole('button', { name: 'Выйти и войти с паролем' }).click();
+    await expect(page.locator('.auth-card')).toBeVisible();
+    await page.locator('input[autocomplete="username"]').fill('demo');
+    await page.locator('input[type="password"]').first().fill('demo-pass-123');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.shelf-card').first()).toBeVisible();
+    expect((await (await page.request.get('/api/me')).json()).pin).toBe(false);
+  });
+
   test('замок: десятый неверный PIN закрывает вход — дальше только пароль', async ({ page }) => {
     await setPin(page);
     await seed(page, { rpg_lock_on: '1', rpg_locked: '1' });
