@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconLock } from './icons';
+import { signOut } from '../me';
 import { markPinForgotten, markPinSignedOut, unlock, verifyPin } from '../privacy';
 
 // Экран замка (privacy.js): стоит ВМЕСТО библиотеки — пока заперто, её в странице нет вовсе, а игра в рамке скрыта и на паузе
@@ -47,14 +48,8 @@ const LockScreen = ({ t, onMe }) => {
   const forget = async () => {
     setBusy(true);
     setError('');
-    // Дальше — только если сервер вход закрыл (или его уже нет, 401). Нет сети, сервер перезапускается (502 от прокси) —
-    // вход жив, и после перезагрузки библиотека была бы открыта: остаёмся на замке и говорим, что связи нет
-    let out = false;
-    try {
-      const res = await fetch('/api/logout', { method: 'POST' });
-      out = res.ok || res.status === 401;
-    } catch { /* нет связи */ }
-    if (!out) { setBusy(false); setError(t.srv_lost); return; }
+    // Выход не прошёл — вход жив: остаёмся на замке
+    if (!(await signOut())) { setBusy(false); setError(t.srv_lost); return; }
     markPinForgotten(true);
     toLogin();
   };

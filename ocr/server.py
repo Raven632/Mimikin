@@ -163,7 +163,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             out = work(pipeline.analyze, data) if self.path == '/analyze' else work(pipeline.read_boxes, data, boxes)
         except pipeline.BadImage as e:
-            # Не картинка, испорчена, слишком большая — 422: сервер запомнит «текста нет»
+            # Не PNG, испорчена, слишком большая — 422: сервер запомнит «текста нет»
             return self.reply(422, {'error': 'bad-image', 'message': str(e)[:200]})
         except Exception as e:     # сбой самой службы (память, модель, ошибка разбора) — 500: картинку разберут в следующий раз
             return self.reply(500, {'error': type(e).__name__, 'message': str(e)[:200]})

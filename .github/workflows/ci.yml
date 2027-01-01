@@ -116,8 +116,9 @@ jobs:
       with:
         python-version: '3.12'
 
+    # Версии — из requirements.txt (-c): вписанные здесь ещё раз, они после обновления разошлись бы с образом службы
     - name: Установка пакетов (те же версии, что в образе службы)
-      run: pip install numpy==2.5.3 pillow==12.3.0 opencv-python-headless==5.0.0.93
+      run: pip install -c ocr/requirements.txt numpy pillow opencv-python-headless
 
     - name: Запуск тестов
       working-directory: ./ocr

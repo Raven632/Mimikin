@@ -102,7 +102,7 @@ import LineShelf from './components/LineShelf';
 import Welcome from './components/Welcome';
 import StateView from './components/StateView';
 import { checkSummary } from './checkSummary';
-import { currentMe, isOwner, loadMe, forgetPreferences, personChanged } from './me';
+import { currentMe, isOwner, loadMe, forgetPreferences, personChanged, signOut, closedBySignOut } from './me';
 import { ghostKey, announceOthers } from './others';
 import { useFadeOnChange } from './tabInk';
 import { reducedMotion } from './motion';
@@ -860,8 +860,9 @@ function App() {
     socket.on('account-changed', onAccount);
     socket.on('rights-changed', onAccount);
     // Вход этой вкладки закрыли (выход на другом устройстве, смена или сброс пароля): сервер оборвал связь сам. Страница
-    // перезагружается и показывает вход. Выкладка новой версии рвёт связь по другой причине (transport close) — её не трогаем
-    const onDisconnect = (reason) => { if (reason === 'io server disconnect') window.location.reload(); };
+    // перезагружается и показывает вход. Выкладка новой версии рвёт связь по другой причине (transport close) — её не трогаем.
+    // Выходят прямо здесь — не перезагружаем: ответ на выход ещё в пути (me.js, closedBySignOut)
+    const onDisconnect = (reason) => { if (reason === 'io server disconnect' && !closedBySignOut()) window.location.reload(); };
     socket.on('disconnect', onDisconnect);
     socket.on('scrape-progress', ({ left, paused }) => { setScrapeLeft(left); setScrapePaused(!!paused); mood.work('queue', left > 0 && !paused); });
     // Поиск данных одной игры: шапка жуёт, пока он идёт (в очереди они идут один за другим)
@@ -1127,12 +1128,17 @@ function App() {
     setSelectedGame(prev => prev ? { ...prev, game: { ...updatedGame, notes: prev.game.notes, lists: prev.game.lists } } : null);
   };
 
+  const [leaving, setLeaving] = useState(false);
   // Выход закрывает вход только этого устройства (остальные остаются во входе); забытое устройство закрывается сменой пароля.
   // Предупреждаем, чтобы выход не был сюрпризом.
   const handleLogout = async () => {
+    // Ответа ещё нет, а «Выйти» нажали снова — второй раз не спрашиваем и не шлём
+    if (leaving) return;
     if (!(await confirmDialog({ title: t.logout_title, text: t.logout_text, confirmLabel: t.logout }))) return;
-    // Сеть упала — всё равно выходим локально: кука без ключа на сервере бесполезна
-    try { await fetch('/api/logout', { method: 'POST' }); } catch { /* см. выше */ }
+    setLeaving(true);
+    const out = await signOut();
+    setLeaving(false);
+    if (!out) { showToast(t.srv_lost, 'error'); return; }
     // В библиотеке есть другие люди: запомненное этим человеком (поиск, вид, подборка) не должно достаться следующему,
     // а в памяти страницы оно осталось бы. Стираем и перезагружаем — страница начинается заново
     if (currentMe()?.shared) {
@@ -1869,7 +1875,7 @@ function App() {
       {settingsTab && isAuthed && (
         <Suspense fallback={null}><SettingsModal
           tab={settingsTab} t={t} lang={lang} onLangChange={changeLang}
-          socket={socket} showToast={showToast} onLogout={handleLogout} onRestoreTrash={restoreFromTrash}
+          socket={socket} showToast={showToast} onLogout={handleLogout} leaving={leaving} onRestoreTrash={restoreFromTrash}
           onShowKeys={() => setKeysOpen(true)}
           tags={libraryTags}
           // «Проверить всё» живёт в ревизии: из «Задач» ведём туда

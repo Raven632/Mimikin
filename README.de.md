@@ -14,7 +14,7 @@ Eine selbst gehostete Bibliothek für RPG-Maker-Spiele: MV und MZ, seit 8.0 auch
 [![Release](https://img.shields.io/github/v/release/Raven632/Mimikin?style=flat-square&color=c9a84c)](https://github.com/Raven632/Mimikin/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/Raven632/Mimikin/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/Raven632/Mimikin/actions)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-c9a84c?style=flat-square)](LICENSE)
-![Tests](https://img.shields.io/badge/tests-2324_server%2C_1467_UI%2C_510_unit%2C_22_OCR-3fb950?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-2324_server%2C_1471_UI%2C_510_unit%2C_24_OCR-3fb950?style=flat-square)
 [![docker compose up](https://img.shields.io/badge/docker_compose-up-2496ED?style=flat-square&logo=docker&logoColor=white)](#schnellstart)
 [![Demo](https://img.shields.io/badge/demo-in_the_browser-c9a84c?style=flat-square)](https://raven632.github.io/Mimikin/demo/?lang=de)
 
@@ -241,7 +241,7 @@ Bibliothek und Spiele liegen auf zwei Ports. Ein Spiel erreicht seine Dateien un
 
 ## So kommt es auf den Server
 
-Jeder Push auf `main` startet GitHub Actions: API-Tests (Node, Redis, ffmpeg, 7-Zip), eine Prüfung der Deploy-Skripte, OCR-Tests, Lint, Unit-Tests und Build der Oberfläche, 1467 Playwright-Tests in Docker ohne Netzzugang sowie Build und Rundgang der Browser-Demo. Sind Tests und Build grün, schiebt CI den Branch `deploy` weiter. Der Server fragt die GitHub-API nie ab. Ein systemd-Timer prüft diesen Branch jede Minute, baut neu und wartet, bis die Seite antwortet. Kommt binnen zwei Minuten keine Antwort, stellt das Skript das vorige Image und die vorige Datenbank wieder her und schickt eine Telegram-Meldung.
+Jeder Push auf `main` startet GitHub Actions: API-Tests (Node, Redis, ffmpeg, 7-Zip), eine Prüfung der Deploy-Skripte, OCR-Tests, Lint, Unit-Tests und Build der Oberfläche, 1471 Playwright-Tests in Docker ohne Netzzugang sowie Build und Rundgang der Browser-Demo. Sind Tests und Build grün, schiebt CI den Branch `deploy` weiter. Der Server fragt die GitHub-API nie ab. Ein systemd-Timer prüft diesen Branch jede Minute, baut neu und wartet, bis die Seite antwortet. Kommt binnen zwei Minuten keine Antwort, stellt das Skript das vorige Image und die vorige Datenbank wieder her und schickt eine Telegram-Meldung.
 
 ```mermaid
 flowchart LR
@@ -341,8 +341,8 @@ Die API startet von selbst neu, wenn sich `api/src` ändert (`node --watch`). Vi
 ```bash
 (cd api && npm ci && npm test)                          # 2324 Server- und HTTP-Tests; braucht ffmpeg, für http.test.js Redis, für die Sicherungstests 7-Zip
 (cd frontend && npm ci && npm run lint && npm test)     # ESLint und 510 Unit-Tests der Oberfläche
-tests/e2e/run.sh                                        # 1467 Playwright-Tests in Docker, offline, Desktop- und Handybreite
-(cd ocr && python -m unittest test_pipeline)            # 22 OCR-Tests; brauchen numpy, pillow, opencv-python-headless
+tests/e2e/run.sh                                        # 1471 Playwright-Tests in Docker, offline, Desktop- und Handybreite
+(cd ocr && python -m unittest test_pipeline)            # 24 OCR-Tests; brauchen numpy, pillow, opencv-python-headless
 ```
 
 Die Servertests laufen im eingebauten Test-Runner von Node (`node:test`) und ohne Netz. Externe Quellen sind nachgebildet; Uploads und Spielserver laufen auf echten HTTP-Servern an freien Ports. Ohne `7zz` werden die 20 Tests für Sicherungen und Spielstand-Archive übersprungen. Eine eigene Prüfung, `tests/compat`, öffnet jedes Spiel einer Bibliothek in Headless-Chromium und meldet die erreichte Szene. `tests/demo` nimmt die Browser-Demo auf und prüft sie. Die Screenshots oben stammen aus einer Demo-Bibliothek erfundener Spiele (`api/scripts/demo-library.js`).
@@ -636,7 +636,7 @@ SQLite im WAL-Modus. Telegram-Meldungen: alles außer Problemen kommt ohne Ton, 
 
 ## Stand
 
-8.1.0 ist der aktuelle Release. Mimikin ist ein Ein-Personen-Projekt, und ich betreibe es auf meinem eigenen Heimserver.
+8.1.1 ist der aktuelle Release. Mimikin ist ein Ein-Personen-Projekt, und ich betreibe es auf meinem eigenen Heimserver.
 
 Bekannte Grenzen:
 

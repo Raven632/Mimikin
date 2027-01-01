@@ -2,6 +2,36 @@
 
 All notable changes to this project are documented here.
 
+## [8.1.1] — 2027-01-01
+
+A security update, and we recommend it to everyone. Versions 8.0.0 to 8.1.0 read text on pictures with Pillow 12.3.0,
+which has known holes, five of them critical. Nothing to set up: `git pull && docker compose up -d --build`.
+
+Coming from 8.1.0, the database does not change, galleries are not rebuilt, pictures are not read again, and an analysis
+helper keeps working as it is. Coming from 8.0, you also get everything 8.1.0 does once after the update: see "Upgrading
+from 8.0" below. On 7.x or older a plain `git pull` does not work: see "Updating" in the README.
+
+### Security
+
+- **The text-on-pictures service uses Pillow 13.0.0**, which closes 43 known holes. In the worst of them a prepared
+  picture could run somebody else's code, and this service opens pictures from the games you add. We found no way to do
+  that through Mimikin: the library sends the service only PNG files and checks their size first, while the critical holes
+  need other formats or functions Mimikin never calls. We went by the published descriptions and did not try the attacks
+  ourselves, so please update anyway.
+- **The service opens PNG only.** It used to recognise every format Pillow knows, which is where most of these holes are.
+  Nothing changes for your games, because the library never sent it anything else.
+- **Python packages are watched too.** The monthly check for new versions did not cover this service, which is how the old
+  Pillow stayed.
+
+### Fixed
+
+- **"Sign out" says so when it did not work.** Without a connection, or while the server restarted, the page showed the
+  sign-in screen although you were still signed in, and a reload opened the library again. Now you stay where you are and
+  see "Connection to server lost", and nothing is cleared until the server confirms. This is about the menu and
+  Settings; the lock screen already did it.
+- **"Forgot PIN?" clears the PIN on a slow connection too.** If the answer to the sign-out came a moment after the live
+  connection closed, the forgotten PIN stayed, and the next lock asked for it again.
+
 ## [8.1.0] — 2026-12-31
 
 **Upgrading from 8.0:** `git pull && docker compose up -d --build`, nothing to set up. The database gets one new table on
